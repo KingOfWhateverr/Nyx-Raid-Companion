@@ -6,10 +6,13 @@ import {
   evaluateRaidLoadout,
   findHandInReadyObjectives,
 } from "../domain/liveLoadout";
+import { buildRaidPrepSummary } from "../domain/raidPrep";
 import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import type {
   AchievementProgressResponseDto,
   HideoutProgressResponseDto,
+  MapExfilDto,
+  OwnedKeyStatusDto,
   PmcLoadoutSnapshotDto,
   RaidBoardMetaDto,
   RepeatableTaskDto,
@@ -18,6 +21,13 @@ import type {
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  makeLiveLoadout,
+  makeObjective,
+  makeTask as makeSharedTask,
+  makeTestIndex,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
@@ -2263,5 +2273,250 @@ describe("liveLoadout domain engine", () => {
     expect(missingFee.status).toBe("missing");
     expect(missingFee.inStashCount).toBe(2000);
     expect(missingEval.overallStatus).toBe("missing");
+  });
+
+  it("combines three Cultist knife plants on one task into a single 0/3 check", () => {
+    const taskId = "cultist-knife-plants";
+    const knife = {
+      targetItemTpls: ["cultist-knife"],
+      targetItemLabels: ["Cultist knife"],
+      quantity: 1,
+      foundInRaid: false,
+      targetMatch: "AnyOf" as const,
+    };
+    const task = makeSharedTask({
+      taskId,
+      traderId: TEST_TRADER_IDS.SKIER,
+      objectives: [0, 1, 2].map((index) =>
+        makeObjective({
+          objectiveId: `${taskId}-obj-${index}`,
+          conditionId: `${taskId}-c-${index}`,
+          taskId,
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "Plant",
+          conditionText: `Plant knife at spot ${index + 1}`,
+          conditionIndex: index,
+          requiredItems: [knife],
+        })
+      ),
+    });
+    const { built } = makeTestIndex([task]);
+    const evaluation = evaluateRaidLoadout(
+      "bigmap",
+      built,
+      buildLiveStatusMaps([
+        { taskId, status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      ]),
+      [],
+      makeLiveLoadout()
+    );
+
+    expect(evaluation.checks).toMatchObject([
+      {
+        taskId,
+        kind: "bring_item",
+        label: "Cultist knife",
+        status: "missing",
+        neededCount: 3,
+        detail: "0/3 owned",
+      },
+    ]);
+  });
+
+  it("enforces durability on carried items, missing mandatory keys, and blocked required exfils before reporting ready", () => {
+    const markerTpl = "5991b51486f77447b112d44f";
+    const sv98Tpl = "tpl-sv98";
+    const dorm206KeyTpl = "tpl-dorm-206-key";
+    const backpackTpl = "tpl-raid-backpack";
+
+    const customsExfils: MapExfilDto[] = [
+      {
+        exitName: "Sewer Manhole",
+        displayName: "Sewer Manhole",
+        requirements: [
+          {
+            passageRequirement: "Empty",
+            requiredItemTpl: null,
+            requiredItemLabel: null,
+            requiredItemCount: 0,
+            requiredSlot: "Backpack",
+            requirementTip: "No backpack allowed",
+          },
+        ],
+      },
+    ];
+
+    const qRaidWork = makeSharedTask({
+      taskId: "q-raid-work",
+      title: "Customs Deployment",
+      requiredKeys: [
+        {
+          templateId: dorm206KeyTpl,
+          label: "Dorm room 206 key",
+          mapId: "bigmap",
+          room: "2-story Dorms 206",
+          optional: false,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-plant",
+          conditionId: "c-plant",
+          taskId: "q-raid-work",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "Plant",
+          conditionText: "Plant MS2000 Marker",
+          requiredItems: [
+            {
+              targetItemTpls: [markerTpl],
+              targetItemLabels: ["MS2000 Marker"],
+              quantity: 1,
+              foundInRaid: false,
+              targetMatch: "Single",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "o-leave-cond",
+          conditionId: "c-leave-cond",
+          taskId: "q-raid-work",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "LeaveItemAtLocationCondition",
+          conditionText: "Stash SV-98 (>= 80% durability)",
+          requiredItems: [
+            {
+              targetItemTpls: [sv98Tpl],
+              targetItemLabels: ["SV-98"],
+              quantity: 1,
+              foundInRaid: false,
+              minDurability: 80,
+              targetMatch: "Single",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "o-exfil-manhole",
+          conditionId: "c-exfil-manhole",
+          taskId: "q-raid-work",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "ExitName",
+          exitName: "Sewer Manhole",
+          conditionText: "Extract via Sewer Manhole",
+        }),
+      ],
+    });
+
+    const { built } = makeTestIndex([qRaidWork], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 1,
+            bannerUrl: null,
+            isSynthetic: false,
+            exfils: customsExfils,
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-raid-work",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    // Low-durability carried SV-98 (20%) must not borrow 95% stash copy
+    const lowDurStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: markerTpl, count: 1, carriedCount: 1, foundInRaid: false },
+      { templateId: sv98Tpl, count: 1, carriedCount: 1, foundInRaid: false, durabilityPercent: 20 },
+      { templateId: sv98Tpl, count: 1, carriedCount: 0, foundInRaid: false, durabilityPercent: 95 },
+    ];
+    const baseLoadout = makeLiveLoadout({
+      carriedItems: [
+        {
+          templateId: markerTpl,
+          label: "MS2000 Marker",
+          count: 1,
+          firCount: 0,
+          inSecuredContainerCount: 1,
+        },
+        { templateId: sv98Tpl, label: "SV-98", count: 1, firCount: 0, inSecuredContainerCount: 0 },
+      ],
+    });
+
+    const evalLowDur = evaluateRaidLoadout("bigmap", built, statusMaps, lowDurStacks, baseLoadout);
+    const sv98Check = evalLowDur.checks.find((c) => c.objectiveId === "o-leave-cond")!;
+    expect(sv98Check.status).toBe("pack_from_stash");
+    expect(sv98Check.packedCount).toBe(0);
+    expect(sv98Check.inStashCount).toBe(1);
+
+    // Exhausted mandatory key blocks overallStatus === "ready" even when all items are packed
+    const allReadyStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: markerTpl, count: 1, carriedCount: 1, foundInRaid: false },
+      { templateId: sv98Tpl, count: 1, carriedCount: 1, foundInRaid: false, durabilityPercent: 95 },
+    ];
+    const exhaustedKeys: OwnedKeyStatusDto[] = [
+      {
+        templateId: dorm206KeyTpl,
+        inPouchCount: 0,
+        inStashCount: 0,
+        carriedCount: 0,
+        exhaustedCount: 1,
+        remainingUses: 0,
+        maxUses: 40,
+      },
+    ];
+    const prepMissingKey = buildRaidPrepSummary("bigmap", built, statusMaps, allReadyStacks, {
+      ownedKeys: exhaustedKeys,
+      loadout: baseLoadout,
+    })!;
+    const evalMissingKey = evaluateRaidLoadout(
+      "bigmap",
+      built,
+      statusMaps,
+      allReadyStacks,
+      baseLoadout,
+      { plan: prepMissingKey }
+    );
+    expect(evalMissingKey.checks.every((c) => c.status === "ready")).toBe(true);
+    expect(evalMissingKey.missingMandatoryKeyCount).toBe(1);
+    expect(evalMissingKey.overallStatus).toBe("missing");
+
+    // Ready key + backpack blocking Sewer Manhole -> blockedRequiredExfilCount: 1, overallStatus: "missing"
+    const loadoutBlockingManhole = makeLiveLoadout({
+      ...baseLoadout,
+      equippedGear: [{ templateId: backpackTpl, label: "6Sh118", slotId: "Backpack" }],
+    });
+    const readyKeys: OwnedKeyStatusDto[] = [
+      {
+        templateId: dorm206KeyTpl,
+        inPouchCount: 1,
+        inStashCount: 0,
+        carriedCount: 0,
+        exhaustedCount: 0,
+        remainingUses: 40,
+        pouchRemainingUses: 40,
+        maxUses: 40,
+      },
+    ];
+    const prepBlockedExfil = buildRaidPrepSummary("bigmap", built, statusMaps, allReadyStacks, {
+      ownedKeys: readyKeys,
+      loadout: loadoutBlockingManhole,
+    })!;
+    const evalBlockedExfil = evaluateRaidLoadout(
+      "bigmap",
+      built,
+      statusMaps,
+      allReadyStacks,
+      loadoutBlockingManhole,
+      { plan: prepBlockedExfil }
+    );
+    expect(evalBlockedExfil.missingMandatoryKeyCount).toBe(0);
+    expect(evalBlockedExfil.blockedRequiredExfilCount).toBe(1);
+    expect(evalBlockedExfil.overallStatus).toBe("missing");
   });
 });

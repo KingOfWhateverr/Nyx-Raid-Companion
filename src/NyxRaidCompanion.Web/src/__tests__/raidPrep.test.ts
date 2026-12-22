@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRaidPrepSummary,
+  collectAllMapExfilRequirements,
+  collectMapExfilRequirements,
   detectMapSynergies,
+  extractActiveStoryMapItems,
+  inferEliminationTargets,
+  isBringIntoRaidObjectiveType,
   rankRecommendedRaidMaps,
   summarizeConstraintGroups,
 } from "../domain/raidPrep";
@@ -9,14 +14,27 @@ import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import type {
   CashBalancesDto,
   MapExfilDto,
+  OwnedKeyStatusDto,
   PmcLoadoutSnapshotDto,
   RaidBoardMetaDto,
   RepeatableTaskDto,
   RequiredItemInventoryStackDto,
   TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskStatusTaskDto,
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  makeHandoverObjective,
+  makeLiveLoadout,
+  makeObjective,
+  makeStoryFixture,
+  makeStoryStep,
+  makeTask,
+  makeTestIndex,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
 
 function makeRaidPrepFixture() {
   const praporId = "54cb50c76803fa8b248b4571";
@@ -1467,5 +1485,659 @@ describe("raidPrep engine", () => {
         .find((e) => e.exitName === "EXFIL_Cliff")
         ?.checks.find((c) => c.passageRequirement === "WearsItem")?.status
     ).toBe("missing");
+  });
+
+  it("buckets tasks, story steps, hazards, and all-map exfils identically in a single pass", () => {
+    const customsTask = makeTask({
+      taskId: "t-customs-vex",
+      title: "Customs V-Ex Run",
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-c1",
+          conditionId: "cond-c1",
+          taskId: "t-customs-vex",
+          taskType: "ExitStatus",
+          conditionText: "Extract via Dorms V-Ex",
+          exitName: "Dorms V-Ex",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const woodsAvailable = makeTask({
+      taskId: "t-woods-avail",
+      title: "Woods Scout",
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-w1",
+          conditionId: "cond-w1",
+          taskId: "t-woods-avail",
+          taskType: "ExitStatus",
+          conditionText: "Extract via Bridge V-Ex",
+          exitName: "Bridge V-Ex",
+          map: { id: "woods", name: "Woods", source: "LocationId" },
+        }),
+      ],
+    });
+
+    const { built } = makeTestIndex([customsTask, woodsAvailable], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 0,
+            isSynthetic: false,
+            exfils: [
+              {
+                exitName: "Dorms V-Ex",
+                displayName: "Dorms V-Ex",
+                passageRequirement: "TransferItem",
+                requiredItemTpl: "5449016a4bdc2d6f028b456f",
+                requiredItemLabel: "Roubles",
+                requiredItemCount: 5000,
+                eligibleForPmc: true,
+              },
+            ],
+          },
+          {
+            mapId: "woods",
+            name: "Woods",
+            order: 1,
+            isSynthetic: false,
+            exfils: [
+              {
+                exitName: "Bridge V-Ex",
+                displayName: "Bridge V-Ex",
+                passageRequirement: "TransferItem",
+                requiredItemTpl: "5449016a4bdc2d6f028b456f",
+                requiredItemLabel: "Roubles",
+                requiredItemCount: 5000,
+                eligibleForPmc: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "t-customs-vex",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "t-woods-avail",
+        status: TaskStatus.AvailableForStart,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "ch-1",
+            name: "Chapter 1",
+            order: 0,
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-1",
+                chapterId: "ch-1",
+                title: "Woods Signal",
+                map: { id: "woods", name: "Woods", source: "LocationId" },
+                objectives: [
+                  {
+                    conditionId: "sc-1",
+                    conditionType: "Visit",
+                    text: "Visit bunker",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-1": {
+            stepId: "step-1",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+        },
+        activeHazards: [
+          {
+            hazardId: "h-1",
+            severity: "Warning",
+            category: "RaidHazard",
+            chapterId: "ch-1",
+            chapterName: "Chapter 1",
+            stepId: "step-1",
+            mapId: "woods",
+            relatedSideTaskId: null,
+            title: "Sniper Ridge",
+            message: "Watch out",
+          },
+        ],
+      },
+    });
+
+    const ranked = rankRecommendedRaidMaps(built, statusMaps, { storyIndex, storyStatus });
+    expect(ranked.find((r) => r.mapId === "bigmap")).toMatchObject({
+      activeTaskCount: 1,
+      storyStepCount: 0,
+    });
+    expect(ranked.find((r) => r.mapId === "woods")).toMatchObject({
+      availableTaskCount: 1,
+      storyStepCount: 1,
+      storyHazardCount: 1,
+    });
+
+    const singlePassExfils = collectAllMapExfilRequirements(built, statusMaps, {
+      includeAvailable: true,
+    });
+    const expectedExfils = [
+      ...collectMapExfilRequirements("bigmap", built, statusMaps, { includeAvailable: true }),
+      ...collectMapExfilRequirements("woods", built, statusMaps, { includeAvailable: true }),
+    ];
+    expect(singlePassExfils).toEqual(expectedExfils);
+  });
+
+  it("aggregates map-filtered keys, sorts by priority/status, suppresses completed map legs, and flags exhausted 0-use keys", () => {
+    const machineryKey = "5937ee6486f77408994ba448";
+    const dorm206Key = "5938603e86f77435642354f4";
+    const unknownKey = "593962ca86f774068014d9af";
+    const zb014Key = "tpl-zb014-key";
+
+    const q1 = makeTask({
+      taskId: "q-check",
+      title: "Background Check",
+      requiredKeys: [
+        {
+          templateId: machineryKey,
+          label: "Machinery key",
+          mapId: "bigmap",
+          room: "Truck cab",
+          optional: false,
+        },
+        {
+          templateId: unknownKey,
+          label: "Unknown key",
+          mapId: "bigmap",
+          room: "Shack",
+          optional: true,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-check",
+          conditionId: "c-check",
+          taskId: "q-check",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const q2 = makeTask({
+      taskId: "q-aqua",
+      title: "Operation Aquarius - Part 1",
+      requiredKeys: [
+        {
+          templateId: dorm206Key,
+          label: "Dorm room 206 key",
+          mapId: "bigmap",
+          room: "Dorms 206",
+          optional: false,
+        },
+        {
+          templateId: "other-map-key",
+          label: "Resort 306 key",
+          mapId: "shoreline",
+          room: "West 306",
+          optional: false,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-aqua",
+          conditionId: "c-aqua",
+          taskId: "q-aqua",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const qMulti = makeTask({
+      taskId: "q-multimap",
+      title: "Multi-Map Recon",
+      requiredKeys: [
+        {
+          templateId: "tpl-done-customs-key",
+          label: "Done Key",
+          mapId: "bigmap",
+          room: "Dorms",
+          optional: false,
+        },
+        {
+          templateId: zb014Key,
+          label: "ZB-014 key",
+          mapId: "woods",
+          room: "ZB-014",
+          optional: false,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-c-done",
+          conditionId: "c-c-done",
+          taskId: "q-multimap",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+        makeObjective({
+          objectiveId: "o-w-open",
+          conditionId: "c-w-open",
+          taskId: "q-multimap",
+          map: { id: "woods", name: "Woods", source: "LocationId" },
+        }),
+      ],
+    });
+
+    const { built } = makeTestIndex([q1, q2, qMulti]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-check", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-aqua", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      {
+        taskId: "q-multimap",
+        status: TaskStatus.Started,
+        completedConditionIds: ["c-c-done"],
+        objectives: [
+          {
+            objectiveId: "o-c-done",
+            conditionId: "c-c-done",
+            state: ObjectiveProgressState.Complete,
+            progress: { current: 1, required: 1, percent: 100 },
+            quantity: null,
+          },
+        ],
+      },
+    ]);
+
+    const ownedKeys: OwnedKeyStatusDto[] = [
+      {
+        templateId: machineryKey,
+        inPouchCount: 1,
+        inStashCount: 0,
+        carriedCount: 0,
+        remainingUses: 1,
+        maxUses: 1,
+      },
+      {
+        templateId: dorm206Key,
+        inPouchCount: 0,
+        inStashCount: 2,
+        carriedCount: 0,
+        remainingUses: 38,
+        maxUses: 40,
+      },
+      {
+        templateId: zb014Key,
+        inPouchCount: 0,
+        inStashCount: 0,
+        carriedCount: 0,
+        exhaustedCount: 1,
+        remainingUses: 0,
+        maxUses: 40,
+      },
+    ];
+
+    const customsPrep = buildRaidPrepSummary("bigmap", built, statusMaps, [], { ownedKeys })!;
+    // Completed customs leg of q-multimap must not demand tpl-done-customs-key
+    expect(customsPrep.requiredKeys.map((k) => [k.templateId, k.status, k.optional])).toEqual([
+      [dorm206Key, "in_stash", false],
+      [machineryKey, "ready_in_pouch", false],
+      [unknownKey, "missing", true],
+    ]);
+    expect(customsPrep.requiredKeys[0].remainingUses).toBe(38);
+    expect(customsPrep.requiredKeys[0].maxUses).toBe(40);
+    expect(customsPrep.requiredKeys[0].tasks[0].title).toBe("Operation Aquarius - Part 1");
+
+    const woodsPrep = buildRaidPrepSummary("woods", built, statusMaps, [], { ownedKeys })!;
+    expect(woodsPrep.requiredKeys).toHaveLength(1);
+    expect(woodsPrep.requiredKeys[0]).toMatchObject({
+      templateId: zb014Key,
+      status: "missing",
+      isExhaustedOnly: true,
+      statusKind: "exhausted",
+      remainingUses: 0,
+    });
+  });
+
+  it("consumes structured transit exfils, checks Scabbard in equippedWeapons, and marks stash-only V-Ex in_stash", () => {
+    const redRebelTpl = "tpl-red-rebel";
+    const paracordTpl = "tpl-paracord";
+    const roublesTpl = "5449016a4bdc2d6f028b456f";
+
+    const transitTask = makeTask({
+      taskId: "q-transit",
+      title: "Marathon Run",
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-tr-1",
+          conditionId: "c-tr-1",
+          taskId: "q-transit",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "Transit",
+          conditionText: "Use the transit from Customs to Factory",
+        }),
+        makeObjective({
+          objectiveId: "obj-tr-2",
+          conditionId: "c-tr-2",
+          taskId: "q-transit",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "Transit",
+          conditionText: "Transit to Shoreline",
+          conditionIndex: 1,
+        }),
+      ],
+    });
+
+    const structuredExfils: MapExfilDto[] = [
+      {
+        exitName: "customs_to_factory_transit",
+        displayName: "Transit to Factory (Warehouse 4)",
+        passageRequirement: "Transit",
+        eligibleForPmc: true,
+        isTransit: true,
+        targetMapId: "factory4_day",
+        targetMapName: "Factory",
+      },
+      {
+        exitName: "Cliff_Descent",
+        displayName: "Cliff Descent",
+        passageRequirement: "WearsItem",
+        requiredItemTpl: redRebelTpl,
+        requiredItemLabel: "Red Rebel ice pick",
+        requiredItemCount: 1,
+        requiredSlot: "Scabbard",
+      },
+      {
+        exitName: "Cliff_Descent",
+        displayName: "Cliff Descent",
+        passageRequirement: "TransferItem",
+        requiredItemTpl: paracordTpl,
+        requiredItemLabel: "Paracord",
+        requiredItemCount: 1,
+      },
+      {
+        exitName: "Customs_VEx",
+        displayName: "Dorms V-Ex",
+        passageRequirement: "TransferItem",
+        requiredItemTpl: roublesTpl,
+        requiredItemLabel: "Roubles",
+        requiredItemCount: 5000,
+      },
+    ];
+
+    const { built } = makeTestIndex([transitTask], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 0,
+            isSynthetic: false,
+            exfils: structuredExfils,
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-transit",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const loadout = makeLiveLoadout({
+      equippedWeapons: [
+        {
+          slotId: "Scabbard",
+          templateId: redRebelTpl,
+          label: "Red Rebel ice pick",
+          attachedMods: [],
+        },
+      ],
+      carriedItems: [
+        {
+          templateId: paracordTpl,
+          label: "Paracord",
+          count: 1,
+          firCount: 0,
+          inSecuredContainerCount: 0,
+          inSpecialSlotCount: 1,
+        },
+      ],
+    });
+
+    const summary = buildRaidPrepSummary("bigmap", built, statusMaps, [], {
+      mapExfils: structuredExfils,
+      loadout,
+      cashBalances: { rub: 50_000, usd: 0, eur: 0 },
+    })!;
+
+    const factoryTransit = summary.exfilRequirements.find(
+      (e) => e.exitName === "customs_to_factory_transit"
+    );
+    expect(factoryTransit).toMatchObject({
+      isTransit: true,
+      displayName: "Transit to Factory (Warehouse 4)",
+      targetMapId: "factory4_day",
+      targetMapName: "Factory",
+    });
+    expect(
+      summary.exfilRequirements.find((e) => e.displayName.includes("Shoreline"))?.isTransit
+    ).toBe(true);
+
+    expect(summary.exfilReadiness.find((e) => e.exitName === "Cliff_Descent")?.status).toBe(
+      "ready"
+    );
+    expect(summary.exfilReadiness.find((e) => e.exitName === "Customs_VEx")?.status).toBe(
+      "in_stash"
+    );
+  });
+
+  it("extracts active Storyline steps, skips completed objectives, normalizes map names, and matches case-insensitive conditionProgress", () => {
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 1,
+            name: "Tour",
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-tour-done",
+                chapterId: "tour",
+                map: { id: "bigmap", name: "Customs", source: "LocationId" },
+              }),
+            ],
+          },
+          {
+            chapterId: "batya",
+            order: 2,
+            name: "Batya",
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-batya-interchange",
+                chapterId: "batya",
+                traderId: TEST_TRADER_IDS.MECHANIC,
+                traderName: "Mechanic",
+                map: null,
+                title: "Recover Interchange ARRS Signal",
+                objectives: [
+                  {
+                    conditionId: "cond-done",
+                    conditionType: "VisitPlace",
+                    text: "Already visited",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                  },
+                  {
+                    conditionId: "cond-arrs",
+                    conditionType: "CompletableItem",
+                    text: "Locate ARRS tape",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 2,
+                    isCompletableItem: true,
+                    isTape: true,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-tour-done": {
+            stepId: "step-tour-done",
+            status: TaskStatus.Success,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+          "step-batya-interchange": {
+            stepId: "step-batya-interchange",
+            status: TaskStatus.Started,
+            completedConditionIds: ["cond-done"],
+            conditionProgress: { "COND-ARRS": { current: 1, target: 2 } },
+          },
+        },
+        activeHazards: [
+          {
+            hazardId: "haz-ic",
+            severity: "Critical",
+            category: "TapeOrder",
+            chapterId: "batya",
+            chapterName: "Batya",
+            stepId: "step-batya-interchange",
+            mapId: "interchange",
+            relatedSideTaskId: null,
+            title: "Play ARRS Tape First",
+            message: "Listen in stash.",
+          },
+        ],
+      },
+    });
+
+    const ic = extractActiveStoryMapItems(storyIndex, storyStatus, "Interchange");
+    expect(ic.steps).toHaveLength(1);
+    expect(ic.steps[0].objectives.map((o) => [o.conditionId, o.current, o.target])).toEqual([
+      ["cond-arrs", 1, 2],
+    ]);
+    expect(ic.hazards.map((h) => h.hazardId)).toEqual(["haz-ic"]);
+
+    expect(extractActiveStoryMapItems(storyIndex, storyStatus, "Customs").steps).toHaveLength(0);
+    expect(extractActiveStoryMapItems(null, null, "interchange")).toEqual({
+      mapId: "interchange",
+      steps: [],
+      hazards: [],
+    });
+  });
+
+  it("classifies bring-into-raid objective types, maps structured kill targets safely, and detects mid-game Customs conflicts & synergies", () => {
+    expect(isBringIntoRaidObjectiveType("Plant")).toBe(true);
+    expect(isBringIntoRaidObjectiveType("LeaveItemAtLocationCondition")).toBe(true);
+    expect(isBringIntoRaidObjectiveType("UseItem", false)).toBe(true);
+    expect(isBringIntoRaidObjectiveType("UseItem")).toBe(true);
+    expect(isBringIntoRaidObjectiveType("UseItem", true)).toBe(false);
+
+    expect(inferEliminationTargets(["Savage"])).toEqual([
+      { key: "scav", label: "Scav eliminations" },
+    ]);
+    expect(inferEliminationTargets(["bossBully", "followerBully"])).toEqual([
+      { key: "boss:reshala", label: "Reshala / Guard eliminations" },
+    ]);
+    expect(inferEliminationTargets(null, "Убейте 5 диких на Таможне")).toEqual([]);
+    expect(inferEliminationTargets([], "タモジュニャでスカブを5人倒す")).toEqual([]);
+
+    // 12 overlapping Customs tasks with night/day windows, weapon conflicts, and Dorms synergies
+    const tasks: TaskBranchDto[] = [];
+    const statuses: TaskStatusTaskDto[] = [];
+    for (let i = 0; i < 12; i++) {
+      const taskId = `q-customs-${i}`;
+      const objectives: TaskConditionNodeDto[] = [
+        makeHandoverObjective(taskId, 0, [`tpl-${i}`], [`Item ${i}`], 1, true, "bigmap"),
+      ];
+      if (i < 4) {
+        objectives.push(
+          makeObjective({
+            objectiveId: `obj-${taskId}-kill`,
+            conditionId: `cond-${taskId}-kill`,
+            taskId,
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            taskType: "Kill",
+            conditionText: "Eliminate Scavs around Dorms",
+            requiredCount: 5,
+            raidConstraints: {
+              daytimeFrom: i === 0 ? 22 : 6,
+              daytimeTo: i === 0 ? 4 : 18,
+              weaponLabels: i === 0 ? ["MP-133"] : i === 1 ? ["AKM"] : [],
+            },
+          })
+        );
+      }
+      tasks.push(makeTask({ taskId, title: `Customs Quest ${i}`, objectives }));
+      statuses.push({
+        taskId,
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      });
+    }
+
+    const { built } = makeTestIndex(tasks);
+    const prep = buildRaidPrepSummary("bigmap", built, buildLiveStatusMaps(statuses), [])!;
+    expect(prep.taskCount).toBe(12);
+    expect(prep.hasTimeWindowConflict).toBe(true);
+    expect(prep.loadoutConflicts.length).toBeGreaterThan(0);
+    expect(prep.synergyClusters.length).toBeGreaterThan(0);
   });
 });

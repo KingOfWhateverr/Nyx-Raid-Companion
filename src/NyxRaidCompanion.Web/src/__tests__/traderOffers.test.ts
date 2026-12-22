@@ -11,6 +11,7 @@ import type {
   TraderItemOfferDto,
 } from "../types/api";
 import { TaskStatus } from "../types/api";
+import { makeTestIndex } from "./helpers/fixtures";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
@@ -594,6 +595,183 @@ describe("traderOffers domain", () => {
         projectedLoyaltyLevel: 1,
         projectedStanding: 0.12,
       });
+    });
+
+    it("supports fail-stage unlocks, roubleEquivalent sorting, duplicate barter contention, dogtagSide mismatch, insufficient_cash, and custom trader deterministic colors", () => {
+      const mountTpl = "tpl-twin-mount";
+      const gunTpl = "tpl-gun-b";
+      const itemXTpl = "tpl-item-x";
+      const usecDogtagTpl = "59f32c3b86f77472a31742f0";
+      const painterId = "668aaff35fd574b6dcc4a686";
+      const camoTpl = "tpl-painter-camo";
+
+      const qFailed = makeTask({ taskId: "q-failed", title: "Failed Task", traderId: SKIER_ID });
+      const { built: taskIndex } = makeTestIndex([qFailed]);
+      const statusMaps = buildLiveStatusMaps([
+        { taskId: "q-failed", status: TaskStatus.Fail, completedConditionIds: [], objectives: [] },
+      ]);
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
+        [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.25)],
+        [PEACEKEEPER_ID, makeTraderStatus(PEACEKEEPER_ID, 2, 0.3)],
+      ]);
+      const stash: RequiredItemInventoryStackDto[] = [
+        { templateId: itemXTpl, count: 1, foundInRaid: true },
+        {
+          templateId: usecDogtagTpl,
+          count: 1,
+          foundInRaid: true,
+          dogtagLevel: 25,
+          dogtagSide: "BEAR",
+        },
+      ];
+
+      const offersByTpl: Record<string, TraderItemOfferDto[]> = {
+        [mountTpl]: [
+          {
+            assortId: "off-fail-unlocked",
+            traderId: PRAPOR_ID,
+            traderName: "Prapor",
+            itemTpl: mountTpl,
+            loyaltyLevel: 1,
+            requiredTaskId: "q-failed",
+            requiredTaskStage: "fail",
+            isBarter: false,
+            roubleEquivalent: 12_000,
+            costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 12_000, isCurrency: true }],
+          },
+          {
+            assortId: "off-usd-cheaper",
+            traderId: PEACEKEEPER_ID,
+            traderName: "Peacekeeper",
+            itemTpl: mountTpl,
+            loyaltyLevel: 1,
+            isBarter: false,
+            roubleEquivalent: 8_500,
+            costs: [{ templateId: DOLLARS_TPL, label: "Dollars", count: 60, isCurrency: true }],
+          },
+        ],
+        [gunTpl]: [
+          {
+            assortId: "off-dup-barter",
+            traderId: PRAPOR_ID,
+            traderName: "Prapor",
+            itemTpl: gunTpl,
+            loyaltyLevel: 1,
+            isBarter: true,
+            costs: [
+              { templateId: itemXTpl, label: "Item X", count: 1, isCurrency: false },
+              { templateId: itemXTpl, label: "Item X", count: 1, isCurrency: false },
+            ],
+          },
+          {
+            assortId: "off-usec-dogtag",
+            traderId: PEACEKEEPER_ID,
+            traderName: "Peacekeeper",
+            itemTpl: gunTpl,
+            loyaltyLevel: 1,
+            isBarter: true,
+            costs: [
+              {
+                templateId: usecDogtagTpl,
+                label: "USEC Dogtag",
+                count: 1,
+                isCurrency: false,
+                dogtagMinLevel: 15,
+                dogtagSide: "USEC",
+              },
+            ],
+          },
+          {
+            assortId: "off-hybrid-cash",
+            traderId: PEACEKEEPER_ID,
+            traderName: "Peacekeeper",
+            itemTpl: gunTpl,
+            loyaltyLevel: 1,
+            isBarter: true,
+            costs: [
+              { templateId: itemXTpl, label: "Item X", count: 1, isCurrency: false },
+              { templateId: DOLLARS_TPL, label: "Dollars", count: 500, isCurrency: true },
+            ],
+          },
+        ],
+        [camoTpl]: [
+          {
+            assortId: "off-painter",
+            traderId: painterId,
+            traderName: "Painter",
+            itemTpl: camoTpl,
+            loyaltyLevel: 1,
+            isBarter: false,
+            costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 12_000, isCurrency: true }],
+          },
+        ],
+      };
+
+      const mountOffers = evaluateTraderOffersForTpls([mountTpl], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        inventoryStacks: stash,
+        cashBalances: { rub: 50_000, usd: 500, eur: 0 },
+      });
+      expect(mountOffers.map((o) => o.offer.assortId)).toEqual([
+        "off-usd-cheaper",
+        "off-fail-unlocked",
+      ]);
+      expect(mountOffers[1].readiness).toBe("available_now");
+
+      // Low cash balances -> insufficient_cash for both cash and hybrid barter+cash offers
+      const lowCashMount = evaluateTraderOffersForTpls([mountTpl], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        inventoryStacks: stash,
+        cashBalances: { rub: 1_000, usd: 10, eur: 0 },
+      });
+      expect(lowCashMount.every((o) => o.readiness === "insufficient_cash")).toBe(true);
+
+      const gunOffers = evaluateTraderOffersForTpls([gunTpl], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        inventoryStacks: stash,
+        cashBalances: { rub: 50_000, usd: 100, eur: 0 },
+      });
+      expect(gunOffers.find((o) => o.offer.assortId === "off-dup-barter")?.canAffordBarter).toBe(
+        false
+      );
+      expect(gunOffers.find((o) => o.offer.assortId === "off-usec-dogtag")?.canAffordBarter).toBe(
+        false
+      );
+      expect(gunOffers.find((o) => o.offer.assortId === "off-hybrid-cash")).toMatchObject({
+        readiness: "insufficient_cash",
+        canAffordBarter: true,
+        canAffordCash: false,
+      });
+
+      // 0-task custom trader receives deterministic non-fallback palette color regardless of case/whitespace
+      const painterA = evaluateTraderOffersForTpls([camoTpl], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        traderStatusById: new Map(),
+        inventoryStacks: [],
+        cashBalances: { rub: 50_000, usd: 0, eur: 0 },
+      });
+      const painterMixed = evaluateTraderOffersForTpls([camoTpl], {
+        traderOffers: {
+          [camoTpl]: [{ ...offersByTpl[camoTpl][0], traderId: ` ${painterId.toUpperCase()} ` }],
+        },
+        taskIndex,
+        traderStatusById: new Map(),
+        inventoryStacks: [],
+        cashBalances: { rub: 50_000, usd: 0, eur: 0 },
+      });
+      expect(painterA[0].traderColor).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(painterA[0].traderColor.toLowerCase()).not.toBe("#7a828a");
+      expect(painterMixed[0].traderColor).toBe(painterA[0].traderColor);
     });
   });
 });

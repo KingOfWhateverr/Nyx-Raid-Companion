@@ -1,0 +1,297 @@
+// @vitest-environment happy-dom
+
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildSettingsBackupPayload } from "../domain/settingsBackup";
+import { SPT_LOCALE_CODES } from "../i18n";
+import { appStore, useAppStore } from "../state/store";
+import { buildRedactedDiagnosticsReport, SettingsView } from "../views/SettingsView";
+import { makeHideoutSnapshot, makeMeta } from "./helpers/fixtures";
+import { installMockRaidBoardApi } from "./helpers/mockApi";
+import {
+  cleanupMountedComponents,
+  findButtonByText,
+  flushMicrotasks,
+  LEAKED_I18N_KEY_RE,
+  mountComponent,
+  mustQuery,
+  renderWithStore,
+} from "./helpers/render";
+
+describe("SettingsView", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    appStore.resetForTest();
+  });
+
+  afterEach(() => {
+    cleanupMountedComponents();
+    appStore.destroy();
+    vi.restoreAllMocks();
+  });
+
+  it("renders all section headings and controls via i18n across all 17 SPT locales with zero leaked keys or English drift in Russian", () => {
+    // Detailed Russian translation check
+    appStore.resetForTest({
+      localeSettings: {
+        ok: true,
+        currentLocaleCode: "ru",
+        availableLocaleCodes: ["en", "ru"],
+        enabledLocaleCodes: ["en", "ru"],
+      },
+    });
+    const ruMount = mountComponent(<SettingsView state={appStore.getState()} />);
+    const ruText = ruMount.container.textContent ?? "";
+
+    for (const expectedRu of [
+      "Внешний вид и общие",
+      "Тема",
+      "Тёмная",
+      "Светлая",
+      "Системная",
+      "Показывать внутренние ID",
+      "Автопереход к карте текущего рейда",
+      "Фильтры видимости заданий",
+      "Резервная копия и закрепления",
+      "Показать горячие клавиши (?)",
+      "Дополнительно и диагностика",
+    ]) {
+      expect(ruText).toContain(expectedRu);
+    }
+    for (const leakedEnglish of [
+      "Appearance & General",
+      "Show internal IDs",
+      "Auto-switch to active raid map",
+      "Task Visibility",
+      "Backup & Pins",
+      "View Keyboard Shortcuts (?)",
+      "Advanced & Diagnostics",
+    ]) {
+      expect(ruText).not.toContain(leakedEnglish);
+    }
+    ruMount.unmount();
+
+    // Smoke-check all 17 SPT locales render with zero leaked i18n keys
+    for (const code of SPT_LOCALE_CODES) {
+      appStore.resetForTest({
+        localeSettings: {
+          ok: true,
+          currentLocaleCode: code,
+          availableLocaleCodes: [code],
+          enabledLocaleCodes: [code],
+        },
+      });
+      const mounted = mountComponent(<SettingsView state={appStore.getState()} />);
+      const text = mounted.container.textContent ?? "";
+      expect(text.trim().length).toBeGreaterThan(50);
+      expect(text).not.toMatch(LEAKED_I18N_KEY_RE);
+      mounted.unmount();
+    }
+  });
+
+  it("provides 2-step inline Clear All Profile Pins (no window.confirm), enables Clear All for item-only pins, and imports valid/invalid JSON backups", async () => {
+    const api = installMockRaidBoardApi({
+      state: {
+        pins: {
+          ok: true,
+          profileId: "pmc-test-1",
+          initialized: true,
+          pinnedTaskIds: ["q-customs-raid"],
+          pinnedHideoutTargets: ["10:2"],
+          pinnedCraftIds: ["craft-salewa"],
+          pinnedItemTpls: [],
+        },
+      },
+    });
+    await appStore.bootstrap();
+
+    const confirmSpy = vi.spyOn(window, "confirm").mockImplementation(() => true);
+
+    function SettingsHarness() {
+      const state = useAppStore();
+      return <SettingsView state={state} />;
+    }
+
+    const { container } = mountComponent(<SettingsHarness />);
+    expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
+      "1 Tasks · 1 Hideout · 1 Crafts"
+    );
+
+    // Step 1: Inline confirmation opens without window.confirm, Cancel aborts cleanly
+    act(() => findButtonByText(container, "Clear All Profile Pins").click());
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(container.querySelector(".nrc-confirm-inline")).not.toBeNull();
+    act(() => findButtonByText(container, "Cancel").click());
+    expect(container.querySelector(".nrc-confirm-inline")).toBeNull();
+    expect(appStore.getState().pinnedTaskIds.size).toBe(1);
+
+    // Step 2: Confirm clears all pin sets atomically and persists via POST /api/settings/pins
+    api.clearRequests();
+    act(() => findButtonByText(container, "Clear All Profile Pins").click());
+    await act(async () => {
+      findButtonByText(container, "Confirm Clear All").click();
+      await flushMicrotasks();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(appStore.getState().pinnedTaskIds.size).toBe(0);
+    expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
+    expect(appStore.getState().pinnedCraftIds.size).toBe(0);
+    expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
+      "0 Tasks · 0 Hideout · 0 Crafts"
+    );
+    expect(mustQuery(container, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
+      "Cleared all task, hideout, and craft pins for the active profile."
+    );
+    const pinPost = api.requests.find((r) => r.method === "POST" && r.routeKey === "settings/pins");
+    expect(pinPost?.body).toEqual({
+      profileId: "pmc-test-1",
+      pinnedTaskIds: [],
+      pinnedHideoutTargets: [],
+      pinnedCraftIds: [],
+      pinnedItemTpls: [],
+    });
+
+    // Clear All button is enabled when ONLY pinnedItemTpls is non-empty
+    act(() => appStore.applyTestState({ pinnedItemTpls: new Set(["tpl-only-item"]) }));
+    expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
+
+    // Import valid .json backup file
+    const backupJson = JSON.stringify(
+      buildSettingsBackupPayload({
+        selectedProfileId: "pmc-test-1",
+        activeProfile: { profileId: "pmc-test-1", nickname: "NyxTester" },
+        pinnedTaskIds: ["q-customs-raid", "q-pinned-locked"],
+        pinnedHideoutTargets: ["10:2"],
+        pinnedCraftIds: ["craft-salewa"],
+        allocationPriority: "hideout_first",
+        includeRepeatablesInItems: false,
+        taskVisibility: null,
+      })
+    );
+    const fileInput = mustQuery<HTMLInputElement>(container, 'input[type="file"]');
+    const validFile = { name: "nrc-backup.json", text: async () => backupJson } as unknown as File;
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [validFile] });
+
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks(12);
+    });
+
+    expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual([
+      "q-customs-raid",
+      "q-pinned-locked",
+    ]);
+    expect(Array.from(appStore.getState().pinnedHideoutTargets)).toEqual(["10:2"]);
+    expect(Array.from(appStore.getState().pinnedCraftIds)).toEqual(["craft-salewa"]);
+    expect(appStore.getState().allocationPriority).toBe("hideout_first");
+    expect(appStore.getState().includeRepeatablesInItems).toBe(false);
+    expect(mustQuery(container, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
+      "Imported 2 task pins, 1 hideout pins, 1 craft pins, and preferences."
+    );
+
+    // Invalid JSON shows parse error without wiping existing pins
+    const badFile = { name: "broken.json", text: async () => "{bad json" } as unknown as File;
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [badFile] });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks(12);
+    });
+    expect(mustQuery(container, ".nrc-backup-feedback.is-error").textContent?.trim()).toBe(
+      "Could not parse backup file — invalid JSON."
+    );
+    expect(appStore.getState().pinnedTaskIds.size).toBe(2);
+
+    // Server save_failed surfaces error feedback
+    vi.spyOn(appStore, "importSettingsBackup").mockResolvedValue({
+      ok: false,
+      error: "save_failed",
+    });
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [validFile] });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks(12);
+    });
+    const saveErr = mustQuery(container, ".nrc-backup-feedback");
+    expect(saveErr.classList.contains("is-error")).toBe(true);
+    expect(saveErr.textContent).toContain("Failed to apply backup");
+  });
+
+  it("redacts nickname and profileId in diagnostics report and copies it to clipboard", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    renderWithStore(
+      <div />,
+      {
+        meta: makeMeta({ modVersion: "2.0.0-test" }),
+        selectedProfileId: "6b18secretprofileid",
+        activeProfile: {
+          profileId: "6b18secretprofileid",
+          nickname: "SecretBetaTester",
+          side: "Bear",
+          level: 4,
+          experience: 6500,
+        },
+        hideoutProgress: makeHideoutSnapshot({ hideoutFirPolicy: "mixed" }),
+      },
+      { reset: true }
+    );
+
+    const state = appStore.getState();
+    const report = buildRedactedDiagnosticsReport(state);
+    expect(report).toContain("Nyx Raid Companion: 2.0.0-test");
+    expect(report).toContain("BEAR Lv.4");
+    expect(report).toContain("Hideout FIR: mixed");
+    expect(report).not.toContain("SecretBetaTester");
+    expect(report).not.toContain("6b18secretprofileid");
+
+    const { container } = mountComponent(<SettingsView state={state} />);
+    await act(async () => {
+      findButtonByText(container, "Copy Diagnostics").click();
+      await flushMicrotasks();
+    });
+    expect(writeTextMock).toHaveBeenCalledWith(report);
+    expect(container.textContent).toContain("Diagnostics copied to clipboard.");
+  });
+
+  it("wires locale selection, task visibility controls, and manual rebuild button in SettingsView", async () => {
+    const api = installMockRaidBoardApi({
+      state: {
+        localeSettings: {
+          ok: true,
+          currentLocaleCode: "en",
+          availableLocaleCodes: ["en", "de"],
+          enabledLocaleCodes: ["en", "de"],
+        },
+      },
+    });
+    await appStore.bootstrap();
+
+    function SettingsHarness() {
+      const state = useAppStore();
+      return <SettingsView state={state} />;
+    }
+
+    const { container } = mountComponent(<SettingsHarness />);
+    const rebuildSpy = vi.spyOn(appStore, "triggerIndexRebuild").mockResolvedValue();
+
+    const showIdsChk = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(showIdsChk).not.toBeNull();
+    act(() => showIdsChk?.click());
+
+    const rebuildBtn = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (b) => /Rebuild/i.test(b.textContent ?? "")
+    );
+    expect(rebuildBtn).toBeDefined();
+    await act(async () => {
+      rebuildBtn?.click();
+      await flushMicrotasks();
+    });
+    expect(rebuildSpy).toHaveBeenCalledTimes(1);
+    expect(api.requests.length).toBeGreaterThan(0);
+  });
+});

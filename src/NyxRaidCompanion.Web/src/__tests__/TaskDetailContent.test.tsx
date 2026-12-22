@@ -1,0 +1,793 @@
+// @vitest-environment happy-dom
+
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CraftSuggestionsBadge } from "../components/CraftSuggestionsBadge";
+import { TaskDetailContent } from "../components/TaskDetailContent";
+import { TaskDetailDrawer } from "../components/TaskDetailDrawer";
+import { TraderOffersBadge } from "../components/TraderOffersBadge";
+import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
+import { buildLiveStatusMaps } from "../domain/taskIndex";
+import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
+import { createTranslator } from "../i18n";
+import { appStore, useAppStore } from "../state/store";
+import type { TaskLinkDtoV2, TraderItemOfferDto } from "../types/api";
+import { TaskStatus } from "../types/api";
+import {
+  makeCraftRecipe,
+  makeObjective,
+  makeTask,
+  makeTestIndex,
+  makeWeaponAssembly,
+  TEST_ITEM_TPLS,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
+import { installMockRaidBoardApi } from "./helpers/mockApi";
+import {
+  cleanupMountedComponents,
+  findButtonByText,
+  flushMicrotasks,
+  mountComponent,
+  renderWithStore,
+} from "./helpers/render";
+
+describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/raidboard");
+    appStore.resetForTest();
+  });
+
+  afterEach(() => {
+    cleanupMountedComponents();
+    appStore.destroy();
+    vi.restoreAllMocks();
+  });
+
+  it("renders UnlockRequirement labels cleanly with delay, shows chainName when present, and displays passive metadata", () => {
+    const gated = makeTask({
+      taskId: "task-story-gated",
+      title: "Debut",
+      minLevel: 2,
+      chainName: "Opening Line",
+      startRequirements: [
+        { kind: "UnlockRequirement", label: "Further story progress required" },
+        {
+          kind: "UnlockRequirement",
+          label: "Complete Tour or Escape",
+          availableAfterSecondsMin: 7200,
+        },
+      ],
+    });
+    const plain = makeTask({ taskId: "task-plain", title: "Plain Task", chainName: null });
+    const { built: taskIndex, meta } = makeTestIndex([gated, plain]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "task-story-gated",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "task-plain",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const mounted = renderWithStore(
+      <TaskDetailContent
+        task={gated}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+
+    const text = mounted.container.textContent ?? "";
+    expect(text).toContain("Further story progress required");
+    expect(text).toContain("Complete Tour or Escape · Delay 2h");
+    expect(text).not.toContain("UnlockRequirement");
+    expect(
+      mounted.container.querySelector('[data-testid="task-detail-chain-badge"]')?.textContent
+    ).toBe("Chain: Opening Line");
+
+    const detailMeta = mounted.container.querySelector(".nrc-detail-meta");
+    expect(detailMeta?.textContent).toContain("Prapor");
+    expect(detailMeta?.textContent).toContain("Lv 2+");
+
+    mounted.rerender(
+      <TaskDetailContent
+        task={plain}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />
+    );
+    expect(mounted.container.querySelector('[data-testid="task-detail-chain-badge"]')).toBeNull();
+  });
+
+  it("keeps 3 accepted items inline, collapses 4+ behind a disclosure toggle, and simplifies Unlocks triggers", () => {
+    const labels = ["A-2607", "ER Bayonet", "SP-8", "Cultist knife"];
+    const links: TaskLinkDtoV2[] = ["OnComplete", "OnAcceptCompleteOrFail", "OnCompleteOrFail"].map(
+      (trigger) => ({
+        trigger,
+        sourceTaskId: "task-main",
+        targetTaskId: trigger,
+        targetTraderId: TEST_TRADER_IDS.PRAPOR,
+        targetStatuses: null,
+      })
+    );
+    const mainTask = makeTask({
+      taskId: "task-main",
+      title: "Main Task",
+      leadsTo: links,
+      objectives: [labels.slice(0, 3), labels].map((itemLabels, index) =>
+        makeObjective({
+          objectiveId: `obj-${index}`,
+          conditionId: `c-${index}`,
+          taskId: "task-main",
+          taskType: "Plant",
+          conditionIndex: index,
+          requiredItems: [
+            {
+              targetItemTpls: itemLabels.map((l) => l.toLowerCase()),
+              targetItemLabels: itemLabels,
+              quantity: 1,
+              foundInRaid: false,
+              targetMatch: "AnyOf",
+            },
+          ],
+        })
+      ),
+    });
+    const followUps = links.map((l) => makeTask({ taskId: l.targetTaskId, title: l.targetTaskId }));
+    const { built: taskIndex, meta } = makeTestIndex([mainTask, ...followUps]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "task-main",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      ...followUps.map((f) => ({
+        taskId: f.taskId,
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      })),
+    ]);
+
+    const { container } = renderWithStore(
+      <TaskDetailContent
+        task={mainTask}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+
+    const [shortList, longList] = container.querySelectorAll(".nrc-obj-items");
+    expect(shortList?.querySelector("details")).toBeNull();
+    expect(shortList?.textContent).toContain("SP-8");
+
+    const details = longList?.querySelector("details");
+    const toggle = details?.querySelector("summary");
+    expect(toggle?.textContent).toBe("Show accepted items (4)");
+    expect(details?.open).toBe(false);
+    act(() => toggle?.click());
+    expect(details?.open).toBe(true);
+    expect(Array.from(details?.querySelectorAll("li") ?? [], (li) => li.textContent)).toEqual(
+      labels
+    );
+
+    const rows = Array.from(container.querySelectorAll(".nrc-unlock-row"));
+    expect(rows[0]?.closest("section")?.querySelector("h3")?.textContent).toBe("Unlocks (3)");
+    expect(rows.map((row) => row.querySelector(".nrc-trigger-pill")?.textContent ?? null)).toEqual([
+      null,
+      "On Accept",
+      "On Finish",
+    ]);
+    for (const row of rows) {
+      expect(row.querySelector(":scope > .nrc-tag-row:last-child")?.textContent).toContain(
+        "Locked"
+      );
+    }
+  });
+
+  it("renders briefing photo, collapsible Trader Briefing, required keys with trader offer, saves personal note, and clears unsaved draft on profile switch", async () => {
+    const unknownKeyTpl = "593962ca86f774068014d9af";
+    const task = makeTask({
+      taskId: "q-check",
+      title: "Background Check",
+      description: "Eliminate threats near the fuel tankers and extract safely.",
+      requiredKeys: [
+        {
+          templateId: unknownKeyTpl,
+          label: "Unknown key",
+          mapId: "bigmap",
+          room: "Rusted shack",
+          optional: false,
+        },
+      ],
+    });
+    const {
+      built: taskIndex,
+      meta,
+      index,
+    } = makeTestIndex([task], {
+      meta: {
+        traderOffers: {
+          [unknownKeyTpl]: [
+            {
+              assortId: "offer-unk",
+              itemTpl: unknownKeyTpl,
+              traderId: TEST_TRADER_IDS.THERAPIST,
+              traderName: "Therapist",
+              loyaltyLevel: 1,
+              isBarter: false,
+              costs: [
+                {
+                  templateId: TEST_ITEM_TPLS.ROUBLES,
+                  label: "Roubles",
+                  count: 2500,
+                  isCurrency: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-check", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+
+    installMockRaidBoardApi({
+      state: {
+        meta,
+        index,
+        profiles: {
+          selectedProfileId: "pmc-a",
+          profiles: [
+            { profileId: "pmc-a", nickname: "Alpha", side: "Usec", level: 12 },
+            { profileId: "pmc-b", nickname: "Bravo", side: "Bear", level: 15 },
+          ],
+        },
+      },
+    });
+
+    await appStore.bootstrap();
+
+    function DetailHarness() {
+      useAppStore();
+      return (
+        <TaskDetailContent
+          task={task}
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          onSelectTask={() => {}}
+        />
+      );
+    }
+
+    const { container } = mountComponent(<DetailHarness />);
+
+    expect(
+      container.querySelector<HTMLImageElement>(".nrc-task-briefing-photo")?.getAttribute("src")
+    ).toBe("/raidboard/assets/tasks/q-check");
+    expect(container.textContent).toContain("Required Keys (1)");
+    expect(container.textContent).toContain("Therapist");
+
+    const buttons = container.querySelectorAll<HTMLButtonElement>(
+      ".nrc-detail-toggle-row > button"
+    );
+    expect(Array.from(buttons, (b) => b.textContent)).toEqual([
+      "Show Trader Briefing",
+      "Add Personal Note",
+    ]);
+    act(() => {
+      buttons[0].click();
+      buttons[1].click();
+    });
+    expect(container.querySelector(".nrc-task-briefing-text")?.textContent).toContain(
+      "Eliminate threats near the fuel tankers"
+    );
+
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea.nrc-note-textarea")!;
+    act(() => {
+      textarea.value = "Check Dorm 205 jacket";
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      findButtonByText(container, /^Save$/).click();
+      await flushMicrotasks();
+    });
+    expect(appStore.getState().taskNotes["q-check"]).toBe("Check Dorm 205 jacket");
+
+    // Draft edits clear when switching active profile (editor remains open after save)
+    const editArea = container.querySelector<HTMLTextAreaElement>("textarea.nrc-note-textarea")!;
+    act(() => {
+      editArea.value = "Unsaved Alpha draft";
+      editArea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(editArea.value).toBe("Unsaved Alpha draft");
+
+    await act(async () => {
+      await appStore.selectProfile("pmc-b");
+    });
+    act(() => findButtonByText(container, "Add Personal Note").click());
+    expect(container.querySelector<HTMLTextAreaElement>("textarea.nrc-note-textarea")?.value).toBe(
+      ""
+    );
+  });
+
+  it("renders Side-Task Storyline Impact Warning banner and navigates to the impacted Story chapter", () => {
+    const sideTask = makeTask({
+      taskId: "side-choose-friends",
+      title: "Choose Your Friends Wisely",
+      storyImpacts: [
+        {
+          sideTaskId: "side-choose-friends",
+          sideTaskTitle: "Choose Your Friends Wisely",
+          impactKind: "FailsStoryStep",
+          severity: "Critical",
+          chapterId: "batya",
+          chapterName: "Batya",
+          affectedStepId: "step-batya-1",
+          affectedEndingIds: ["savior"],
+          summary: "Completing this task prematurely conflicts with Batya squad intelligence.",
+        },
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([sideTask]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <TaskDetailContent
+        task={sideTask}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+
+    const impactPanel = container.querySelector(".nrc-story-impact-panel");
+    expect(impactPanel).not.toBeNull();
+    expect(impactPanel?.textContent).toContain("Storyline Impact Warning");
+    expect(impactPanel?.textContent).toContain("Batya");
+    expect(impactPanel?.textContent).toContain("Completing this task prematurely conflicts");
+
+    act(() => findButtonByText(impactPanel!, "View in Story").click());
+    expect(appStore.getState().route).toMatchObject({
+      view: "story",
+      storyTab: "chapters",
+      chapter: "batya",
+    });
+  });
+
+  it.each([
+    { label: "omitted", metaPatch: {}, expectFirNote: true },
+    {
+      label: "traderPurchasesAreFir=false",
+      metaPatch: { traderPurchasesAreFir: false },
+      expectFirNote: true,
+    },
+    {
+      label: "traderPurchasesAreFir=true",
+      metaPatch: { traderPurchasesAreFir: true },
+      expectFirNote: false,
+    },
+    {
+      label: "traderPurchasesAreFoundInRaid=false",
+      metaPatch: { traderPurchasesAreFoundInRaid: false },
+      expectFirNote: true,
+    },
+    {
+      label: "traderPurchasesAreFoundInRaid=true",
+      metaPatch: { traderPurchasesAreFoundInRaid: true },
+      expectFirNote: false,
+    },
+  ])(
+    "renders passive TraderOffersBadge pills and toggles nonFirWarning when $label",
+    ({ metaPatch, expectFirNote }) => {
+      const t = createTranslator("en");
+      const { built: taskIndex, meta } = makeTestIndex([], { meta: metaPatch });
+      const traderOffers: Record<string, TraderItemOfferDto[]> = {
+        marker: [
+          {
+            assortId: "marker-offer",
+            itemTpl: "marker",
+            traderId: TEST_TRADER_IDS.PRAPOR,
+            traderName: "Prapor",
+            loyaltyLevel: 1,
+            isBarter: false,
+            isRotatingStock: true,
+            costs: [
+              {
+                templateId: TEST_ITEM_TPLS.ROUBLES,
+                label: "Roubles",
+                count: 17_000,
+                isCurrency: true,
+              },
+            ],
+          },
+        ],
+      };
+      const offers = evaluateTraderOffersForTpls(["marker"], {
+        traderOffers,
+        taskIndex,
+        cashBalances: { rub: 20_000, usd: 0, eur: 0 },
+      });
+
+      const { container } = renderWithStore(
+        <TraderOffersBadge offers={offers} requiresFir />,
+        { meta },
+        { reset: true }
+      );
+
+      const readiness = container.querySelector(".nrc-offer-status-pill");
+      expect(readiness?.textContent).toBe("Can Buy");
+      expect(readiness?.tagName).toBe("SPAN");
+      expect(container.querySelector("button, a, [role='button']")).toBeNull();
+      expect(container.querySelector(".nrc-trader-offer-trader .nrc-tag")?.textContent).toBe(
+        "Live Stock"
+      );
+
+      const firNote = container.querySelector(".nrc-trader-offers-fir-note");
+      if (expectFirNote) {
+        expect(firNote?.textContent).toBe(t("traderOffer.nonFirWarning"));
+      } else {
+        expect(firNote).toBeNull();
+      }
+    }
+  );
+
+  it("handles CraftSuggestionsBadge unlocked recipes, busy-tool state, and Escape without closing TaskDetailDrawer", () => {
+    const task = makeTask({ taskId: "q-customs", title: "BP Depot" });
+    const { built: taskIndex, meta } = makeTestIndex([task]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const unlockedSuggestion: HideoutCraftSuggestion = {
+      recipe: makeCraftRecipe({
+        recipeId: "craft-1",
+        isLocked: true,
+        isUnlocked: true,
+        requiredTaskIds: ["q-unlock"],
+      }),
+      recipeId: "craft-1",
+      areaType: 10,
+      areaName: "Workbench",
+      requiredAreaLevel: 1,
+      stationCurrentLevel: 1,
+      stationReady: true,
+      taskUnlocked: true,
+      missingTaskIds: [],
+      missingTaskTitles: [],
+      ingredientsReadyCount: 2,
+      ingredientsTotalCount: 2,
+      hasBusyToolBlock: false,
+      canCraftNow: true,
+      endProductTpl: TEST_ITEM_TPLS.WIRES,
+      endProductLabel: "Bundle of wires",
+      count: 2,
+      productionTimeSeconds: 1800,
+      ingredients: [],
+    };
+
+    const busySuggestion: HideoutCraftSuggestion = {
+      ...unlockedSuggestion,
+      recipeId: "craft-busy",
+      hasBusyToolBlock: true,
+      canCraftNow: false,
+      ingredientsReadyCount: 0,
+      ingredientsTotalCount: 1,
+      ingredients: [
+        {
+          templateId: "tpl-tool",
+          label: "Multitool",
+          count: 1,
+          isTool: true,
+          requiresFoundInRaid: false,
+          inStashCount: 1,
+          inActiveCraftCount: 1,
+        },
+      ],
+    };
+
+    function DrawerAndCraftHarness() {
+      const s = useAppStore();
+      return (
+        <div>
+          <CraftSuggestionsBadge suggestions={[unlockedSuggestion]} />
+          <TaskDetailDrawer taskId={s.route.task} taskIndex={taskIndex} statusMaps={statusMaps} />
+        </div>
+      );
+    }
+
+    const { container } = renderWithStore(
+      <DrawerAndCraftHarness />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+    act(() => appStore.openTaskDrawer("q-customs"));
+    expect(container.querySelector(".nrc-drawer")).not.toBeNull();
+
+    act(() => container.querySelector<HTMLButtonElement>(".nrc-craft-pill")!.click());
+    const popover = document.body.querySelector(".nrc-craft-popover");
+    expect(popover).not.toBeNull();
+    expect(popover?.textContent).not.toContain("Task Locked");
+
+    // Pressing Escape closes the craft popover while keeping TaskDetailDrawer open
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.body.querySelector(".nrc-craft-popover")).toBeNull();
+    expect(container.querySelector(".nrc-drawer")).not.toBeNull();
+    expect(appStore.getState().route.task).toBe("q-customs");
+
+    // Busy tool suggestion renders locked pill and Tool in Active Craft in popover
+    const busyMount = mountComponent(<CraftSuggestionsBadge suggestions={[busySuggestion]} />);
+    const busyBtn = busyMount.container.querySelector<HTMLButtonElement>(".nrc-craft-pill")!;
+    expect(busyBtn.classList.contains("is-locked")).toBe(true);
+    expect(busyBtn.textContent).not.toContain("Craft Now");
+    act(() => busyBtn.click());
+    const busyPopover = document.body.querySelector(".nrc-craft-popover");
+    expect(busyPopover?.textContent).toContain("Tool in Active Craft");
+    expect(busyPopover?.textContent).toContain("0 / 1");
+  });
+
+  it("renders sequential duplicate Gunsmith attachment & category stash tags (1/1 then 0/1) in TaskDetailContent", () => {
+    const baseM4Tpl = "tpl-m4a1";
+    const railTpl = "tpl-25-inch-rail";
+    const tacCatId = "cat-tactical-device";
+    const qGunsmith = makeTask({
+      taskId: "q-gs-dup",
+      title: "Gunsmith - Part 4",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-gs-dup",
+          conditionId: "c-gs-dup",
+          taskId: "q-gs-dup",
+          taskType: "WeaponAssembly",
+          conditionText: "Modify M4A1 with 2x rails and 2x tactical devices",
+          weaponAssembly: makeWeaponAssembly({
+            targetItemTpls: [baseM4Tpl],
+            targetItemLabels: ["M4A1"],
+            containsItemTpls: [railTpl, railTpl],
+            containsItemLabels: ["M-LOK 2.5 inch rail", "M-LOK 2.5 inch rail"],
+            requiredCategoryIds: [tacCatId, tacCatId],
+            requiredCategoryLabels: ["Tactical device", "Tactical device"],
+          }),
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qGunsmith]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-gs-dup", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const { container } = renderWithStore(
+      <TaskDetailContent
+        task={qGunsmith}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inventoryStacks: [
+          { templateId: baseM4Tpl, count: 1, foundInRaid: false },
+          { templateId: railTpl, count: 1, foundInRaid: false },
+        ],
+        categoryCounts: { [tacCatId]: { total: 1, fir: 0 } },
+      },
+      { reset: true }
+    );
+
+    const specTags = Array.from(
+      container.querySelectorAll(".nrc-gunsmith-specs .nrc-stash-tag"),
+      (el) => el.textContent?.trim()
+    );
+    expect(specTags).toContain("✓ M-LOK 2.5 inch rail (1/1)");
+    expect(specTags).toContain("· M-LOK 2.5 inch rail (0/1)");
+    expect(specTags).toContain("✓ Tactical device (1/1)");
+    expect(specTags).toContain("· Tactical device (0/1)");
+  });
+
+  it("renders rewards, start requirements, raid constraints, choice fork comparison, modded badge, and barter/locked TraderOffersBadge states", () => {
+    const barterTpl = "tpl-cordura";
+    const targetTpl = "tpl-mod-rail";
+    const qRich = makeTask({
+      taskId: "q-rich",
+      title: "Rich Briefing Task",
+      isModded: true,
+      minLevel: 12,
+      startRequirements: [
+        { kind: "Level", compareMethod: ">=", value: 12 },
+        { kind: "TraderLoyalty", traderId: TEST_TRADER_IDS.PRAPOR, compareMethod: ">=", value: 2 },
+      ],
+      rewards: [
+        { type: "Experience", label: "XP", amount: 12_500 },
+        { type: "Item", label: "Salewa", amount: 2 },
+        {
+          type: "TraderStanding",
+          label: "Prapor +0.04",
+          amount: null,
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          standingDelta: 0.04,
+        },
+        {
+          type: "OfferUnlock",
+          label: "BP 7.62x39",
+          amount: null,
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+        },
+      ],
+      failRules: [
+        {
+          rootConditionId: "fr-1",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "Complete",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-rival",
+          targetStatuses: [TaskStatus.Success],
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-rich-kill",
+          conditionId: "c-rich-kill",
+          taskId: "q-rich",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          taskType: "Kills",
+          conditionText: "Eliminate 5 PMCs at night",
+          requiredCount: 5,
+          raidConstraints: {
+            daytimeFrom: 22,
+            daytimeTo: 5,
+            weaponLabels: ["AKM"],
+            equipmentGroupLabels: [["Ushanka"]],
+            equipmentExclusiveGroupLabels: [["Body Armor"]],
+          },
+        }),
+      ],
+    });
+    const qRival = makeTask({
+      taskId: "q-rival",
+      title: "Rival Task",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      failRules: [
+        {
+          rootConditionId: "fr-2",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "Complete",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-rich",
+          targetStatuses: [TaskStatus.Success],
+        },
+      ],
+    });
+    const traderOffers: Record<string, TraderItemOfferDto[]> = {
+      [targetTpl]: [
+        {
+          assortId: "off-barter-locked",
+          itemTpl: targetTpl,
+          traderId: TEST_TRADER_IDS.PRAPOR,
+          traderName: "Prapor",
+          loyaltyLevel: 3,
+          requiredTaskId: "q-rival",
+          isBarter: true,
+          bundleItemTpl: "tpl-preset",
+          bundleItemLabel: "SOPMOD Preset",
+          costs: [{ templateId: barterTpl, label: "Cordura", count: 2, isCurrency: false }],
+        },
+        {
+          assortId: "off-cash-short",
+          itemTpl: targetTpl,
+          traderId: TEST_TRADER_IDS.THERAPIST,
+          traderName: "Therapist",
+          loyaltyLevel: 1,
+          isBarter: false,
+          costs: [
+            {
+              templateId: TEST_ITEM_TPLS.ROUBLES,
+              label: "Roubles",
+              count: 500_000,
+              isCurrency: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const { built: taskIndex, meta } = makeTestIndex([qRich, qRival], { meta: { traderOffers } });
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-rich", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-rival", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const traderStatusById = new Map([
+      [
+        TEST_TRADER_IDS.PRAPOR,
+        {
+          traderId: TEST_TRADER_IDS.PRAPOR,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+      [
+        TEST_TRADER_IDS.THERAPIST,
+        {
+          traderId: TEST_TRADER_IDS.THERAPIST,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const offers = evaluateTraderOffersForTpls([targetTpl], {
+      traderOffers,
+      taskIndex,
+      statusMaps,
+      traderStatusById,
+      inventoryStacks: [{ templateId: barterTpl, count: 1, foundInRaid: false }],
+      cashBalances: { rub: 10_000, usd: 0, eur: 0 },
+    });
+
+    const { container } = renderWithStore(
+      <div>
+        <TaskDetailContent
+          task={qRich}
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          onSelectTask={() => {}}
+        />
+        <TraderOffersBadge offers={offers} />
+      </div>,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        cashBalances: { rub: 10_000, usd: 0, eur: 0 },
+      },
+      { reset: true }
+    );
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("Rich Briefing Task");
+    expect(text).toContain("12,500");
+    expect(text).toContain("BP 7.62x39");
+    expect(text).toContain("AKM");
+    expect(text).toContain("Ushanka");
+    expect(text).toContain("Rival Task");
+    expect(text).toContain("Insufficient Cash");
+    expect(text).toContain("Needs LL3");
+    expect(text).toContain("Cordura");
+  });
+});

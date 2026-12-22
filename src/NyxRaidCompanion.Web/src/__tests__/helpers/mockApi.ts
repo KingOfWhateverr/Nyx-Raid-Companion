@@ -421,6 +421,10 @@ export function installMockRaidBoardApi(
             ...state.versions,
             profileId: nextProfileId,
           };
+          state.status = {
+            ...state.status,
+            profile: state.profile,
+          };
           const res: SetProfileResponseDto = {
             ok: true,
             profile: state.profile,

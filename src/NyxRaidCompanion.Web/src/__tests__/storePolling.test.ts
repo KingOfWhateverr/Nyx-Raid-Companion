@@ -2,11 +2,32 @@
 
 import { h, render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, fetchStoryIndex, fetchStoryStatus } from "../api/client";
 import { TopBar } from "../components/TopBar";
-import { parseSettingsBackupJson } from "../domain/settingsBackup";
-import { ALLOC_PRIORITY_KEY, BACKUP_SCHEMA, BACKUP_VERSION } from "../state/storageVersions";
-import { appStore, normalizeAllocationPriority } from "../state/store";
-import type { RaidBoardVersionsResponseDto } from "../types/api";
+import { buildSettingsBackupPayload, parseSettingsBackupJson } from "../domain/settingsBackup";
+import {
+  ALLOC_PRIORITY_KEY,
+  BACKUP_SCHEMA,
+  BACKUP_VERSION,
+  RECAP_FEED_PREFIX,
+  STORY_INDEX_CACHE_PREFIX,
+} from "../state/storageVersions";
+import { appStore, normalizeAllocationPriority, readCachedStoryIndex } from "../state/store";
+import type { RaidBoardVersionsResponseDto, StoryIndexResponseDto } from "../types/api";
+import {
+  makeStoryFixture,
+  makeTask,
+  makeTestIndex,
+  makeVersionsResponse,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
+import {
+  createDeferred,
+  installMockRaidBoardApi,
+  type MockApiRequestRecord,
+  jsonResponse as mockJsonResponse,
+} from "./helpers/mockApi";
+import { flushMicrotasks, waitForStoreCondition } from "./helpers/render";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 
@@ -351,7 +372,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     freshStoreMod.appStore.destroy();
   });
 
-  it("U-07: cold-boot /api/meta 503 index_unavailable_building enters warming phase and retries after 2s", async () => {
+  it("cold-boot /api/meta 503 index_unavailable_building enters warming phase and retries after 2s", async () => {
     let metaAttempts = 0;
     const versions = makeVersions();
     const statusRef = { value: "st-1" };
@@ -399,7 +420,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(metaAttempts).toBe(3);
   });
 
-  it("F-33 & U-29: settingsVersion change in pollTick re-fetches pins, notes, and visibility", async () => {
+  it("settingsVersion change in pollTick re-fetches pins, notes, and visibility", async () => {
     const statusRef = { value: "st-1" };
     let currentVersions = makeVersions({ settingsVersion: "set-1" });
     let serverPins = ["q-initial"];
@@ -457,7 +478,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(appStore.getState().taskNotes["q-initial"]).toBe("Updated from other tab");
   });
 
-  it("F-05 & F-19: pin write rejection rolls back optimistic Set and note write waits for 200 OK", async () => {
+  it("pin write rejection rolls back optimistic Set and note write waits for 200 OK", async () => {
     const statusRef = { value: "st-1" };
     const versions = makeVersions();
     let failPinPost = false;
@@ -524,7 +545,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(appStore.getState().taskNotes["q-1"]).toBe("Persisted note");
   });
 
-  it("F-45 & U-19: pre-PMC mode blocks pin/note writes and sets discoveredProfileBannerNickname when first PMC appears", async () => {
+  it("pre-PMC mode blocks pin/note writes and sets discoveredProfileBannerNickname when first PMC appears", async () => {
     const statusRef = { value: "" };
     let hasPmc = false;
     const fetchSpy = createMockFetch(
@@ -588,7 +609,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(appStore.getState().discoveredProfileBannerNickname).toBeNull();
   });
 
-  it("F-01 & F-46: backup import preserves existing notes when notes field is omitted and rejects >500 notes", async () => {
+  it("backup import preserves existing notes when notes field is omitted and rejects >500 notes", async () => {
     const oversizedNotes: Record<string, string> = {};
     for (let i = 0; i < 501; i++) {
       oversizedNotes[`q-${i}`] = `note ${i}`;
@@ -661,7 +682,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual(["q-imported"]);
   });
 
-  it("U-02: openTaskDrawer/closeTaskDrawer uses history.back() when opened in-app and replaceState when deep-linked", async () => {
+  it("openTaskDrawer/closeTaskDrawer uses history.back() when opened in-app and replaceState when deep-linked", async () => {
     const backSpy = vi.spyOn(window.history, "back").mockImplementation(() => {
       window.history.replaceState(null, "", "/raidboard?view=raid-prep");
       window.dispatchEvent(new PopStateEvent("popstate"));
@@ -688,7 +709,7 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     expect(appStore.getState().route.task).toBeNull();
   });
 
-  it("F-08: automatic 3.5s polling stays alive when triggerIndexRebuild finishes while a pollTick is in-flight", async () => {
+  it("automatic 3.5s polling stays alive when triggerIndexRebuild finishes while a pollTick is in-flight", async () => {
     const statusRef = { value: "st-1" };
     let holdNextVersions = false;
     let resolveVersions: ((res: Response) => void) | null = null;
@@ -745,5 +766,637 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
     await vi.advanceTimersByTimeAsync(3500);
     const calledUrls = fetchSpy.mock.calls.map((c) => String(c[0]));
     expect(calledUrls).toContain("/raidboard/api/versions?profileId=pmc-poll-1");
+  });
+});
+
+describe("Store concurrency, rollback, caching & active raid navigation", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 22, 12, 0, 0));
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/raidboard?view=raid-prep");
+    appStore.resetForTest();
+  });
+
+  afterEach(() => {
+    appStore.destroy();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  async function startReady(): Promise<void> {
+    const readyPromise = waitForStoreCondition((s) => s.bootPhase === "ready");
+    appStore.start();
+    await readyPromise;
+  }
+
+  it("exhausts rebuild polling retries cleanly (sets syncHealth='retrying', resumes normal polling) and stops on unexpected Idle state", async () => {
+    let rebuildMode: "fail" | "idle" = "fail";
+    let rebuildStatusCalls = 0;
+
+    const api = installMockRaidBoardApi({
+      routes: {
+        "POST admin/rebuild": {
+          ok: true,
+          started: true,
+          state: { state: "Building", startedUtc: null, completedUtc: null, lastError: null },
+        },
+        "GET admin/rebuild/status": () => {
+          rebuildStatusCalls++;
+          if (rebuildMode === "fail") {
+            return { status: 500, body: { ok: false, error: "server_unavailable" } };
+          }
+          return {
+            ok: true,
+            state: { state: "Idle", startedUtc: null, completedUtc: null, lastError: null },
+          };
+        },
+      },
+    });
+
+    await startReady();
+    expect(appStore.getState().syncHealth).toBe("live");
+
+    await appStore.triggerIndexRebuild();
+    expect(appStore.getState().syncHealth).toBe("live");
+
+    await vi.advanceTimersByTimeAsync(700);
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(1500);
+    }
+    await flushMicrotasks(12);
+
+    expect(rebuildStatusCalls).toBe(7);
+    expect(appStore.getState().syncHealth).toBe("retrying");
+
+    api.clearRequests();
+    await vi.advanceTimersByTimeAsync(5000);
+    await flushMicrotasks(12);
+    expect(api.requests.some((r) => r.routeKey === "versions")).toBe(true);
+    expect(appStore.getState().syncHealth).toBe("live");
+
+    rebuildMode = "idle";
+    rebuildStatusCalls = 0;
+    await appStore.triggerIndexRebuild();
+    await vi.advanceTimersByTimeAsync(700);
+    await flushMicrotasks(12);
+    expect(rebuildStatusCalls).toBe(1);
+
+    api.clearRequests();
+    await vi.advanceTimersByTimeAsync(3500);
+    await flushMicrotasks(12);
+    expect(api.requests.some((r) => r.routeKey === "admin/rebuild/status")).toBe(false);
+    expect(api.requests.some((r) => r.routeKey === "versions")).toBe(true);
+  });
+
+  it("prevents in-flight pollTick from overwriting selectLocale/saveTaskVisibility and preserves cached versions on failed selectLocale", async () => {
+    let failLocalePost = false;
+    let versionsDeferred = createDeferred<Response>();
+    let holdNextVersions = false;
+
+    const api = installMockRaidBoardApi({
+      state: {
+        localeSettings: {
+          ok: true,
+          currentLocaleCode: "en",
+          availableLocaleCodes: ["en", "de"],
+          enabledLocaleCodes: ["en", "de"],
+        },
+      },
+      routes: {
+        "GET versions": () => {
+          if (holdNextVersions) {
+            holdNextVersions = false;
+            versionsDeferred = createDeferred<Response>();
+            return versionsDeferred.promise;
+          }
+          return api.state.versions;
+        },
+        "POST settings/locale": (req: MockApiRequestRecord) => {
+          if (failLocalePost) {
+            failLocalePost = false;
+            return { status: 500, body: { ok: false, error: "locale_failed" } };
+          }
+          const body = req.body as { localeCode: string };
+          api.state.localeSettings = {
+            ...api.state.localeSettings,
+            currentLocaleCode: body.localeCode,
+          };
+          return { ok: true, localeCode: body.localeCode, kicked: false };
+        },
+        "POST settings/task-visibility": (req: MockApiRequestRecord) => {
+          const body = req.body as Record<string, unknown>;
+          api.state.taskVisibility = {
+            ...api.state.taskVisibility,
+            showArenaTasks: Boolean(body.showArenaTasks ?? true),
+          };
+          return { ok: true, kicked: false, settings: api.state.taskVisibility };
+        },
+      },
+    });
+
+    await startReady();
+    const initialVersions = {
+      status: appStore.getState().statusVersion,
+      items: appStore.getState().itemsVersion,
+      hideout: appStore.getState().hideoutVersion,
+      skills: appStore.getState().skillsVersion,
+      achievements: appStore.getState().achievementsVersion,
+    };
+
+    // Failed selectLocale must NOT wipe cached version strings
+    failLocalePost = true;
+    await expect(appStore.selectLocale("de")).rejects.toThrow();
+    expect(appStore.getState().localeSettings?.currentLocaleCode).toBe("en");
+    expect(appStore.getState().statusVersion).toBe(initialVersions.status);
+    expect(appStore.getState().itemsVersion).toBe(initialVersions.items);
+    expect(appStore.getState().hideoutVersion).toBe(initialVersions.hideout);
+    expect(appStore.getState().skillsVersion).toBe(initialVersions.skills);
+    expect(appStore.getState().achievementsVersion).toBe(initialVersions.achievements);
+
+    // Stale pollTick must not overwrite saveTaskVisibility
+    holdNextVersions = true;
+    const stalePoll = appStore.pollTick(false);
+    await flushMicrotasks();
+
+    await appStore.saveTaskVisibility({ showArenaTasks: false });
+    expect(appStore.getState().taskVisibility?.showArenaTasks).toBe(false);
+
+    versionsDeferred.resolve(
+      mockJsonResponse(makeVersionsResponse({ settingsVersion: "set-stale-2" }))
+    );
+    await stalePoll;
+    expect(appStore.getState().taskVisibility?.showArenaTasks).toBe(false);
+
+    // Stale pollTick must not overwrite selectLocale
+    holdNextVersions = true;
+    const staleLocalePoll = appStore.pollTick(false);
+    await flushMicrotasks();
+
+    await appStore.selectLocale("de");
+    expect(appStore.getState().localeSettings?.currentLocaleCode).toBe("de");
+
+    versionsDeferred.resolve(mockJsonResponse(makeVersionsResponse({ indexVersion: "idx-old" })));
+    await staleLocalePoll;
+    expect(appStore.getState().localeSettings?.currentLocaleCode).toBe("de");
+  });
+
+  it("rolls back rapid profile switch failure to committed profile A, clears prior profile state mid-flight, keeps polling alive, and ignores stale catalog metadata", async () => {
+    const { index, meta } = makeTestIndex([makeTask({ taskId: "q-valid", title: "Debut" })]);
+    const profiles = [
+      { profileId: "pmc-a", nickname: "Alpha", side: "Usec", level: 15, experience: 120_000 },
+      { profileId: "pmc-b", nickname: "Bravo", side: "Bear", level: 22, experience: 200_000 },
+      { profileId: "pmc-c", nickname: "Charlie", side: "Usec", level: 30, experience: 300_000 },
+    ];
+    let setProfileBDeferred: ReturnType<typeof createDeferred<Response>> | null = null;
+    let holdNextMetaForA = false;
+    let metaForADeferred: ReturnType<typeof createDeferred<Response>> | null = null;
+    let currentVersions = makeVersionsResponse({
+      profileId: "pmc-a",
+      indexVersion: meta.indexVersion,
+    });
+
+    const api = installMockRaidBoardApi({
+      state: {
+        profile: profiles[0],
+        meta,
+        index,
+        versions: currentVersions,
+        profiles: { selectedProfileId: "pmc-a", profiles },
+        pins: {
+          ok: true,
+          profileId: "pmc-a",
+          initialized: true,
+          pinnedTaskIds: ["q-alpha-1"],
+          pinnedHideoutTargets: [],
+          pinnedCraftIds: [],
+          pinnedItemTpls: [],
+        },
+      },
+      routes: {
+        "GET versions": () => currentVersions,
+        "GET items": (req: MockApiRequestRecord) => {
+          const pid = req.searchParams.get("profileId") || "pmc-a";
+          return {
+            ...api.state.items,
+            itemsVersion: `it-${pid}`,
+            profile: profiles.find((p) => p.profileId === pid) ?? profiles[0],
+            items:
+              pid === "pmc-a"
+                ? [{ templateId: "tpl-alpha-secret", count: 7, foundInRaid: true }]
+                : [{ templateId: "tpl-bravo-only", count: 1, foundInRaid: false }],
+          };
+        },
+        "GET status": (req: MockApiRequestRecord) => {
+          const pid = req.searchParams.get("profileId") || "pmc-a";
+          return {
+            ...api.state.status,
+            statusVersion: `st-${pid}`,
+            profile: profiles.find((p) => p.profileId === pid) ?? profiles[0],
+          };
+        },
+        "GET meta": (req: MockApiRequestRecord) => {
+          if (holdNextMetaForA && req.searchParams.get("profileId") === "pmc-a") {
+            holdNextMetaForA = false;
+            metaForADeferred = createDeferred<Response>();
+            return metaForADeferred.promise;
+          }
+          return meta;
+        },
+        "POST settings/profile": (req: MockApiRequestRecord) => {
+          const body = req.body as { profileId: string };
+          if (body.profileId === "pmc-b") {
+            setProfileBDeferred = createDeferred<Response>();
+            return setProfileBDeferred.promise;
+          }
+          if (body.profileId === "pmc-c") {
+            return { status: 500, body: { ok: false, error: "profile_not_found" } };
+          }
+          return { ok: true, profile: profiles[0] };
+        },
+      },
+    });
+
+    // Stale ?task=nonexistent-task param is sanitized on boot
+    window.history.replaceState(null, "", "/raidboard?view=raid-prep&task=nonexistent-task");
+    await startReady();
+    expect(appStore.getState().route.task).toBeNull();
+    expect(appStore.getState().activeProfile?.profileId).toBe("pmc-a");
+    expect(appStore.getState().pinnedTaskIds.has("q-alpha-1")).toBe(true);
+    expect(appStore.getState().inventoryStacks[0]?.templateId).toBe("tpl-alpha-secret");
+
+    appStore.openStoryChapter("tour");
+    appStore.openOperationalTask(TEST_TRADER_IDS.PRAPOR, "op-1");
+
+    // Start switching to B -> clears private profile data & contextual route immediately
+    const switchB = appStore.selectProfile("pmc-b");
+    await flushMicrotasks();
+    expect(appStore.getState().activeProfile).toBeNull();
+    expect(appStore.getState().inventoryStacks).toEqual([]);
+    expect(appStore.getState().route.chapter).toBeNull();
+    expect(appStore.getState().selectedOperationalTaskId).toBeNull();
+
+    // Immediately attempt switch to C which fails -> rolls back to committed profile A
+    await appStore.selectProfile("pmc-c");
+    expect(appStore.getState().activeProfile?.profileId).toBe("pmc-a");
+    expect(appStore.getState().selectedProfileId).toBe("pmc-a");
+    expect(appStore.getState().pinnedTaskIds.has("q-alpha-1")).toBe(true);
+    expect(appStore.getState().syncHealth).toBe("retrying");
+
+    // Late resolution of old B request is ignored
+    setProfileBDeferred!.resolve(mockJsonResponse({ ok: true, profile: profiles[1] }));
+    await switchB;
+    expect(appStore.getState().activeProfile?.profileId).toBe("pmc-a");
+
+    // Trigger stale refreshIndexOnly for pmc-a via pollTick with bumped indexVersion, then switch to pmc-b
+    holdNextMetaForA = true;
+    currentVersions = makeVersionsResponse({
+      profileId: "pmc-a",
+      indexVersion: "idx-trigger-stale",
+    });
+    const stalePoll = appStore.pollTick(false);
+    await flushMicrotasks(8);
+    expect(metaForADeferred).not.toBeNull();
+
+    currentVersions = makeVersionsResponse({ profileId: "pmc-b", indexVersion: meta.indexVersion });
+    const switchB2 = appStore.selectProfile("pmc-b");
+    await flushMicrotasks();
+    setProfileBDeferred!.resolve(mockJsonResponse({ ok: true, profile: profiles[1] }));
+    await switchB2;
+    expect(appStore.getState().activeProfile?.profileId).toBe("pmc-b");
+    expect(appStore.getState().inventoryStacks[0]?.templateId).toBe("tpl-bravo-only");
+
+    // Resolving stale pmc-a meta with distinct indexVersion must NOT commit onto pmc-b
+    metaForADeferred!.resolve(mockJsonResponse({ ...meta, indexVersion: "idx-stale-from-a" }));
+    await stalePoll;
+    expect(appStore.getState().meta?.indexVersion).toBe(meta.indexVersion);
+
+    // 3.5s automatic polling remains armed for pmc-b
+    api.clearRequests();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(
+      api.requests.some((r) => r.url.includes("/raidboard/api/versions?profileId=pmc-b"))
+    ).toBe(true);
+  });
+
+  it("rolls back raidPrepPinnedOnly on pin clear failure, resyncs pins via pinsNeedsRetry, rejects 409 note cap, ignores legacy localStorage, and aborts delayed backup import on profile switch", async () => {
+    let failTaskPinPost = false;
+    let noteCapExceeded = false;
+    const profiles = [
+      { profileId: "pmc-a", nickname: "Alpha", side: "Usec", level: 12, experience: 80_000 },
+      { profileId: "pmc-b", nickname: "Bravo", side: "Bear", level: 15, experience: 100_000 },
+    ];
+
+    window.localStorage.setItem("nrc:pins:v2:pmc-a", JSON.stringify(["q-stale-local"]));
+    window.localStorage.setItem(
+      "nrc:notes:v1:pmc-a",
+      JSON.stringify({ "q-note-1": "Stale deleted local note" })
+    );
+
+    const api = installMockRaidBoardApi({
+      state: {
+        profile: profiles[0],
+        profiles: { selectedProfileId: "pmc-a", profiles },
+        pins: {
+          ok: true,
+          profileId: "pmc-a",
+          initialized: true,
+          pinnedTaskIds: ["q-alpha-1"],
+          pinnedHideoutTargets: [],
+          pinnedCraftIds: [],
+          pinnedItemTpls: [],
+        },
+      },
+      routes: {
+        "POST settings/pins": (req: MockApiRequestRecord) => {
+          const body = req.body as {
+            pinnedTaskIds?: string[];
+            pinnedHideoutTargets?: string[];
+          };
+          if (body.pinnedTaskIds !== undefined && failTaskPinPost) {
+            return { status: 500, body: { ok: false, error: "disk_error" } };
+          }
+          if (body.pinnedTaskIds !== undefined) {
+            api.state.pins = { ...api.state.pins, pinnedTaskIds: body.pinnedTaskIds };
+          }
+          if (body.pinnedHideoutTargets !== undefined) {
+            api.state.pins = { ...api.state.pins, pinnedHideoutTargets: body.pinnedHideoutTargets };
+          }
+          return api.state.pins;
+        },
+        "POST settings/notes": (req: MockApiRequestRecord) => {
+          if (noteCapExceeded) {
+            return { status: 409, body: { ok: false, error: "note_limit_reached" } };
+          }
+          const body = req.body as {
+            taskId?: string;
+            note?: string;
+            notes?: Record<string, string>;
+          };
+          const nextNotes =
+            body.notes ??
+            (body.taskId && body.note?.trim() ? { [body.taskId]: body.note.trim() } : {});
+          api.state.notes = {
+            ok: true,
+            profileId: api.state.profile.profileId,
+            initialized: true,
+            notes: nextNotes,
+          };
+          return api.state.notes;
+        },
+      },
+    });
+
+    await startReady();
+
+    // Server-authoritative pins/notes ignore legacy localStorage
+    expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual(["q-alpha-1"]);
+    expect(appStore.getState().taskNotes).toEqual({});
+
+    // raidPrepPinnedOnly rolls back on clearPinnedTasks failure
+    appStore.setRaidPrepPinnedOnly(true);
+    failTaskPinPost = true;
+    appStore.clearPinnedTasks();
+    expect(appStore.getState().raidPrepPinnedOnly).toBe(false);
+    await flushMicrotasks(12);
+    expect(appStore.getState().raidPrepPinnedOnly).toBe(true);
+    expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual(["q-alpha-1"]);
+    expect(appStore.getState().syncHealth).toBe("retrying");
+
+    // Overlapping cross-domain pin failure sets pinsNeedsRetry and next pollTick resyncs
+    appStore.togglePinnedTask("q-unsaved-phantom");
+    appStore.togglePinHideout(10, 1);
+    await flushMicrotasks(12);
+    expect(appStore.getState().pinnedHideoutTargets.has("10:1")).toBe(true);
+
+    await appStore.pollTick(false);
+    expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual(["q-alpha-1"]);
+    expect(appStore.getState().pinnedHideoutTargets.has("10:1")).toBe(true);
+    expect(appStore.getState().syncHealth).toBe("live");
+    failTaskPinPost = false;
+
+    // 409 note_limit_reached rejects and rolls back optimistic note
+    noteCapExceeded = true;
+    const capRes = await appStore.setTaskNote("q-note-1", "501st note");
+    expect(capRes).toEqual({ ok: false, error: "note_limit_reached" });
+    expect(appStore.getState().taskNotes["q-note-1"]).toBeUndefined();
+    noteCapExceeded = false;
+
+    // Delayed backup import started on pmc-a aborts if profile switches to pmc-b mid-read
+    const fileTextDeferred = createDeferred<string>();
+    const delayedFile = { text: () => fileTextDeferred.promise } as unknown as File;
+    const importPromise = appStore.importSettingsBackup(delayedFile);
+    await appStore.selectProfile("pmc-b");
+    fileTextDeferred.resolve(
+      JSON.stringify(
+        buildSettingsBackupPayload({
+          selectedProfileId: "pmc-a",
+          pinnedTaskIds: ["q-leaked"],
+          pinnedHideoutTargets: [],
+          pinnedCraftIds: [],
+          allocationPriority: "tasks_first",
+          includeRepeatablesInItems: true,
+          taskNotes: { "q-leaked": "Alpha private note" },
+        })
+      )
+    );
+    await importPromise;
+    expect(appStore.getState().selectedProfileId).toBe("pmc-b");
+    expect(appStore.getState().pinnedTaskIds.has("q-leaked")).toBe(false);
+    expect(appStore.getState().taskNotes["q-leaked"]).toBeUndefined();
+  });
+
+  it("caches storyIndex in sessionStorage and rejects corrupt payloads missing required sections", () => {
+    const version = "story-cache-v1";
+    const key = `${STORY_INDEX_CACHE_PREFIX}${version}`;
+    const valid: StoryIndexResponseDto = makeStoryFixture({
+      storyIndex: { storyIndexVersion: version },
+    }).storyIndex;
+
+    window.sessionStorage.setItem(key, JSON.stringify(valid));
+    expect(readCachedStoryIndex(version)).toEqual(valid);
+
+    window.sessionStorage.clear();
+    window.localStorage.setItem(key, JSON.stringify(valid));
+    expect(readCachedStoryIndex(version)).toBeNull();
+    window.localStorage.clear();
+
+    const corruptPayloads: unknown[] = [
+      { ...valid, evidenceCatalog: { minorItems: [] } },
+      (({ tapes: _t, ...rest }) => rest)(valid),
+      (({ advisories: _a, ...rest }) => rest)(valid),
+      (({ decisionForks: _d, ...rest }) => rest)(valid),
+    ];
+    for (const payload of corruptPayloads) {
+      window.sessionStorage.setItem(key, JSON.stringify(payload));
+      expect(readCachedStoryIndex(version)).toBeNull();
+      expect(window.sessionStorage.getItem(key)).toBeNull();
+    }
+  });
+
+  it("applies storySpoilerMode on successful backup import and aborts cleanly without committing on server failure", async () => {
+    let failPinsSave = true;
+    installMockRaidBoardApi({
+      routes: {
+        "POST settings/pins": (req: MockApiRequestRecord) => {
+          if (failPinsSave) {
+            return { status: 500, body: { ok: false, error: "save_error" } };
+          }
+          const body = req.body as { pinnedTaskIds?: string[] };
+          return {
+            ok: true,
+            profileId: "pmc-test-1",
+            pinnedTaskIds: body.pinnedTaskIds ?? [],
+            pinnedHideoutTargets: [],
+            pinnedCraftIds: [],
+          };
+        },
+      },
+    });
+
+    await startReady();
+    appStore.setStorySpoilerMode("progressive");
+
+    const backup = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-test-1",
+      pinnedTaskIds: ["q-1"],
+      pinnedHideoutTargets: [],
+      pinnedCraftIds: [],
+      allocationPriority: "hideout_first",
+      includeRepeatablesInItems: false,
+      storySpoilerMode: "full",
+      taskNotes: { "q-1": "Bring key" },
+    });
+
+    const failed = await appStore.importSettingsBackup(backup, "pmc-test-1");
+    expect(failed).toEqual({ ok: false, error: "save_failed" });
+    expect(appStore.getState().syncHealth).toBe("retrying");
+    expect(appStore.getState().pinnedTaskIds.has("q-1")).toBe(false);
+    expect(appStore.getState().storySpoilerMode).toBe("progressive");
+
+    failPinsSave = false;
+    const ok = await appStore.importSettingsBackup(backup, "pmc-test-1");
+    expect(ok.ok).toBe(true);
+    expect(appStore.getState().storySpoilerMode).toBe("full");
+    expect(appStore.getState().pinnedTaskIds.has("q-1")).toBe(true);
+  });
+
+  it("propagates Story 503 as ApiError, refreshes /api/meta on storyIndexVersion bump, normalizes ?map=Customs, and cleans corrupt recap JSON", async () => {
+    const spy503 = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(mockJsonResponse({ ok: false, error: "index_unavailable_building" }, 503));
+    await expect(fetchStoryIndex("pmc-test-1")).rejects.toBeInstanceOf(ApiError);
+    await expect(fetchStoryStatus("pmc-test-1")).rejects.toBeInstanceOf(ApiError);
+    spy503.mockRestore();
+
+    window.history.replaceState(null, "", "/raidboard?view=raid-prep&map=Customs");
+    window.localStorage.setItem(`${RECAP_FEED_PREFIX}pmc-test-1`, "{corrupt-json");
+
+    const api = installMockRaidBoardApi();
+    await startReady();
+    expect(appStore.getState().route.map).toBe("bigmap");
+    expect(appStore.getState().storyIndexVersion).toBe("story-idx-1");
+    expect(window.localStorage.getItem(`${RECAP_FEED_PREFIX}pmc-test-1`)).toBeNull();
+
+    api.clearRequests();
+    api.state.storyIndex = makeStoryFixture({
+      storyIndex: { storyIndexVersion: "story-idx-2" },
+    }).storyIndex;
+    api.state.versions = { ...api.state.versions, storyIndexVersion: "story-idx-2" };
+    await appStore.pollTick(false);
+    expect(api.requests.some((r) => r.routeKey === "story/index")).toBe(true);
+    expect(api.requests.some((r) => r.routeKey === "meta")).toBe(true);
+    expect(appStore.getState().storyIndexVersion).toBe("story-idx-2");
+  });
+
+  it("skips pins/notes on zero-profile boot, recovers automatically from bootPhase='error', clears activeProfile on failing poll profileChanged, and handles active raid jump/auto-switch", async () => {
+    let failMetaOnce = true;
+    const api = installMockRaidBoardApi({
+      state: {
+        profiles: { selectedProfileId: "", profiles: [] },
+        status: {
+          apiVersion: "2.0.0",
+          indexVersion: "idx-test-1",
+          statusVersion: "",
+          generatedAtUtc: "2026-01-01T00:00:00Z",
+          stats: {
+            taskCount: 0,
+            objectiveCount: 0,
+            completeObjectiveCount: 0,
+            inProgressObjectiveCount: 0,
+            unknownObjectiveCount: 0,
+          },
+          profile: { profileId: "", nickname: "", side: "", level: 0 },
+          traders: [],
+          tasks: [],
+          repeatableTasks: [],
+        },
+      },
+      routes: {
+        "GET meta": () => {
+          if (failMetaOnce) {
+            failMetaOnce = false;
+            return { status: 500, body: { ok: false, error: "internal_error" } };
+          }
+          return api.state.meta;
+        },
+      },
+    });
+
+    const errPromise = waitForStoreCondition((s) => s.bootPhase === "error");
+    appStore.start();
+    await errPromise;
+    expect(appStore.getState().bootPhase).toBe("error");
+
+    api.clearRequests();
+    const readyPromise = waitForStoreCondition((s) => s.bootPhase === "ready");
+    await vi.advanceTimersByTimeAsync(5000);
+    await readyPromise;
+    expect(api.requests.some((r) => r.routeKey === "settings/pins")).toBe(false);
+    expect(api.requests.some((r) => r.routeKey === "settings/notes")).toBe(false);
+
+    // Poll-detected profileChanged with failing /api/status clears activeProfile to null
+    appStore.applyTestState({
+      selectedProfileId: "pmc-a",
+      activeProfile: { profileId: "pmc-a", nickname: "Alpha", side: "Usec", level: 10 },
+    });
+    api.state.versions = { ...api.state.versions, profileId: "pmc-b", statusVersion: "st-pmc-b" };
+    api.setRoute("GET status", (req: MockApiRequestRecord) =>
+      req.searchParams.get("profileId") === "pmc-b"
+        ? { status: 500, body: { ok: false, error: "status_unavailable" } }
+        : api.state.status
+    );
+    await appStore.pollTick(false);
+    expect(appStore.getState().activeProfile).toBeNull();
+    expect(appStore.getState().syncHealth).toBe("retrying");
+
+    // Active raid navigation normalizes sandbox_high -> sandbox and respects autoFocusRaidMap
+    const initialRoute = appStore.getState().route;
+    appStore.applyTestState({
+      inRaid: true,
+      inRaidLocation: "sandbox_high",
+      inRaidCharacter: "scav",
+      autoFocusRaidMap: false,
+    });
+    expect(appStore.getState().route).toEqual(initialRoute);
+
+    appStore.jumpToActiveRaid();
+    expect(appStore.getState()).toMatchObject({
+      route: { view: "raid-prep", map: "sandbox" },
+      raidPrepMode: "scav",
+    });
+
+    appStore.applyTestState({
+      inRaid: false,
+      autoFocusRaidMap: true,
+      raidPrepMode: "pmc",
+      route: initialRoute,
+    });
+    appStore.applyTestState({ inRaid: true });
+    expect(appStore.getState().raidPrepMode).toBe("scav");
+    appStore.setRaidPrepMode("pmc");
+    appStore.applyTestState({ inRaid: true });
+    expect(appStore.getState().raidPrepMode).toBe("pmc");
   });
 });

@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import {
+  BACKUP_SCHEMA,
+  BACKUP_VERSION,
+  buildSettingsBackupPayload,
+  MAX_BACKUP_PINS_PER_LIST,
+  parseSettingsBackupJson,
+} from "../domain/settingsBackup";
+
+const EXPORTED_AT = "2026-12-20T12:00:00.000Z";
+
+describe("settingsBackup schema & compatibility", () => {
+  it("round-trips normalized pins, item pins, notes, preferences, autoFocusRaidMap, storySpoilerMode, and taskVisibility", () => {
+    const built = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-1",
+      activeProfile: { profileId: "pmc-1", nickname: "BearOps" },
+      pinnedTaskIds: new Set([" q-1 ", "Q-1", "q-2"]),
+      pinnedHideoutTargets: new Set([" 10 : 2 ", "10:02", "invalid", "5:0", "3:1"]),
+      pinnedCraftIds: [" craft-a ", "CRAFT-A", "craft-b"],
+      pinnedItemTpls: new Set([" knife-tpl ", "KNIFE-TPL", "", "marker-tpl"]),
+      allocationPriority: "hideout_first",
+      includeRepeatablesInItems: false,
+      autoFocusRaidMap: true,
+      storySpoilerMode: "full",
+      exportedAtUtc: EXPORTED_AT,
+      taskVisibility: {
+        christmasMode: "show",
+        halloweenMode: "hide",
+        mortarStrikesMode: "auto",
+        otherEventsMode: "auto",
+        showArenaTasks: false,
+      },
+      taskNotes: {
+        "q-1": "Bring Dorm 206 key  ",
+        "q-blank": "   ",
+      },
+    });
+
+    expect(built.schema).toBe(BACKUP_SCHEMA);
+    expect(built.version).toBe(BACKUP_VERSION);
+    expect(built.profileId).toBe("pmc-1");
+    expect(built.profileNickname).toBe("BearOps");
+    expect(built.pins).toEqual({
+      pinnedTaskIds: ["q-1", "q-2"],
+      pinnedHideoutTargets: ["10:2", "3:1"],
+      pinnedCraftIds: ["craft-a", "craft-b"],
+      pinnedItemTpls: ["knife-tpl", "marker-tpl"],
+    });
+    expect(built.preferences).toEqual({
+      allocationPriority: "hideout_first",
+      includeRepeatablesInItems: false,
+      autoFocusRaidMap: true,
+      storySpoilerMode: "full",
+    });
+    expect(built.notes).toEqual({ "q-1": "Bring Dorm 206 key" });
+    expect(built.taskVisibility).toEqual({
+      christmasMode: "show",
+      halloweenMode: "hide",
+      mortarStrikesMode: "auto",
+      otherEventsMode: "auto",
+      showArenaTasks: false,
+    });
+
+    const parsed = parseSettingsBackupJson(JSON.stringify(built));
+    expect(parsed).toEqual({ ok: true, data: built });
+  });
+
+  it("emits explicit empty notes object when exporting with zero notes", () => {
+    const emptyNotesBackup = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-a",
+      activeProfile: { profileId: "pmc-a", nickname: "Alpha" },
+      pinnedTaskIds: new Set(),
+      pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: [],
+      allocationPriority: "tasks_first",
+      includeRepeatablesInItems: true,
+      taskVisibility: null,
+      taskNotes: {},
+      exportedAtUtc: EXPORTED_AT,
+    });
+    expect(emptyNotesBackup.notes).toEqual({});
+  });
+
+  it("accepts backward-compatible v1 backups omitting optional fields (pinnedItemTpls, storySpoilerMode, autoFocusRaidMap)", () => {
+    const legacyV1 = {
+      schema: BACKUP_SCHEMA,
+      version: BACKUP_VERSION,
+      exportedAtUtc: EXPORTED_AT,
+      profileId: "pmc-legacy",
+      pins: {
+        pinnedTaskIds: ["task-a"],
+        pinnedHideoutTargets: ["0:2"],
+        pinnedCraftIds: ["craft-a"],
+      },
+      preferences: {
+        allocationPriority: "tasks_first" as const,
+        includeRepeatablesInItems: false,
+      },
+    };
+
+    const parsed = parseSettingsBackupJson(JSON.stringify(legacyV1));
+    expect(parsed).toStrictEqual({ ok: true, data: legacyV1 });
+    if (parsed.ok) {
+      expect(parsed.data.preferences.storySpoilerMode).toBeUndefined();
+      expect(parsed.data.pins.pinnedItemTpls).toBeUndefined();
+    }
+  });
+
+  it("rejects invalid JSON, unsupported schema/version, legacy pre-release keys, and malformed fields", () => {
+    const valid = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-1",
+      pinnedTaskIds: ["q-1"],
+      pinnedHideoutTargets: ["10:2"],
+      pinnedCraftIds: ["c-1"],
+      allocationPriority: "tasks_first",
+      includeRepeatablesInItems: true,
+      exportedAtUtc: EXPORTED_AT,
+    });
+
+    expect(parseSettingsBackupJson("{not-json")).toEqual({ ok: false, error: "invalid_json" });
+    expect(parseSettingsBackupJson("[]")).toEqual({ ok: false, error: "invalid_payload" });
+
+    expect(parseSettingsBackupJson(JSON.stringify({ ...valid, schema: "wrong-schema" }))).toEqual({
+      ok: false,
+      error: "unsupported_schema",
+    });
+
+    for (const badVersion of [2, 3, "1"]) {
+      expect(parseSettingsBackupJson(JSON.stringify({ ...valid, version: badVersion }))).toEqual({
+        ok: false,
+        error: "unsupported_version",
+      });
+    }
+
+    const { pins: _pins, ...missingPins } = valid;
+    expect(parseSettingsBackupJson(JSON.stringify(missingPins))).toEqual({
+      ok: false,
+      error: "invalid_payload",
+    });
+
+    const { preferences: _prefs, ...missingPrefs } = valid;
+    expect(parseSettingsBackupJson(JSON.stringify(missingPrefs))).toEqual({
+      ok: false,
+      error: "invalid_payload",
+    });
+
+    const invalidPayloads: unknown[] = [
+      { ...valid, pins: { ...valid.pins, pinnedTaskIds: ["q-1", 42] } },
+      { ...valid, preferences: { ...valid.preferences, allocationPriority: "invalid" } },
+      { ...valid, preferences: { ...valid.preferences, includeRepeatablesInItems: "yes" } },
+      { ...valid, preferences: { ...valid.preferences, storySpoilerMode: "spoil_everything" } },
+      { ...valid, taskVisibility: { christmasMode: "invalid-mode" } },
+      { ...valid, notes: { q1: 123 } },
+      // Legacy pre-release keys (pinnedQuestIds / quests_first) are rejected without migration shims
+      {
+        schema: BACKUP_SCHEMA,
+        version: BACKUP_VERSION,
+        exportedAtUtc: EXPORTED_AT,
+        profileId: "pmc-1",
+        pins: { pinnedQuestIds: ["q-debut"], pinnedHideoutTargets: ["1:2"], pinnedCraftIds: [] },
+        preferences: { allocationPriority: "quests_first", includeRepeatablesInItems: false },
+      },
+    ];
+
+    for (const bad of invalidPayloads) {
+      expect(parseSettingsBackupJson(JSON.stringify(bad))).toEqual({
+        ok: false,
+        error: "invalid_payload",
+      });
+    }
+  });
+
+  it("deduplicates, normalizes, and caps pin arrays at MAX_BACKUP_PINS_PER_LIST", () => {
+    const manyTasks = Array.from({ length: 550 }, (_, idx) => `q-${idx}`);
+    const manyHideout = Array.from({ length: 550 }, (_, idx) => `${idx}:1`);
+    const manyCrafts = Array.from({ length: 550 }, (_, idx) => `craft-${idx}`);
+
+    const rawJson = JSON.stringify({
+      schema: BACKUP_SCHEMA,
+      version: BACKUP_VERSION,
+      exportedAtUtc: EXPORTED_AT,
+      profileId: " pmc-cap ",
+      pins: {
+        pinnedTaskIds: [" dup-q ", "DUP-Q", "", ...manyTasks],
+        pinnedHideoutTargets: [" 10 : 02 ", "10:2", "bad", "4:0", ...manyHideout],
+        pinnedCraftIds: [" dup-c ", "DUP-C", "  ", ...manyCrafts],
+      },
+      preferences: {
+        allocationPriority: "tasks_first",
+        includeRepeatablesInItems: true,
+      },
+    });
+
+    const parsed = parseSettingsBackupJson(rawJson);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.data.profileId).toBe("pmc-cap");
+    expect(parsed.data.pins.pinnedTaskIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
+    expect(parsed.data.pins.pinnedTaskIds[0]).toBe("dup-q");
+    expect(parsed.data.pins.pinnedHideoutTargets).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
+    expect(parsed.data.pins.pinnedHideoutTargets[0]).toBe("10:2");
+    expect(parsed.data.pins.pinnedCraftIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
+    expect(parsed.data.pins.pinnedCraftIds[0]).toBe("dup-c");
+  });
+});

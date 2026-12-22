@@ -703,4 +703,17 @@ describe("i18n & canonical labeling", () => {
       activeOrAvailableCount: 1,
     });
   });
+
+  it("maps Portuguese SPT locale to pt-BR and formats EFT 1.0 condition and reward labels", () => {
+    expect(getBcp47LocaleTag("po")).toBe("pt-BR");
+
+    expect(formatObjectiveTypeLabel("CompletableItem", "en")).toBe("Item Condition");
+    expect(formatObjectiveTypeLabel("LocationTrigger", "en")).toBe("Location Trigger");
+    expect(formatObjectiveTypeLabel("HasItem", "en")).toBe("Carry Item");
+    expect(formatObjectiveTypeLabel("SearchAndDestroy", "en")).toBe("Search & Destroy");
+    expect(formatObjectiveTypeLabel("PrestigeLevel", "en")).toBe("Prestige Level");
+    expect(formatObjectiveTypeLabel("GlobalVariableValue", "en")).toBe("World State");
+    expect(formatRewardTypeLabel("LocationUnlock", "en")).toBe("Location Unlock");
+    expect(formatRewardTypeLabel("TraderDialogueUnlock", "en")).toBe("Dialogue Unlock");
+  });
 });

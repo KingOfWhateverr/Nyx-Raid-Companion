@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { layoutFocusSubgraph, layoutTraderTree } from "../domain/dagLayout";
+import {
+  layoutFocusSubgraph,
+  layoutMultiFocusSubgraph,
+  layoutTraderTree,
+} from "../domain/dagLayout";
 import {
   buildLiveStatusMaps,
   buildTaskIndex,
@@ -399,5 +403,61 @@ describe("taskIndex & dagLayout", () => {
     expect(layout.nodes).toHaveLength(2);
     expect(layout.edges).toHaveLength(2);
     expect(layout.edges.some((e) => e.isBackEdge)).toBe(true);
+  });
+
+  it("includes cross-trader prerequisites for multiple pinned tasks in layoutMultiFocusSubgraph", () => {
+    const praporId = "Prapor";
+    const therapistId = "Therapist";
+    const tasks = [
+      makeTask({ taskId: "Prapor prerequisite", traderId: praporId }),
+      makeTask({ taskId: "Therapist prerequisite", traderId: therapistId }),
+      makeTask({
+        taskId: "Prapor pin",
+        traderId: praporId,
+        prerequisiteTaskIds: ["Therapist prerequisite"],
+      }),
+      makeTask({
+        taskId: "Therapist pin",
+        traderId: therapistId,
+        prerequisiteTaskIds: ["Prapor prerequisite"],
+      }),
+      makeTask({ taskId: "Unrelated", traderId: praporId }),
+    ];
+
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.0.0",
+        indexVersion: "multi-focus",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 2, taskCount: tasks.length, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [praporId, therapistId].map((id) => ({
+          traderId: id,
+          name: id,
+          tasks: tasks.filter((t) => t.traderId === id),
+        })),
+      },
+      null
+    );
+
+    const pins = ["Prapor pin", "Therapist pin"];
+    const layout = layoutMultiFocusSubgraph(index, pins, buildLiveStatusMaps([]));
+
+    expect(layout.nodes.map((n) => n.taskId).sort()).toEqual([
+      "Prapor pin",
+      "Prapor prerequisite",
+      "Therapist pin",
+      "Therapist prerequisite",
+    ]);
+    expect(
+      layout.nodes
+        .filter((n) => n.isFocusTarget)
+        .map((n) => n.taskId)
+        .sort()
+    ).toEqual(pins);
+    expect(layout.edges.map((e) => [e.sourceTaskId, e.targetTaskId]).sort()).toEqual([
+      ["Prapor prerequisite", "Therapist pin"],
+      ["Therapist prerequisite", "Prapor pin"],
+    ]);
   });
 });

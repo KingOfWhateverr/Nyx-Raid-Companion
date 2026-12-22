@@ -1,0 +1,821 @@
+// @vitest-environment happy-dom
+
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TopBar } from "../components/TopBar";
+import { buildLiveStatusMaps } from "../domain/taskIndex";
+import { createTranslator } from "../i18n";
+import { appStore, useAppStore } from "../state/store";
+import type { StoryAdvisoryCategory, StoryStatusResponseDto } from "../types/api";
+import { TaskStatus } from "../types/api";
+import { OverviewTab } from "../views/dashboard/OverviewTab";
+import { StoryView } from "../views/StoryView";
+import { StoryChaptersTab } from "../views/story/StoryChaptersTab";
+import { StoryEndingsTab } from "../views/story/StoryEndingsTab";
+import { StoryEvidenceTab } from "../views/story/StoryEvidenceTab";
+import { StoryHeaderBar } from "../views/story/StoryHeaderBar";
+import { StoryTapesTab } from "../views/story/StoryTapesTab";
+import { StoryWatchlistTab } from "../views/story/StoryWatchlistTab";
+import {
+  makeRichStoryFixture,
+  makeStoryFixture,
+  makeStoryStep,
+  makeTestIndex,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
+import {
+  cleanupMountedComponents,
+  findButtonByText,
+  mountComponent,
+  renderWithStore,
+} from "./helpers/render";
+
+describe("StoryView & Storyline tabs", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/raidboard");
+    appStore.resetForTest();
+  });
+
+  afterEach(() => {
+    cleanupMountedComponents();
+    appStore.destroy();
+    vi.restoreAllMocks();
+  });
+
+  it("renders TopBar hazard dot and navigates across all 5 StoryView tabs with spoiler shield", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeRichStoryFixture();
+
+    appStore.resetForTest({
+      meta,
+      taskIndex,
+      storyIndex,
+      storyStatus,
+      storySpoilerMode: "progressive",
+    });
+
+    function TopBarWrap() {
+      const st = useAppStore();
+      return <TopBar state={st} onOpenSearch={() => {}} />;
+    }
+    const topBar = mountComponent(<TopBarWrap />);
+    expect(topBar.container.querySelector(".nrc-nav-hazard-dot")).not.toBeNull();
+    topBar.unmount();
+
+    function StoryHarness() {
+      const st = useAppStore();
+      return (
+        <StoryView
+          storyTab={st.route.storyTab}
+          selectedChapterId={st.route.chapter}
+          taskIndex={taskIndex}
+        />
+      );
+    }
+
+    act(() => appStore.setStoryTab("endings"));
+    const { container } = mountComponent(<StoryHarness />);
+
+    // Endings tab
+    expect(container.querySelectorAll(".nrc-story-ending-card")).toHaveLength(4);
+    expect(container.textContent).toContain("300,000,000");
+    expect(container.textContent).toContain("0 spare");
+    expect(container.querySelectorAll(".nrc-story-consequences.is-spoiler-blurred")).toHaveLength(
+      4
+    );
+    expect(container.querySelector(".nrc-story-flowchart-svg")).not.toBeNull();
+
+    act(() => appStore.setStorySpoilerMode("full"));
+    expect(container.querySelectorAll(".nrc-story-consequences.is-spoiler-blurred")).toHaveLength(
+      0
+    );
+
+    // Chapters tab: 10 chapters, pinned fail-point banner visible in Progressive mode, hidden step gated by mode
+    act(() => {
+      appStore.setStorySpoilerMode("progressive");
+      appStore.openStoryChapter("batya", "chapters");
+    });
+    expect(container.querySelectorAll(".nrc-story-chapter-item")).toHaveLength(10);
+    expect(container.textContent).toContain("Recover Batya ARRS Tape");
+    expect(container.textContent).toContain("ARRS Tape Playback Order");
+    expect(container.textContent).toContain("permanently destroys 1 Major Evidence");
+    expect(container.textContent).toContain("Looted — Listen/Read in Stash");
+    expect(container.textContent).toContain("Check the sunken camp north of Sawmill.");
+    expect(container.textContent).not.toContain("Hidden Batya Epilogue Step");
+
+    act(() => appStore.setStorySpoilerMode("full"));
+    expect(container.textContent).toContain("Hidden Batya Epilogue Step");
+
+    // Evidence Board tab: 9 Major + 36 Minor, Lost filter, Intel Center Lv.3 warning
+    act(() => appStore.setStoryTab("evidence"));
+    expect(container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(9);
+    expect(container.textContent).toContain("Minor (36)");
+    expect(container.textContent).toContain("1 permanently lost");
+    expect(container.textContent).toContain("0 spare");
+    expect(container.textContent).toContain("Intelligence Center Lv.3 Required (Currently Lv.2)");
+
+    act(() => findButtonByText(container, /^Lost$/).click());
+    expect(container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(1);
+
+    // Tapes tab: 18 tapes + spoiler-guarded transcript reveal
+    act(() => {
+      appStore.setStorySpoilerMode("progressive");
+      appStore.setStoryTab("tapes");
+    });
+    expect(container.querySelectorAll(".nrc-story-tape-card")).toHaveLength(18);
+    expect(container.textContent).toContain("ARRS Black Box Recording");
+    expect(container.textContent).toContain("In Stash — Needs Playback");
+    expect(container.textContent).not.toContain("01:08");
+
+    const tapeCard = container.querySelector('[data-tape-id="tape-1"]');
+    expect(tapeCard?.classList.contains("is-expanded")).toBe(false);
+    const revealTapeBtn = tapeCard?.querySelector<HTMLButtonElement>(
+      ".nrc-story-transcript-wrap button"
+    );
+    expect(revealTapeBtn).not.toBeNull();
+    act(() => revealTapeBtn!.click());
+    expect(tapeCard?.classList.contains("is-expanded")).toBe(true);
+    expect(container.textContent).toContain("00:05");
+    expect(container.textContent).toContain("01:08");
+    expect(container.textContent).toContain("Coordinates point to Terminal access.");
+
+    // Watchlist tab
+    act(() => appStore.setStoryTab("watchlist"));
+    expect(container.querySelectorAll(".nrc-story-hazard-card")).toHaveLength(1);
+    expect(container.textContent).toContain("Do NOT finish Choose Your Friends Wisely yet");
+
+    // Empty watchlist state
+    const emptyWatchlist = mountComponent(
+      <StoryWatchlistTab
+        storyStatus={{ ...storyStatus, activeHazards: [] }}
+        taskIndex={taskIndex}
+      />
+    );
+    expect(emptyWatchlist.container.querySelectorAll(".nrc-story-hazard-card")).toHaveLength(0);
+    emptyWatchlist.unmount();
+
+    // StoryTapesTab renders hazard note & empty-subtitle tape cleanly
+    const noSubTapes = mountComponent(
+      <StoryTapesTab
+        storyIndex={{
+          ...storyIndex,
+          tapes: [
+            storyIndex.tapes[0],
+            {
+              ...storyIndex.tapes[1],
+              subtitles: [],
+              hazardSeverity: "Warning",
+              hazardNote: "Play in stash.",
+            },
+          ],
+        }}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />
+    );
+    expect(noSubTapes.container.textContent).toContain("Play in stash.");
+    noSubTapes.unmount();
+  });
+
+  it("hides rewards & consequences behind spoiler curtain in StoryEndingsTab and resets reveal state on profile or spoilerMode change", () => {
+    const { storyIndex, storyStatus } = makeRichStoryFixture();
+
+    const mounted = mountComponent(
+      <StoryEndingsTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />
+    );
+    const saviorCard = mounted.container.querySelector('[data-ending-id="savior"]')!;
+    expect(saviorCard.querySelector(".nrc-story-spoiler-curtain")).not.toBeNull();
+    expect(saviorCard.textContent).not.toContain("250,000 XP");
+    expect(saviorCard.textContent).not.toContain("TerraGroup conspiracy leaked globally.");
+    expect(saviorCard.textContent).toContain("Rewards and consequences hidden");
+
+    act(() => {
+      saviorCard.querySelector<HTMLButtonElement>(".nrc-story-spoiler-curtain button")!.click();
+    });
+    expect(saviorCard.querySelector(".nrc-story-spoiler-curtain")).toBeNull();
+    expect(saviorCard.textContent).toContain("250,000 XP");
+    expect(saviorCard.textContent).toContain("TerraGroup conspiracy leaked globally.");
+
+    // Profile switch resets local revealed ending state back to blurred/curtained
+    const profileBStatus: StoryStatusResponseDto = { ...storyStatus, profileId: "pmc-bravo" };
+    mounted.rerender(
+      <StoryEndingsTab
+        storyIndex={storyIndex}
+        storyStatus={profileBStatus}
+        spoilerMode="progressive"
+      />
+    );
+    expect(
+      mounted.container.querySelector('[data-ending-id="savior"] .nrc-story-spoiler-curtain')
+    ).not.toBeNull();
+
+    // Reveal again, switch full -> progressive -> must remain reset
+    act(() => {
+      mounted.container
+        .querySelector<HTMLButtonElement>(
+          '[data-ending-id="savior"] .nrc-story-spoiler-curtain button'
+        )!
+        .click();
+    });
+    mounted.rerender(
+      <StoryEndingsTab storyIndex={storyIndex} storyStatus={profileBStatus} spoilerMode="full" />
+    );
+    mounted.rerender(
+      <StoryEndingsTab
+        storyIndex={storyIndex}
+        storyStatus={profileBStatus}
+        spoilerMode="progressive"
+      />
+    );
+    expect(
+      mounted.container.querySelector('[data-ending-id="savior"] .nrc-story-spoiler-curtain')
+    ).not.toBeNull();
+  });
+
+  it("resets StoryTapesTab revealed/expanded transcript state when profileId changes", () => {
+    const { storyIndex, storyStatus } = makeRichStoryFixture();
+    const mounted = mountComponent(
+      <StoryTapesTab storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="progressive" />
+    );
+    expect(mounted.container.querySelector(".nrc-story-transcript-lines")).toBeNull();
+
+    const revealBtn = mounted.container.querySelector<HTMLButtonElement>(
+      '[data-tape-id="tape-1"] .nrc-story-transcript-wrap button'
+    );
+    act(() => revealBtn!.click());
+    expect(mounted.container.querySelector(".nrc-story-transcript-lines")).not.toBeNull();
+
+    mounted.rerender(
+      <StoryTapesTab
+        storyIndex={storyIndex}
+        storyStatus={{ ...storyStatus, profileId: "pmc-bravo" }}
+        spoilerMode="progressive"
+      />
+    );
+    expect(mounted.container.querySelector(".nrc-story-transcript-lines")).toBeNull();
+  });
+
+  it("resolves StoryHeaderBar active route via systemName fallback and displays chapter/evidence/case metadata", () => {
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        endings: [
+          {
+            endingId: "savior",
+            systemName: "Ending_Savior_Canonical",
+            title: "Savior",
+            subtitle: "Expose TerraGroup",
+            finaleStepId: "step-tour-1",
+            consequences: [],
+            rewards: [],
+          },
+        ],
+      },
+      storyStatus: {
+        armoredCaseChoice: "KeptForSelf",
+        majorEvidenceDelivered: 0,
+        majorEvidenceRequired: 8,
+        endingStates: [
+          {
+            endingId: "legacy-id-mismatch",
+            systemName: "ending_savior_canonical",
+            state: "ActiveRoute",
+            reasons: [],
+            estimatedRoubleCost: null,
+            majorEvidenceMargin: 1,
+          },
+        ],
+      },
+    });
+
+    const { container } = mountComponent(
+      <StoryHeaderBar storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="progressive" />
+    );
+    const endingPill = container.querySelector(".nrc-story-ending-pill");
+    expect(endingPill?.classList.contains("is-active-route")).toBe(true);
+    expect(endingPill?.textContent).toContain("Active Route");
+    expect(container.textContent).toContain("Tour");
+    expect(container.textContent).toContain("Major Evidence: 0/8");
+    expect(container.textContent).toContain("Armored Case: Kept");
+  });
+
+  it("renders 1-based chapter/step numbering, omits 0/0 & 0/1 progress and trader_player, and localizes fail triggers & watchlist categories", () => {
+    const { built: taskIndex } = makeTestIndex([]);
+    const allCategories: StoryAdvisoryCategory[] = [
+      "SideTaskLockout",
+      "TapeOrder",
+      "NoScavKill",
+      "NoDeathStreak",
+      "PrematureLoot",
+      "PointOfNoReturn",
+      "TerminalReset",
+      "InventorySpace",
+    ];
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Opening",
+            noteCount: 0,
+            failPointCount: 1,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-0",
+                order: 0,
+                chapterId: "tour",
+                traderId: TEST_TRADER_IDS.PLAYER,
+                traderName: "trader_player",
+                title: "Retrieve the Armored Case",
+                objectives: [
+                  {
+                    conditionId: "c-zero",
+                    conditionType: "Exploration",
+                    text: "Inspect perimeter",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 0,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                  {
+                    conditionId: "c-one",
+                    conditionType: "Exploration",
+                    text: "Recover recorder",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                  {
+                    conditionId: "c-multi",
+                    conditionType: "Elimination",
+                    text: "Secure 3 beacons",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                ],
+                failTriggers: [
+                  {
+                    conditionId: "f1",
+                    triggerKind: "VariableChoice",
+                    severity: "EndingLockout",
+                    sourceStepId: "step-0",
+                    targetId: null,
+                    targetLabel: null,
+                    summary: "Locks Savior.",
+                    affectedEndingIds: ["savior"],
+                    affectedEvidenceIds: [],
+                  },
+                  {
+                    conditionId: "f2",
+                    triggerKind: "SideTaskConflict",
+                    severity: "EvidenceLoss",
+                    sourceStepId: "step-0",
+                    targetId: null,
+                    targetLabel: null,
+                    summary: "Loses evidence.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                  {
+                    conditionId: "f3",
+                    triggerKind: "RaidExitFail",
+                    severity: "ResetAttempt",
+                    sourceStepId: "step-0",
+                    targetId: null,
+                    targetLabel: null,
+                    summary: "Resets attempt.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                  {
+                    conditionId: "f4",
+                    triggerKind: "QuestFailed",
+                    severity: "BranchCancel",
+                    sourceStepId: "step-0",
+                    targetId: null,
+                    targetLabel: null,
+                    summary: "Cancels branch.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "step-1",
+                order: 1,
+                chapterId: "tour",
+                traderId: TEST_TRADER_IDS.PRAPOR,
+                traderName: "",
+                title: "Report Back",
+              }),
+            ],
+          },
+          {
+            chapterId: "falling-skies",
+            order: 1,
+            name: "Falling Skies",
+            description: "Second",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-0": {
+            stepId: "step-0",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {
+              "c-zero": { current: 0, target: 0 },
+              "c-one": { current: 0, target: 1 },
+              "c-multi": { current: 1, target: 3 },
+            },
+          },
+        },
+        activeHazards: allCategories.map((category, idx) => ({
+          hazardId: `haz-${idx}`,
+          severity: idx === 0 ? "Critical" : "Warning",
+          category,
+          chapterId: "tour",
+          chapterName: "Tour",
+          stepId: "step-0",
+          mapId: "woods",
+          relatedSideTaskId: null,
+          title: `Hazard ${idx + 1}`,
+          message: `Advisory ${idx + 1}`,
+        })),
+      },
+    });
+
+    const chapters = mountComponent(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="tour"
+        spoilerMode="progressive"
+      />
+    );
+    expect(
+      Array.from(chapters.container.querySelectorAll(".nrc-story-chapter-order"), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(["01", "02"]);
+    expect(
+      Array.from(chapters.container.querySelectorAll(".nrc-story-step-num"), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(["#1", "#2"]);
+    expect(
+      Array.from(chapters.container.querySelectorAll(".nrc-story-obj-progress"), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(["1/3"]);
+    const objListText = chapters.container.querySelector(".nrc-story-obj-list")?.textContent ?? "";
+    expect(objListText).not.toContain("0/0");
+    expect(objListText).not.toContain("0/1");
+    expect(chapters.container.querySelectorAll(".nrc-story-step-trader")).toHaveLength(0);
+    expect(chapters.container.textContent).not.toContain("trader_player");
+
+    for (const localized of [
+      "Ending Lockout",
+      "Evidence Loss",
+      "Attempt Reset",
+      "Branch Canceled",
+    ]) {
+      expect(chapters.container.textContent).toContain(localized);
+    }
+    for (const raw of ["EndingLockout", "EvidenceLoss", "ResetAttempt", "BranchCancel"]) {
+      expect(chapters.container.textContent).not.toContain(raw);
+    }
+
+    const watchlist = mountComponent(
+      <StoryWatchlistTab storyStatus={storyStatus} taskIndex={taskIndex} />
+    );
+    for (const localized of [
+      "Side-Task Lockout",
+      "Playback Order",
+      "No Scav Kills",
+      "No-Death Streak",
+      "Premature Loot",
+      "Point of No Return",
+      "Terminal Reset",
+      "Inventory Space",
+    ]) {
+      expect(watchlist.container.textContent).toContain(localized);
+    }
+    for (const raw of allCategories) {
+      expect(watchlist.container.textContent).not.toContain(raw);
+    }
+  });
+
+  it("switches StoryEvidenceTab tiers, resolves missable source step titles, and handles mixed-case IDs across Story tabs", () => {
+    const { built: taskIndex } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "batya",
+            order: 1,
+            name: "Batya",
+            description: "Field chapter",
+            noteCount: 1,
+            failPointCount: 0,
+            majorEvidenceIds: ["var_major_1"],
+            steps: [
+              makeStoryStep({
+                stepId: "step-batya-1",
+                chapterId: "batya",
+                title: "Retrieve the Armored Case from Crash Site",
+                objectives: [
+                  {
+                    conditionId: "cond-drive",
+                    conditionType: "HandoverItem",
+                    text: "Hand over Flash Drive",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 2,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                ],
+                notes: [
+                  {
+                    noteId: "note-batya-1",
+                    stage: "Started",
+                    conditionId: null,
+                    text: "Encrypted note text.",
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+        evidenceCatalog: {
+          majorGroupId: "grp-major",
+          majorRequiredCount: 8,
+          minorGroupId: "grp-minor",
+          majorItems: [
+            {
+              variableId: "Var_Major_1",
+              itemTpl: "tpl_m1",
+              name: "Batya Report",
+              tier: "Major",
+              isTape: false,
+              chapterId: "batya",
+              chapterName: "Batya",
+              sourceStepId: "step-batya-1",
+              missableWarning: "Finish this step before its branch closes.",
+            },
+          ],
+          minorItems: Array.from({ length: 4 }, (_, i) => ({
+            variableId: `var_min_${i + 1}`,
+            itemTpl: `tpl_min_${i + 1}`,
+            name: `Minor Note ${i + 1}`,
+            tier: "Minor",
+            isTape: false,
+            chapterId: "batya",
+            chapterName: "Batya",
+            sourceStepId: null,
+            missableWarning: null,
+          })),
+        },
+        tapes: [
+          {
+            tapeId: "Tape-Arrs-1",
+            name: "ARRS Recording",
+            chapterId: "batya",
+            chapterName: "Batya",
+            stepIds: ["step-batya-1"],
+            isKermanEvidence: true,
+            evidenceTier: "Major",
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [{ id: "s1", start: 5, end: 12, text: "Beacon locked." }],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-batya-1": {
+            stepId: "step-batya-1",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: { "COND-DRIVE": { current: 1, target: 2 } },
+          },
+        },
+        unlockedNoteIds: ["NOTE-BATYA-1"],
+        evidenceStates: { var_major_1: "ReadyToDeliver" },
+        tapeStates: { "tape-arrs-1": "InInventory" },
+      },
+    });
+
+    const evidence = mountComponent(
+      <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} />
+    );
+    expect(evidence.container.querySelector(".nrc-story-evidence-card.is-ready")).not.toBeNull();
+    expect(evidence.container.textContent).toContain(
+      "Complete before branch closes: Retrieve the Armored Case from Crash Site"
+    );
+    expect(evidence.container.textContent).not.toContain(
+      "Finish this step before its branch closes."
+    );
+
+    act(() => findButtonByText(evidence.container, /^Minor \(4\)$/).click());
+    expect(evidence.container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(0);
+    expect(evidence.container.querySelectorAll(".nrc-story-minor-row")).toHaveLength(4);
+
+    act(() => findButtonByText(evidence.container, /^All \(5\)$/).click());
+    expect(evidence.container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(1);
+    expect(evidence.container.querySelectorAll(".nrc-story-minor-row")).toHaveLength(4);
+
+    const chapters = mountComponent(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="BATYA"
+        spoilerMode="progressive"
+      />
+    );
+    expect(chapters.container.textContent).toContain("1/2");
+    expect(chapters.container.textContent).toContain("Encrypted note text.");
+
+    const tapes = mountComponent(
+      <StoryTapesTab storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="progressive" />
+    );
+    expect(tapes.container.querySelector(".nrc-story-tape-card.is-in-inventory")).not.toBeNull();
+  });
+
+  it("renders OverviewTab StorylineSummaryCard respecting storySpoilerMode and Achieved endings", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const { storyIndex, storyStatus } = makeRichStoryFixture({
+      storyStatus: {
+        chapters: [
+          {
+            chapterId: "tour",
+            status: TaskStatus.Success,
+            completedSteps: 1,
+            activeSteps: 0,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+          {
+            chapterId: "batya",
+            status: TaskStatus.Started,
+            completedSteps: 0,
+            activeSteps: 1,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+          {
+            chapterId: "labyrinth-story",
+            status: TaskStatus.Started,
+            completedSteps: 0,
+            activeSteps: 1,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+          {
+            chapterId: "ticket",
+            status: TaskStatus.AvailableForFinish,
+            completedSteps: 0,
+            activeSteps: 1,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+        ],
+        majorEvidenceDelivered: 5,
+        majorEvidenceRequired: 8,
+        activeHazards: [
+          {
+            hazardId: "h1",
+            severity: "Critical",
+            category: "TapeOrder",
+            chapterId: "batya",
+            chapterName: "Batya",
+            stepId: "step-batya-1",
+            mapId: "woods",
+            relatedSideTaskId: null,
+            title: "H1",
+            message: "M1",
+          },
+          {
+            hazardId: "h2",
+            severity: "Warning",
+            category: "InventorySpace",
+            chapterId: "labyrinth-story",
+            chapterName: "Labyrinth",
+            stepId: null,
+            mapId: "labyrinth",
+            relatedSideTaskId: null,
+            title: "H2",
+            message: "M2",
+          },
+          {
+            hazardId: "h3",
+            severity: "Critical",
+            category: "TerminalReset",
+            chapterId: "ticket",
+            chapterName: "The Ticket",
+            stepId: null,
+            mapId: "terminal",
+            relatedSideTaskId: null,
+            title: "H3",
+            message: "M3",
+          },
+        ],
+      },
+    });
+    const setViewSpy = vi.spyOn(appStore, "setView");
+    const t = createTranslator("en");
+
+    const { container } = renderWithStore(
+      <OverviewTab skillGroups={[]} taskIndex={taskIndex} statusMaps={statusMaps} t={t} />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus, storySpoilerMode: "progressive" },
+      { reset: true }
+    );
+
+    const card = container.querySelector('[data-testid="overview-story-summary-card"]')!;
+    expect(card.textContent).toContain("Chapters 1 / 10");
+    expect(card.textContent).toContain("3 active");
+    expect(card.textContent).toContain("Kerman Evidence: 5 / 8 (of 9)");
+    expect(card.textContent).toContain("3 Active Hazards");
+
+    const badge = container.querySelector('[data-testid="overview-story-ending-badge"]')!;
+    expect(badge.textContent).toContain("Hidden (Safe Mode)");
+    expect(badge.textContent).not.toContain("Savior");
+
+    act(() => findButtonByText(card, "Open Story").click());
+    expect(setViewSpy).toHaveBeenCalledWith("story");
+
+    act(() => appStore.applyTestState({ storySpoilerMode: "full" }));
+    expect(
+      container.querySelector('[data-testid="overview-story-ending-badge"]')?.textContent
+    ).toContain("Savior");
+    expect(
+      container.querySelector('[data-testid="overview-story-ending-badge"]')?.textContent
+    ).toContain("Active Route");
+
+    // Progressive mode still reveals an Achieved ending
+    act(() =>
+      appStore.applyTestState({
+        storySpoilerMode: "progressive",
+        storyStatus: {
+          ...storyStatus,
+          endingStates: [
+            {
+              endingId: "savior",
+              systemName: "Savior",
+              state: "Achieved",
+              reasons: [],
+              estimatedRoubleCost: null,
+              majorEvidenceMargin: 1,
+            },
+          ],
+        },
+      })
+    );
+    const achievedBadge = container.querySelector('[data-testid="overview-story-ending-badge"]')!;
+    expect(achievedBadge.textContent).toContain("Achieved Ending");
+    expect(achievedBadge.textContent).toContain("Savior");
+  });
+});
