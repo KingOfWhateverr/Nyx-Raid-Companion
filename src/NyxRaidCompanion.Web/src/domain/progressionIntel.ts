@@ -18,6 +18,8 @@ import {
   extractGunsmithTasks,
   extractMapIdsFromRef,
   flattenObjectives,
+  getIncomingFailRulesByTargetTaskId,
+  getRecoveryTaskIdsByTraderId,
   getTaskDisplayTitle,
   getTaskStatus,
   getTrackableObjectives,
@@ -219,16 +221,6 @@ const PRIMARY_UNLOCK_REWARD_TYPES = new Set([
   "questunlock",
 ]);
 
-const RECOVERY_TITLE_PATTERN =
-  /\b(trust\s+regain|no\s+offen[cs]e|compensation|loyalty\s+buyout|make\s+amends|bribe|reputation)\b/i;
-
-const FAILED_TASK_STATUSES = new Set<number>([
-  TaskStatus.Fail,
-  TaskStatus.FailRestartable,
-  TaskStatus.MarkedAsFailed,
-  TaskStatus.Expired,
-]);
-
 function roundStanding(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
@@ -238,56 +230,11 @@ function findRecoveryTaskIdsForTrader(
   excludeTaskId: string,
   taskIndex: BuiltTaskIndex
 ): string[] {
-  const targetLower = traderId.toLowerCase();
-  const matches: string[] = [];
-
-  for (const candidate of taskIndex.allTasks) {
-    if (candidate.taskId === excludeTaskId) continue;
-
-    let restoresPositiveRep = false;
-    let hasRestoreRewardType = false;
-
-    for (const reward of candidate.rewards) {
-      const rewardTrader = (reward.targetTraderId?.trim() || candidate.traderId).toLowerCase();
-      if (rewardTrader !== targetLower) continue;
-
-      const rType = reward.type.trim().toLowerCase();
-      if (rType === "traderstandingrestore") {
-        hasRestoreRewardType = true;
-      }
-      if (
-        (rType === "traderstandingrestore" || rType === "traderstanding") &&
-        typeof reward.standingDelta === "number" &&
-        reward.standingDelta > 0
-      ) {
-        restoresPositiveRep = true;
-      }
-    }
-
-    if (!restoresPositiveRep) continue;
-
-    const hasStandingOrFailReq =
-      (candidate.startRequirements ?? []).some((req) => {
-        const kind = req.kind.trim().toLowerCase();
-        if (kind === "traderstanding" || kind === "traderloyalty") return true;
-        return (req.statuses ?? []).some((st) => FAILED_TASK_STATUSES.has(st));
-      }) ||
-      (candidate.unlockedBy ?? []).some((edge) => classifyEdgeTrigger(edge.trigger) === "fail") ||
-      (candidate.failRules ?? []).some((rule) => {
-        const cat = rule.category.trim().toLowerCase();
-        return cat === "questconsequence" || cat === "taskconsequence";
-      });
-
-    const title = getTaskDisplayTitle(candidate);
-    const hasRecoveryTitle =
-      RECOVERY_TITLE_PATTERN.test(title) || RECOVERY_TITLE_PATTERN.test(candidate.taskName ?? "");
-
-    if (hasRestoreRewardType || hasStandingOrFailReq || hasRecoveryTitle) {
-      matches.push(candidate.taskId);
-    }
+  const candidates = lookupMapCI(getRecoveryTaskIdsByTraderId(taskIndex), traderId);
+  if (!candidates || candidates.length === 0) {
+    return [];
   }
-
-  return matches;
+  return candidates.filter((taskId) => taskId !== excludeTaskId);
 }
 
 function resolveLoyaltyThresholdForLevel(
@@ -605,6 +552,28 @@ interface DirectedEdgeMeta {
   targetStatuses: number[];
 }
 
+function mergeDirectedEdgeMeta(
+  targetMap: Map<string, DirectedEdgeMeta>,
+  key: string,
+  triggerTaskId: string,
+  victimTaskId: string,
+  rule: TaskFailRuleDto
+): DirectedEdgeMeta {
+  const { trigger, targetStatuses } = classifyConsequenceRuleTrigger(rule);
+  const prev = targetMap.get(key);
+  const mergedStatuses = prev
+    ? Array.from(new Set([...prev.targetStatuses, ...targetStatuses]))
+    : targetStatuses;
+  const edgeMeta: DirectedEdgeMeta = {
+    triggerTaskId,
+    victimTaskId,
+    trigger: prev ? mergeConsequenceTrigger(prev.trigger, trigger) : trigger,
+    targetStatuses: mergedStatuses,
+  };
+  targetMap.set(key, edgeMeta);
+  return edgeMeta;
+}
+
 function buildDirectedConsequenceMaps(taskIndex: BuiltTaskIndex): {
   failsByTrigger: Map<string, Map<string, DirectedEdgeMeta>>;
   failsWhenByVictim: Map<string, Map<string, DirectedEdgeMeta>>;
@@ -614,43 +583,30 @@ function buildDirectedConsequenceMaps(taskIndex: BuiltTaskIndex): {
   // (i.e., triggerTask --Fails--> victimTask, and victimTask --FailsWhen--> triggerTask).
   const failsByTrigger = new Map<string, Map<string, DirectedEdgeMeta>>();
   const failsWhenByVictim = new Map<string, Map<string, DirectedEdgeMeta>>();
+  const incomingByTarget = getIncomingFailRulesByTargetTaskId(taskIndex);
 
-  for (const victimTask of taskIndex.allTasks) {
-    for (const rule of victimTask.failRules ?? []) {
-      const cat = rule.category.trim().toLowerCase();
-      if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
-      const triggerTaskId = rule.targetTaskId?.trim();
-      if (
-        !triggerTaskId ||
-        triggerTaskId === victimTask.taskId ||
-        !taskIndex.taskById.has(triggerTaskId)
-      ) {
-        continue;
-      }
-
-      const { trigger, targetStatuses } = classifyConsequenceRuleTrigger(rule);
-
+  for (const [triggerTaskId, entries] of incomingByTarget.entries()) {
+    if (!taskIndex.taskById.has(triggerTaskId)) {
+      continue;
+    }
+    for (const { victimTaskId, rule } of entries) {
       let outMap = failsByTrigger.get(triggerTaskId);
       if (!outMap) {
         outMap = new Map();
         failsByTrigger.set(triggerTaskId, outMap);
       }
-      const prevOut = outMap.get(victimTask.taskId);
-      const mergedStatuses = prevOut
-        ? Array.from(new Set([...prevOut.targetStatuses, ...targetStatuses]))
-        : targetStatuses;
-      const edgeMeta: DirectedEdgeMeta = {
+      const edgeMeta = mergeDirectedEdgeMeta(
+        outMap,
+        victimTaskId,
         triggerTaskId,
-        victimTaskId: victimTask.taskId,
-        trigger: prevOut ? mergeConsequenceTrigger(prevOut.trigger, trigger) : trigger,
-        targetStatuses: mergedStatuses,
-      };
-      outMap.set(victimTask.taskId, edgeMeta);
+        victimTaskId,
+        rule
+      );
 
-      let inMap = failsWhenByVictim.get(victimTask.taskId);
+      let inMap = failsWhenByVictim.get(victimTaskId);
       if (!inMap) {
         inMap = new Map();
-        failsWhenByVictim.set(victimTask.taskId, inMap);
+        failsWhenByVictim.set(victimTaskId, inMap);
       }
       inMap.set(triggerTaskId, edgeMeta);
     }
@@ -666,7 +622,34 @@ export function getDirectedTaskConsequences(
   fails: DirectedTaskConsequence[];
   failsWhen: DirectedTaskConsequence[];
 } {
-  const { failsByTrigger, failsWhenByVictim } = buildDirectedConsequenceMaps(taskIndex);
+  const selfTask = lookupMapCI(taskIndex.taskById, taskId);
+  const canonicalTaskId = selfTask?.taskId ?? taskId;
+
+  // Outgoing edges (tasks failed by `taskId`) read directly from the O(1) reverse index.
+  const outByVictim = new Map<string, DirectedEdgeMeta>();
+  if (selfTask) {
+    const incoming = lookupMapCI(getIncomingFailRulesByTargetTaskId(taskIndex), canonicalTaskId);
+    for (const { victimTaskId, rule } of incoming ?? []) {
+      if (victimTaskId === canonicalTaskId) continue;
+      mergeDirectedEdgeMeta(outByVictim, victimTaskId, canonicalTaskId, victimTaskId, rule);
+    }
+  }
+
+  // Incoming edges (tasks that fail `taskId`) read directly from `selfTask.failRules`.
+  const inByTrigger = new Map<string, DirectedEdgeMeta>();
+  for (const rule of selfTask?.failRules ?? []) {
+    const cat = rule.category.trim().toLowerCase();
+    if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+    const triggerTaskId = rule.targetTaskId?.trim();
+    if (
+      !triggerTaskId ||
+      triggerTaskId === canonicalTaskId ||
+      !lookupMapCI(taskIndex.taskById, triggerTaskId)
+    ) {
+      continue;
+    }
+    mergeDirectedEdgeMeta(inByTrigger, triggerTaskId, triggerTaskId, canonicalTaskId, rule);
+  }
 
   const toConsequenceList = (
     edges: Iterable<DirectedEdgeMeta>,
@@ -692,11 +675,8 @@ export function getDirectedTaskConsequences(
   };
 
   return {
-    fails: toConsequenceList(failsByTrigger.get(taskId)?.values() ?? [], (e) => e.victimTaskId),
-    failsWhen: toConsequenceList(
-      failsWhenByVictim.get(taskId)?.values() ?? [],
-      (e) => e.triggerTaskId
-    ),
+    fails: toConsequenceList(outByVictim.values(), (e) => e.victimTaskId),
+    failsWhen: toConsequenceList(inByTrigger.values(), (e) => e.triggerTaskId),
   };
 }
 
@@ -1044,26 +1024,8 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
     });
   }
 
-  const resolveTraderStatus = (traderId: string): TaskStatusTraderInfoDto | undefined => {
-    const map = input.traderStatusById;
-    if (!map || map.size === 0) {
-      return undefined;
-    }
-    const direct = map.get(traderId);
-    if (direct) {
-      return direct;
-    }
-    const norm = traderId.trim().toLowerCase();
-    for (const info of map.values()) {
-      if (info.traderId.trim().toLowerCase() === norm) {
-        return info;
-      }
-    }
-    return undefined;
-  };
-
   for (const trader of input.taskIndex.traders) {
-    const traderInfo = resolveTraderStatus(trader.traderId);
+    const traderInfo = lookupMapCI(input.traderStatusById, trader.traderId);
     for (const threshold of trader.loyaltyThresholds ?? []) {
       if (threshold.loyaltyLevel <= 1) continue;
       if (threshold.minLevel > currentLevel && threshold.minLevel <= projectedActiveLevel) {
@@ -1321,22 +1283,6 @@ function buildFirCountByTpl(inventoryByTpl: KappaInventoryInput): Map<string, nu
   return firByTpl;
 }
 
-function lookupTraderStatus(
-  traderId: string,
-  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto> | null | undefined
-): TaskStatusTraderInfoDto | undefined {
-  if (!traderStatusById || traderStatusById.size === 0) return undefined;
-  const direct = traderStatusById.get(traderId);
-  if (direct) return direct;
-  const norm = traderId.trim().toLowerCase();
-  for (const info of traderStatusById.values()) {
-    if (info.traderId.trim().toLowerCase() === norm) {
-      return info;
-    }
-  }
-  return undefined;
-}
-
 export function computeKappaReadiness(
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
@@ -1378,18 +1324,14 @@ export function computeKappaReadiness(
       if (!traderId) continue;
       const reqKind: "loyalty" | "standing" =
         kindLower === "traderloyalty" ? "loyalty" : "standing";
-      const traderInfo = lookupTraderStatus(traderId, traderStatusById);
+      const traderInfo = lookupMapCI(traderStatusById, traderId);
       const currentValue =
         reqKind === "loyalty" ? (traderInfo?.loyaltyLevel ?? 0) : (traderInfo?.standing ?? 0);
       const compareMethod = req.compareMethod ?? ">=";
       const isMet =
         collectorCompleted || isNumericRequirementMet(currentValue, compareMethod, req.value);
       const traderName =
-        lookupMapCI(taskIndex.traderById, traderId)?.name ??
-        taskIndex.traders.find((tr) => tr.traderId.toLowerCase() === traderId.toLowerCase())
-          ?.name ??
-        req.label?.trim() ??
-        traderId;
+        lookupMapCI(taskIndex.traderById, traderId)?.name ?? req.label?.trim() ?? traderId;
       const key = `${traderId.toLowerCase()}|${reqKind}`;
       const existing = traderReqByKey.get(key);
       if (!existing || req.value > existing.requiredValue) {
@@ -1737,7 +1679,7 @@ export function computeTargetPathCost(
         req.traderId &&
         typeof req.value === "number"
       ) {
-        const traderInfo = lookupTraderStatus(req.traderId, traderStatusById);
+        const traderInfo = lookupMapCI(traderStatusById, req.traderId);
         const reqKind: "loyalty" | "standing" = kind === "traderloyalty" ? "loyalty" : "standing";
         const currentValue =
           reqKind === "loyalty" ? (traderInfo?.loyaltyLevel ?? 0) : (traderInfo?.standing ?? 0);

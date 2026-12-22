@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { TaskStatusBadge } from "../../components/StatusViews";
-import { buildLowercaseRecordMap, lookupRecordCI } from "../../domain/lookup";
+import { buildLowercaseRecordMap } from "../../domain/lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -202,6 +202,7 @@ export function StoryChaptersTab({
                 const completedCondSet = new Set(
                   (live?.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
                 );
+                const conditionProgressByLower = buildLowercaseRecordMap(live?.conditionProgress);
 
                 const stepAdvisories: StoryFieldAdvisoryDto[] = [];
                 for (const advId of step.advisoryIds) {
@@ -348,7 +349,7 @@ export function StoryChaptersTab({
                           const isComplete =
                             stepStatus === TaskStatusEnum.Success ||
                             completedCondSet.has(normCondId);
-                          const prog = lookupRecordCI(live?.conditionProgress, obj.conditionId);
+                          const prog = conditionProgressByLower.get(normCondId);
                           const normTargetId = (obj.targetId ?? "").trim().toLowerCase();
                           const completableState = obj.isCompletableItem
                             ? (completableItemsByLowerId.get(normTargetId) ??

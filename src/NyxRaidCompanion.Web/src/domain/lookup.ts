@@ -2,6 +2,81 @@ export function normalizeLookupId(id: string | null | undefined): string {
   return (id ?? "").trim().toLowerCase();
 }
 
+/**
+ * Drop-in `Map<string, V>` subclass that preserves original-case keys for
+ * iteration while maintaining a normalized lowercase shadow index so both
+ * case-insensitive hits AND misses resolve in strict O(1) time.
+ */
+export class CaseInsensitiveMap<V> extends Map<string, V> {
+  private readonly byLower = new Map<string, V>();
+  private readonly keyByLower = new Map<string, string>();
+
+  constructor(entries?: Iterable<readonly [string, V]> | null) {
+    super();
+    if (entries) {
+      for (const [key, value] of entries) {
+        this.set(key, value);
+      }
+    }
+  }
+
+  override set(key: string, value: V): this {
+    const norm = normalizeLookupId(key);
+    if (norm) {
+      const prevKey = this.keyByLower.get(norm);
+      if (prevKey !== undefined && prevKey !== key) {
+        super.delete(prevKey);
+      }
+      this.keyByLower.set(norm, key);
+      this.byLower.set(norm, value);
+    }
+    return super.set(key, value);
+  }
+
+  override get(key: string): V | undefined {
+    const direct = super.get(key);
+    if (direct !== undefined || super.has(key)) {
+      return direct;
+    }
+    const norm = normalizeLookupId(key);
+    return norm ? this.byLower.get(norm) : undefined;
+  }
+
+  override has(key: string): boolean {
+    if (super.has(key)) {
+      return true;
+    }
+    const norm = normalizeLookupId(key);
+    return norm ? this.byLower.has(norm) : false;
+  }
+
+  override delete(key: string): boolean {
+    const norm = normalizeLookupId(key);
+    if (super.delete(key)) {
+      if (norm && this.keyByLower.get(norm) === key) {
+        this.keyByLower.delete(norm);
+        this.byLower.delete(norm);
+      }
+      return true;
+    }
+    if (norm) {
+      const canonical = this.keyByLower.get(norm);
+      if (canonical !== undefined) {
+        this.keyByLower.delete(norm);
+        this.byLower.delete(norm);
+        return super.delete(canonical);
+      }
+    }
+    return false;
+  }
+
+  override clear(): void {
+    this.byLower.clear();
+    this.keyByLower.clear();
+    super.clear();
+  }
+}
+
 export function buildLowercaseRecordMap<T>(
   record: Readonly<Record<string, T>> | null | undefined
 ): Map<string, T> {
@@ -16,6 +91,19 @@ export function buildLowercaseRecordMap<T>(
     }
   }
   return map;
+}
+
+export function getConditionProgress<T>(
+  conditionProgress: Readonly<Record<string, T>> | ReadonlyMap<string, T> | null | undefined,
+  conditionId: string | null | undefined
+): T | undefined {
+  if (!conditionProgress || !conditionId) {
+    return undefined;
+  }
+  if (conditionProgress instanceof Map) {
+    return lookupMapCI(conditionProgress, conditionId);
+  }
+  return lookupRecordCI(conditionProgress as Readonly<Record<string, T>>, conditionId);
 }
 
 export function lookupRecordCI<T>(
@@ -53,6 +141,9 @@ export function lookupMapCI<T>(
 ): T | undefined {
   if (!map || !key) {
     return undefined;
+  }
+  if (map instanceof CaseInsensitiveMap) {
+    return map.get(key);
   }
   const direct = map.get(key);
   if (direct !== undefined) {

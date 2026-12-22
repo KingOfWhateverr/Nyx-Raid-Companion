@@ -9,6 +9,7 @@ import type {
   StoryTraderUnlockDto,
   TaskBranchDto,
   TaskConditionNodeDto,
+  TaskFailRuleDto,
   TaskLinkDtoV2,
   TaskRewardDto,
   TaskStatusObjectiveDto,
@@ -17,7 +18,7 @@ import type {
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
-import { lookupMapCI } from "./lookup";
+import { CaseInsensitiveMap, lookupMapCI } from "./lookup";
 
 export type TaskStatusCategory = "complete" | "active" | "available" | "failed" | "locked";
 
@@ -42,6 +43,11 @@ export interface BtrVariantFamily {
   taskIds: string[];
 }
 
+export interface IncomingFailRuleEntry {
+  victimTaskId: string;
+  rule: TaskFailRuleDto;
+}
+
 export interface BuiltTaskIndex {
   indexVersion: string;
   collectorTaskId: string;
@@ -62,6 +68,8 @@ export interface BuiltTaskIndex {
   lightkeeperChainIds: Set<string>;
   btrFamilyByTaskId: Map<string, BtrVariantFamily>;
   flattenedObjectivesByTaskId: Map<string, FlattenedObjective[]>;
+  incomingFailRulesByTargetTaskId?: Map<string, IncomingFailRuleEntry[]>;
+  recoveryTaskIdsByTraderId?: Map<string, string[]>;
 }
 
 const KNOWN_TRADER_COLORS: Record<string, string> = {
@@ -448,6 +456,141 @@ function detectLightkeeperInfo(
   };
 }
 
+const RECOVERY_TITLE_PATTERN =
+  /\b(trust\s+regain|no\s+offen[cs]e|compensation|loyalty\s+buyout|make\s+amends|bribe|reputation)\b/i;
+
+const incomingFailRulesFallbackCache = new WeakMap<
+  BuiltTaskIndex,
+  Map<string, IncomingFailRuleEntry[]>
+>();
+const recoveryTasksFallbackCache = new WeakMap<BuiltTaskIndex, Map<string, string[]>>();
+
+function buildIncomingFailRulesByTargetTaskId(
+  allTasks: readonly TaskBranchDto[]
+): Map<string, IncomingFailRuleEntry[]> {
+  const byTarget = new CaseInsensitiveMap<IncomingFailRuleEntry[]>();
+  for (const victimTask of allTasks) {
+    for (const rule of victimTask.failRules ?? []) {
+      const cat = rule.category.trim().toLowerCase();
+      if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+      const targetTaskId = rule.targetTaskId?.trim();
+      if (!targetTaskId || targetTaskId === victimTask.taskId) continue;
+      let list = byTarget.get(targetTaskId);
+      if (!list) {
+        list = [];
+        byTarget.set(targetTaskId, list);
+      }
+      list.push({ victimTaskId: victimTask.taskId, rule });
+    }
+  }
+  return byTarget;
+}
+
+function buildRecoveryTaskIdsByTraderId(allTasks: readonly TaskBranchDto[]): Map<string, string[]> {
+  const byTrader = new CaseInsensitiveMap<string[]>();
+
+  for (const candidate of allTasks) {
+    const rewards = candidate.rewards ?? [];
+    if (rewards.length === 0) continue;
+
+    // Group per reward trader so both restore-type and positive standing delta on the same trader match.
+    const perTrader = new Map<
+      string,
+      { restoresPositiveRep: boolean; hasRestoreRewardType: boolean }
+    >();
+    for (const reward of rewards) {
+      const rewardTrader = (reward.targetTraderId?.trim() || candidate.traderId).toLowerCase();
+      if (!rewardTrader) continue;
+      const rType = reward.type.trim().toLowerCase();
+      const isRestoreType = rType === "traderstandingrestore";
+      const isPositiveDelta =
+        (isRestoreType || rType === "traderstanding") &&
+        typeof reward.standingDelta === "number" &&
+        reward.standingDelta > 0;
+      if (!isRestoreType && !isPositiveDelta) continue;
+      const prev = perTrader.get(rewardTrader) ?? {
+        restoresPositiveRep: false,
+        hasRestoreRewardType: false,
+      };
+      if (isRestoreType) prev.hasRestoreRewardType = true;
+      if (isPositiveDelta) prev.restoresPositiveRep = true;
+      perTrader.set(rewardTrader, prev);
+    }
+
+    if (perTrader.size === 0) continue;
+
+    let hasStandingOrFailReq: boolean | null = null;
+    let hasRecoveryTitle: boolean | null = null;
+
+    for (const [traderLower, flags] of perTrader.entries()) {
+      if (!flags.restoresPositiveRep) continue;
+      if (!flags.hasRestoreRewardType) {
+        if (hasStandingOrFailReq === null) {
+          hasStandingOrFailReq =
+            (candidate.startRequirements ?? []).some((req) => {
+              const kind = req.kind.trim().toLowerCase();
+              if (kind === "traderstanding" || kind === "traderloyalty") return true;
+              return (req.statuses ?? []).some((st) => isTaskFailedStatus(st as TaskStatus));
+            }) ||
+            (candidate.unlockedBy ?? []).some(
+              (edge) => classifyEdgeTrigger(edge.trigger) === "fail"
+            ) ||
+            (candidate.failRules ?? []).some((rule) => {
+              const cat = rule.category.trim().toLowerCase();
+              return cat === "questconsequence" || cat === "taskconsequence";
+            });
+        }
+        if (!hasStandingOrFailReq && hasRecoveryTitle === null) {
+          const title = getTaskDisplayTitle(candidate);
+          hasRecoveryTitle =
+            RECOVERY_TITLE_PATTERN.test(title) ||
+            RECOVERY_TITLE_PATTERN.test(candidate.taskName ?? "");
+        }
+        if (!hasStandingOrFailReq && !hasRecoveryTitle) {
+          continue;
+        }
+      }
+
+      let list = byTrader.get(traderLower);
+      if (!list) {
+        list = [];
+        byTrader.set(traderLower, list);
+      }
+      list.push(candidate.taskId);
+    }
+  }
+
+  return byTrader;
+}
+
+export function getIncomingFailRulesByTargetTaskId(
+  index: BuiltTaskIndex
+): ReadonlyMap<string, readonly IncomingFailRuleEntry[]> {
+  if (index.incomingFailRulesByTargetTaskId) {
+    return index.incomingFailRulesByTargetTaskId;
+  }
+  let cached = incomingFailRulesFallbackCache.get(index);
+  if (!cached) {
+    cached = buildIncomingFailRulesByTargetTaskId(index.allTasks);
+    incomingFailRulesFallbackCache.set(index, cached);
+  }
+  return cached;
+}
+
+export function getRecoveryTaskIdsByTraderId(
+  index: BuiltTaskIndex
+): ReadonlyMap<string, readonly string[]> {
+  if (index.recoveryTaskIdsByTraderId) {
+    return index.recoveryTaskIdsByTraderId;
+  }
+  let cached = recoveryTasksFallbackCache.get(index);
+  if (!cached) {
+    cached = buildRecoveryTaskIdsByTraderId(index.allTasks);
+    recoveryTasksFallbackCache.set(index, cached);
+  }
+  return cached;
+}
+
 export function buildTaskIndex(
   tree: TaskTreeIndexResponseDto,
   meta?: RaidBoardMetaDto | null
@@ -455,8 +598,8 @@ export function buildTaskIndex(
   const traders = [...(meta?.traders?.length ? meta.traders : buildTraderFallbackList(tree))].sort(
     (a, b) => a.order - b.order || a.name.localeCompare(b.name)
   );
-  const traderById = new Map<string, RaidBoardMetaTraderDto>();
-  const traderColorById = new Map<string, string>();
+  const traderById = new CaseInsensitiveMap<RaidBoardMetaTraderDto>();
+  const traderColorById = new CaseInsensitiveMap<string>();
   const traderOrderMap = new Map<string, number>();
 
   for (const trader of traders) {
@@ -468,7 +611,7 @@ export function buildTaskIndex(
   const maps = [...(meta?.maps ?? [])].sort(
     (a, b) => a.order - b.order || a.name.localeCompare(b.name)
   );
-  const mapById = new Map<string, RaidBoardMetaMapDto>();
+  const mapById = new CaseInsensitiveMap<RaidBoardMetaMapDto>();
   for (const map of maps) {
     mapById.set(map.mapId, map);
   }
@@ -477,7 +620,7 @@ export function buildTaskIndex(
     (meta?.specialItemTpls ?? []).map((tpl) => tpl.trim().toLowerCase()).filter(Boolean)
   );
 
-  const taskById = new Map<string, TaskBranchDto>();
+  const taskById = new CaseInsensitiveMap<TaskBranchDto>();
   const allTasksRaw: TaskBranchDto[] = [];
   const flattenedObjectivesByTaskId = new Map<string, FlattenedObjective[]>();
 
@@ -579,6 +722,9 @@ export function buildTaskIndex(
     }
   }
 
+  const incomingFailRulesByTargetTaskId = buildIncomingFailRulesByTargetTaskId(allTasks);
+  const recoveryTaskIdsByTraderId = buildRecoveryTaskIdsByTraderId(allTasks);
+
   return {
     indexVersion: tree.indexVersion,
     collectorTaskId,
@@ -599,17 +745,19 @@ export function buildTaskIndex(
     lightkeeperChainIds: lk.lightkeeperChainIds,
     btrFamilyByTaskId,
     flattenedObjectivesByTaskId,
+    incomingFailRulesByTargetTaskId,
+    recoveryTaskIdsByTraderId,
   };
 }
 
 export function buildLiveStatusMaps(
   tasks: readonly TaskStatusTaskDto[] | null | undefined
 ): LiveStatusMaps {
-  const taskStatusById = new Map<string, TaskStatus>();
-  const taskDataById = new Map<string, TaskStatusTaskDto>();
-  const objectiveById = new Map<string, TaskStatusObjectiveDto>();
-  const completedConditionIdsByTaskId = new Map<string, Set<string>>();
-  const availableAfterUnlockUnixByTaskId = new Map<string, number>();
+  const taskStatusById = new CaseInsensitiveMap<TaskStatus>();
+  const taskDataById = new CaseInsensitiveMap<TaskStatusTaskDto>();
+  const objectiveById = new CaseInsensitiveMap<TaskStatusObjectiveDto>();
+  const completedConditionIdsByTaskId = new CaseInsensitiveMap<Set<string>>();
+  const availableAfterUnlockUnixByTaskId = new CaseInsensitiveMap<number>();
 
   for (const q of tasks ?? []) {
     if (!q.taskId) continue;
@@ -1065,19 +1213,18 @@ export function isInactiveBtrChoiceTask(
   }
 
   if (isBtrTask) {
-    for (const candidate of index.allTasks) {
-      if (candidate.taskId === task.taskId) continue;
-      const candidateMarksThisTask = (candidate.failRules ?? []).some((rule) => {
-        const cat = rule.category.trim().toLowerCase();
-        return (
-          (cat === "questconsequence" || cat === "taskconsequence") &&
-          rule.targetTaskId?.trim() === task.taskId
-        );
-      });
-      if (!candidateMarksThisTask) continue;
-      const siblingStatus = getTaskStatus(candidate.taskId, statusMaps);
-      if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
-        return true;
+    const incoming = getIncomingFailRulesByTargetTaskId(index).get(task.taskId);
+    if (incoming && incoming.length > 0) {
+      const checkedVictims = new Set<string>();
+      for (const entry of incoming) {
+        if (entry.victimTaskId === task.taskId || checkedVictims.has(entry.victimTaskId)) {
+          continue;
+        }
+        checkedVictims.add(entry.victimTaskId);
+        const siblingStatus = getTaskStatus(entry.victimTaskId, statusMaps);
+        if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
+          return true;
+        }
       }
     }
   }
@@ -1299,9 +1446,7 @@ export function findTraderUnlockTask(
     return null;
   }
 
-  const trader =
-    lookupMapCI(taskIndex.traderById, traderId) ??
-    taskIndex.traders.find((t) => t.traderId.toLowerCase() === targetId);
+  const trader = lookupMapCI(taskIndex.traderById, traderId);
   const normalizedTraderName = trader?.name?.trim().toLowerCase() ?? "";
 
   let fallbackFailed: TaskBranchDto | null = null;
@@ -1511,11 +1656,7 @@ export function getTraderAccessState(
   }
 
   const normTraderId = traderId.trim().toLowerCase();
-  const traderStatus =
-    lookupMapCI(traderStatusById, traderId) ??
-    Array.from(traderStatusById.values()).find(
-      (info) => info.traderId.trim().toLowerCase() === normTraderId
-    );
+  const traderStatus = lookupMapCI(traderStatusById, traderId);
   const traderLocked = traderStatus ? !traderStatus.unlocked || traderStatus.disabled : false;
 
   if (traderLocked) {

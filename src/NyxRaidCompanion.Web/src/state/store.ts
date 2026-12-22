@@ -37,6 +37,7 @@ import {
   type RecapItemCountEntry,
   type RecapObjectiveProgressEntry,
 } from "../domain/liveLoadout";
+import { CaseInsensitiveMap } from "../domain/lookup";
 import {
   parseSettingsBackupJson,
   type RaidBoardBackupPayload,
@@ -999,7 +1000,7 @@ class AppStore {
       storyIndex: null,
       storyStatus: null,
       storySpoilerMode: readStoredStorySpoilerMode(),
-      traderStatusById: new Map(),
+      traderStatusById: new CaseInsensitiveMap(),
       statusMaps: buildLiveStatusMaps([]),
       repeatableTasks: [],
       inventoryStacks: [],
@@ -1468,7 +1469,7 @@ class AppStore {
 
     if (statusRes && !("unchanged" in statusRes && statusRes.unchanged)) {
       const fullStatus = statusRes as Exclude<typeof statusRes, { unchanged: boolean }>;
-      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>();
+      const traderStatusById = new CaseInsensitiveMap<TaskStatusTraderInfoDto>();
       for (const t of fullStatus.traders ?? []) {
         if (t.traderId) traderStatusById.set(t.traderId, t);
       }
@@ -1900,7 +1901,7 @@ class AppStore {
         patch.settingsVersion = "";
         patch.storyStatusVersion = "";
         patch.storyStatus = null;
-        patch.traderStatusById = new Map();
+        patch.traderStatusById = new CaseInsensitiveMap();
         patch.statusMaps = buildLiveStatusMaps([]);
         patch.repeatableTasks = [];
         patch.inventoryStacks = [];
@@ -2003,7 +2004,7 @@ class AppStore {
             .then((res) => {
               if ("unchanged" in res && res.unchanged) return;
               const full = res as Exclude<typeof res, { unchanged: boolean }>;
-              const traderStatusById = new Map<string, TaskStatusTraderInfoDto>();
+              const traderStatusById = new CaseInsensitiveMap<TaskStatusTraderInfoDto>();
               for (const t of full.traders ?? []) {
                 if (t.traderId) traderStatusById.set(t.traderId, t);
               }
@@ -3233,7 +3234,7 @@ class AppStore {
       settingsVersion: "",
       storyStatusVersion: "",
       storyStatus: null,
-      traderStatusById: new Map(),
+      traderStatusById: new CaseInsensitiveMap(),
       statusMaps: buildLiveStatusMaps([]),
       repeatableTasks: [],
       inventoryStacks: [],

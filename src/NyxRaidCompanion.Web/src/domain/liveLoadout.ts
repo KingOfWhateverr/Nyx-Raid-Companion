@@ -25,6 +25,7 @@ import {
   stackMatchesQualifiers,
 } from "./itemAllocation";
 import {
+  collectAllMapExfilRequirements,
   collectMapExfilRequirements,
   isBringIntoRaidObjectiveType,
   isOperationalTaskExpired,
@@ -2025,20 +2026,7 @@ export function evaluateRaidLoadout(
     : options.plan?.exfilRequirements
       ? [...options.plan.exfilRequirements]
       : mapId.trim().toLowerCase() === "all"
-        ? (() => {
-            const seen = new Set<string>();
-            const allExfils: RaidPrepExfilRequirement[] = [];
-            for (const m of index.maps) {
-              if (m.isSynthetic || isNonRaidMapId(m.mapId)) continue;
-              for (const ex of collectMapExfilRequirements(m.mapId, index, statusMaps, options)) {
-                if (!seen.has(ex.key)) {
-                  seen.add(ex.key);
-                  allExfils.push(ex);
-                }
-              }
-            }
-            return allExfils;
-          })()
+        ? collectAllMapExfilRequirements(index, statusMaps, options)
         : collectMapExfilRequirements(mapId, index, statusMaps, options);
 
   for (const exfil of exfilReqs) {

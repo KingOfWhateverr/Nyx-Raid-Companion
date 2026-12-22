@@ -6,16 +6,17 @@ import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
   evaluateGroupKeepVerdict,
-  evaluateItemKeepVerdict,
   findCraftSuggestionsForTpls,
   type ItemKeepVerdict,
   isHideoutNextStageAvailable,
   makeHideoutPinKey,
+  prepareKeepVerdictReservation,
+  projectGroupKeepVerdict,
+  projectItemKeepVerdict,
 } from "../../domain/hideoutIntel";
 import {
   type AllocationSourceTier,
   buildItemAllocations,
-  buildKeepVerdictContext,
   collectActiveStoryItemRequirements,
   getStackEquippedCount,
   type ItemAllocationCommitment,
@@ -116,7 +117,7 @@ function hasSurplus(verdict: ItemKeepVerdict): boolean {
 function estimateSurplusValue(
   group: ItemAllocationGroup,
   surplusTotal: number,
-  inventoryStacks: readonly RequiredItemInventoryStackDto[],
+  stacksByTpl: ReadonlyMap<string, readonly RequiredItemInventoryStackDto[]>,
   handbookByTpl: ReadonlyMap<string, ItemHandbookEntryDto>
 ): number {
   if (surplusTotal <= 0) return 0;
@@ -129,12 +130,14 @@ function estimateSurplusValue(
   // AnyOf verdicts report a shared count. Weight the estimate by matching, unequipped stock.
   let ownedCount = 0;
   let ownedValue = 0;
-  for (const stack of inventoryStacks) {
-    if (!stackMatchesQualifiers(tplSet, group.qualifiers, stack)) continue;
-    const count = Math.max(0, stack.count - getStackEquippedCount(stack));
-    const price = handbookByTpl.get(stack.templateId.trim().toLowerCase())?.priceRub ?? 0;
-    ownedCount += count;
-    ownedValue += count * price;
+  for (const tpl of tplSet) {
+    for (const stack of stacksByTpl.get(tpl) ?? []) {
+      if (!stackMatchesQualifiers(tplSet, group.qualifiers, stack)) continue;
+      const count = Math.max(0, stack.count - getStackEquippedCount(stack));
+      const price = handbookByTpl.get(tpl)?.priceRub ?? 0;
+      ownedCount += count;
+      ownedValue += count * price;
+    }
   }
   return ownedCount > 0 ? (surplusTotal * ownedValue) / ownedCount : 0;
 }
@@ -586,31 +589,29 @@ export function RequiredItemsTab({
     return map;
   }, [state.meta?.itemHandbook]);
 
-  const verdictContext = useMemo(
-    () => buildKeepVerdictContext(fullAllocation, inventoryStacks),
-    [fullAllocation, inventoryStacks]
+  const preparedKeepVerdict = useMemo(
+    () =>
+      prepareKeepVerdictReservation(fullAllocation, inventoryStacks, {
+        hideoutLoaded,
+        taskIndex,
+        statusMaps,
+      }),
+    [fullAllocation, inventoryStacks, hideoutLoaded, taskIndex, statusMaps]
   );
-  const { stacksByTpl } = verdictContext;
+  const stacksByTpl = preparedKeepVerdict.rawStacksByTpl;
   const { verdictByKey, surplusValueByKey } = useMemo(() => {
     const verdicts = new Map<string, ItemKeepVerdict>();
     const values = new Map<string, number>();
     for (const group of fullAllocation.groups) {
-      const component = verdictContext.byKey.get(group.key);
-      const stacks = component?.stacks ?? inventoryStacks;
-      const verdict = evaluateGroupKeepVerdict(
-        group,
-        component?.allocation ?? fullAllocation,
-        stacks,
-        { hideoutLoaded }
-      );
+      const verdict = projectGroupKeepVerdict(preparedKeepVerdict, group);
       verdicts.set(group.key, verdict);
       values.set(
         group.key,
-        estimateSurplusValue(group, verdict.surplusTotal, stacks, handbookByTpl)
+        estimateSurplusValue(group, verdict.surplusTotal, stacksByTpl, handbookByTpl)
       );
     }
     return { verdictByKey: verdicts, surplusValueByKey: values };
-  }, [verdictContext, fullAllocation, inventoryStacks, handbookByTpl, hideoutLoaded]);
+  }, [preparedKeepVerdict, fullAllocation.groups, stacksByTpl, handbookByTpl]);
 
   const query = search.trim().toLowerCase();
   const matchesGroupFilters = useCallback(
@@ -893,16 +894,7 @@ export function RequiredItemsTab({
     const handbookEntry = handbookByTpl.get(normTpl) ?? null;
     const displayName = itemLabelsByTpl?.get(normTpl) || selectedZeroDemandTpl;
 
-    const verdict = evaluateItemKeepVerdict(
-      selectedZeroDemandTpl,
-      fullAllocation,
-      inventoryStacks,
-      {
-        hideoutLoaded,
-        taskIndex,
-        statusMaps,
-      }
-    );
+    const verdict = projectItemKeepVerdict(preparedKeepVerdict, selectedZeroDemandTpl);
     const offers = evaluateTraderOffersForTpls([selectedZeroDemandTpl], {
       traderOffers: state.meta?.traderOffers,
       taskIndex,
@@ -939,9 +931,8 @@ export function RequiredItemsTab({
     state.meta?.traderOffers,
     state.traderStatusById,
     state.cashBalances,
-    fullAllocation,
+    preparedKeepVerdict,
     inventoryStacks,
-    hideoutLoaded,
     hideoutProgress,
     taskIndex,
     statusMaps,

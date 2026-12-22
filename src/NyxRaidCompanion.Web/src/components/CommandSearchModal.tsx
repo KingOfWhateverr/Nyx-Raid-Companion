@@ -2,8 +2,13 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   evaluateItemKeepVerdict,
+  hasKeepVerdictDemandForTpl,
+  hasKeepVerdictStashForTpl,
   type ItemKeepVerdict,
   type KeepVerdictOptions,
+  type PreparedKeepVerdictReservation,
+  prepareKeepVerdictReservation,
+  projectItemKeepVerdict,
 } from "../domain/hideoutIntel";
 import { buildItemAllocations, type ItemAllocationResult } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
@@ -120,13 +125,25 @@ function tr(
   );
 }
 
+interface SearchCatalogEntry {
+  tpl: string;
+  label: string;
+  tplLower: string;
+  labelLower: string;
+  haystack: string;
+}
+
 export function resolveSearchItemKeepVerdict(
   tpl: string,
   _label: string,
   fullAllocation: ItemAllocationResult,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
-  options?: KeepVerdictOptions
+  options?: KeepVerdictOptions,
+  prepared?: PreparedKeepVerdictReservation | null
 ): ItemKeepVerdict {
+  if (prepared) {
+    return projectItemKeepVerdict(prepared, tpl);
+  }
   const resolvedOptions: KeepVerdictOptions | undefined =
     options && options.hideoutLoaded === undefined && "hideoutProgress" in options
       ? {
@@ -302,7 +319,7 @@ export function CommandSearchModal({
     state.pinnedCraftIds,
   ]);
 
-  const itemCatalog = useMemo(() => {
+  const itemCatalog = useMemo<SearchCatalogEntry[]>(() => {
     if (!open) return [];
     const labelMap = buildItemLabelsByTpl(taskIndex, {
       repeatableTasks: state.repeatableTasks,
@@ -321,7 +338,17 @@ export function CommandSearchModal({
       }
     }
     addCatalogLabels(labelMap, state.meta);
-    return Array.from(labelMap.entries()).map(([tpl, label]) => ({ tpl, label }));
+    return Array.from(labelMap.entries()).map(([tpl, label]) => {
+      const labelLower = label.toLowerCase();
+      const tplLower = tpl.toLowerCase();
+      return {
+        tpl,
+        label,
+        labelLower,
+        tplLower,
+        haystack: `${labelLower} ${tplLower}`,
+      };
+    });
   }, [
     open,
     taskIndex,
@@ -332,26 +359,51 @@ export function CommandSearchModal({
     fullAllocation,
   ]);
 
+  const preparedKeepVerdict = useMemo(() => {
+    if (!open || !fullAllocation) return null;
+    return prepareKeepVerdictReservation(fullAllocation, state.inventoryStacks, {
+      pinnedCraftIds: state.pinnedCraftIds,
+      pinnedTaskIds: state.pinnedTaskIds,
+      hideoutProgress: state.hideoutProgress,
+      hideoutLoaded: state.hideoutProgress !== null,
+    });
+  }, [
+    open,
+    fullAllocation,
+    state.inventoryStacks,
+    state.pinnedCraftIds,
+    state.pinnedTaskIds,
+    state.hideoutProgress,
+  ]);
+
   const itemMatches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q || !fullAllocation || itemCatalog.length === 0) return [];
+    if (!q || !fullAllocation || !preparedKeepVerdict || itemCatalog.length === 0) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
     const scored: Array<{
       type: "item";
       tpl: string;
       label: string;
-      verdict: ItemKeepVerdict;
       score: number;
     }> = [];
 
     for (const entry of itemCatalog) {
-      const labelLower = entry.label.toLowerCase();
-      const tplLower = entry.tpl.toLowerCase();
-      const haystack = `${labelLower} ${tplLower}`;
-      if (!tokens.every((tok) => haystack.includes(tok))) {
+      if (!tokens.every((tok) => entry.haystack.includes(tok))) {
         continue;
       }
-      const verdict = resolveSearchItemKeepVerdict(
+      let score = 0;
+      if (entry.labelLower === q || entry.tplLower === q) score += 1000;
+      else if (entry.labelLower.startsWith(q)) score += 500;
+      else if (tokens.every((tok) => entry.labelLower.includes(tok))) score += 250;
+      if (hasKeepVerdictDemandForTpl(preparedKeepVerdict, entry.tplLower)) score += 80;
+      if (hasKeepVerdictStashForTpl(preparedKeepVerdict, entry.tplLower)) score += 40;
+      scored.push({ type: "item", tpl: entry.tpl, label: entry.label, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
+    return scored.slice(0, 8).map((entry) => ({
+      ...entry,
+      verdict: resolveSearchItemKeepVerdict(
         entry.tpl,
         entry.label,
         fullAllocation,
@@ -361,20 +413,9 @@ export function CommandSearchModal({
           pinnedTaskIds: state.pinnedTaskIds,
           hideoutProgress: state.hideoutProgress,
           hideoutLoaded: state.hideoutProgress !== null,
-        }
-      );
-      let score = 0;
-      if (labelLower === q || tplLower === q) score += 1000;
-      else if (labelLower.startsWith(q)) score += 500;
-      else if (tokens.every((tok) => labelLower.includes(tok))) score += 250;
-      if (verdict.totalNeeded > 0) score += 80;
-      if (verdict.inStashTotal > 0) score += 40;
-      scored.push({ type: "item", tpl: entry.tpl, label: entry.label, verdict, score });
-    }
-
-    scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
-    return scored.slice(0, 8).map((entry) => ({
-      ...entry,
+        },
+        preparedKeepVerdict
+      ),
       traderOffers: evaluateTraderOffersForTpls([entry.tpl], {
         traderOffers: state.meta?.traderOffers,
         taskIndex,
@@ -388,6 +429,7 @@ export function CommandSearchModal({
   }, [
     query,
     fullAllocation,
+    preparedKeepVerdict,
     itemCatalog,
     state.inventoryStacks,
     state.pinnedCraftIds,

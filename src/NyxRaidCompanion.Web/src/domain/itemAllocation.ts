@@ -14,7 +14,8 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
-import { lookupRecordCI } from "./lookup";
+import { BipartiteFlowSolver } from "./bipartiteFlow";
+import { buildLowercaseRecordMap } from "./lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -797,13 +798,14 @@ export function collectActiveStoryItemRequirements(
       const completedSet = new Set(
         (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
       );
+      const conditionProgressByLower = buildLowercaseRecordMap(live.conditionProgress);
       const rawItems: RawObjectiveItemInput[] = [];
 
       for (const obj of step.objectives ?? []) {
         if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
-        const isComplete = completedSet.has(obj.conditionId.trim().toLowerCase());
-        const currentProgress =
-          lookupRecordCI(live.conditionProgress, obj.conditionId)?.current ?? 0;
+        const condLower = obj.conditionId.trim().toLowerCase();
+        const isComplete = completedSet.has(condLower);
+        const currentProgress = conditionProgressByLower.get(condLower)?.current ?? 0;
         const mapId =
           extractMapIdsFromRef(obj.map ?? step.map).find((id) => !isNonRaidMapId(id)) ?? null;
 
@@ -2014,7 +2016,7 @@ export function buildItemAllocations(
     }
   }
 
-  // 3. Mutable inventory pool for priority allocation + AnyOf contention & augmenting reassignment
+  // 3. Mutable inventory pool for priority allocation + AnyOf contention & bottleneck augmenting flow
   const pool = (inventoryStacks ?? [])
     .filter((s) => s.count > 0 && s.templateId)
     .map((s, idx) => ({
@@ -2027,22 +2029,6 @@ export function buildItemAllocations(
   const tplSetByKey = new Map<string, Set<string>>();
   for (const [key, meta] of groupMetaByKey.entries()) {
     tplSetByKey.set(key, new Set(meta.targetItemTpls.map((t) => t.trim().toLowerCase())));
-  }
-
-  const poolByTpl = new Map<string, typeof pool>();
-  for (const entry of pool) {
-    const bucket = poolByTpl.get(entry.tplLower);
-    if (bucket) bucket.push(entry);
-    else poolByTpl.set(entry.tplLower, [entry]);
-  }
-  const poolByGroup = new Map<string, typeof pool>();
-  for (const [key, tpls] of tplSetByKey) {
-    poolByGroup.set(
-      key,
-      Array.from(tpls)
-        .flatMap((tpl) => poolByTpl.get(tpl) ?? [])
-        .sort((a, b) => a.idx - b.idx)
-    );
   }
 
   const allCommitments: Array<{ commitment: ItemAllocationCommitment; meta: GroupMeta }> = [];
@@ -2092,30 +2078,7 @@ export function buildItemAllocations(
   }
 
   const metaByCommitment = new Map<ItemAllocationCommitment, GroupMeta>();
-  const claimedPoolByCommitment = new Map<ItemAllocationCommitment, Map<number, number>>();
-  const holdersByPoolIdx = new Map<number, Set<ItemAllocationCommitment>>();
-
-  const recordClaim = (c: ItemAllocationCommitment, poolIdx: number, delta: number) => {
-    if (delta === 0) return;
-    let map = claimedPoolByCommitment.get(c);
-    if (!map) {
-      map = new Map<number, number>();
-      claimedPoolByCommitment.set(c, map);
-    }
-    const next = (map.get(poolIdx) ?? 0) + delta;
-    if (next <= 0) {
-      map.delete(poolIdx);
-      holdersByPoolIdx.get(poolIdx)?.delete(c);
-    } else {
-      map.set(poolIdx, next);
-      let holders = holdersByPoolIdx.get(poolIdx);
-      if (!holders) {
-        holders = new Set<ItemAllocationCommitment>();
-        holdersByPoolIdx.set(poolIdx, holders);
-      }
-      holders.add(c);
-    }
-  };
+  const emptyTplSet = new Set<string>();
 
   const canEntrySatisfy = (
     entry: (typeof pool)[number],
@@ -2130,161 +2093,89 @@ export function buildItemAllocations(
     );
   };
 
-  const tryAugmentUnit = (c: ItemAllocationCommitment, m: GroupMeta): boolean => {
-    const matchingRootIndices: number[] = [];
-    for (const entry of poolByGroup.get(m.key) ?? []) {
-      if (canEntrySatisfy(entry, c, m)) {
-        matchingRootIndices.push(entry.idx);
+  const flowSolver = new BipartiteFlowSolver<(typeof pool)[number], ItemAllocationCommitment>({
+    pools: pool,
+    getEligibleTpls: (c) => {
+      const m = metaByCommitment.get(c);
+      return m ? (tplSetByKey.get(m.key) ?? emptyTplSet) : emptyTplSet;
+    },
+    canSatisfy: (entry, _poolIdx, c) => {
+      const m = metaByCommitment.get(c);
+      return m ? canEntrySatisfy(entry, c, m) : false;
+    },
+    compareRelocationPools: (holder, aIdx, bIdx) => {
+      const a = pool[aIdx];
+      const b = pool[bIdx];
+      if (!holder.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+        return a.stack.foundInRaid ? 1 : -1;
       }
-    }
-    if (matchingRootIndices.length === 0) {
-      return false;
-    }
-
-    interface AugmentParent {
-      prevPoolIdx: number;
-      holder: ItemAllocationCommitment;
-    }
-
-    const visitedPool = new Set<number>();
-    const parentByPoolIdx = new Map<number, AugmentParent>();
-    const queue: number[] = [];
-
-    for (const rootIdx of matchingRootIndices) {
-      if (pool[rootIdx].remaining > 0) {
-        pool[rootIdx].remaining -= 1;
-        remainingByTpl.set(
-          pool[rootIdx].tplLower,
-          Math.max(0, (remainingByTpl.get(pool[rootIdx].tplLower) ?? 0) - 1)
-        );
-        recordClaim(c, rootIdx, 1);
-        return true;
-      }
-      visitedPool.add(rootIdx);
-      queue.push(rootIdx);
-    }
-
-    let freeLeafIdx: number | null = null;
-
-    while (queue.length > 0 && freeLeafIdx === null) {
-      const currPoolIdx = queue.shift();
-      if (currPoolIdx === undefined) break;
-      const holders = holdersByPoolIdx.get(currPoolIdx);
-      if (!holders || holders.size === 0) continue;
-
-      for (const holder of holders) {
-        const claimed = claimedPoolByCommitment.get(holder)?.get(currPoolIdx) ?? 0;
-        if (claimed <= 0) continue;
-        const holderMeta = metaByCommitment.get(holder);
-        if (!holderMeta) continue;
-
-        const holderCandidates = (poolByGroup.get(holderMeta.key) ?? []).filter(
-          (entry) => !visitedPool.has(entry.idx) && canEntrySatisfy(entry, holder, holderMeta)
-        );
-        holderCandidates.sort((a, b) => {
-          if (!holder.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-            return a.stack.foundInRaid ? 1 : -1;
-          }
-          return a.idx - b.idx;
-        });
-
-        for (const nextEntry of holderCandidates) {
-          visitedPool.add(nextEntry.idx);
-          parentByPoolIdx.set(nextEntry.idx, { prevPoolIdx: currPoolIdx, holder });
-          if (nextEntry.remaining > 0) {
-            freeLeafIdx = nextEntry.idx;
-            break;
-          }
-          queue.push(nextEntry.idx);
-        }
-        if (freeLeafIdx !== null) {
-          break;
-        }
-      }
-    }
-
-    if (freeLeafIdx === null) {
-      return false;
-    }
-
-    pool[freeLeafIdx].remaining -= 1;
-    remainingByTpl.set(
-      pool[freeLeafIdx].tplLower,
-      Math.max(0, (remainingByTpl.get(pool[freeLeafIdx].tplLower) ?? 0) - 1)
-    );
-
-    let cursorIdx = freeLeafIdx;
-    while (parentByPoolIdx.has(cursorIdx)) {
-      const step = parentByPoolIdx.get(cursorIdx);
-      if (!step) break;
-      recordClaim(step.holder, step.prevPoolIdx, -1);
-      recordClaim(step.holder, cursorIdx, 1);
-      cursorIdx = step.prevPoolIdx;
-    }
-    recordClaim(c, cursorIdx, 1);
-    return true;
-  };
+      return a.idx - b.idx;
+    },
+    onPoolConsumed: (poolIdx, delta) => {
+      const tpl = pool[poolIdx].tplLower;
+      remainingByTpl.set(tpl, Math.max(0, (remainingByTpl.get(tpl) ?? 0) - delta));
+    },
+  });
 
   for (const { commitment, meta } of allCommitments) {
     metaByCommitment.set(commitment, meta);
     const tplSet = tplSetByKey.get(meta.key);
     if (!tplSet) continue;
 
-    const candidates = (poolByGroup.get(meta.key) ?? []).filter(
-      (entry) => entry.remaining > 0 && canEntrySatisfy(entry, commitment, meta)
-    );
-
     // If commitment does NOT require FIR, consume non-FIR stacks FIRST so FIR stacks are
     // preserved for downstream FIR commitments; within AnyOf groups, prefer lower-contention templates.
-    candidates.sort((a, b) => {
-      if (!commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-        return a.stack.foundInRaid ? 1 : -1;
-      }
-      if (a.tplLower !== b.tplLower) {
-        const otherDemandA = Math.max(
-          0,
-          (totalDemandByTpl.get(a.tplLower) ?? 0) - commitment.remainingNeeded
-        );
-        const otherDemandB = Math.max(
-          0,
-          (totalDemandByTpl.get(b.tplLower) ?? 0) - commitment.remainingNeeded
-        );
-        const netPressureA = otherDemandA - (remainingByTpl.get(a.tplLower) ?? 0);
-        const netPressureB = otherDemandB - (remainingByTpl.get(b.tplLower) ?? 0);
-        if (netPressureA !== netPressureB) {
-          return netPressureA - netPressureB;
+    const candidateIndices = flowSolver.getEligiblePoolIndices(commitment, {
+      onlyRemaining: true,
+      comparator: (aIdx, bIdx) => {
+        const a = pool[aIdx];
+        const b = pool[bIdx];
+        if (!commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+          return a.stack.foundInRaid ? 1 : -1;
         }
-        if (otherDemandA !== otherDemandB) {
-          return otherDemandA - otherDemandB;
+        if (a.tplLower !== b.tplLower) {
+          const otherDemandA = Math.max(
+            0,
+            (totalDemandByTpl.get(a.tplLower) ?? 0) - commitment.remainingNeeded
+          );
+          const otherDemandB = Math.max(
+            0,
+            (totalDemandByTpl.get(b.tplLower) ?? 0) - commitment.remainingNeeded
+          );
+          const netPressureA = otherDemandA - (remainingByTpl.get(a.tplLower) ?? 0);
+          const netPressureB = otherDemandB - (remainingByTpl.get(b.tplLower) ?? 0);
+          if (netPressureA !== netPressureB) {
+            return netPressureA - netPressureB;
+          }
+          if (otherDemandA !== otherDemandB) {
+            return otherDemandA - otherDemandB;
+          }
         }
-      }
-      const dogA = a.stack.dogtagLevel ?? -1;
-      const dogB = b.stack.dogtagLevel ?? -1;
-      if (dogA !== dogB) return dogA - dogB;
-      const durA = a.stack.durabilityPercent ?? -1;
-      const durB = b.stack.durabilityPercent ?? -1;
-      if (durA !== durB) return durA - durB;
-      return a.idx - b.idx;
+        const dogA = a.stack.dogtagLevel ?? -1;
+        const dogB = b.stack.dogtagLevel ?? -1;
+        if (dogA !== dogB) return dogA - dogB;
+        const durA = a.stack.durabilityPercent ?? -1;
+        const durB = b.stack.durabilityPercent ?? -1;
+        if (durA !== durB) return durA - durB;
+        return a.idx - b.idx;
+      },
     });
 
     let need = commitment.remainingNeeded;
     let takenTotal = 0;
-    for (const candidate of candidates) {
+    for (let i = 0; i < candidateIndices.length; i++) {
       if (need <= 0) break;
+      const poolIdx = candidateIndices[i];
+      const candidate = pool[poolIdx];
       const take = Math.min(need, candidate.remaining);
-      candidate.remaining -= take;
-      remainingByTpl.set(
-        candidate.tplLower,
-        Math.max(0, (remainingByTpl.get(candidate.tplLower) ?? 0) - take)
-      );
-      recordClaim(commitment, candidate.idx, take);
+      flowSolver.consumeDirect(commitment, poolIdx, take);
       need -= take;
       takenTotal += take;
     }
 
-    while (need > 0 && tryAugmentUnit(commitment, meta)) {
-      need -= 1;
-      takenTotal += 1;
+    if (need > 0) {
+      const augmented = flowSolver.augment(commitment, need);
+      need -= augmented;
+      takenTotal += augmented;
     }
 
     commitment.allocatedFromStash = takenTotal;
@@ -2300,14 +2191,19 @@ export function buildItemAllocations(
     let inStashFir = 0;
     let equippedTotal = 0;
     let equippedFir = 0;
-    for (const entry of poolByGroup.get(meta.key) ?? []) {
-      if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
-        inStashTotal += entry.stack.count;
-        const eq = getStackEquippedCount(entry.stack);
-        equippedTotal += eq;
-        if (entry.stack.foundInRaid) {
-          inStashFir += entry.stack.count;
-          equippedFir += eq;
+    for (const tpl of tplSet) {
+      const indices = flowSolver.poolIndicesByTpl.get(tpl);
+      if (!indices) continue;
+      for (let i = 0; i < indices.length; i++) {
+        const entry = pool[indices[i]];
+        if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
+          inStashTotal += entry.stack.count;
+          const eq = getStackEquippedCount(entry.stack);
+          equippedTotal += eq;
+          if (entry.stack.foundInRaid) {
+            inStashFir += entry.stack.count;
+            equippedFir += eq;
+          }
         }
       }
     }

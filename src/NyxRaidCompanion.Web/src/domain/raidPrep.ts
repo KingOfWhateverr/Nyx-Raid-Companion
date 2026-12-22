@@ -21,7 +21,7 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
-import { lookupRecordCI } from "./lookup";
+import { buildLowercaseRecordMap } from "./lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -1317,6 +1317,141 @@ export function collectMapExfilRequirements(
   return finalizeExfilRequirements(accMap);
 }
 
+/**
+ * Single-pass collector for `"all"` maps: scans all tasks and repeatables once,
+ * bucketing exfil requirements by mapId instead of rescanning all tasks M times.
+ */
+export function collectAllMapExfilRequirements(
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  options: RaidPrepOptions = {}
+): RaidPrepExfilRequirement[] {
+  const includeAvailable = options.includeAvailable ?? false;
+  const pinnedOnly = options.pinnedOnly ?? false;
+  const pinnedTaskIds = options.pinnedTaskIds;
+
+  const mapBuckets: Array<{
+    mapLower: string;
+    mapExfils: readonly MapExfilDto[];
+    accMap: Map<string, ExfilAccumulator>;
+  }> = [];
+  const bucketByLower = new Map<string, (typeof mapBuckets)[number]>();
+
+  for (const m of index.maps) {
+    if (m.isSynthetic || isNonRaidMapId(m.mapId)) continue;
+    const normalizedMap = normalizeMapBucketId(m.mapId);
+    if (!normalizedMap || isNonRaidMapId(normalizedMap)) continue;
+    const mapLower = normalizedMap.toLowerCase();
+    if (bucketByLower.has(mapLower)) continue;
+    const mapMeta = index.mapById.get(normalizedMap);
+    const bucket = {
+      mapLower,
+      mapExfils: options.mapExfils ?? mapMeta?.exfils ?? [],
+      accMap: new Map<string, ExfilAccumulator>(),
+    };
+    bucketByLower.set(mapLower, bucket);
+    mapBuckets.push(bucket);
+  }
+
+  if (mapBuckets.length === 0) {
+    return [];
+  }
+
+  for (const task of index.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (
+      !isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps, pinnedTaskIds)
+    ) {
+      continue;
+    }
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
+      continue;
+    }
+
+    const title = getTaskDisplayTitle(task);
+    const flat =
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+
+    for (const { node: obj, isLeaf } of flat) {
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) continue;
+      if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly && !obj.exitName) {
+        continue;
+      }
+      const objMapIds = extractMapIdsFromRef(obj.map);
+      if (objMapIds.length === 0) continue;
+
+      const seenMaps = new Set<string>();
+      for (const mid of objMapIds) {
+        const lower = mid.toLowerCase();
+        if (seenMaps.has(lower)) continue;
+        seenMaps.add(lower);
+        const bucket = bucketByLower.get(lower);
+        if (!bucket) continue;
+        accumulateObjectiveExfilRequirements(
+          {
+            taskType: obj.taskType ?? "",
+            conditionText: obj.conditionText ?? "",
+            exitName: obj.exitName ?? null,
+          },
+          task.taskId,
+          title,
+          bucket.mapExfils,
+          bucket.accMap
+        );
+      }
+    }
+  }
+
+  const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
+  for (const rq of options.repeatableTasks ?? []) {
+    if (isOperationalTaskExpired(rq, nowSec)) continue;
+    const isIncludedStatus =
+      isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
+    if (!isIncludedStatus) continue;
+    if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
+
+    for (const obj of rq.objectives) {
+      if (obj.state === ObjectiveProgressState.Complete) continue;
+      const objMapIds = extractMapIdsFromRef(obj.map);
+      if (objMapIds.length === 0) continue;
+
+      const seenMaps = new Set<string>();
+      for (const mid of objMapIds) {
+        const lower = mid.toLowerCase();
+        if (seenMaps.has(lower)) continue;
+        seenMaps.add(lower);
+        const bucket = bucketByLower.get(lower);
+        if (!bucket) continue;
+        accumulateObjectiveExfilRequirements(
+          {
+            taskType: obj.conditionType ?? "",
+            conditionText: obj.text ?? "",
+            exitName: null,
+          },
+          rq.taskId,
+          rq.title,
+          bucket.mapExfils,
+          bucket.accMap
+        );
+      }
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  const allExfils: RaidPrepExfilRequirement[] = [];
+  for (const bucket of mapBuckets) {
+    if (bucket.accMap.size === 0) continue;
+    for (const ex of finalizeExfilRequirements(bucket.accMap)) {
+      if (!seenKeys.has(ex.key)) {
+        seenKeys.add(ex.key);
+        allExfils.push(ex);
+      }
+    }
+  }
+
+  return allExfils;
+}
+
 function isConditionalPassageRequirement(req: MapExfilRequirementDto): boolean {
   const passage = req.passageRequirement?.trim() ?? "";
   if (passage.toLowerCase() === "none") {
@@ -1807,6 +1942,26 @@ export function buildRaidPrepSummary(
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   options: RaidPrepOptions = {}
 ): RaidPrepSummary | null {
+  return buildRaidPrepSummaryCore(
+    mapId,
+    index,
+    statusMaps,
+    inventoryStacks,
+    options,
+    index.allTasks,
+    options.repeatableTasks ?? []
+  );
+}
+
+function buildRaidPrepSummaryCore(
+  mapId: string,
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
+  options: RaidPrepOptions,
+  candidateTasks: readonly TaskBranchDto[],
+  candidateRepeatables: readonly RepeatableTaskDto[]
+): RaidPrepSummary | null {
   const normalizedMap = normalizeMapBucketId(mapId);
   if (!normalizedMap || isNonRaidMapId(normalizedMap)) {
     return null;
@@ -2138,7 +2293,7 @@ export function buildRaidPrepSummary(
     }
   };
 
-  for (const task of index.allTasks) {
+  for (const task of candidateTasks) {
     const status = getTaskStatus(task.taskId, statusMaps);
     if (
       !isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps, pinnedTaskIds)
@@ -2262,7 +2417,7 @@ export function buildRaidPrepSummary(
   }
 
   const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
-  for (const rq of options.repeatableTasks ?? []) {
+  for (const rq of candidateRepeatables) {
     if (isOperationalTaskExpired(rq, nowSec)) {
       continue;
     }
@@ -2689,6 +2844,175 @@ export function rankRecommendedRaidMaps(
   const pinnedTaskIds = options?.pinnedTaskIds;
   const repeatableTasks = options?.repeatableTasks ?? [];
   const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
+
+  // Single-pass pre-bucketing by mapId so ranking M maps never rescans all tasks or story chapters M times.
+  const prepTasksByMapLower = new Map<string, TaskBranchDto[]>();
+  const prepRepeatablesByMapLower = new Map<string, RepeatableTaskDto[]>();
+  const availableTaskIdsByMapLower = new Map<string, Set<string>>();
+
+  const addAvailableForMap = (mapLower: string, taskId: string) => {
+    let set = availableTaskIdsByMapLower.get(mapLower);
+    if (!set) {
+      set = new Set<string>();
+      availableTaskIdsByMapLower.set(mapLower, set);
+    }
+    set.add(taskId);
+  };
+
+  const addPrepTaskForMap = (mapLower: string, task: TaskBranchDto) => {
+    let list = prepTasksByMapLower.get(mapLower);
+    if (!list) {
+      list = [];
+      prepTasksByMapLower.set(mapLower, list);
+    }
+    list.push(task);
+  };
+
+  const addPrepRepeatableForMap = (mapLower: string, rq: RepeatableTaskDto) => {
+    let list = prepRepeatablesByMapLower.get(mapLower);
+    if (!list) {
+      list = [];
+      prepRepeatablesByMapLower.set(mapLower, list);
+    }
+    list.push(rq);
+  };
+
+  for (const task of index.allTasks) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) continue;
+    const status = getTaskStatus(task.taskId, statusMaps);
+    const isAvailable = isTaskAvailableStatus(status);
+    const isIncluded = isTaskIncludedForRaidPrep(
+      task,
+      status,
+      includeAvailable,
+      index,
+      statusMaps,
+      pinnedTaskIds
+    );
+    if (!isAvailable && !isIncluded) continue;
+
+    const flat =
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+    const touchedPrepMaps = isIncluded ? new Set<string>() : null;
+
+    for (const { node, isLeaf } of flat) {
+      if (isAvailable && (isLeaf || node.requiredItems?.length || node.weaponAssembly)) {
+        for (const mid of extractMapIdsFromRef(node.map)) {
+          addAvailableForMap(mid.toLowerCase(), task.taskId);
+        }
+      }
+      if (
+        touchedPrepMaps &&
+        (isLeaf || node.requiredItems?.length || node.weaponAssembly || node.exitName) &&
+        !isObjectiveComplete(task.taskId, node, statusMaps)
+      ) {
+        for (const mid of extractMapIdsFromRef(node.map)) {
+          touchedPrepMaps.add(mid.toLowerCase());
+        }
+      }
+    }
+
+    if (touchedPrepMaps && task.requiredKeys && task.requiredKeys.length > 0) {
+      for (const keyReq of task.requiredKeys) {
+        const keyMapNorm = keyReq.mapId ? normalizeMapBucketId(keyReq.mapId) : null;
+        if (keyMapNorm) {
+          touchedPrepMaps.add(keyMapNorm.toLowerCase());
+        }
+      }
+    }
+
+    if (touchedPrepMaps) {
+      for (const mapLower of touchedPrepMaps) {
+        addPrepTaskForMap(mapLower, task);
+      }
+    }
+  }
+
+  for (const rq of repeatableTasks) {
+    if (isOperationalTaskExpired(rq, nowSec)) continue;
+    if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
+    const isAvailable = isTaskAvailableStatus(rq.status);
+    const isIncluded = isTaskActiveStatus(rq.status) || (includeAvailable && isAvailable);
+    if (!isAvailable && !isIncluded) continue;
+
+    const touchedPrepMaps = isIncluded ? new Set<string>() : null;
+    for (const obj of rq.objectives) {
+      const objMapIds = extractMapIdsFromRef(obj.map);
+      if (isAvailable) {
+        for (const mid of objMapIds) {
+          addAvailableForMap(mid.toLowerCase(), rq.taskId);
+        }
+      }
+      if (touchedPrepMaps && obj.state !== ObjectiveProgressState.Complete) {
+        for (const mid of objMapIds) {
+          touchedPrepMaps.add(mid.toLowerCase());
+        }
+      }
+    }
+    if (touchedPrepMaps) {
+      for (const mapLower of touchedPrepMaps) {
+        addPrepRepeatableForMap(mapLower, rq);
+      }
+    }
+  }
+
+  const hasStoryInput = Boolean(options?.storyIndex && options?.storyStatus);
+  const storyStepCountByMapLower = new Map<string, number>();
+  const storyHazardCountByMapLower = new Map<string, number>();
+
+  if (options?.storyIndex && options?.storyStatus && Array.isArray(options.storyIndex.chapters)) {
+    const lowerStepStatusLookup = new Map<string, StoryStepLiveStatusDto>();
+    if (options.storyStatus.stepStatuses && typeof options.storyStatus.stepStatuses === "object") {
+      for (const [key, val] of Object.entries(options.storyStatus.stepStatuses)) {
+        if (val) {
+          lowerStepStatusLookup.set(key.trim().toLowerCase(), val);
+        }
+      }
+    }
+
+    for (const chapter of options.storyIndex.chapters) {
+      for (const step of chapter.steps ?? []) {
+        const live = resolveStoryStepStatus(
+          step.stepId,
+          options.storyStatus.stepStatuses,
+          lowerStepStatusLookup
+        );
+        if (!live) continue;
+        if (live.status !== TaskStatus.Started && live.status !== TaskStatus.AvailableForFinish) {
+          continue;
+        }
+
+        const completedIds = new Set(
+          (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
+        );
+        const touchedMaps = new Set<string>();
+        for (const mid of extractMapIdsFromRef(step.map)) {
+          touchedMaps.add(mid.toLowerCase());
+        }
+        for (const obj of step.objectives ?? []) {
+          const condKey = obj.conditionId.trim().toLowerCase();
+          if (condKey && completedIds.has(condKey)) continue;
+          for (const mid of extractMapIdsFromRef(obj.map)) {
+            touchedMaps.add(mid.toLowerCase());
+          }
+        }
+        for (const mapLower of touchedMaps) {
+          storyStepCountByMapLower.set(mapLower, (storyStepCountByMapLower.get(mapLower) ?? 0) + 1);
+        }
+      }
+    }
+
+    const activeHazards = Array.isArray(options.storyStatus.activeHazards)
+      ? options.storyStatus.activeHazards
+      : [];
+    for (const hazard of activeHazards) {
+      const normalizedHazardMap = normalizeMapBucketId(hazard.mapId);
+      if (!normalizedHazardMap) continue;
+      const lower = normalizedHazardMap.toLowerCase();
+      storyHazardCountByMapLower.set(lower, (storyHazardCountByMapLower.get(lower) ?? 0) + 1);
+    }
+  }
+
   const results: RecommendedMapScore[] = [];
 
   for (const map of index.maps) {
@@ -2696,13 +3020,27 @@ export function rankRecommendedRaidMaps(
       continue;
     }
 
-    const prep = buildRaidPrepSummary(map.mapId, index, statusMaps, null, {
-      includeAvailable,
-      pinnedOnly,
-      pinnedTaskIds,
-      repeatableTasks,
-      nowUnix: nowSec,
-    });
+    const normalizedMap = normalizeMapBucketId(map.mapId);
+    if (!normalizedMap || isNonRaidMapId(normalizedMap)) {
+      continue;
+    }
+    const mapLower = normalizedMap.toLowerCase();
+
+    const prep = buildRaidPrepSummaryCore(
+      map.mapId,
+      index,
+      statusMaps,
+      null,
+      {
+        includeAvailable,
+        pinnedOnly,
+        pinnedTaskIds,
+        repeatableTasks,
+        nowUnix: nowSec,
+      },
+      prepTasksByMapLower.get(mapLower) ?? [],
+      prepRepeatablesByMapLower.get(mapLower) ?? []
+    );
     if (!prep) continue;
 
     let activeTaskCount = 0;
@@ -2737,32 +3075,7 @@ export function rankRecommendedRaidMaps(
       }
     }
 
-    // Count available tasks targeting this map even if includeAvailable is false
-    const availableTaskSet = new Set<string>();
-    for (const task of index.allTasks) {
-      if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) continue;
-      const status = getTaskStatus(task.taskId, statusMaps);
-      if (!isTaskAvailableStatus(status)) continue;
-      const flat =
-        index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
-      for (const { node, isLeaf } of flat) {
-        if (!isLeaf && !node.requiredItems?.length && !node.weaponAssembly) continue;
-        if (objectiveMatchesMap(node.map, map.mapId)) {
-          availableTaskSet.add(task.taskId);
-          break;
-        }
-      }
-    }
-    for (const rq of repeatableTasks) {
-      if (isOperationalTaskExpired(rq, nowSec)) continue;
-      if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
-      if (!isTaskAvailableStatus(rq.status)) continue;
-      if (rq.objectives.some((o) => objectiveMatchesMap(o.map, map.mapId))) {
-        availableTaskSet.add(rq.taskId);
-      }
-    }
-
-    const availableTaskCount = availableTaskSet.size;
+    const availableTaskCount = availableTaskIdsByMapLower.get(map.mapId.toLowerCase())?.size ?? 0;
     const kappaTaskCount = kappaTaskIds.size;
     const pinnedTaskCount = pinnedMatchedIds.size;
     if (pinnedOnly && pinnedTaskCount === 0) {
@@ -2771,12 +3084,8 @@ export function rankRecommendedRaidMaps(
     const repeatableCount = prep.repeatableTaskCount;
     const synergyCount = prep.synergyClusters.length;
     const hasConflict = prep.hasTimeWindowConflict || prep.loadoutConflicts.length > 0;
-    const storyItems =
-      options?.storyIndex && options?.storyStatus
-        ? extractActiveStoryMapItems(options.storyIndex, options.storyStatus, map.mapId)
-        : null;
-    const storyStepCount = storyItems?.steps.length ?? 0;
-    const storyHazardCount = storyItems?.hazards.length ?? 0;
+    const storyStepCount = hasStoryInput ? (storyStepCountByMapLower.get(mapLower) ?? 0) : 0;
+    const storyHazardCount = hasStoryInput ? (storyHazardCountByMapLower.get(mapLower) ?? 0) : 0;
     const storyCount = storyStepCount + storyHazardCount;
 
     const rawScore =
@@ -2817,7 +3126,7 @@ export function rankRecommendedRaidMaps(
       pinnedTaskCount,
       repeatableTaskCount: repeatableCount,
       synergyCount,
-      ...(storyItems ? { storyStepCount, storyHazardCount, storyCount } : {}),
+      ...(hasStoryInput ? { storyStepCount, storyHazardCount, storyCount } : {}),
       hasConflict,
       reasons,
     });
@@ -2922,6 +3231,7 @@ export function extractActiveStoryMapItems(
       const completedIds = new Set(
         (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
       );
+      const conditionProgressByLower = buildLowercaseRecordMap(live.conditionProgress);
       const stepMatchesMap = objectiveMatchesMap(step.map, normalizedTarget);
       const matchedObjectives: RaidPrepStoryObjectiveItem[] = [];
       let hasDirectObjectiveMapMatch = false;
@@ -2937,7 +3247,7 @@ export function extractActiveStoryMapItems(
           hasDirectObjectiveMapMatch = true;
         }
         if (objMatchesMap || (stepMatchesMap && objMapIds.length === 0)) {
-          const prog = lookupRecordCI(live.conditionProgress, obj.conditionId);
+          const prog = conditionProgressByLower.get(condKey);
           const target = prog?.target ?? obj.requiredCount ?? 1;
           const current = prog?.current ?? 0;
           matchedObjectives.push({

@@ -7,6 +7,7 @@ import type {
   TraderOfferCostItemDto,
 } from "../types/api";
 import { TaskStatus } from "../types/api";
+import { lookupMapCI } from "./lookup";
 import {
   type BuiltTaskIndex,
   getTaskDisplayTitle,
@@ -142,26 +143,6 @@ export function formatTraderOfferCostSummary(
   return costs.map((cost) => formatSingleTraderOfferCost(cost, localeCode)).join(" + ");
 }
 
-function resolveTraderStatus(
-  traderId: string,
-  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null
-): TaskStatusTraderInfoDto | undefined {
-  if (!traderStatusById || traderStatusById.size === 0) {
-    return undefined;
-  }
-  const direct = traderStatusById.get(traderId);
-  if (direct) {
-    return direct;
-  }
-  const norm = traderId.trim().toLowerCase();
-  for (const info of traderStatusById.values()) {
-    if (info.traderId.trim().toLowerCase() === norm) {
-      return info;
-    }
-  }
-  return undefined;
-}
-
 const CUSTOM_TRADER_PALETTE = [
   "#6290ad",
   "#b86d7a",
@@ -183,16 +164,11 @@ function hashTraderId(value: string): number {
 }
 
 function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string {
-  const direct = taskIndex.traderColorById.get(traderId);
-  if (direct) {
-    return direct;
+  const known = lookupMapCI(taskIndex.traderColorById, traderId);
+  if (known) {
+    return known;
   }
   const norm = traderId.trim().toLowerCase();
-  for (const [id, color] of taskIndex.traderColorById.entries()) {
-    if (id.trim().toLowerCase() === norm) {
-      return color;
-    }
-  }
   if (!norm) {
     return "#7a828a";
   }
@@ -443,7 +419,7 @@ export function evaluateTraderOffersForTpls(
   );
 
   const evaluated: EvaluatedTraderOffer[] = matchedOffers.map((offer) => {
-    const traderStatus = resolveTraderStatus(offer.traderId, traderStatusById);
+    const traderStatus = lookupMapCI(traderStatusById, offer.traderId);
     const traderUnlocked = traderStatus
       ? Boolean(traderStatus.unlocked && !traderStatus.disabled)
       : true;
