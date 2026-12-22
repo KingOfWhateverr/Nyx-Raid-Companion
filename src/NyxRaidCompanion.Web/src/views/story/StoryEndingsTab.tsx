@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { IconAlert } from "../../components/Icons";
+import { IconLock } from "../../components/Icons";
 import { buildStoryFlowchartLayout } from "../../domain/storyDagLayout";
 import { formatRewardAmount } from "../../domain/taskIndex";
 import { formatRewardDisplay } from "../../i18n/labels";
@@ -85,6 +85,9 @@ export function StoryEndingsTab({
                     ? t("story.evidenceMarginZero")
                     : t("story.evidenceMarginSpare", { count: margin });
 
+            const hasSpoilerDetails = ending.rewards.length > 0 || ending.consequences.length > 0;
+            const canToggleSpoiler = spoilerMode === "progressive" && liveState !== "Achieved";
+
             return (
               <article
                 key={ending.endingId}
@@ -92,10 +95,12 @@ export function StoryEndingsTab({
                 data-ending-id={ending.endingId}
               >
                 <div class="nrc-story-ending-card-head">
-                  <div>
+                  <div class="nrc-story-ending-title-wrap">
                     <h3 class="nrc-story-ending-title">{ending.title}</h3>
-                    {ending.subtitle && (
-                      <p class="nrc-text-xs nrc-text-secondary">{ending.subtitle}</p>
+                    {ending.subtitle && !isSpoilerGuarded && (
+                      <p class="nrc-story-ending-subtitle nrc-text-xs nrc-text-secondary">
+                        {ending.subtitle}
+                      </p>
                     )}
                   </div>
                   <span class={`nrc-story-state-badge ${getEndingStateCssClass(liveState)}`}>
@@ -135,48 +140,75 @@ export function StoryEndingsTab({
                   </div>
                 )}
 
-                {ending.rewards.length > 0 && (
-                  <div class="nrc-story-ending-block">
-                    <div class="nrc-story-subhead">{t("story.rewardsHeading")}</div>
-                    <div class="nrc-tag-row">
-                      {ending.rewards.map((reward, idx) => {
-                        const display = formatRewardDisplay(reward, locale);
-                        const amt = formatRewardAmount(reward, locale);
-                        return (
-                          <span key={`${reward.type}-${idx}`} class="nrc-tag">
-                            {amt ? `${amt} ` : ""}
-                            {display.label}
-                          </span>
-                        );
-                      })}
+                {hasSpoilerDetails && isSpoilerGuarded ? (
+                  <div class="nrc-story-ending-block nrc-story-spoiler-curtain nrc-story-consequences is-spoiler-blurred">
+                    <div class="nrc-story-spoiler-curtain-copy">
+                      <IconLock size={14} />
+                      <span>{t("story.endingSpoilerCurtain")}</span>
                     </div>
-                  </div>
-                )}
-
-                {ending.consequences.length > 0 && (
-                  <div class="nrc-story-ending-block">
-                    <div class="nrc-story-subhead-row">
-                      <span class="nrc-story-subhead">{t("story.consequencesHeading")}</span>
-                      {spoilerMode === "progressive" && liveState !== "Achieved" && (
-                        <button
-                          type="button"
-                          class="nrc-btn nrc-btn-xs"
-                          onClick={() => toggleRevealEnding(ending.endingId)}
-                        >
-                          {isSpoilerGuarded ? t("story.spoilerReveal") : t("story.spoilerHide")}
-                        </button>
-                      )}
-                    </div>
-                    <div
-                      class={`nrc-story-consequences ${isSpoilerGuarded ? "is-spoiler-blurred" : ""}`}
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => toggleRevealEnding(ending.endingId)}
                     >
-                      <ul class="nrc-story-bullet-list">
-                        {ending.consequences.map((line, idx) => (
-                          <li key={idx}>{line}</li>
-                        ))}
-                      </ul>
-                    </div>
+                      {t("story.spoilerReveal")}
+                    </button>
                   </div>
+                ) : (
+                  <>
+                    {ending.rewards.length > 0 && (
+                      <div class="nrc-story-ending-block">
+                        <div class="nrc-story-subhead-row">
+                          <span class="nrc-story-subhead">{t("story.rewardsHeading")}</span>
+                          {canToggleSpoiler && ending.consequences.length === 0 && (
+                            <button
+                              type="button"
+                              class="nrc-btn nrc-btn-xs"
+                              onClick={() => toggleRevealEnding(ending.endingId)}
+                            >
+                              {t("story.spoilerHide")}
+                            </button>
+                          )}
+                        </div>
+                        <div class="nrc-tag-row">
+                          {ending.rewards.map((reward, idx) => {
+                            const display = formatRewardDisplay(reward, locale);
+                            const amt = formatRewardAmount(reward, locale);
+                            return (
+                              <span key={`${reward.type}-${idx}`} class="nrc-tag">
+                                {amt ? `${amt} ` : ""}
+                                {display.label}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {ending.consequences.length > 0 && (
+                      <div class="nrc-story-ending-block">
+                        <div class="nrc-story-subhead-row">
+                          <span class="nrc-story-subhead">{t("story.consequencesHeading")}</span>
+                          {canToggleSpoiler && (
+                            <button
+                              type="button"
+                              class="nrc-btn nrc-btn-xs"
+                              onClick={() => toggleRevealEnding(ending.endingId)}
+                            >
+                              {t("story.spoilerHide")}
+                            </button>
+                          )}
+                        </div>
+                        <div class="nrc-story-consequences">
+                          <ul class="nrc-story-bullet-list">
+                            {ending.consequences.map((line, idx) => (
+                              <li key={idx}>{line}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </article>
             );
@@ -266,20 +298,6 @@ export function StoryEndingsTab({
                 })}
               </svg>
 
-              {flowchart.edges.map((edge) => (
-                <div
-                  key={`lbl-${edge.id}`}
-                  class={`nrc-story-dag-edge-label is-${edge.state}`}
-                  style={{
-                    left: `${edge.labelPoint.x}px`,
-                    top: `${edge.labelPoint.y}px`,
-                  }}
-                  title={edge.outcomeSummary || edge.label}
-                >
-                  {edge.label}
-                </div>
-              ))}
-
               {flowchart.nodes.map((node) => {
                 const clickableChapter = node.chapterId;
                 return (
@@ -305,12 +323,6 @@ export function StoryEndingsTab({
                   >
                     <div class="nrc-story-dag-node-top">
                       <strong class="nrc-story-dag-node-title">{node.title}</strong>
-                      {node.isPointOfNoReturn && (
-                        <span class="nrc-story-ponr-badge" title={t("story.pointOfNoReturn")}>
-                          <IconAlert size={11} />
-                          <span>{t("story.pointOfNoReturn")}</span>
-                        </span>
-                      )}
                       {node.kind === "ending" && node.endingLiveState && (
                         <span
                           class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(node.endingLiveState)}`}
@@ -319,12 +331,36 @@ export function StoryEndingsTab({
                         </span>
                       )}
                     </div>
-                    {node.subtitle && (
-                      <div class="nrc-story-dag-node-sub nrc-text-xs">{node.subtitle}</div>
+                    {(node.subtitle || node.isPointOfNoReturn) && (
+                      <div class="nrc-story-dag-node-footer nrc-text-xs">
+                        {node.subtitle && (
+                          <span class="nrc-story-dag-node-sub">{node.subtitle}</span>
+                        )}
+                        {node.isPointOfNoReturn && (
+                          <span class="nrc-story-ponr-inline" title={t("story.pointOfNoReturn")}>
+                            <span class="nrc-story-ponr-dot" aria-hidden="true" />
+                            <span>{t("story.pointOfNoReturn")}</span>
+                          </span>
+                        )}
+                      </div>
                     )}
                   </button>
                 );
               })}
+
+              {flowchart.edges.map((edge) => (
+                <div
+                  key={`lbl-${edge.id}`}
+                  class={`nrc-story-dag-edge-label is-${edge.state}`}
+                  style={{
+                    left: `${edge.labelPoint.x}px`,
+                    top: `${edge.labelPoint.y}px`,
+                  }}
+                  title={edge.outcomeSummary || edge.label}
+                >
+                  {edge.label}
+                </div>
+              ))}
             </div>
           </div>
         </section>

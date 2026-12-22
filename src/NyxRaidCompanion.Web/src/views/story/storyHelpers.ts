@@ -1,14 +1,29 @@
 import { formatNumber, type Translator } from "../../i18n";
 import type {
+  StoryAdvisoryCategory,
   StoryAdvisorySeverity,
   StoryChapterDto,
   StoryEndingLiveState,
   StoryEvidenceLiveState,
+  StoryFailTriggerSeverity,
   StoryIndexResponseDto,
   StoryStatusResponseDto,
   StoryTapeLiveState,
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
+
+export const STORY_PLAYER_TRADER_ID = "67f7af56c117b6140af2a607";
+
+export function getDisplayStoryTraderName(
+  traderId: string | null | undefined,
+  traderName: string | null | undefined
+): string | null {
+  if ((traderId ?? "").trim().toLowerCase() === STORY_PLAYER_TRADER_ID) {
+    return null;
+  }
+  const trimmed = (traderName ?? "").trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 export function formatTapeTimestamp(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
@@ -129,6 +144,54 @@ export function getSeverityCssClass(severity: StoryAdvisorySeverity | "Info"): s
       return "is-warning";
     default:
       return "is-tip";
+  }
+}
+
+export function getFailTriggerSeverityLabel(
+  severity: StoryFailTriggerSeverity,
+  t: Translator
+): string {
+  switch (severity) {
+    case "EndingLockout":
+      return t("story.triggerEndingLockout");
+    case "EvidenceLoss":
+      return t("story.triggerEvidenceLoss");
+    case "ResetAttempt":
+      return t("story.triggerResetAttempt");
+    case "BranchCancel":
+      return t("story.triggerBranchCancel");
+    case "Penalty":
+      return t("story.severityWarning");
+  }
+}
+
+export function getAdvisoryCategoryLabel(
+  category: StoryAdvisoryCategory | string,
+  t: Translator
+): string {
+  switch (category) {
+    case "SideTaskLockout":
+      return t("story.categorySideTaskLockout");
+    case "TapeOrder":
+      return t("story.categoryTapeOrder");
+    case "NoScavKill":
+      return t("story.categoryNoScavKill");
+    case "NoDeathStreak":
+      return t("story.categoryNoDeathStreak");
+    case "PrematureLoot":
+      return t("story.categoryPrematureLoot");
+    case "PointOfNoReturn":
+      return t("story.categoryPointOfNoReturn");
+    case "TerminalReset":
+      return t("story.categoryTerminalReset");
+    case "InventorySpace":
+      return t("story.categoryInventorySpace");
+    case "EvidenceLoss":
+      return t("story.triggerEvidenceLoss");
+    case "EndingLockout":
+      return t("story.triggerEndingLockout");
+    default:
+      return category;
   }
 }
 

@@ -5,7 +5,7 @@ import { type BuiltTaskIndex, isNonRaidMapId, normalizeMapBucketId } from "../..
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type { StoryStatusResponseDto } from "../../types/api";
-import { getSeverityCssClass, getSeverityLabel } from "./storyHelpers";
+import { getAdvisoryCategoryLabel, getSeverityCssClass, getSeverityLabel } from "./storyHelpers";
 
 interface StoryWatchlistTabProps {
   storyStatus: StoryStatusResponseDto | null;
@@ -66,7 +66,7 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                     <span class={`nrc-story-severity-pill ${getSeverityCssClass(hazard.severity)}`}>
                       {getSeverityLabel(hazard.severity, t)}
                     </span>
-                    <span class="nrc-tag">{hazard.category}</span>
+                    <span class="nrc-tag">{getAdvisoryCategoryLabel(hazard.category, t)}</span>
                   </div>
                   <div class="nrc-tag-row">
                     {canOpenChapter && hazard.chapterId && (

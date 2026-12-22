@@ -1230,6 +1230,26 @@ const ro: TranslationDictionary = {
   "overview.openStory": "Deschide povestea",
   "detail.chainBadge": "Lanț: {chain}",
   "detail.chainBadgeTitle": "Lanț oficial de sarcini BSG: {chain}",
+  "story.categorySideTaskLockout": "Blocaj sarcină secundară",
+  "story.categoryTapeOrder": "Ordinea redării",
+  "story.categoryNoScavKill": "Fără eliminări Scav",
+  "story.categoryNoDeathStreak": "Serie fără deces",
+  "story.categoryPrematureLoot": "Colectare prematură",
+  "story.categoryPointOfNoReturn": "Punct fără întoarcere",
+  "story.categoryTerminalReset": "Resetare Terminal",
+  "story.categoryInventorySpace": "Spațiu în inventar",
+  "story.triggerEndingLockout": "Blocare final",
+  "story.triggerEvidenceLoss": "Pierdere dovadă",
+  "story.triggerResetAttempt": "Resetare încercare",
+  "story.triggerBranchCancel": "Ramură anulată",
+  "story.evidenceTierMajor": "Majore ({count})",
+  "story.evidenceTierMinor": "Minore ({count})",
+  "story.evidenceTierAll": "Toate ({count})",
+  "story.endingSpoilerCurtain":
+    "Recompensele și consecințele sunt ascunse în modul sigur progresiv",
+  "story.evidenceMissableStep": "Finalizează înainte de închiderea ramurii: {step}",
+  "story.armoredCaseKept": "Valiză blindată: Păstrată",
+  "story.armoredCasePrapor": "Valiză blindată: Prapor",
 };
 
 export default ro;

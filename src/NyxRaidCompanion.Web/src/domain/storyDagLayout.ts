@@ -47,6 +47,8 @@ export interface StoryDagEdgeLayout {
   points: Array<{ x: number; y: number }>;
   pathD: string;
   labelPoint: { x: number; y: number };
+  labelWidth: number;
+  labelHeight: number;
 }
 
 export interface StoryDagLayoutResult {
@@ -57,10 +59,114 @@ export interface StoryDagLayoutResult {
   height: number;
 }
 
-export const STORY_FORK_NODE_WIDTH = 228;
-export const STORY_FORK_NODE_HEIGHT = 76;
-export const STORY_ENDING_NODE_WIDTH = 216;
-export const STORY_ENDING_NODE_HEIGHT = 86;
+export const STORY_FORK_NODE_WIDTH = 276;
+export const STORY_FORK_NODE_HEIGHT = 96;
+export const STORY_ENDING_NODE_WIDTH = 248;
+export const STORY_ENDING_NODE_HEIGHT = 82;
+
+const EDGE_LABEL_HEIGHT = 32;
+const CANVAS_PAD = 36;
+const MIN_EDGE_MARGIN = 16;
+const PLAYER_TRADER_ID = "67f7af56c117b6140af2a607";
+
+function estimateEdgeLabelWidth(label: string): number {
+  return Math.round(Math.min(184, Math.max(88, label.length * 6.8 + 20)));
+}
+
+function getDisplayTraderName(
+  traderId: string | null | undefined,
+  traderName: string | null | undefined
+): string | null {
+  if (normalizeId(traderId) === PLAYER_TRADER_ID) return null;
+  const trimmed = (traderName ?? "").trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+interface LabelBox {
+  edge: StoryDagEdgeLayout;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function separateEdgeLabels(nodes: StoryDagNodeLayout[], edges: StoryDagEdgeLayout[]): void {
+  if (edges.length === 0) return;
+  const boxes: LabelBox[] = edges.map((edge) => ({
+    edge,
+    x: edge.labelPoint.x,
+    y: edge.labelPoint.y,
+    w: edge.labelWidth,
+    h: edge.labelHeight,
+  }));
+
+  const nodePadX = 8;
+  const nodePadY = 6;
+  const labelPadX = 8;
+  const labelPadY = 8;
+
+  for (let iter = 0; iter < 16; iter++) {
+    let moved = false;
+
+    // 1. Keep edge labels clear of every node bounding box
+    for (const box of boxes) {
+      for (const node of nodes) {
+        const halfW = box.w / 2;
+        const halfH = box.h / 2;
+        const overlapX =
+          box.x + halfW > node.x - nodePadX && box.x - halfW < node.x + node.width + nodePadX;
+        const overlapY =
+          box.y + halfH > node.y - nodePadY && box.y - halfH < node.y + node.height + nodePadY;
+        if (!overlapX || !overlapY) continue;
+
+        const aboveY = Math.floor(node.y - nodePadY - halfH);
+        const belowY = Math.ceil(node.y + node.height + nodePadY + halfH);
+        const canGoAbove = aboveY >= MIN_EDGE_MARGIN + halfH;
+        const nextY =
+          canGoAbove && Math.abs(box.y - aboveY) <= Math.abs(belowY - box.y) ? aboveY : belowY;
+        if (nextY !== box.y) {
+          box.y = nextY;
+          moved = true;
+        }
+      }
+    }
+
+    // 2. Separate edge labels that sit too close vertically when horizontally overlapping
+    const ordered = [...boxes].sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 0; i < ordered.length; i++) {
+      for (let j = i + 1; j < ordered.length; j++) {
+        const a = ordered[i];
+        const b = ordered[j];
+        const horizGap = (a.w + b.w) / 2 + labelPadX;
+        if (Math.abs(a.x - b.x) >= horizGap) continue;
+        const minVertDist = (a.h + b.h) / 2 + labelPadY;
+        const dy = b.y - a.y;
+        if (dy >= minVertDist) continue;
+
+        const deficit = Math.ceil(minVertDist - dy);
+        const pushUp = Math.min(
+          Math.floor(deficit / 2),
+          Math.max(0, a.y - (MIN_EDGE_MARGIN + a.h / 2))
+        );
+        const pushDown = deficit - pushUp;
+        if (pushUp > 0) {
+          a.y -= pushUp;
+          moved = true;
+        }
+        if (pushDown > 0) {
+          b.y += pushDown;
+          moved = true;
+        }
+      }
+    }
+
+    if (!moved) break;
+  }
+
+  for (const box of boxes) {
+    box.edge.labelPoint = { x: Math.round(box.x), y: Math.round(box.y) };
+  }
+}
 
 function normalizeId(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -226,10 +332,11 @@ export function buildStoryFlowchartLayout(
   const g = new dagre.graphlib.Graph({ multigraph: true });
   g.setGraph({
     rankdir: "LR",
-    nodesep: 32,
-    ranksep: 88,
-    marginx: 24,
-    marginy: 24,
+    nodesep: 56,
+    ranksep: 204,
+    edgesep: 32,
+    marginx: 32,
+    marginy: 32,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -267,16 +374,17 @@ export function buildStoryFlowchartLayout(
 
     const nodeId = `fork:${fork.forkId}`;
     const chapterName = chapterNameById.get(normalizeId(fork.chapterId)) ?? fork.chapterId;
+    const displayTrader = getDisplayTraderName(fork.traderId, fork.traderName);
     nodeMeta.set(nodeId, {
       id: nodeId,
       kind: "fork",
       title: fork.title,
-      subtitle: fork.traderName ? `${fork.traderName} · ${chapterName}` : chapterName,
+      subtitle: displayTrader ? `${displayTrader} · ${chapterName}` : chapterName,
       chapterId: fork.chapterId,
       stepId: fork.stepId,
       forkId: fork.forkId,
       endingId: null,
-      traderName: fork.traderName || null,
+      traderName: displayTrader,
       isPointOfNoReturn: fork.isPointOfNoReturn,
       state,
       endingLiveState: null,
@@ -381,6 +489,8 @@ export function buildStoryFlowchartLayout(
       for (const targetId of targets) {
         const edgeId = `${sourceNodeId}--${opt.optionId}-->${targetId}`;
         if (edgeMeta.has(edgeId)) continue;
+        const labelWidth = estimateEdgeLabelWidth(opt.label);
+        const labelHeight = EDGE_LABEL_HEIGHT;
         edgeMeta.set(edgeId, {
           id: edgeId,
           sourceId: sourceNodeId,
@@ -391,8 +501,15 @@ export function buildStoryFlowchartLayout(
           outcomeSummary: opt.outcomeSummary,
           isPointOfNoReturn: fork.isPointOfNoReturn,
           state: edgeState,
+          labelWidth,
+          labelHeight,
         });
-        g.setEdge(sourceNodeId, targetId, { label: opt.label }, edgeId);
+        g.setEdge(
+          sourceNodeId,
+          targetId,
+          { label: opt.label, width: labelWidth, height: labelHeight, labelpos: "c" },
+          edgeId
+        );
       }
     }
   }
@@ -408,6 +525,8 @@ export function buildStoryFlowchartLayout(
       const live =
         endingLiveByNormId.get(normalizeId(ending.endingId)) ??
         endingLiveByNormId.get(normalizeId(ending.systemName));
+      const labelWidth = estimateEdgeLabelWidth(ending.title);
+      const labelHeight = EDGE_LABEL_HEIGHT;
       edgeMeta.set(edgeId, {
         id: edgeId,
         sourceId: lastForkNodeId,
@@ -418,8 +537,15 @@ export function buildStoryFlowchartLayout(
         outcomeSummary: ending.subtitle,
         isPointOfNoReturn: false,
         state: mapEndingLiveStateToVisual(live?.state ?? null),
+        labelWidth,
+        labelHeight,
       });
-      g.setEdge(lastForkNodeId, targetId, {}, edgeId);
+      g.setEdge(
+        lastForkNodeId,
+        targetId,
+        { label: ending.title, width: labelWidth, height: labelHeight, labelpos: "c" },
+        edgeId
+      );
     }
   }
 
@@ -427,8 +553,6 @@ export function buildStoryFlowchartLayout(
 
   const nodes: StoryDagNodeLayout[] = [];
   const nodeById = new Map<string, StoryDagNodeLayout>();
-  let maxRight = 0;
-  let maxBottom = 0;
 
   for (const [id, meta] of nodeMeta.entries()) {
     const positioned = g.node(id);
@@ -438,8 +562,6 @@ export function buildStoryFlowchartLayout(
     const layoutNode: StoryDagNodeLayout = { ...meta, x, y };
     nodes.push(layoutNode);
     nodeById.set(id, layoutNode);
-    maxRight = Math.max(maxRight, x + meta.width);
-    maxBottom = Math.max(maxBottom, y + meta.height);
   }
 
   const edges: StoryDagEdgeLayout[] = [];
@@ -453,21 +575,81 @@ export function buildStoryFlowchartLayout(
       x: Math.round(p.x),
       y: Math.round(p.y),
     }));
-    for (const p of points) {
-      maxRight = Math.max(maxRight, p.x);
-      maxBottom = Math.max(maxBottom, p.y);
-    }
+    const hasDagreLabelPos =
+      typeof dagreEdge.x === "number" &&
+      Number.isFinite(dagreEdge.x) &&
+      typeof dagreEdge.y === "number" &&
+      Number.isFinite(dagreEdge.y);
+    const labelPoint = hasDagreLabelPos
+      ? { x: Math.round(dagreEdge.x), y: Math.round(dagreEdge.y) }
+      : computeLabelPoint(points);
     edges.push({
       ...meta,
       points,
       pathD: buildSmoothPath(points),
-      labelPoint: computeLabelPoint(points),
+      labelPoint,
     });
   }
 
+  separateEdgeLabels(nodes, edges);
+
+  // Shift entire layout if any node, curve point, or edge label intrudes past the top/left margin
+  let minLeft = Number.POSITIVE_INFINITY;
+  let minTop = Number.POSITIVE_INFINITY;
+  for (const n of nodes) {
+    minLeft = Math.min(minLeft, n.x);
+    minTop = Math.min(minTop, n.y);
+  }
+  for (const e of edges) {
+    for (const p of e.points) {
+      minLeft = Math.min(minLeft, p.x);
+      minTop = Math.min(minTop, p.y);
+    }
+    minLeft = Math.min(minLeft, e.labelPoint.x - e.labelWidth / 2);
+    minTop = Math.min(minTop, e.labelPoint.y - e.labelHeight / 2);
+  }
+  const shiftX =
+    Number.isFinite(minLeft) && minLeft < MIN_EDGE_MARGIN
+      ? Math.ceil(MIN_EDGE_MARGIN - minLeft)
+      : 0;
+  const shiftY =
+    Number.isFinite(minTop) && minTop < MIN_EDGE_MARGIN ? Math.ceil(MIN_EDGE_MARGIN - minTop) : 0;
+  if (shiftX > 0 || shiftY > 0) {
+    for (const n of nodes) {
+      n.x += shiftX;
+      n.y += shiftY;
+    }
+    for (const e of edges) {
+      e.points = e.points.map((p) => ({ x: p.x + shiftX, y: p.y + shiftY }));
+      e.pathD = buildSmoothPath(e.points);
+      e.labelPoint = { x: e.labelPoint.x + shiftX, y: e.labelPoint.y + shiftY };
+    }
+  }
+
+  let maxRight = 0;
+  let maxBottom = 0;
+  for (const n of nodes) {
+    maxRight = Math.max(maxRight, n.x + n.width);
+    maxBottom = Math.max(maxBottom, n.y + n.height);
+  }
+  for (const e of edges) {
+    for (const p of e.points) {
+      maxRight = Math.max(maxRight, p.x);
+      maxBottom = Math.max(maxBottom, p.y);
+    }
+    maxRight = Math.max(maxRight, e.labelPoint.x + e.labelWidth / 2);
+    maxBottom = Math.max(maxBottom, e.labelPoint.y + e.labelHeight / 2);
+  }
+
   const graphMeta = g.graph();
-  const width = Math.max(360, Math.round(Math.max(graphMeta?.width ?? 0, maxRight + 32)));
-  const height = Math.max(220, Math.round(Math.max(graphMeta?.height ?? 0, maxBottom + 32)));
+  const width = Math.max(
+    360,
+    Math.round(Math.max((graphMeta?.width ?? 0) + shiftX, maxRight + CANVAS_PAD))
+  );
+  const height = Math.max(
+    220,
+    Math.round(Math.max((graphMeta?.height ?? 0) + shiftY, maxBottom + CANVAS_PAD))
+  );
 
   return {
     nodes,

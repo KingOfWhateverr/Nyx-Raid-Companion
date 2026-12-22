@@ -1230,6 +1230,26 @@ const fr: TranslationDictionary = {
   "overview.openStory": "Ouvrir l'histoire",
   "detail.chainBadge": "Chaîne : {chain}",
   "detail.chainBadgeTitle": "Chaîne officielle de tâches BSG : {chain}",
+  "story.categorySideTaskLockout": "Blocage par tâche annexe",
+  "story.categoryTapeOrder": "Ordre de lecture",
+  "story.categoryNoScavKill": "Aucun Scav éliminé",
+  "story.categoryNoDeathStreak": "Série sans mort",
+  "story.categoryPrematureLoot": "Récupération prématurée",
+  "story.categoryPointOfNoReturn": "Point de non-retour",
+  "story.categoryTerminalReset": "Réinitialisation du Terminal",
+  "story.categoryInventorySpace": "Espace d'inventaire",
+  "story.triggerEndingLockout": "Verrouillage de fin",
+  "story.triggerEvidenceLoss": "Perte de preuve",
+  "story.triggerResetAttempt": "Réinitialisation d'essai",
+  "story.triggerBranchCancel": "Branche annulée",
+  "story.evidenceTierMajor": "Majeures ({count})",
+  "story.evidenceTierMinor": "Mineures ({count})",
+  "story.evidenceTierAll": "Toutes ({count})",
+  "story.endingSpoilerCurtain":
+    "Récompenses et conséquences masquées en mode progressif anti-spoiler",
+  "story.evidenceMissableStep": "À terminer avant fermeture de la branche : {step}",
+  "story.armoredCaseKept": "Valise blindée : Conservée",
+  "story.armoredCasePrapor": "Valise blindée : Prapor",
 };
 
 export default fr;

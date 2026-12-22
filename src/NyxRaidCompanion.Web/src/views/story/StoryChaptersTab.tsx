@@ -21,7 +21,13 @@ import type {
   TaskStatus,
 } from "../../types/api";
 import { TaskStatus as TaskStatusEnum } from "../../types/api";
-import { getSeverityCssClass, getSeverityLabel, resolveActiveStoryChapter } from "./storyHelpers";
+import {
+  getDisplayStoryTraderName,
+  getFailTriggerSeverityLabel,
+  getSeverityCssClass,
+  getSeverityLabel,
+  resolveActiveStoryChapter,
+} from "./storyHelpers";
 
 interface StoryChaptersTabProps {
   storyIndex: StoryIndexResponseDto;
@@ -142,7 +148,7 @@ export function StoryChaptersTab({
               >
                 <div class="nrc-story-chapter-item-top">
                   <span class="nrc-story-chapter-order nrc-mono">
-                    {String(chapter.order).padStart(2, "0")}
+                    {String(chapter.order + 1).padStart(2, "0")}
                   </span>
                   <span class="nrc-story-chapter-name">{chapter.name}</span>
                   <TaskStatusBadge status={status} compact />
@@ -218,6 +224,9 @@ export function StoryChaptersTab({
                   (id) => !isNonRaidMapId(id)
                 );
                 const stepMapLabel = formatMapRefLabel(step.map, taskIndex.mapById);
+                const displayTrader = getDisplayStoryTraderName(step.traderId, step.traderName);
+                const hasInlineMeta =
+                  Boolean(displayTrader) || stepMapIds.length > 0 || Boolean(stepMapLabel);
 
                 return (
                   <article
@@ -226,26 +235,45 @@ export function StoryChaptersTab({
                     data-step-id={step.stepId}
                   >
                     <div class="nrc-story-step-head">
-                      <div class="nrc-story-step-title-group">
-                        <span class="nrc-story-step-num nrc-mono">#{step.order}</span>
-                        <h3 class="nrc-story-step-title">{step.title}</h3>
+                      <div class="nrc-story-step-heading-block">
+                        <div class="nrc-story-step-title-group">
+                          <span class="nrc-story-step-num nrc-mono">#{step.order + 1}</span>
+                          <h3 class="nrc-story-step-title">{step.title}</h3>
+                        </div>
+                        {hasInlineMeta && (
+                          <div class="nrc-story-step-meta nrc-text-xs">
+                            {displayTrader && (
+                              <span class="nrc-story-step-trader">{displayTrader}</span>
+                            )}
+                            {displayTrader && (stepMapIds.length > 0 || stepMapLabel) && (
+                              <span class="nrc-story-meta-sep" aria-hidden="true">
+                                ·
+                              </span>
+                            )}
+                            {stepMapIds.length > 0 ? (
+                              stepMapIds.map((mid, idx) => (
+                                <span key={mid} class="nrc-story-step-map-wrap">
+                                  {idx > 0 && (
+                                    <span class="nrc-story-meta-sep" aria-hidden="true">
+                                      ,
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    class="nrc-story-meta-link"
+                                    onClick={() => appStore.openRaidPrepForMap(mid)}
+                                  >
+                                    {taskIndex.mapById.get(mid)?.name ?? mid}
+                                  </button>
+                                </span>
+                              ))
+                            ) : stepMapLabel ? (
+                              <span>{stepMapLabel}</span>
+                            ) : null}
+                          </div>
+                        )}
                       </div>
                       <div class="nrc-tag-row">
-                        {step.traderName && <span class="nrc-tag">{step.traderName}</span>}
-                        {stepMapIds.length > 0 ? (
-                          stepMapIds.map((mid) => (
-                            <button
-                              key={mid}
-                              type="button"
-                              class="nrc-map-chip"
-                              onClick={() => appStore.openRaidPrepForMap(mid)}
-                            >
-                              {taskIndex.mapById.get(mid)?.name ?? mid}
-                            </button>
-                          ))
-                        ) : stepMapLabel ? (
-                          <span class="nrc-tag">{stepMapLabel}</span>
-                        ) : null}
                         {step.isOptional && <span class="nrc-tag">{t("story.stepOptional")}</span>}
                         {step.isFinisher && (
                           <span class="nrc-tag nrc-tag-kappa">{t("story.stepFinisher")}</span>
@@ -281,7 +309,7 @@ export function StoryChaptersTab({
                             <IconAlert size={14} />
                             <strong>{t("story.failBannerTitle")}</strong>
                             <span class="nrc-story-severity-pill is-compact">
-                              {trigger.severity}
+                              {getFailTriggerSeverityLabel(trigger.severity, t)}
                             </span>
                             {endingNames.length > 0 && (
                               <span class="nrc-text-xs">
@@ -329,6 +357,14 @@ export function StoryChaptersTab({
                             : null;
 
                           const objMapLabel = formatMapRefLabel(obj.map, taskIndex.mapById);
+                          const effectiveTarget = prog ? prog.target : (obj.requiredCount ?? 0);
+                          const effectiveCurrent = prog
+                            ? prog.current
+                            : isComplete
+                              ? effectiveTarget
+                              : 0;
+                          const showProgressCounter = effectiveTarget > 1;
+                          const hasObjTags = Boolean(objMapLabel || completableState || obj.isTape);
 
                           return (
                             <div
@@ -343,35 +379,36 @@ export function StoryChaptersTab({
                                 {obj.hintText && (
                                   <div class="nrc-story-obj-hint">{obj.hintText}</div>
                                 )}
-                                <div class="nrc-tag-row">
-                                  {objMapLabel && <span class="nrc-tag">{objMapLabel}</span>}
-                                  {completableState && (
-                                    <span
-                                      class={`nrc-story-completable-pill is-${completableState.toLowerCase()}`}
-                                    >
-                                      {completableState === "InInventory"
-                                        ? t("story.completableInInventory")
-                                        : completableState === "Completed"
-                                          ? t("story.completableCompleted")
-                                          : t("story.completableMissing")}
-                                    </span>
-                                  )}
-                                  {obj.isTape && (
-                                    <button
-                                      type="button"
-                                      class="nrc-tag nrc-story-tape-chip"
-                                      onClick={() => appStore.setStoryTab("tapes")}
-                                    >
-                                      {t("story.evidenceTapeTag")}
-                                    </button>
-                                  )}
-                                </div>
+                                {hasObjTags && (
+                                  <div class="nrc-tag-row">
+                                    {objMapLabel && <span class="nrc-tag">{objMapLabel}</span>}
+                                    {completableState && (
+                                      <span
+                                        class={`nrc-story-completable-pill is-${completableState.toLowerCase()}`}
+                                      >
+                                        {completableState === "InInventory"
+                                          ? t("story.completableInInventory")
+                                          : completableState === "Completed"
+                                            ? t("story.completableCompleted")
+                                            : t("story.completableMissing")}
+                                      </span>
+                                    )}
+                                    {obj.isTape && (
+                                      <button
+                                        type="button"
+                                        class="nrc-tag nrc-story-tape-chip"
+                                        onClick={() => appStore.setStoryTab("tapes")}
+                                      >
+                                        {t("story.evidenceTapeTag")}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
-                              {(prog || (obj.requiredCount !== null && obj.requiredCount > 1)) && (
-                                <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                  {prog
-                                    ? `${formatNumber(prog.current, locale)}/${formatNumber(prog.target, locale)}`
-                                    : `${isComplete ? formatNumber(obj.requiredCount ?? 1, locale) : "0"}/${formatNumber(obj.requiredCount ?? 1, locale)}`}
+                              {showProgressCounter && (
+                                <span class="nrc-mono nrc-text-xs nrc-text-muted nrc-story-obj-progress">
+                                  {formatNumber(effectiveCurrent, locale)}/
+                                  {formatNumber(effectiveTarget, locale)}
                                 </span>
                               )}
                             </div>

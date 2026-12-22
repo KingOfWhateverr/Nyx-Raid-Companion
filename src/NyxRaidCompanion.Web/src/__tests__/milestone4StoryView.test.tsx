@@ -832,7 +832,7 @@ describe("Milestone 4 — Storyline View, Flowchart, Evidence Board, Tapes, Watc
       appStore.setStoryTab("evidence");
     });
     expect(mountEl.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(9);
-    expect(mountEl.textContent).toContain("Minor Evidence (36)");
+    expect(mountEl.textContent).toContain("Minor (36)");
     expect(mountEl.textContent).toContain("1 permanently lost");
     expect(mountEl.textContent).toContain("0 spare");
     expect(mountEl.textContent).toContain("Intelligence Center Lv.3 Required (Currently Lv.2)");

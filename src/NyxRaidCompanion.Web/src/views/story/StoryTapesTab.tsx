@@ -135,10 +135,12 @@ export function StoryTapesTab({
             const spoilerGuarded =
               spoilerMode === "progressive" && !isHeard && !revealedSpoilerTapeIds.has(tape.tapeId);
 
+            const showTranscript = isExpanded && !spoilerGuarded;
+
             return (
               <article
                 key={tape.tapeId}
-                class={`nrc-story-tape-card ${getTapeStateCssClass(liveState)}`}
+                class={`nrc-story-tape-card ${getTapeStateCssClass(liveState)} ${showTranscript ? "is-expanded" : ""}`}
                 data-tape-id={tape.tapeId}
               >
                 <div class="nrc-story-tape-head">
@@ -181,45 +183,47 @@ export function StoryTapesTab({
                   </div>
                 )}
 
-                {tape.subtitles.length > 0 ? (
-                  <div class="nrc-story-transcript-wrap">
-                    {spoilerGuarded ? (
-                      <button
-                        type="button"
-                        class="nrc-btn nrc-btn-xs"
-                        onClick={() => revealSpoiler(tape.tapeId)}
-                      >
-                        {t("story.tapeTranscriptSpoiler")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        class="nrc-btn nrc-btn-xs"
-                        aria-expanded={isExpanded}
-                        onClick={() => toggleTranscript(tape.tapeId)}
-                      >
-                        {isExpanded
-                          ? t("story.tapeTranscriptHide")
-                          : t("story.tapeTranscriptShow", { count: tape.subtitles.length })}
-                      </button>
-                    )}
+                <div class="nrc-story-transcript-wrap">
+                  {tape.subtitles.length > 0 ? (
+                    <>
+                      {spoilerGuarded ? (
+                        <button
+                          type="button"
+                          class="nrc-btn nrc-btn-xs"
+                          onClick={() => revealSpoiler(tape.tapeId)}
+                        >
+                          {t("story.tapeTranscriptSpoiler")}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          class="nrc-btn nrc-btn-xs"
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleTranscript(tape.tapeId)}
+                        >
+                          {isExpanded
+                            ? t("story.tapeTranscriptHide")
+                            : t("story.tapeTranscriptShow", { count: tape.subtitles.length })}
+                        </button>
+                      )}
 
-                    {isExpanded && !spoilerGuarded && (
-                      <div class="nrc-story-transcript-lines">
-                        {tape.subtitles.map((line) => (
-                          <div key={line.id} class="nrc-story-transcript-line">
-                            <span class="nrc-mono nrc-story-transcript-ts">
-                              {formatTapeTimestamp(line.start)}
-                            </span>
-                            <span>{line.text}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p class="nrc-text-xs nrc-text-muted">{t("story.tapeNoTranscript")}</p>
-                )}
+                      {showTranscript && (
+                        <div class="nrc-story-transcript-lines">
+                          {tape.subtitles.map((line) => (
+                            <div key={line.id} class="nrc-story-transcript-line">
+                              <span class="nrc-mono nrc-story-transcript-ts">
+                                {formatTapeTimestamp(line.start)}
+                              </span>
+                              <span>{line.text}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span class="nrc-text-xs nrc-text-muted">{t("story.tapeNoTranscript")}</span>
+                  )}
+                </div>
               </article>
             );
           })}
