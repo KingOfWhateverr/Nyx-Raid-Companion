@@ -15,6 +15,7 @@ public sealed class ProfileSelectionService
     private readonly ActiveProfileTracker _activeProfile;
     private readonly SelectedProfileStore _selection;
     private readonly object _gate = new();
+    private long _retrySaveAfter;
 
     public ProfileSelectionService(
         ProfileHelper profileHelper,
@@ -122,7 +123,18 @@ public sealed class ProfileSelectionService
             return (string.Empty, null);
         }
 
-        _selection.SaveSelectedProfileId(selected.ProfileId);
+        if (Environment.TickCount64 >= _retrySaveAfter)
+        {
+            try
+            {
+                _selection.SaveSelectedProfileId(selected.ProfileId);
+            }
+            catch (System.IO.IOException ex)
+            {
+                _retrySaveAfter = Environment.TickCount64 + 5000;
+                _selection.WarnSaveFailure(ex);
+            }
+        }
         return selected;
     }
 

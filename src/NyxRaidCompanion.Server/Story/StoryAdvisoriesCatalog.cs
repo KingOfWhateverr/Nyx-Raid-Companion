@@ -9,7 +9,11 @@ namespace NyxRaidCompanion.Server.Story;
 [Injectable(InjectionType.Singleton)]
 public sealed class StoryAdvisoriesCatalog(ISptLogger<StoryAdvisoriesCatalog>? logger = null)
 {
-    public IReadOnlyList<StoryFieldAdvisoryDto> Entries { get; } = Load(logger);
+    private StoryFieldAdvisoryDto[] _entries = Load(logger);
+
+    public IReadOnlyList<StoryFieldAdvisoryDto> Entries => System.Threading.Volatile.Read(ref _entries);
+
+    public void Invalidate() => System.Threading.Volatile.Write(ref _entries, Load(logger));
 
     private static StoryFieldAdvisoryDto[] Load(ISptLogger<StoryAdvisoriesCatalog>? logger)
     {

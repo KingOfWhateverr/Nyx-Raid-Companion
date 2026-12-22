@@ -51,7 +51,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
     internal PreparedSkillProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
         => PrepareSnapshot(new SelectedPmcProfileResult(_profileResolver.Resolve(requestedProfileId)), tree: null);
 
-    private PreparedSkillProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
+    internal PreparedSkillProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var localeCode = _skillDisplayNames.ActiveLocaleCode;
         var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);

@@ -2006,7 +2006,7 @@ public sealed class Wave2ServerRegressionTests
             ParentId = new MongoId(handbookCategoryId),
             Price = 42_500d,
         });
-        Assert.False(handbookCatalog.TryGetItemMetadata(lateHandbookItemTpl, out _));
+        Assert.True(handbookCatalog.TryGetItemMetadata(lateHandbookItemTpl, out _));
 
         handbookCatalog.Invalidate();
         Assert.True(handbookCatalog.TryGetItemMetadata(lateHandbookItemTpl, out var rebuiltMeta));

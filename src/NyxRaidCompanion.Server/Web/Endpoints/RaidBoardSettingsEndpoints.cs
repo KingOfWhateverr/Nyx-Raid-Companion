@@ -117,6 +117,7 @@ internal static class RaidBoardSettingsEndpoints
             });
 
             var snapshot = seasonalResolver.Resolve(updated);
+            context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
             var kicked = provider.TryKickoffRebuildAsync("settings.task_visibility");
             var includeLegacyKeys = IsLegacyVisibilityRoute(context);
             context.Response.Headers["Cache-Control"] = "no-store";

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
@@ -13,7 +14,10 @@ using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
+using NyxRaidCompanion.Server.Web.Ui;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Servers;
 
 namespace NyxRaidCompanion.Server.Web.Endpoints;
 
@@ -62,6 +66,24 @@ internal static class RaidBoardProgressEndpoints
                 return;
             }
 
+            var saves = services.GetService<SaveServer>();
+            var inraid = saves is not null && MongoId.IsValidMongoId(resolved.ProfileId)
+                && saves.GetProfiles().TryGetValue(new MongoId(resolved.ProfileId), out var profile)
+                ? profile.InraidData : null;
+            // Both PMC and Scav raids use the location marker.
+            var location = inraid?.Location;
+            var inRaid = !string.IsNullOrWhiteSpace(location)
+                && !string.Equals(location, "none", StringComparison.OrdinalIgnoreCase);
+            if (inRaid && MapIdentityRegistry.TryResolveCanonicalId(location) is { } canonical)
+            {
+                location = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical) ?? location;
+            }
+            var inRaidCharacter = (inRaid ? inraid?.Character?.Trim().ToLowerInvariant() : null) switch
+            {
+                "scav" or "savage" => "scav",
+                "pmc" => "pmc",
+                _ => null,
+            };
             var story = services.GetService<Story.ProfileStoryStatusSnapshotProvider>()?.Get(resolved);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
@@ -72,7 +94,10 @@ internal static class RaidBoardProgressEndpoints
                 services.GetRequiredService<ProfileHideoutProgressSnapshotProvider>().BuildVersion(resolved, tree).HideoutVersion,
                 services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
                 services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion,
-                BuildSettingsVersion(services, resolved.ProfileId), StoryIndexVersion: story?.StoryIndexVersion, StoryStatusVersion: story?.StoryStatusVersion);
+                BuildSettingsVersion(services, resolved.ProfileId),
+                inRaid,
+                inRaid ? location : null,
+                inRaidCharacter, StoryIndexVersion: story?.StoryIndexVersion, StoryStatusVersion: story?.StoryStatusVersion);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
@@ -91,7 +116,7 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
-            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            if (await TryEnsureTreeReadyForProgressAsync(context, profileId) is not { } ready)
             {
                 return;
             }
@@ -99,7 +124,9 @@ internal static class RaidBoardProgressEndpoints
             var knownStatusVersion = ReadKnownStatusVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileTaskStatusSnapshotProvider>();
-            var prepared = provider.PrepareStatusSnapshot(profileId);
+            var prepared = ready.Resolved is { } resolved
+                ? provider.PrepareStatusSnapshot(resolved, ready.Tree)
+                : provider.PrepareStatusSnapshot(profileId);
             var version = ProfileTaskStatusSnapshotProvider.BuildStatusVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownStatusVersion)
@@ -129,7 +156,7 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
-            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            if (await TryEnsureTreeReadyForProgressAsync(context, profileId) is not { } ready)
             {
                 return;
             }
@@ -137,7 +164,9 @@ internal static class RaidBoardProgressEndpoints
             var knownItemsVersion = ReadKnownItemsVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>();
-            var prepared = provider.PrepareSnapshot(profileId);
+            var prepared = ready.Resolved is { } resolved
+                ? provider.PrepareSnapshot(resolved, ready.Tree)
+                : provider.PrepareSnapshot(profileId);
             var version = ProfileRequiredItemInventorySnapshotProvider.BuildVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownItemsVersion)
@@ -200,7 +229,7 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
-            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            if (await TryEnsureTreeReadyForProgressAsync(context, profileId) is not { } ready)
             {
                 return;
             }
@@ -208,7 +237,9 @@ internal static class RaidBoardProgressEndpoints
             var knownSkillsVersion = ReadKnownSkillsVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
-            var prepared = provider.PrepareSnapshot(profileId);
+            var prepared = ready.Resolved is { } resolved
+                ? provider.PrepareSnapshot(resolved, ready.Tree)
+                : provider.PrepareSnapshot(profileId);
             var version = ProfileSkillProgressSnapshotProvider.BuildVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownSkillsVersion)
@@ -279,36 +310,37 @@ internal static class RaidBoardProgressEndpoints
         var pinsRev = pinsStore?.GetProfileRevision(profileId) ?? string.Empty;
         var notesRev = notesStore?.GetProfileRevision(profileId) ?? string.Empty;
         var visibilityRev = visibilityStore?.GetRevision() ?? string.Empty;
-        return Sha256Hex.Compute($"{pinsRev}|{notesRev}|{visibilityRev}");
+        return Sha256Hex.Compute($"{profileId}|{pinsRev}|{notesRev}|{visibilityRev}");
     }
 
-    private static async Task<bool> TryEnsureTreeReadyForProgressAsync(HttpContext context, string? requestedProfileId)
+    private static async Task<(SelectedPmcProfileResult? Resolved, TaskTreeIndexResponseDto? Tree)?> TryEnsureTreeReadyForProgressAsync(
+        HttpContext context, string? requestedProfileId)
     {
         var indexProvider = context.RequestServices.GetService<TaskIndexProvider>();
         if (indexProvider is null)
         {
-            return true;
+            return (null, null);
         }
 
         if (indexProvider.IsIndexBuildInProgress && !indexProvider.HasCachedIndex)
         {
             await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(context, indexProvider, isBuildFailure: false);
-            return false;
+            return null;
         }
 
         var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
         var resolved = resolver is null ? null : new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
-        var outcome = indexProvider.TryResolveTreeForRequest(resolved, out _);
+        var outcome = indexProvider.TryResolveTreeForRequest(resolved, out var tree);
         if (outcome != ColdIndexOutcome.Ready)
         {
             await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(
                 context,
                 indexProvider,
                 isBuildFailure: outcome == ColdIndexOutcome.BuildFailed);
-            return false;
+            return null;
         }
 
-        return true;
+        return (resolved, tree);
     }
 
     private static string? ReadProfileId(HttpContext context)

@@ -92,7 +92,8 @@ public sealed class TaskKeyCatalogAndNotesTests
             }
         }
 
-        Assert.All(MapIdentityRegistry.CanonicalIdsInUiOrder.Where(map => map is not ("terminal" or "icebreaker")), map => Assert.Contains(map, maps));
+        Assert.DoesNotContain("factory4_night", maps);
+        Assert.All(MapIdentityRegistry.CanonicalIdsInUiOrder.Where(map => map is not ("terminal" or "icebreaker" or "factory4_night")), map => Assert.Contains(map, maps));
     }
 
     [Fact]

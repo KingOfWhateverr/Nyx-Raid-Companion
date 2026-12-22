@@ -56,6 +56,42 @@ public sealed class Wave1AServerRegressionTests
     private const string SalewaTpl = "544fb45d4bdc2dee738b4568";
 
     [Fact]
+    public void CorruptSettingsBackOffAndUnsupportedSelectionStillResolves()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var path = IOPath.Combine(dir.FullName, "profile-selection.json");
+            var localePath = IOPath.Combine(dir.FullName, "locale.json");
+            File.WriteAllText(path, "{");
+            File.WriteAllText(localePath, "{");
+            var selection = new SelectedProfileStore(logger, path);
+            var locale = new LocaleSettingsStore(logger, null, () => "en", localePath);
+            Assert.Null(selection.TryGetSelectedProfileId());
+            Assert.Equal("en", locale.Get().LocaleCode);
+
+            File.WriteAllText(path, JsonSerializer.Serialize(new { ProfileId = ProfileBId }));
+            File.WriteAllText(localePath, """{"LocaleCode":"ru"}""");
+            Assert.Null(selection.TryGetSelectedProfileId());
+            Assert.Equal("en", locale.Get().LocaleCode);
+            Assert.Equal(ProfileBId, new SelectedProfileStore(logger, path).TryGetSelectedProfileId());
+            Assert.Equal("ru", new LocaleSettingsStore(logger, null, () => "en", localePath).Get().LocaleCode);
+
+            const string future = """{"schemaVersion":99}""";
+            File.WriteAllText(path, future);
+            var resolver = CreateProfileResolver(logger, path, CreateSptProfile(ProfileAId, "Alpha", "Usec", 1, "standard"));
+            Assert.Equal(ProfileAId, resolver.Resolve(null).ProfileId);
+            Assert.Equal(ProfileAId, resolver.Resolve(null).ProfileId);
+            Assert.Equal(future, File.ReadAllText(path));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
     public void TreeBuilderGatesTargetTaskIdOnQuestConditionsAndExtractsKillTargets()
     {
         var treeBuilder = CreateTreeBuilder(out _, out _, out _);
@@ -261,7 +297,7 @@ public sealed class Wave1AServerRegressionTests
     }
 
     [Fact]
-    public void LocaleSettingsStoreDoesNotLatchWhileDiscoveryEmptyOrLockedAndHonorsSchemaBounds()
+    public async Task LocaleSettingsStoreDoesNotLatchWhileDiscoveryEmptyOrLockedAndHonorsSchemaBounds()
     {
         var tempDir = Directory.CreateTempSubdirectory("nrc-wave1a-locale-");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -296,6 +332,8 @@ public sealed class Wave1AServerRegressionTests
                 Assert.Throws<IOException>(() => lockedStore.Save(new LocaleSettingsStore.LocaleSettingsDto("en")));
             }
 
+            Assert.Equal("en", lockedStore.Get().LocaleCode);
+            await Task.Delay(TimeSpan.FromSeconds(5.1));
             Assert.Equal("ru", lockedStore.Get().LocaleCode);
 
             // 3) Future schemaVersion > 1 refuses to overwrite on Save.
@@ -502,12 +540,12 @@ public sealed class Wave1AServerRegressionTests
 
             // 2) F-02: Switching between two cached PMCs with different side|edition retains live condition progress for BOTH.
             var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-            var profileResolver = CreateProfileResolver(
+            var profileResolver = CreateProfileResolver(out var saves,
                 logger,
                 IOPath.Combine(tempDir.FullName, "profile-selection.json"),
                 CreateSptProfile(ProfileAId, "UsecAlpha", "Usec", 25, "standard"),
                 CreateSptProfile(ProfileBId, "BearBravo", "Bear", 12, "edge_of_darkness"));
-
+            saves.GetProfiles()[new MongoId(ProfileAId)].InraidData = new() { Location = "factory4_night", Character = "Savage" };
             var (treeBuilder, localeCatalog, displayNames) = CreateTreeBuilderWithItemLocale(SalewaTpl, "Salewa");
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
@@ -662,6 +700,7 @@ public sealed class Wave1AServerRegressionTests
                 snapshotCache);
 
             await using (var fullServices = new ServiceCollection()
+                .AddSingleton(saves)
                 .AddSingleton(profileResolver)
                 .AddSingleton(indexProvider)
                 .AddSingleton(statusProvider)
@@ -674,18 +713,24 @@ public sealed class Wave1AServerRegressionTests
                 .AddSingleton(visibilityStore)
                 .BuildServiceProvider())
             {
-                async Task<string> ReadSettingsVersionAsync()
+                async Task<string> ReadSettingsVersionAsync(string profileId = ProfileAId)
                 {
-                    var ctx = CreateGetContext(fullServices, $"?profileId={ProfileAId}");
+                    var ctx = CreateGetContext(fullServices, $"?profileId={profileId}");
                     await RaidBoardProgressEndpoints.HandleVersionsAsync(ctx, logger);
                     Assert.Equal(StatusCodes.Status200OK, ctx.Response.StatusCode);
                     using var doc = ReadResponseJson(ctx);
+                    if (profileId == ProfileAId)
+                    {
+                        Assert.True(doc.RootElement.GetProperty("inRaid").GetBoolean());
+                        Assert.Equal("factory4_day", doc.RootElement.GetProperty("inRaidLocation").GetString());
+                        Assert.Equal("scav", doc.RootElement.GetProperty("inRaidCharacter").GetString());
+                    }
                     return doc.RootElement.GetProperty("settingsVersion").GetString()!;
                 }
 
                 var sv0 = await ReadSettingsVersionAsync();
                 Assert.False(string.IsNullOrWhiteSpace(sv0));
-
+                Assert.NotEqual(sv0, await ReadSettingsVersionAsync(ProfileBId));
                 pinsStore.SetPinnedTaskIds(ProfileAId, ["q-1"]);
                 var sv1 = await ReadSettingsVersionAsync();
                 Assert.NotEqual(sv0, sv1);
@@ -1014,8 +1059,12 @@ public sealed class Wave1AServerRegressionTests
         ISptLogger<NyxRaidCompanionMod> logger,
         string selectionPath,
         params SptProfile[] profiles)
+        => CreateProfileResolver(out _, logger, selectionPath, profiles);
+
+    private static SelectedPmcProfileResolver CreateProfileResolver(
+        out SaveServer saveServer, ISptLogger<NyxRaidCompanionMod> logger, string selectionPath, params SptProfile[] profiles)
     {
-        var saveServer = new SaveServer(
+        saveServer = new SaveServer(
             fileUtil: null!,
             saveLoadRouters: [],
             jsonUtil: null!,

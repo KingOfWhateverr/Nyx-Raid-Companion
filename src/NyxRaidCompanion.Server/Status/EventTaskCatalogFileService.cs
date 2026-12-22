@@ -40,6 +40,8 @@ public sealed class EventTaskCatalogFileService
     private readonly string? _runtimePath;
 
     private ParsedCatalog _catalog = ParsedCatalog.Empty;
+    private EventTaskClassificationSnapshot? _snapshot;
+    private long _nextCheck;
     private bool _loaded;
     private long _runtimeFileLength = -1;
     private DateTime _runtimeFileLastWriteUtc = DateTime.MinValue;
@@ -67,6 +69,16 @@ public sealed class EventTaskCatalogFileService
         {
             EnsureRuntimeFileExists();
             ReloadUnsafe();
+            _snapshot = null;
+        }
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _loaded = false;
+            _snapshot = null;
         }
     }
 
@@ -74,10 +86,14 @@ public sealed class EventTaskCatalogFileService
     {
         lock (_gate)
         {
+            if (_snapshot is not null && Environment.TickCount64 < _nextCheck)
+            {
+                return _snapshot;
+            }
             EnsureLoadedUnsafe();
-            // SPT's injected config is deliberately projected on every call. Other mods may
-            // change it after Nyx's catalog file was loaded.
-            return BuildClassificationSnapshot(_catalog, _taskConfig.ReadEventTaskGates());
+            _snapshot = BuildClassificationSnapshot(_catalog, _taskConfig.ReadEventTaskGates());
+            _nextCheck = Environment.TickCount64 + 2000;
+            return _snapshot;
         }
     }
 

@@ -24,8 +24,9 @@ public sealed class LocaleSettingsStore
     private readonly Func<string?>? _desiredLocaleProvider;
     private readonly string? _customFilePath;
 
-    private bool _loaded;
-    private LocaleSettingsDto _settings = LocaleSettingsDto.Default;
+    private volatile bool _loaded;
+    private long _retryAfter;
+    private volatile LocaleSettingsDto _settings = LocaleSettingsDto.Default;
 
     public LocaleSettingsStore(
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -53,6 +54,11 @@ public sealed class LocaleSettingsStore
 
     public LocaleSettingsDto Get()
     {
+        if (_loaded)
+        {
+            return _settings;
+        }
+
         lock (_gate)
         {
             EnsureLoaded();
@@ -78,7 +84,7 @@ public sealed class LocaleSettingsStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded && !forWrite)
+        if (!forWrite && (_loaded || Environment.TickCount64 < _retryAfter))
         {
             return;
         }
@@ -90,7 +96,8 @@ public sealed class LocaleSettingsStore
             root => Sanitize(root.Deserialize<LocaleSettingsDto>(s_readOptions)),
             LogLoadFailure);
 
-        _loaded = result.CanCache && IsDiscoveryReady();
+        _retryAfter = result.CanCache ? 0 : Environment.TickCount64 + 5000;
+        _loaded = false;
         if (forWrite)
         {
             JsonFileBackedStore.PrepareWrite(path, result);
@@ -100,6 +107,7 @@ public sealed class LocaleSettingsStore
         {
             _settings = result.Value ?? ResolveInitialLocaleSettings();
         }
+        _loaded = result.CanCache && IsDiscoveryReady();
     }
 
     private bool IsDiscoveryReady()

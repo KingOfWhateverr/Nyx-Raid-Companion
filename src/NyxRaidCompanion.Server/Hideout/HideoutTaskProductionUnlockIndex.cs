@@ -87,22 +87,9 @@ public sealed class HideoutTaskProductionUnlockIndex
     }
 
     public void Refresh()
-        => _ = RefreshCore();
+        => _ = EnsureBuilt();
 
     private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> EnsureBuilt()
-    {
-        lock (_gate)
-        {
-            if (_cachedByTaskId is not null)
-            {
-                return _cachedByTaskId;
-            }
-        }
-
-        return RefreshCore();
-    }
-
-    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> RefreshCore()
     {
         try
         {
@@ -118,7 +105,7 @@ public sealed class HideoutTaskProductionUnlockIndex
                 }
 
                 var built = BuildIndex(recipes, activeLocale);
-                _cachedByTaskId = built;
+                _cachedByTaskId = built.Count > 0 ? built : null;
                 _cachedCatalogVersion = catalogVersion;
                 _cachedLocaleCode = activeLocale;
                 return built;
@@ -127,14 +114,7 @@ public sealed class HideoutTaskProductionUnlockIndex
         catch (Exception ex)
         {
             _logger.Error($"Failed to build HideoutTaskProductionUnlockIndex: {ex}");
-            lock (_gate)
-            {
-                var fallback = new Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>(StringComparer.OrdinalIgnoreCase);
-                _cachedByTaskId = fallback;
-                _cachedCatalogVersion = string.Empty;
-                _cachedLocaleCode = string.Empty;
-                return fallback;
-            }
+            return new(StringComparer.OrdinalIgnoreCase);
         }
     }
 

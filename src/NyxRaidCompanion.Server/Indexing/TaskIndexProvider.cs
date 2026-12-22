@@ -59,15 +59,7 @@ public sealed class TaskIndexProvider : IOnLoad
     internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;
 
     public bool TryKickoffRebuildAsync(string trigger)
-    {
-        var kicked = _warmupService.TryKickoffRebuildAsync(trigger);
-        if (kicked)
-        {
-            InvalidateDependentStaticCaches();
-        }
-
-        return kicked;
-    }
+        => _warmupService.TryKickoffRebuildAsync(trigger);
 
     public void KickoffStartupWarmAsync()
         => _warmupService.KickoffStartupWarmAsync();

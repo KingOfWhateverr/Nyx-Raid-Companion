@@ -49,12 +49,16 @@ public sealed class SptMapExfilCatalog
         _globalTable = null;
     }
 
+    private long _cacheEpoch;
+    public long CacheEpoch => System.Threading.Interlocked.Read(ref _cacheEpoch);
+
     public void Invalidate()
     {
         lock (_gate)
         {
             _cachedLocaleCode = null;
             _cachedByMapId = new Dictionary<string, IReadOnlyList<MapExfilDto>>(StringComparer.OrdinalIgnoreCase);
+            System.Threading.Interlocked.Increment(ref _cacheEpoch);
         }
     }
 

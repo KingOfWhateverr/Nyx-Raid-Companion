@@ -111,7 +111,10 @@ public sealed class TraderTaskServiceUnlockIndex
             }
 
             var snapshot = new CacheSnapshot(activeLocale, built);
-            Volatile.Write(ref _cache, snapshot);
+            if (built.Count > 0)
+            {
+                Volatile.Write(ref _cache, snapshot);
+            }
             return built;
         }
     }

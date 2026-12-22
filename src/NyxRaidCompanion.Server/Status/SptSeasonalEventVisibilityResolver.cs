@@ -76,7 +76,7 @@ public sealed class SptSeasonalEventVisibilityResolver
         var automaticDetectionEnabled = SafeRead(() => seasonalEventService?.IsAutomaticEventDetectionEnabled() ?? false);
         var christmasActive = SafeRead(() => seasonalEventService?.ChristmasEventEnabled() ?? false);
         var halloweenActive = SafeRead(() => seasonalEventService?.HalloweenEventEnabled() ?? false);
-        var showNonSeasonalEventTasks = SafeRead(() => taskConfigProvider?.GetOrLoad()?.ShowNonSeasonalEventTasks ?? false);
+        var showNonSeasonalEventTasks = SafeRead(() => taskConfigProvider?.ShowNonSeasonalEventTasks ?? false);
 
         return new SptSeasonalState(
             AutomaticDetectionEnabled: automaticDetectionEnabled,

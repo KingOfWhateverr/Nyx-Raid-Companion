@@ -109,15 +109,18 @@ public sealed class ProfileTaskStatusSnapshotProvider
     internal PreparedStatusSnapshot PrepareStatusSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
+        var localeCode = ActiveLocaleCode;
         return _snapshotCache.GetOrCreate(
-            "status",
+            $"status:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareStatusSnapshotCore(resolved, effectiveTree),
-            cached => cached.Version.IndexVersion == effectiveTree.IndexVersion);
+            () => PrepareStatusSnapshotCore(resolved, effectiveTree, localeCode),
+            cached => cached.Version.IndexVersion == effectiveTree.IndexVersion
+                && cached.LocaleCode == localeCode
+                && string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase));
     }
 
-    private PreparedStatusSnapshot PrepareStatusSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
+    private PreparedStatusSnapshot PrepareStatusSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree, string activeLocale)
     {
         var versionKeys = _statusVersionCache.GetOrCreateVersionKeys(tree);
         var progress = BuildProfileProgress(resolved, versionKeys.TaskLookup);
@@ -130,7 +133,6 @@ public sealed class ProfileTaskStatusSnapshotProvider
             PrestigeLevel = prestigeLevel,
             Prestige = _prestigeCatalog?.Build(resolved, liveState, prestigeLevel, _displayNameResolver)
         };
-        var activeLocale = _displayNameResolver?.ActiveLocaleCode;
         var statusVersion = ComputeStatusVersion(
             versionKeys,
             progress.ProfileId,
@@ -156,7 +158,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
             GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             Profile: profile);
 
-        return new PreparedStatusSnapshot(progress, tree, version, liveProgress);
+        return new PreparedStatusSnapshot(progress, tree, version, liveProgress, activeLocale);
     }
 
     internal static TaskStatusProfileDto ReadProgression(SelectedPmcProfileResult resolved, TemplateTable? templates, SptDisplayNameResolver? names)
@@ -1319,13 +1321,16 @@ public sealed class ProfileTaskStatusSnapshotProvider
             ProfileTaskProgress progress,
             TaskTreeIndexResponseDto tree,
             TaskStatusVersionResponseDto version,
-            IReadOnlyDictionary<(string TaskId, string ConditionId), TaskLiveProgress> liveProgress)
+            IReadOnlyDictionary<(string TaskId, string ConditionId), TaskLiveProgress> liveProgress, string localeCode)
         {
             Progress = progress;
             Tree = tree;
             Version = version;
             LiveProgress = liveProgress;
+            LocaleCode = localeCode;
         }
+
+        internal string LocaleCode { get; }
 
         internal ProfileTaskProgress Progress { get; }
 
@@ -1413,7 +1418,15 @@ internal sealed class PmcLiveConditionState
         var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, value) in ProfileValueReader.EnumerateKeyValuePairs(ProfileValueReader.GetObject(_profile.PmcData, property)))
         {
-            values[id] = value switch { true => 1, int number => number, _ => 0 };
+            values[id] = value switch
+            {
+                true => 1,
+                int number => number,
+                long number => number,
+                double number when double.IsFinite(number) => number,
+                JsonElement { ValueKind: JsonValueKind.Number } json when json.TryGetDouble(out var number) && double.IsFinite(number) => number,
+                _ => 0
+            };
         }
         return values;
     }

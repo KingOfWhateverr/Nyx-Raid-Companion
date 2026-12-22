@@ -142,7 +142,10 @@ public sealed class TraderTaskAssortUnlockIndex
                 built = CacheSnapshot.Empty(activeLocale);
             }
 
-            Volatile.Write(ref _cache, built);
+            if (built.RewardsByTaskId.Count > 0 || built.AssortUnlockLabelByAssortId.Count > 0 || built.CustomizationLabelById.Count > 0)
+            {
+                Volatile.Write(ref _cache, built);
+            }
             return built;
         }
     }

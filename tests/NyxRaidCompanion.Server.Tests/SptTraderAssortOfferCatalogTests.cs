@@ -567,6 +567,27 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
+    public void StockRevisionRefreshesProjectedOffers()
+    {
+        var (locale, names, traders) = CreateLocalizationAndTraderContext();
+        var catalog = new SptTraderAssortOfferCatalog(TestLoggerFactory.Create<NyxRaidCompanionMod>(), new TraderLocaleResolver(locale), names, traders);
+        var tree = BuildSampleTree();
+        int Loyalty() => JsonSerializer.SerializeToElement(RaidBoardUiMetadataHelper.BuildMetaPayload(
+            "stock-test", tree, new("Ready", null, null, null), new MapLocaleResolver(locale),
+            new TraderLocaleResolver(locale), new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil()),
+            names, traderAssortOffers: catalog), RaidBoardEndpointUtilities.JsonOptions)
+            .GetProperty("traderOffers").GetProperty(TargetItemTpl)[0].GetProperty("loyaltyLevel").GetInt32();
+
+        Assert.Equal(1, Loyalty());
+        var revision = catalog.StockRevision;
+        var assort = traders[new MongoId(PraporId)].Assort;
+        assort.LoyalLevelItems[assort.Items[0].Id] = 4;
+        assort.NextResupply = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        Assert.Equal(4, Loyalty());
+        Assert.NotEqual(revision, catalog.StockRevision);
+    }
+
+    [Fact]
     public async Task MetaPayloadAndEndpointsIncludeTrackedTraderOffersAndInvalidateOnRebuildAndLocaleChange()
     {
         var (localeCatalog, displayNameResolver, tradersTable) = CreateLocalizationAndTraderContext();

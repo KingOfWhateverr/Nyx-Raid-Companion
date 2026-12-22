@@ -135,11 +135,47 @@ public sealed class SptTraderAssortOfferCatalog
         return filtered;
     }
 
+    private long _stockRevision;
+    private StockState? _observedStock;
+
+    public long StockRevision
+    {
+        get
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    ObserveStock();
+                }
+                catch (Exception ex)
+                {
+                    _logError($"Failed to read trader stock: {ex.Message}");
+                    _stockRevision++;
+                }
+                return _stockRevision;
+            }
+        }
+    }
+
+    private StockState ObserveStock()
+    {
+        var stock = ReadStockState();
+        if (_observedStock != stock)
+        {
+            _cache = null;
+            _observedStock = stock;
+            _stockRevision++;
+        }
+        return stock;
+    }
+
     public void Invalidate()
     {
         lock (_gate)
         {
             _cache = null;
+            _stockRevision++;
         }
     }
 
@@ -150,7 +186,7 @@ public sealed class SptTraderAssortOfferCatalog
             var locale = NormalizeLocaleCode(_localeCodeProvider());
             try
             {
-                var stock = ReadStockState();
+                var stock = ObserveStock();
                 if (_cache is { } cached && cached.LocaleCode == locale && cached.Stock == stock)
                 {
                     return cached;
@@ -160,6 +196,7 @@ public sealed class SptTraderAssortOfferCatalog
             }
             catch (Exception ex)
             {
+                _stockRevision++;
                 _logError($"Failed to build SptTraderAssortOfferCatalog: {ex}");
                 return CacheSnapshot.Empty(locale);
             }

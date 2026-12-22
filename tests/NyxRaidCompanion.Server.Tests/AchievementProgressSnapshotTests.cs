@@ -1187,9 +1187,12 @@ public sealed class AchievementProgressSnapshotTests
             var status = new ProfileTaskStatusSnapshotProvider(profileResolver, index, new TaskStatusVersionCache(), cache);
             var items = new ProfileRequiredItemInventorySnapshotProvider(profileResolver, index, new ProfileInventoryCounter(), areas, cache);
             var hideout = new ProfileHideoutProgressSnapshotProvider(profileResolver, areas, new HideoutLocaleResolver(localeCatalog),
-                displayNames, new FirInventoryCounter(), skillNames, cache);
+                displayNames, new FirInventoryCounter(), skillNames, cache, taskIndexProvider: index);
             var skills = new ProfileSkillProgressSnapshotProvider(profileResolver, index,
                 new TaskSkillRequirementCatalog(templates, jsonUtil), skillNames, cache);
+            var resolved = new SelectedPmcProfileResult(profileResolver.Resolve(ProfileAId));
+            Assert.NotEqual(hideout.BuildVersion(resolved, tree).HideoutVersion,
+                hideout.BuildVersion(resolved, tree with { IndexVersion = "updated" }).HideoutVersion);
             var expected = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion, tree.IndexVersion, ProfileAId,
                 status.BuildStatusVersion(ProfileAId).StatusVersion, items.BuildVersion(ProfileAId).ItemsVersion,

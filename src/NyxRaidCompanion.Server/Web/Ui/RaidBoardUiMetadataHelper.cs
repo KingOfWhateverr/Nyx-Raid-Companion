@@ -97,14 +97,13 @@ internal static class RaidBoardUiMetadataHelper
         new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
 
     private static readonly object MetadataGate = new();
-    private static MetadataProjection? s_projection;
+    private static readonly List<MetadataProjection> s_projections = [];
 
     private readonly record struct MetadataKey(
         string ModVersion, string IndexVersion, string LocaleCode,
         string HideoutVersion, string ProductionVersion, string KeyCatalogVersion,
         string StoryIndexVersion,
-        string SideToken, bool HasHandbookCatalog, bool HasTraderOffers,
-        bool HasExfilCatalog, bool HasItemTemplateCatalog,
+        string SideToken, long? HandbookEpoch, long? StockRevision, long? ExfilEpoch, bool HasItemTemplateCatalog,
         int FleaMarketMinLevel, bool TraderPurchasesAreFoundInRaid);
 
     private sealed record MetadataProjection(
@@ -123,7 +122,7 @@ internal static class RaidBoardUiMetadataHelper
     {
         lock (MetadataGate)
         {
-            s_projection = null;
+            s_projections.Clear();
         }
     }
 
@@ -160,20 +159,20 @@ internal static class RaidBoardUiMetadataHelper
         var key = new MetadataKey(modVersion, tree.IndexVersion, localeCode,
             hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty,
             storyIndex?.StoryIndexVersion ?? string.Empty, sideToken,
-            handbookCatalog is not null, traderAssortOffers is not null,
-            mapExfilCatalog is not null, itemTemplateCatalog is not null,
+            handbookCatalog?.CacheEpoch, traderAssortOffers?.StockRevision, mapExfilCatalog?.CacheEpoch, itemTemplateCatalog is not null,
             fleaMarketMinLevel, traderPurchasesAreFoundInRaid);
 
         MetadataProjection projection;
         lock (MetadataGate)
         {
-            if (s_projection is null || s_projection.Key != key)
+            var cached = s_projections.Find(entry => entry.Key == key);
+            if (cached is null)
             {
                 var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes, storyIndex);
                 ProfileRequiredItemInventorySnapshotProvider.AddExfilTemplateIds(trackedTpls, tree, mapExfilCatalog);
                 var offers = traderAssortOffers?.GetOffersByTemplateIds(trackedTpls) ?? s_emptyTraderOffers;
                 ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers, itemTemplateCatalog);
-                s_projection = new MetadataProjection(
+                cached = new MetadataProjection(
                     key,
                     trackedTpls.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                     BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata),
@@ -184,9 +183,16 @@ internal static class RaidBoardUiMetadataHelper
                     BuildItemHandbookMetadata(trackedTpls, handbookCatalog),
                     fleaMarketMinLevel,
                     traderPurchasesAreFoundInRaid);
+                if (handbookCatalog is null || handbookCatalog.IsLoaded || trackedTpls.Count == 0)
+                {
+                    if (s_projections.Count == 4)
+                    {
+                        s_projections.RemoveAt(0);
+                    }
+                    s_projections.Add(cached);
+                }
             }
-
-            projection = s_projection;
+            projection = cached;
         }
 
         var traderOffers = projection.TraderOffers;

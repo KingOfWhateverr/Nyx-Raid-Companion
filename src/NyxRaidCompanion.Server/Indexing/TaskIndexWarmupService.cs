@@ -16,25 +16,38 @@ public sealed class TaskIndexWarmupService
     private readonly HttpConfig? _httpConfig;
     private readonly object _queueGate = new();
     private Task? _backgroundWork;
+    private string? _rebuildPending;
+    private readonly Status.RaidBoardSnapshotCache? _snapshotCache;
 
     public TaskIndexWarmupService(
         TaskIndexRuntimeState runtimeState,
         TaskIndexBuildPipeline buildPipeline,
         ISptLogger<NyxRaidCompanionMod> logger,
-        HttpConfig? httpConfig = null)
+        HttpConfig? httpConfig = null,
+        Status.RaidBoardSnapshotCache? snapshotCache = null)
     {
         _runtimeState = runtimeState;
         _buildPipeline = buildPipeline;
         _logger = logger;
         _httpConfig = httpConfig;
+        _snapshotCache = snapshotCache;
     }
 
     public bool TryKickoffRebuildAsync(string trigger)
     {
-        return TryStartBackgroundWork(
-            blockIfReady: false,
-            trigger,
-            operationId => () => Rebuild(trigger, operationId));
+        lock (_queueGate)
+        {
+            if (_backgroundWork is { IsCompleted: false })
+            {
+                _rebuildPending = trigger;
+                return false;
+            }
+
+            return TryStartBackgroundWork(
+                blockIfReady: false,
+                trigger,
+                operationId => () => Rebuild(trigger, operationId));
+        }
     }
 
     public void KickoffStartupWarmAsync()
@@ -181,6 +194,8 @@ public sealed class TaskIndexWarmupService
             if (_runtimeState.GetBuildStateSnapshot().State != TaskIndexRuntimeState.BuildState.Failed
                 && _runtimeState.HasCachedIndex)
             {
+                TaskIndexProvider.InvalidateDependentStaticCaches();
+                _snapshotCache?.Clear();
                 _buildPipeline.TryPrewarmTree();
                 _runtimeState.TryMarkReady(operationId);
             }
@@ -196,7 +211,25 @@ public sealed class TaskIndexWarmupService
     {
         try
         {
-            var task = Task.Run(work);
+            var task = Task.Run(() =>
+            {
+                try
+                {
+                    work();
+                }
+                finally
+                {
+                    lock (_queueGate)
+                    {
+                        _backgroundWork = null;
+                        if (_rebuildPending is { } pending)
+                        {
+                            _rebuildPending = null;
+                            TryKickoffRebuildAsync(pending);
+                        }
+                    }
+                }
+            });
             System.Threading.Volatile.Write(ref _backgroundWork, task);
             return true;
         }

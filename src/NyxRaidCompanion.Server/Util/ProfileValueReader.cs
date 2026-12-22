@@ -211,7 +211,7 @@ internal static class ProfileValueReader
         return value switch
         {
             int i => i,
-            long l => checked((int)l),
+            long l => l is >= int.MinValue and <= int.MaxValue ? (int)l : null,
             short s => s,
             byte b => b,
             double d => (int)d,

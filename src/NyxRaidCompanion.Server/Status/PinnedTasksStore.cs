@@ -18,6 +18,7 @@ namespace NyxRaidCompanion.Server.Status;
 public sealed class PinnedTasksStore
 {
     internal const int CurrentSchemaVersion = RaidBoardVersions.Schemas.Pins;
+    internal const int MaxPinIdLength = 128;
     internal const int MaxPinsPerProfile = 500;
     internal const int MaxProfiles = 64;
     private const string FileName = "pins.json";
@@ -351,6 +352,7 @@ public sealed class PinnedTasksStore
         return ids
             .Where(static id => !string.IsNullOrWhiteSpace(id))
             .Select(static id => id.Trim())
+            .Where(static id => id.Length <= MaxPinIdLength)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MaxPinsPerProfile)
             .ToArray();

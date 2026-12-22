@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Threading;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Maps;
@@ -37,7 +36,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private static readonly Lazy<JsonUtil> s_fallbackJsonUtil = new(
         static () => new JsonUtil([new SptJsonConverterRegistrator()]));
     private static readonly object StaticTemplateCacheGate = new();
-    private static StaticTemplateCacheEntry? s_staticTemplateCache;
+    private static readonly List<StaticTemplateCacheEntry> s_staticTemplateCache = [];
 
     private readonly SaveServer? _saveServer;
     private readonly SelectedPmcProfileResolver _profileResolver;
@@ -93,7 +92,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     {
         lock (StaticTemplateCacheGate)
         {
-            Volatile.Write(ref s_staticTemplateCache, null);
+            s_staticTemplateCache.Clear();
         }
     }
 
@@ -110,19 +109,20 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     internal PreparedRequiredItemInventorySnapshot PrepareSnapshot(string? requestedProfileId = null)
         => PrepareSnapshot(new SelectedPmcProfileResult(_profileResolver.Resolve(requestedProfileId)), tree: null);
 
-    private PreparedRequiredItemInventorySnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
+    internal PreparedRequiredItemInventorySnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
+        var localeCode = _displayNameResolver?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode;
         return _snapshotCache.GetOrCreate(
-            "required-items",
+            $"required-items:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, effectiveTree),
+            () => PrepareSnapshotCore(resolved, effectiveTree, localeCode),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal));
     }
 
-    private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
+    private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree, string localeCode)
     {
         var pmc = resolved.PmcData;
         var hideoutAreas = _hideoutCatalog.LoadAreas(out var hideoutCatalogVersion);
@@ -143,19 +143,10 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             _taskKeyCatalog?.Version ?? string.Empty,
             storyIndex);
         var relevantTemplateIds = ResolveRelevantTemplateIds(templates.TemplateIds, pmc, _jsonUtil, productionRecipes);
-        if (_mapExfilCatalog is not null || _traderAssortOffers is not null)
+        if (_traderAssortOffers is not null && relevantTemplateIds is HashSet<string> expanded)
         {
-            var expandedTemplateIds = new HashSet<string>(relevantTemplateIds, StringComparer.OrdinalIgnoreCase);
-            AddExfilTemplateIds(expandedTemplateIds, tree, _mapExfilCatalog);
-            if (_traderAssortOffers is not null)
-            {
-                AddBarterCostTemplateIds(
-                    expandedTemplateIds,
-                    _traderAssortOffers.GetOffersByTemplateIds(expandedTemplateIds),
-                    _itemTemplateCatalog);
-            }
-
-            relevantTemplateIds = expandedTemplateIds;
+            var extra = expanded.Where(id => !templates.TemplateIds.Contains(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            AddBarterCostTemplateIds(expanded, _traderAssortOffers.GetOffersByTemplateIds(extra), _itemTemplateCatalog);
         }
 
         var inventory = resolved.GetInventory();
@@ -187,7 +178,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         var version = new RequiredItemInventoryVersionResponseDto(
             ApiVersion,
             tree.IndexVersion,
-            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts, loadout, ownedKeys, cashBalances, details),
+            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts, loadout, ownedKeys, cashBalances, details, localeCode),
             DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             profile,
             relevantTemplateIds.Count);
@@ -510,7 +501,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         }
     }
 
-    private static StaticTemplateCacheEntry GetOrBuildStaticTemplates(
+    private StaticTemplateCacheEntry GetOrBuildStaticTemplates(
         TaskTreeIndexResponseDto tree,
         IReadOnlyList<HideoutAreaDefinition> hideoutAreas,
         string hideoutCatalogVersion,
@@ -521,17 +512,12 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         StoryIndexResponseDto? storyIndex = null)
     {
         var storyVersion = storyIndex?.StoryIndexVersion ?? string.Empty;
-        var key = (tree.IndexVersion, hideoutCatalogVersion, productionCatalogVersion, keyCatalogVersion, storyVersion);
-        var cached = Volatile.Read(ref s_staticTemplateCache);
-        if (cached is not null && cached.Key == key && ReferenceEquals(cached.Tree, tree))
-        {
-            return cached;
-        }
-
+        var key = (tree.IndexVersion, hideoutCatalogVersion, productionCatalogVersion, keyCatalogVersion, storyVersion,
+            _traderAssortOffers?.StockRevision, _mapExfilCatalog?.CacheEpoch, _itemTemplateCatalog is not null);
         lock (StaticTemplateCacheGate)
         {
-            cached = s_staticTemplateCache;
-            if (cached is not null && cached.Key == key && ReferenceEquals(cached.Tree, tree))
+            var cached = s_staticTemplateCache.Find(entry => entry.Key == key && ReferenceEquals(entry.Tree, tree));
+            if (cached is not null)
             {
                 return cached;
             }
@@ -551,11 +537,20 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             AddHideoutProductionTemplateIds(productionRecipes, combined);
             AddStoryTemplateIds(storyIndex, combined);
             combined.UnionWith(trackedKeys);
+            AddExfilTemplateIds(combined, tree, _mapExfilCatalog);
+            if (_traderAssortOffers is not null)
+            {
+                AddBarterCostTemplateIds(combined, _traderAssortOffers.GetOffersByTemplateIds(combined), _itemTemplateCatalog);
+            }
 
             cached = new StaticTemplateCacheEntry(
                 tree, key, combined.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                 ExtractRequiredCategoryIds(tree).ToFrozenSet(StringComparer.OrdinalIgnoreCase), trackedKeys);
-            Volatile.Write(ref s_staticTemplateCache, cached);
+            if (s_staticTemplateCache.Count == 4)
+            {
+                s_staticTemplateCache.RemoveAt(0);
+            }
+            s_staticTemplateCache.Add(cached);
             return cached;
         }
     }
@@ -766,10 +761,12 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         PmcLoadoutSnapshotDto? loadout = null,
         IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null,
         CashBalancesDto? cashBalances = null,
-        InventoryDetails? details = null)
+        InventoryDetails? details = null,
+        string? localeCode = null)
     {
         var canonical = new StringBuilder(8 * 1024);
         canonical.Append(ApiVersion).Append('|')
+            .Append(localeCode).Append('|')
             .Append(indexVersion).Append('|')
             .Append(profile.ProfileId).Append('|')
             .Append(profile.Nickname).Append('|')
@@ -1224,7 +1221,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
     private sealed record StaticTemplateCacheEntry(
         TaskTreeIndexResponseDto Tree,
-        (string Index, string Hideout, string Production, string Keys, string Story) Key,
+        (string Index, string Hideout, string Production, string Keys, string Story, long? Stock, long? Exfil, bool HasTemplates) Key,
         FrozenSet<string> TemplateIds,
         FrozenSet<string> RequiredCategoryIds,
         FrozenSet<string> TrackedKeyTemplateIds);

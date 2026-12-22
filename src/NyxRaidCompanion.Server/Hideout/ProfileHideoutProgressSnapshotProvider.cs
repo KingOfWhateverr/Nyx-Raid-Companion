@@ -213,7 +213,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             activeCraftToolsByTpl,
             profileEdition,
             functionalTotalByTpl,
-            functionalFirByTpl);
+            functionalFirByTpl,
+            tree?.IndexVersion ?? string.Empty);
 
         var versionResponse = new HideoutProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -394,7 +395,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null,
         string? profileEdition = null,
         IReadOnlyDictionary<string, int>? functionalTotalByTpl = null,
-        IReadOnlyDictionary<string, int>? functionalFirByTpl = null)
+        IReadOnlyDictionary<string, int>? functionalFirByTpl = null,
+        string indexVersion = "")
     {
         var canonical = new StringBuilder(8 * 1024);
 
@@ -404,6 +406,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         Add("L|");
+        Add(indexVersion);
         Add(string.IsNullOrWhiteSpace(localeCode) ? ServerPhraseCatalog.FallbackLocaleCode : localeCode.Trim());
         Add("|");
         Add("P|");

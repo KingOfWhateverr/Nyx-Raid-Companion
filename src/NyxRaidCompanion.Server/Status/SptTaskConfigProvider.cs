@@ -88,6 +88,8 @@ public sealed class SptTaskConfigProvider
         };
     }
 
+    public bool ShowNonSeasonalEventTasks => _taskConfig.ShowNonSeasonalEventQuests;
+
     internal IReadOnlyList<EventTaskGateDefinition> ReadEventTaskGates()
         => ProjectEventTaskGates(_taskConfig.EventQuests);
 

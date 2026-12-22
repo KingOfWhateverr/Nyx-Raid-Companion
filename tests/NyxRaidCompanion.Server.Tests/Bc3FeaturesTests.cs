@@ -29,6 +29,21 @@ namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class Bc3FeaturesTests
 {
+    [Fact]
+    public void LiveConditionsAcceptWideAndJsonNumbersAndRejectOverflowingInts()
+    {
+        var pmc = new
+        {
+            Variables = new Dictionary<string, object> { ["long"] = 42L, ["double"] = 2.5, ["json"] = System.Text.Json.JsonSerializer.SerializeToElement(9.5) },
+            Overflow = (long)int.MaxValue + 1
+        };
+        var state = new PmcLiveConditionState(new SelectedPmcProfileResult(("id", pmc)), [], new Dictionary<string, TaskStatus>());
+        Assert.Equal(42, state.Evaluate("GlobalVariableValue", new("long", 100, ">="))?.Current);
+        Assert.Equal(2.5, state.Evaluate("GlobalVariableValue", new("double", 100, ">="))?.Current);
+        Assert.Equal(9.5, state.Evaluate("GlobalVariableValue", new("json", 100, ">="))?.Current);
+        Assert.Null(ProfileValueReader.TryGetInt(pmc, "Overflow"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

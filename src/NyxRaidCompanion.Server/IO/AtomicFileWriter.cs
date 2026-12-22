@@ -45,9 +45,13 @@ internal static class AtomicFileWriter
         }
         finally
         {
-            if (File.Exists(temporaryPath))
+            try
             {
                 File.Delete(temporaryPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Preserve the original write failure.
             }
         }
     }
