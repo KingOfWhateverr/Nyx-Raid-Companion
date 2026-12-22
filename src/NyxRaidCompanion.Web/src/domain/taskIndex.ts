@@ -115,6 +115,22 @@ const NON_RAID_MAP_IDS = new Set([
 export const BTR_DRIVER_TRADER_ID = "656f0f98d80a697f855d34b1";
 export const LIGHTKEEPER_TRADER_ID = "638f541a29ffd1183d187f57";
 
+const CANONICAL_CONCRETE_MAP_IDS = new Set([
+  "bigmap",
+  "factory4_day",
+  "woods",
+  "interchange",
+  "shoreline",
+  "rezervbase",
+  "lighthouse",
+  "tarkovstreets",
+  "laboratory",
+  "sandbox",
+  "terminal",
+  "labyrinth",
+  "icebreaker",
+]);
+
 export function normalizeMapBucketId(mapId: string | null | undefined): string | null {
   if (!mapId) {
     return null;
@@ -127,11 +143,37 @@ export function normalizeMapBucketId(mapId: string | null | undefined): string |
   if (lower === "factory4_night" || lower === "factory4_day") {
     return "factory4_day";
   }
-  if (lower === "sandbox_high" || lower === "sandbox_start" || lower === "sandbox") {
+  if (
+    lower === "sandbox_high" ||
+    lower === "sandbox_start" ||
+    lower === "sandbox" ||
+    lower === "groundzero" ||
+    lower === "ground zero"
+  ) {
     return "sandbox";
   }
-  if (lower === "laboratory_dark" || lower === "laboratory") {
+  if (
+    lower === "laboratory_dark" ||
+    lower === "laboratory" ||
+    lower === "labs" ||
+    lower === "lab"
+  ) {
     return "laboratory";
+  }
+  if (lower === "reserve" || lower === "reservebase") {
+    return "rezervbase";
+  }
+  if (lower === "customs" || lower === "custom") {
+    return "bigmap";
+  }
+  if (lower === "streets" || lower === "streets of tarkov") {
+    return "tarkovstreets";
+  }
+  if (lower === "terminal_ui") {
+    return "terminal";
+  }
+  if (CANONICAL_CONCRETE_MAP_IDS.has(lower)) {
+    return lower;
   }
   return trimmed;
 }

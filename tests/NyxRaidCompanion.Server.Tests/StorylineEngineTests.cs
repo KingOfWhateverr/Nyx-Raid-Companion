@@ -3,10 +3,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
@@ -96,13 +98,24 @@ public sealed class StorylineEngineTests
         static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
         var data = new StoryData(new()
         {
-            ["ch"] = Node("""{"localization":{"en":{"ch name":"Chapter"}},"conditions":{"AvailableForFinish":[{"target":"gone"},{"target":"stub"},{"target":"step","isFinisher":true}]}}"""),
+            ["ch"] = Node("""{"localization":{"en":{"ch name":"Chapter"}},"conditions":{"AvailableForFinish":[{"target":"gone"},{"target":"stub"},{"target":"step","isFinisher":true},{"target":"counter_step"}]}}"""),
             ["stub"] = Node("{}"),
             ["step"] = Node("""
         {
+          "location":"5714dbc024597771384a510d",
           "conditions":{"AvailableForFinish":[{"id":"a","conditionType":"CompletableItem","target":"tape"}],"Fail":[{"conditionType":"Quest","target":"side","status":[4]}]},
           "localization":{"en":{"a":"Listen","a_hint":"In stash","n questNoteText":"New clue"}},
           "notes":{"Success":"n"}
+        }
+        """),
+            ["counter_step"] = Node("""
+        {
+          "location":"any",
+          "conditions":{"AvailableForFinish":[
+            {"id":"b","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"Location","target":["5b0fc42d86f7744a585f9105"]}]}},
+            {"id":"c","conditionType":"HandoverItem","target":["item_a","item_b"],"value":2}
+          ]},
+          "localization":{"en":{"b":"Inspect Labs","c":"Deliver parts"}}
         }
         """),
             ["side"] = Node("""{"localization":{"en":{"side name":"Side task"}}}""")
@@ -111,11 +124,25 @@ public sealed class StorylineEngineTests
         [Node("""{"id":"68e7f5b31005ee5e080a9809","variables":["v"]}""")], default, [Node("""{"id":"tape","subtitles":[{"id":"caption","start":0,"end":2.5}]}""")], default, []);
         var builder = new StoryIndexBuilder(_locale, new(_locale), _catalog);
         var index = builder.Build(data);
-        var step = Assert.Single(Assert.Single(index.Chapters).Steps);
+        var steps = Assert.Single(index.Chapters).Steps;
+        Assert.Equal(2, steps.Count);
+        var step = steps[0];
         Assert.True(step.IsFinisher);
+        Assert.Equal("interchange", step.Map?.Id);
+        Assert.Equal("Interchange", step.Map?.Name);
         Assert.Equal("Listen", step.Title);
         Assert.Equal("In stash", Assert.Single(step.Objectives).HintText);
+        Assert.Equal("Exact", Assert.Single(Assert.Single(step.Objectives).RequiredItems).TargetMatch);
         Assert.Equal("New clue", Assert.Single(step.Notes).Text);
+        var counterStep = steps[1];
+        Assert.Equal("laboratory", counterStep.Map?.Id);
+        Assert.Equal("laboratory", counterStep.Objectives[0].Map?.Id);
+        Assert.Equal("AnyOf", Assert.Single(counterStep.Objectives[1].RequiredItems).TargetMatch);
+        var tracked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ProfileRequiredItemInventorySnapshotProvider.AddStoryTemplateIds(index, tracked);
+        Assert.Contains("tape", tracked);
+        Assert.Contains("item_a", tracked);
+        Assert.Contains("item_b", tracked);
         Assert.Equal("Side task", Assert.Single(index.SideTaskImpacts).SideTaskTitle);
         Assert.Equal("step", Assert.Single(index.EvidenceCatalog.MajorItems).SourceStepId);
         Assert.True(Assert.Single(index.Tapes).IsKermanEvidence);
@@ -129,6 +156,9 @@ public sealed class StorylineEngineTests
         Assert.True(_catalog.Entries.Count >= 13);
         Assert.Distinct(_catalog.Entries.Select(x => x.AdvisoryId));
         Assert.All(_catalog.Entries.SelectMany(x => x.StepIds), id => Assert.True(MongoId.IsValidMongoId(id)));
+        Assert.All(
+            _catalog.Entries.Where(x => !string.IsNullOrWhiteSpace(x.MapId)),
+            advisory => Assert.Equal(MapIdentityRegistry.TryResolveCanonicalId(advisory.MapId), advisory.MapId));
     }
 
     [Fact]

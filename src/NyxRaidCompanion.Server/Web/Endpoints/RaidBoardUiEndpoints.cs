@@ -13,6 +13,7 @@ using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Story;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
@@ -204,6 +205,7 @@ internal static class RaidBoardUiEndpoints
             var handbookCatalog = context.RequestServices.GetService<HandbookAssetAndPriceCatalog>();
             var itemTemplateCatalog = context.RequestServices.GetService<SptItemTemplateCatalog>();
             var jsonUtil = context.RequestServices.GetService<JsonUtil>();
+            var storyIndex = context.RequestServices.GetService<StoryIndexProvider>()?.Get();
 
             var indexState = provider.GetIndexBuildStateSnapshot();
             var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
@@ -225,7 +227,8 @@ internal static class RaidBoardUiEndpoints
                 selectedPmc: resolved?.PmcData,
                 itemTemplateCatalog: itemTemplateCatalog,
                 jsonUtil: jsonUtil,
-                locations: context.RequestServices.GetService<LocationTable>());
+                locations: context.RequestServices.GetService<LocationTable>(),
+                storyIndex: storyIndex);
 
             var traderConfig = context.RequestServices.GetService<TraderConfig>();
             var weatherConfig = context.RequestServices.GetService<WeatherConfig>();

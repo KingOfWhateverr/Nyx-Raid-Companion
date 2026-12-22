@@ -102,6 +102,7 @@ internal static class RaidBoardUiMetadataHelper
     private readonly record struct MetadataKey(
         string ModVersion, string IndexVersion, string LocaleCode,
         string HideoutVersion, string ProductionVersion, string KeyCatalogVersion,
+        string StoryIndexVersion,
         string SideToken, bool HasHandbookCatalog, bool HasTraderOffers,
         bool HasExfilCatalog, bool HasItemTemplateCatalog,
         int FleaMarketMinLevel, bool TraderPurchasesAreFoundInRaid);
@@ -145,7 +146,8 @@ internal static class RaidBoardUiMetadataHelper
         object? selectedPmc = null,
         SptItemTemplateCatalog? itemTemplateCatalog = null,
         JsonUtil? jsonUtil = null,
-        LocationTable? locations = null)
+        LocationTable? locations = null,
+        StoryIndexResponseDto? storyIndex = null)
     {
         var hideoutVersion = string.Empty;
         var productionVersion = string.Empty;
@@ -156,7 +158,8 @@ internal static class RaidBoardUiMetadataHelper
         var fleaMarketMinLevel = progressionMetadata?.GetFleaMarketMinLevel() ?? 15;
         var traderPurchasesAreFoundInRaid = progressionMetadata?.GetTraderPurchasesAreFoundInRaid() ?? false;
         var key = new MetadataKey(modVersion, tree.IndexVersion, localeCode,
-            hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty, sideToken,
+            hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty,
+            storyIndex?.StoryIndexVersion ?? string.Empty, sideToken,
             handbookCatalog is not null, traderAssortOffers is not null,
             mapExfilCatalog is not null, itemTemplateCatalog is not null,
             fleaMarketMinLevel, traderPurchasesAreFoundInRaid);
@@ -166,7 +169,7 @@ internal static class RaidBoardUiMetadataHelper
         {
             if (s_projection is null || s_projection.Key != key)
             {
-                var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes);
+                var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes, storyIndex);
                 ProfileRequiredItemInventorySnapshotProvider.AddExfilTemplateIds(trackedTpls, tree, mapExfilCatalog);
                 var offers = traderAssortOffers?.GetOffersByTemplateIds(trackedTpls) ?? s_emptyTraderOffers;
                 ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers, itemTemplateCatalog);
@@ -623,7 +626,8 @@ internal static class RaidBoardUiMetadataHelper
     private static HashSet<string> CollectTrackedItemTpls(
         TaskTreeIndexResponseDto tree,
         IReadOnlyList<HideoutAreaDefinition>? areas,
-        IReadOnlyList<HideoutProductionRecipeDefinition>? recipes)
+        IReadOnlyList<HideoutProductionRecipeDefinition>? recipes,
+        StoryIndexResponseDto? storyIndex = null)
     {
         var trackedTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -716,6 +720,8 @@ internal static class RaidBoardUiMetadataHelper
                 }
             }
         }
+
+        ProfileRequiredItemInventorySnapshotProvider.AddStoryTemplateIds(storyIndex, trackedTpls);
 
         return trackedTpls;
     }

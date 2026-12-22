@@ -1,3 +1,4 @@
+using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Server.Status;
@@ -26,7 +27,7 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var status = tasks.ToDictionary(x => x.Key, x => (int)x.Value.Status);
         var variables = (pmc?.Variables ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value);
         var inventory = selected.GetInventory();
-        var owned = inventory.Items.Where(i => inventory.GetGeneralLocation(i) == InventoryLocation.Stash).Select(i => i.TemplateId).ToHashSet();
+        var owned = inventory.Items.Where(i => inventory.GetGeneralLocation(i) != InventoryLocation.Excluded).Select(i => i.TemplateId).ToHashSet();
         var steps = index.Chapters.SelectMany(c => c.Steps).DistinctBy(s => s.StepId).ToArray();
         var complete = (pmc?.CompletableItems ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value ? "Completed" : "InInventory");
         foreach (var id in steps.SelectMany(s => s.Objectives).Where(o => o.IsCompletableItem).Select(o => o.TargetId)
@@ -37,7 +38,7 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var profile = new StoryProfileSnapshot(status, status, variables, complete, (pmc?.Ending?.Achieved ?? []).ToHashSet(), owned, level,
         Standing("579dc571d53a0658a154fbec"), Standing("656f0f98d80a697f855d34b1"));
         var evaluation = StoryEndingViabilityEvaluator.Evaluate(index, profile);
-        var counters = (pmc?.TaskConditionCounters ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value.Value ?? 0);
+        var counters = (pmc?.TaskConditionCounters ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value?.Value ?? 0);
         var live = steps.ToDictionary(s => s.StepId, s =>
         {
             var done = tasks.GetValueOrDefault(s.StepId)?.CompletedConditions ?? [];
@@ -59,8 +60,13 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var chapters = index.Chapters.Select(c => new StoryChapterLiveStatusDto(c.ChapterId, status.GetValueOrDefault(c.ChapterId),
         c.Steps.Count(s => live[s.StepId].Status == 4), c.Steps.Count(s => live[s.StepId].Status is 2 or 3),
         c.Steps.Count(s => live[s.StepId].Status == 5), c.Steps.Count)).ToArray();
+        var unlockedLocations = (pmc?.UnlockedLocations ?? [])
+            .Select(loc => MapIdentityRegistry.TryResolveCanonicalId(loc) ?? loc)
+            .Where(loc => !string.IsNullOrWhiteSpace(loc))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var result = new StoryStatusResponseDto(index.ApiVersion, index.StoryIndexVersion, "", selected.ProfileId, false, chapters, live, variables, complete,
-        (pmc?.QuestNotes ?? []).Where(x => x.Value).Select(x => x.Key.ToString()).ToArray(), (pmc?.UnlockedLocations ?? []).ToArray(),
+        (pmc?.QuestNotes ?? []).Where(x => x.Value).Select(x => x.Key.ToString()).ToArray(), unlockedLocations,
         evaluation.EndingStates, evaluation.EvidenceStates, evaluation.TapeStates, evaluation.ActiveHazards, evaluation.MajorEvidenceDelivered,
         evaluation.MajorEvidenceLost, index.EvidenceCatalog.MajorRequiredCount, evaluation.MinorEvidenceDelivered, evaluation.ArmoredCaseChoice,
         level, profile.FenceStanding, profile.BtrStanding);

@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
-import { type BuiltTaskIndex, isNonRaidMapId } from "../../domain/taskIndex";
+import { type BuiltTaskIndex, isNonRaidMapId, normalizeMapBucketId } from "../../domain/taskIndex";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type { StoryStatusResponseDto } from "../../types/api";
@@ -41,10 +41,14 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
       ) : (
         <div class="nrc-story-watchlist-list">
           {sortedHazards.map((hazard) => {
-            const mapName = hazard.mapId
-              ? (taskIndex.mapById.get(hazard.mapId)?.name ?? hazard.mapId)
+            const normalizedMapId = normalizeMapBucketId(hazard.mapId);
+            const mapName = normalizedMapId
+              ? (taskIndex.mapById.get(normalizedMapId)?.name ?? normalizedMapId)
               : null;
-            const canOpenMap = Boolean(hazard.mapId && !isNonRaidMapId(hazard.mapId));
+            const canOpenMap = Boolean(normalizedMapId && !isNonRaidMapId(normalizedMapId));
+            const canOpenChapter = Boolean(
+              hazard.chapterId && hazard.chapterId.toLowerCase() !== "general"
+            );
             const canOpenSideTask = Boolean(
               hazard.relatedSideTaskId && taskIndex.taskById.has(hazard.relatedSideTaskId)
             );
@@ -65,7 +69,7 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                     <span class="nrc-tag">{hazard.category}</span>
                   </div>
                   <div class="nrc-tag-row">
-                    {hazard.chapterId && (
+                    {canOpenChapter && hazard.chapterId && (
                       <button
                         type="button"
                         class="nrc-btn nrc-btn-xs"
@@ -74,11 +78,11 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                         {hazard.chapterName || t("story.jumpToChapter")}
                       </button>
                     )}
-                    {canOpenMap && hazard.mapId && (
+                    {canOpenMap && normalizedMapId && (
                       <button
                         type="button"
                         class="nrc-map-chip"
-                        onClick={() => appStore.openRaidPrepForMap(hazard.mapId ?? "")}
+                        onClick={() => appStore.openRaidPrepForMap(normalizedMapId)}
                       >
                         {mapName}
                       </button>

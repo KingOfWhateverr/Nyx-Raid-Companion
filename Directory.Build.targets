@@ -55,6 +55,8 @@
                             Condition="Exists('$(TargetDir)Assets\event-tasks.master.json')" />
       <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-keys.json"
                             Condition="Exists('$(TargetDir)Assets\task-keys.json')" />
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\storyline-advisories.json"
+                            Condition="Exists('$(TargetDir)Assets\storyline-advisories.json')" />
       <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-map-overrides.json"
                             Condition="Exists('$(TargetDir)Assets\task-map-overrides.json')" />
     </ItemGroup>

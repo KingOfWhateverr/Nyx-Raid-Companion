@@ -1,16 +1,46 @@
 using System.Text.Json;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.IO;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxRaidCompanion.Server.Story;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class StoryAdvisoriesCatalog
+public sealed class StoryAdvisoriesCatalog(ISptLogger<StoryAdvisoriesCatalog>? logger = null)
 {
-    public IReadOnlyList<StoryFieldAdvisoryDto> Entries { get; } = Load();
-    private static StoryFieldAdvisoryDto[] Load()
+    public IReadOnlyList<StoryFieldAdvisoryDto> Entries { get; } = Load(logger);
+
+    private static StoryFieldAdvisoryDto[] Load(ISptLogger<StoryAdvisoriesCatalog>? logger)
     {
-        var path = Path.Combine(Path.GetDirectoryName(typeof(StoryAdvisoriesCatalog).Assembly.Location)!, "Assets", "storyline-advisories.json");
-        return JsonSerializer.Deserialize<StoryFieldAdvisoryDto[]>(File.ReadAllBytes(path)) ?? [];
+        var path = ResolveAdvisoriesFilePath();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            logger?.Warning($"[Nyx Raid Companion] Storyline advisories catalog not found at '{path ?? "<null>"}'. Continuing with empty advisory list.");
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<StoryFieldAdvisoryDto[]>(File.ReadAllBytes(path)) ?? [];
+        }
+        catch (Exception ex)
+        {
+            logger?.Warning($"[Nyx Raid Companion] Failed to load storyline advisories catalog from '{path}': {ex.Message}");
+            return [];
+        }
+    }
+
+    private static string ResolveAdvisoriesFilePath()
+    {
+        var asmDir = ModPathResolver.GetAssemblyDirectory();
+        var primary = Path.Combine(asmDir, "Assets", "storyline-advisories.json");
+        if (File.Exists(primary))
+        {
+            return primary;
+        }
+
+        var fallback = Path.Combine(AppContext.BaseDirectory, "Assets", "storyline-advisories.json");
+        return File.Exists(fallback) ? fallback : primary;
     }
 }

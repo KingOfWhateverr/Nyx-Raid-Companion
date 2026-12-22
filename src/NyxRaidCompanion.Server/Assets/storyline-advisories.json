@@ -9,7 +9,7 @@
       "6914d59b1bd36f988e0d95bc",
       "68588ee109509e9fa1045b38"
     ],
-    "mapId": "Interchange",
+    "mapId": "interchange",
     "severity": "Critical",
     "category": "TapeOrder",
     "title": "Stop before taking the ARRS Flash Drive",
@@ -74,7 +74,7 @@
     "stepIds": [
       "69247ccc803723e83c0439fd"
     ],
-    "mapId": "Interchange",
+    "mapId": "interchange",
     "severity": "Critical",
     "category": "NoScavKill",
     "title": "Spare every Scav on Interchange",
@@ -86,7 +86,7 @@
     "stepIds": [
       "6924820dbf8cf5498b05dac0"
     ],
-    "mapId": "Shoreline",
+    "mapId": "shoreline",
     "severity": "Critical",
     "category": "NoScavKill",
     "title": "Spare every Scav on Shoreline",
@@ -99,7 +99,7 @@
       "67bc9d70adb794ecb40f5755",
       "67bc9eda1d99d6ebe5014b65"
     ],
-    "mapId": "Labs",
+    "mapId": "laboratory",
     "severity": "Warning",
     "category": "PointOfNoReturn",
     "title": "Recover the RFID device",
@@ -141,7 +141,7 @@
       "67c862bd9f9b7ef9090651d8",
       "67c9877aff0329206209cb67"
     ],
-    "mapId": "Terminal",
+    "mapId": "terminal",
     "severity": "Critical",
     "category": "TerminalReset",
     "title": "Survive Terminal",
@@ -167,7 +167,7 @@
       "68e3a3d2ff05916c250a898b",
       "68e3a3e51edf1ca810009a99"
     ],
-    "mapId": "Labyrinth",
+    "mapId": "labyrinth",
     "severity": "Critical",
     "category": "InventorySpace",
     "title": "Make room for the AXMC",
@@ -193,7 +193,7 @@
       "69b1ba3074141c146c03f9af",
       "69b2b0cc0a7db6b331031267"
     ],
-    "mapId": "Reserve",
+    "mapId": "rezervbase",
     "severity": "Warning",
     "category": "PointOfNoReturn",
     "title": "Use Prapor's shortcuts first",

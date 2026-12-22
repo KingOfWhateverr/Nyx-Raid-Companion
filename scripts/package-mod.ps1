@@ -41,6 +41,7 @@ function Assert-ArchiveContentsValid {
     'NyxRaidCompanion-Core.dll',
     'Assets/event-tasks.master.json',
     'Assets/task-keys.json',
+    'Assets/storyline-advisories.json',
     'Assets/task-map-overrides.json',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',

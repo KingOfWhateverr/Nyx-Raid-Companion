@@ -15,6 +15,7 @@ using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Story;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
@@ -52,6 +53,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly TaskKeyCatalog? _taskKeyCatalog;
     private readonly SptMapExfilCatalog? _mapExfilCatalog;
     private readonly SptTraderAssortOfferCatalog? _traderAssortOffers;
+    private readonly StoryIndexProvider? _storyIndexProvider;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -67,7 +69,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         TaskKeyCatalog? taskKeyCatalog = null,
         SptMapExfilCatalog? mapExfilCatalog = null,
         SptTraderAssortOfferCatalog? traderAssortOffers = null,
-        SaveServer? saveServer = null)
+        SaveServer? saveServer = null,
+        StoryIndexProvider? storyIndexProvider = null)
     {
         _saveServer = saveServer;
         _profileResolver = profileResolver;
@@ -83,6 +86,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         _taskKeyCatalog = taskKeyCatalog;
         _mapExfilCatalog = mapExfilCatalog;
         _traderAssortOffers = traderAssortOffers;
+        _storyIndexProvider = storyIndexProvider;
     }
 
     internal static void InvalidateStaticCache()
@@ -128,6 +132,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             : Array.Empty<HideoutProductionRecipeDefinition>();
 
         var keyTemplateIds = _taskKeyCatalog?.GetAllKeyTemplateIds();
+        var storyIndex = _storyIndexProvider?.Get();
         var templates = GetOrBuildStaticTemplates(
             tree,
             hideoutAreas,
@@ -135,7 +140,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             productionRecipes,
             productionCatalogVersion,
             keyTemplateIds,
-            _taskKeyCatalog?.Version ?? string.Empty);
+            _taskKeyCatalog?.Version ?? string.Empty,
+            storyIndex);
         var relevantTemplateIds = ResolveRelevantTemplateIds(templates.TemplateIds, pmc, _jsonUtil, productionRecipes);
         if (_mapExfilCatalog is not null || _traderAssortOffers is not null)
         {
@@ -455,6 +461,55 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         }
     }
 
+    internal static void AddStoryTemplateIds(
+        StoryIndexResponseDto? storyIndex,
+        ISet<string> result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (storyIndex is null)
+        {
+            return;
+        }
+
+        foreach (var step in storyIndex.Chapters.SelectMany(static chapter => chapter.Steps))
+        {
+            foreach (var objective in step.Objectives)
+            {
+                if (objective.RequiredItems is { Count: > 0 })
+                {
+                    foreach (var requirement in objective.RequiredItems)
+                    {
+                        AddNormalizedTemplateIds(requirement.TargetItemTpls, result);
+                    }
+                }
+            }
+        }
+
+        foreach (var tape in storyIndex.Tapes)
+        {
+            if (!string.IsNullOrWhiteSpace(tape.TapeId))
+            {
+                result.Add(tape.TapeId.Trim());
+            }
+        }
+
+        foreach (var evidence in storyIndex.EvidenceCatalog.MajorItems.Concat(storyIndex.EvidenceCatalog.MinorItems))
+        {
+            if (!string.IsNullOrWhiteSpace(evidence.ItemTpl))
+            {
+                result.Add(evidence.ItemTpl.Trim());
+            }
+        }
+
+        foreach (var reward in storyIndex.Endings.SelectMany(static ending => ending.Rewards))
+        {
+            if (!string.IsNullOrWhiteSpace(reward.SourceItemTpl))
+            {
+                result.Add(reward.SourceItemTpl.Trim());
+            }
+        }
+    }
+
     private static StaticTemplateCacheEntry GetOrBuildStaticTemplates(
         TaskTreeIndexResponseDto tree,
         IReadOnlyList<HideoutAreaDefinition> hideoutAreas,
@@ -462,9 +517,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         IReadOnlyList<HideoutProductionRecipeDefinition> productionRecipes,
         string productionCatalogVersion,
         IReadOnlySet<string>? keyTemplateIds,
-        string keyCatalogVersion)
+        string keyCatalogVersion,
+        StoryIndexResponseDto? storyIndex = null)
     {
-        var key = (tree.IndexVersion, hideoutCatalogVersion, productionCatalogVersion, keyCatalogVersion);
+        var storyVersion = storyIndex?.StoryIndexVersion ?? string.Empty;
+        var key = (tree.IndexVersion, hideoutCatalogVersion, productionCatalogVersion, keyCatalogVersion, storyVersion);
         var cached = Volatile.Read(ref s_staticTemplateCache);
         if (cached is not null && cached.Key == key && ReferenceEquals(cached.Tree, tree))
         {
@@ -492,6 +549,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
             AddHideoutTemplateIds(hideoutAreas, combined);
             AddHideoutProductionTemplateIds(productionRecipes, combined);
+            AddStoryTemplateIds(storyIndex, combined);
             combined.UnionWith(trackedKeys);
 
             cached = new StaticTemplateCacheEntry(
@@ -1166,7 +1224,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
     private sealed record StaticTemplateCacheEntry(
         TaskTreeIndexResponseDto Tree,
-        (string Index, string Hideout, string Production, string Keys) Key,
+        (string Index, string Hideout, string Production, string Keys, string Story) Key,
         FrozenSet<string> TemplateIds,
         FrozenSet<string> RequiredCategoryIds,
         FrozenSet<string> TrackedKeyTemplateIds);

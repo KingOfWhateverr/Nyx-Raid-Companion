@@ -130,21 +130,39 @@ function isDecisionOptionTaken(
     }
   }
 
-  // Fallback for Armored Case choice when backend exposes armoredCaseChoice without matching variableId
+  // Locale-independent fallback for Armored Case choice (Falling Skies step 679cdee4ce3a208fee0ad657)
+  const ARMORED_CASE_STEP_ID = "679cdee4ce3a208fee0ad657";
+  const ARMORED_CASE_KEPT_VAR_ID = "68d82af444abe9f4e6f8fbaf";
   const forkSig = `${fork.forkId} ${fork.title}`.toLowerCase();
   const optSig = `${option.optionId} ${option.label}`.toLowerCase();
-  if (forkSig.includes("armored") || forkSig.includes("case")) {
-    if (
-      storyStatus.armoredCaseChoice === "GaveToPrapor" &&
-      (optSig.includes("prapor") || optSig.includes("give") || optSig.includes("hand"))
-    ) {
-      return true;
+  const isArmoredCaseFork =
+    normalizeId(fork.stepId) === ARMORED_CASE_STEP_ID ||
+    fork.forkId.endsWith("_Sky_05") ||
+    forkSig.includes("armored") ||
+    forkSig.includes("case");
+  if (isArmoredCaseFork) {
+    const isKeptVar =
+      option.variableId !== null && normalizeId(option.variableId) === ARMORED_CASE_KEPT_VAR_ID;
+    if (storyStatus.armoredCaseChoice === "GaveToPrapor") {
+      if (
+        (isKeptVar && option.variableValue === 0) ||
+        (!isKeptVar && option.variableId !== null) ||
+        optSig.includes("prapor") ||
+        optSig.includes("give") ||
+        optSig.includes("hand")
+      ) {
+        return true;
+      }
     }
-    if (
-      storyStatus.armoredCaseChoice === "KeptForSelf" &&
-      (optSig.includes("keep") || optSig.includes("self") || optSig.includes("kerman"))
-    ) {
-      return true;
+    if (storyStatus.armoredCaseChoice === "KeptForSelf") {
+      if (
+        (isKeptVar && option.variableValue !== 0) ||
+        optSig.includes("keep") ||
+        optSig.includes("self") ||
+        optSig.includes("kerman")
+      ) {
+        return true;
+      }
     }
   }
 
@@ -168,9 +186,13 @@ export function buildStoryFlowchartLayout(
 ): StoryDagLayoutResult {
   const chapterOrderById = new Map<string, number>();
   const chapterNameById = new Map<string, string>();
+  const stepOrderById = new Map<string, number>();
   for (const ch of storyIndex.chapters) {
     chapterOrderById.set(normalizeId(ch.chapterId), ch.order);
     chapterNameById.set(normalizeId(ch.chapterId), ch.name);
+    for (const step of ch.steps ?? []) {
+      stepOrderById.set(normalizeId(step.stepId), step.order);
+    }
   }
 
   const endingByNormId = new Map<string, StoryEndingDto>();
@@ -193,7 +215,10 @@ export function buildStoryFlowchartLayout(
     const chA = chapterOrderById.get(normalizeId(a.chapterId)) ?? 999;
     const chB = chapterOrderById.get(normalizeId(b.chapterId)) ?? 999;
     if (chA !== chB) return chA - chB;
-    return 0;
+    const stA = stepOrderById.get(normalizeId(a.stepId)) ?? 999;
+    const stB = stepOrderById.get(normalizeId(b.stepId)) ?? 999;
+    if (stA !== stB) return stA - stB;
+    return a.forkId.localeCompare(b.forkId);
   });
 
   const g = new dagre.graphlib.Graph({ multigraph: true });
