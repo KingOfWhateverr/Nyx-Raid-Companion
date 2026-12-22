@@ -25,12 +25,14 @@ using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class StorylineEngineTests
 {
-    private readonly JsonUtil _json = new([new SptJsonConverterRegistrator()]);
+    private readonly JsonUtil _json = CreateJsonUtil();
     private readonly TemplateTable _table = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
     private readonly StoryLocalizationResolver _locale = new();
     private readonly StoryAdvisoriesCatalog _catalog = new();
@@ -195,7 +197,7 @@ public sealed class StorylineEngineTests
             Target = new(["", "Strength"], null!),
             Value = 5d
         });
-        var templates = TaskSkillRequirementCatalogTests.CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         templates.Quests[new(id)] = task;
         Assert.Equal("Strength", Assert.Single(new TaskSkillRequirementCatalog(templates, _json).LoadAll()).SkillId);
     }
@@ -279,20 +281,19 @@ public sealed class StorylineEngineTests
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var pmc = new PmcData { Variables = new() { [new(id)] = 1 }, CompletableItems = new() { [new(id)] = true }, Ending = new() { Achieved = [StoryEndingViabilityEvaluator.Savior] } };
         var profiles = new Dictionary<MongoId, SptProfile> { [new(id)] = new() { CharacterData = new Characters { PmcData = pmc } } };
-        var resolver = new SelectedPmcProfileResolver(new ProfileSelectionService(() => profiles, new ActiveProfileTracker(null!), new SelectedProfileStore(logger, null)));
+        using var temp = new TempTestDirectory();
+        var resolver = new SelectedPmcProfileResolver(new ProfileSelectionService(() => profiles, new ActiveProfileTracker(null!), new SelectedProfileStore(logger, temp.FilePath("profile.json"))));
         var index = Provider();
         var provider = new ProfileStoryStatusSnapshotProvider(index, new());
         using var services = new ServiceCollection().AddSingleton(index).AddSingleton(provider).AddSingleton(resolver).BuildServiceProvider();
         async Task<JsonElement> Call(bool status, string known = "")
         {
-            var context = new DefaultHttpContext { RequestServices = services };
-            context.Request.QueryString = new QueryString($"?profileId={id}&knownStoryStatusVersion={known}");
-            await using var body = new MemoryStream();
-            context.Response.Body = body;
+            var context = CreateGetContext(services, $"?profileId={id}&knownStoryStatusVersion={known}");
             var controller = new RaidBoardStoryController(logger) { ControllerContext = new ControllerContext { HttpContext = context } };
             if (status) await controller.GetStatusAsync(); else await controller.GetIndexAsync();
             Assert.Equal(200, context.Response.StatusCode);
-            return JsonSerializer.Deserialize<JsonElement>(body.ToArray());
+            using var response = ReadResponseJson(context);
+            return response.RootElement.Clone();
         }
         var first = await Call(false);
         var status = await Call(true);

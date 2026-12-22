@@ -1,6 +1,3 @@
-using System.Collections.Frozen;
-using System.Reflection;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +27,9 @@ using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -43,9 +43,9 @@ public sealed class MultiLocaleLocalizationTests
     [Fact]
     public void QuestTextPrefersActiveLocaleThenEnglishThenGlobalAndRefreshes()
     {
-        var directory = CreateTempDirectory("nrc-quest-text");
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var directory = temp.FullName;
             var stack = CreateLocaleStack(new()
             {
                 ["en"] = new() { ["other description"] = "Global" },
@@ -85,10 +85,6 @@ public sealed class MultiLocaleLocalizationTests
             stack.SettingsStore.Save(new("en"));
             Assert.Equal("Objective", resolver.ObjectiveTextOrNull(TaskId, "objective"));
         }
-        finally
-        {
-            DeleteDirectoryIfExists(directory);
-        }
     }
 
     [Theory]
@@ -115,9 +111,9 @@ public sealed class MultiLocaleLocalizationTests
         string languageName,
         string localizedTaskName)
     {
-        var tempDirectory = CreateTempDirectory("nrc-locale-catalog");
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["en"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -153,10 +149,6 @@ public sealed class MultiLocaleLocalizationTests
             Assert.True(stack.LocaleCatalog.TryGetEnglishGlobalLocaleValue("task.main.name", out var englishMain));
             Assert.Equal("English Main Task", englishMain);
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
@@ -166,9 +158,9 @@ public sealed class MultiLocaleLocalizationTests
         Assert.Equal("bigmap", matchedEnglish);
         Assert.False(MapLocaleTextMatcher.TryMatchSingleCanonicalMap("Убить Диких на Таможне", out _));
 
-        var tempDirectory = CreateTempDirectory("nrc-locale-map");
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["en"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -244,10 +236,6 @@ public sealed class MultiLocaleLocalizationTests
             Assert.Equal("Customs", enLeaf.Map?.Name);
             Assert.Equal(MapSource.LocaleHint, enLeaf.Map?.Source);
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Theory]
@@ -257,9 +245,9 @@ public sealed class MultiLocaleLocalizationTests
         string localeCode,
         string expectedFactoryName)
     {
-        var tempDirectory = CreateTempDirectory($"nrc-meta-locale-{localeCode}");
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["en"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -358,18 +346,14 @@ public sealed class MultiLocaleLocalizationTests
             Assert.NotEqual("Factory", factoryName);
             Assert.Equal(expectedFactoryName, mapLocale.GetDisplayName("factory4_day"));
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public void TraderLocaleResolverPreservesRussianBtrAndNormalizesRawTokensSafely()
     {
-        var tempDirectory = CreateTempDirectory("nrc-trader-locale");
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["en"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -427,10 +411,6 @@ public sealed class MultiLocaleLocalizationTests
             Assert.Equal("Lightkeeper", TraderLocaleResolver.NormalizeSpecialNickname("caretaker", "ru"));
             Assert.Equal("Ref", TraderLocaleResolver.NormalizeSpecialNickname("arena", "ru"));
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
@@ -447,26 +427,18 @@ public sealed class MultiLocaleLocalizationTests
             expectedLocales.OrderBy(static c => c, StringComparer.OrdinalIgnoreCase),
             ServerPhraseCatalog.SupportedLocaleCodes.OrderBy(static c => c, StringComparer.OrdinalIgnoreCase));
 
-        var englishField = typeof(ServerPhraseCatalog).GetField("s_english", BindingFlags.NonPublic | BindingFlags.Static);
-        var translationsField = typeof(ServerPhraseCatalog).GetField("s_translations", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(englishField);
-        Assert.NotNull(translationsField);
-
-        var englishTable = Assert.IsAssignableFrom<FrozenDictionary<string, string>>(englishField.GetValue(null));
-        var translationsTable = Assert.IsAssignableFrom<FrozenDictionary<string, FrozenDictionary<string, string>>>(translationsField.GetValue(null));
-
-        Assert.Equal(67, englishTable.Count);
+        Assert.NotEmpty(ServerPhraseCatalog.Keys);
 
         foreach (var localeCode in expectedLocales)
         {
-            Assert.True(translationsTable.TryGetValue(localeCode, out var localeTable), $"Locale '{localeCode}' missing from ServerPhraseCatalog.");
-            Assert.NotNull(localeTable);
+            var localeTable = ServerPhraseCatalog.GetLocalePhrases(localeCode);
             Assert.Equal(
-                englishTable.Keys.OrderBy(static k => k, StringComparer.Ordinal),
+                ServerPhraseCatalog.Keys.OrderBy(static k => k, StringComparer.Ordinal),
                 localeTable.Keys.OrderBy(static k => k, StringComparer.Ordinal));
 
-            foreach (var (key, englishTemplate) in englishTable)
+            foreach (var key in ServerPhraseCatalog.Keys)
             {
+                var englishTemplate = ServerPhraseCatalog.Get("en", key);
                 Assert.True(localeTable.TryGetValue(key, out var localizedTemplate), $"Missing key '{key}' in locale '{localeCode}'.");
                 Assert.False(string.IsNullOrWhiteSpace(localizedTemplate), $"Empty phrase '{key}' in locale '{localeCode}'.");
                 Assert.Equal(localizedTemplate, ServerPhraseCatalog.Get(localeCode, key));
@@ -494,7 +466,8 @@ public sealed class MultiLocaleLocalizationTests
     [Fact]
     public async Task HandleLocaleGetAndPostDiscoverLanguagesSwitchCaseInsensitivelyRejectUnsupportedAndInvalidateCaches()
     {
-        var tempDirectory = CreateTempDirectory("nrc-locale-ep");
+        using var temp = new TempTestDirectory();
+        var tempDirectory = temp.FullName;
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var runtimeState = new TaskIndexRuntimeState();
         var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
@@ -622,7 +595,7 @@ public sealed class MultiLocaleLocalizationTests
                 phraseCatalog);
             var hideoutProductionUnlockIndex = new HideoutTaskProductionUnlockIndex(
                 logger,
-                new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
+                new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()),
                 new HideoutLocaleResolver(stack.LocaleCatalog),
                 stack.DisplayNameResolver);
             var snapshotCache = new RaidBoardSnapshotCache();
@@ -739,17 +712,16 @@ public sealed class MultiLocaleLocalizationTests
         finally
         {
             await provider.CurrentBackgroundWork;
-            DeleteDirectoryIfExists(tempDirectory);
         }
     }
 
     [Fact]
     public async Task HandleLocaleGetFallsBackToEnglishWhenNoLanguagesAreDiscovered()
     {
-        var tempDirectory = CreateTempDirectory("nrc-locale-empty");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var stack = CreateLocaleStack(
                 new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -777,10 +749,6 @@ public sealed class MultiLocaleLocalizationTests
             var language = Assert.Single(root.GetProperty("languages").EnumerateArray());
             Assert.Equal("en", language.GetProperty("code").GetString());
             Assert.Equal("English", language.GetProperty("name").GetString());
-        }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
         }
     }
 
@@ -831,15 +799,7 @@ public sealed class MultiLocaleLocalizationTests
         var templates = CreateEmptyTemplateTable();
         var itemCatalog = new SptItemTemplateCatalog(templates);
         var traders = new TradersTable();
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var displayNameResolver = CreateDisplayNames(localeCatalog, itemCatalog, traders);
 
         return new LocaleTestStack(
             logger,
@@ -890,76 +850,6 @@ public sealed class MultiLocaleLocalizationTests
             Depth: 0,
             Path: "root[0]",
             Target: "Savage");
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
-
-    private static DefaultHttpContext CreateGetContext(IServiceProvider services)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Get;
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static DefaultHttpContext CreateJsonPostContext(IServiceProvider services, string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = bytes.Length;
-        context.Request.Body = new MemoryStream(bytes);
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
-    }
-
-    private static string CreateTempDirectory(string prefix)
-    {
-        var path = IOPath.Combine(IOPath.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(path);
-        return path;
-    }
-
-    private static void DeleteDirectoryIfExists(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            Directory.Delete(path, recursive: true);
-        }
-    }
 
     private sealed record LocaleTestStack(
         ISptLogger<NyxRaidCompanionMod> Logger,

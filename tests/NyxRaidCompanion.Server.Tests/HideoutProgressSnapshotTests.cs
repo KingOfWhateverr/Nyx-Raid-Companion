@@ -2,7 +2,6 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
@@ -13,7 +12,6 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -23,12 +21,11 @@ using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
 
@@ -301,8 +298,9 @@ public sealed class HideoutProgressSnapshotTests
             },
         };
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-        var provider = CreateProvider(hideout, pmc, jsonUtil);
+        var jsonUtil = CreateJsonUtil();
+        using var temp = new TempTestDirectory();
+        var provider = CreateProvider(temp, hideout, pmc, jsonUtil);
         var response = provider.Build(ProfileId);
 
         Assert.Equal(3, response.Areas.Count);
@@ -526,8 +524,9 @@ public sealed class HideoutProgressSnapshotTests
             },
         };
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-        var provider = CreateProvider(hideout, pmc, jsonUtil);
+        var jsonUtil = CreateJsonUtil();
+        using var temp = new TempTestDirectory();
+        var provider = CreateProvider(temp, hideout, pmc, jsonUtil);
         var response = provider.Build(ProfileId);
 
         Assert.Equal("non_fir", response.HideoutFirPolicy);
@@ -635,8 +634,9 @@ public sealed class HideoutProgressSnapshotTests
             },
             parentArea: new MongoId(rootAreaId)));
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-        var provider = CreateProvider(hideout, new PmcData { Info = new SptInfo { Nickname = "P", Side = "Usec", Level = 1 } }, jsonUtil);
+        var jsonUtil = CreateJsonUtil();
+        using var temp = new TempTestDirectory();
+        var provider = CreateProvider(temp, hideout, new PmcData { Info = new SptInfo { Nickname = "P", Side = "Usec", Level = 1 } }, jsonUtil);
         var response = provider.Build(ProfileId);
 
         Assert.Equal(expectedPolicy, response.HideoutFirPolicy);
@@ -679,40 +679,17 @@ public sealed class HideoutProgressSnapshotTests
     }
 
     private static ProfileHideoutProgressSnapshotProvider CreateProvider(
+        TempTestDirectory temp,
         HideoutTable hideout,
         PmcData pmc,
         JsonUtil jsonUtil)
     {
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-        saveServer.AddProfile(new SptProfile
+        var profileResolver = CreateProfileResolver(logger, temp.FilePath("profile.json"), new SptProfile
         {
             ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(ProfileId) },
             CharacterData = new Characters { PmcData = pmc },
         });
-
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        var activeTracker = new ActiveProfileTracker(profileActivityService: null!);
-        var selectionService = new ProfileSelectionService(profileHelper, activeTracker, new SelectedProfileStore(logger));
-        var profileResolver = new SelectedPmcProfileResolver(selectionService);
 
         var globalDict = new GlobalLocaleDictionary
         {
@@ -726,41 +703,7 @@ public sealed class HideoutProgressSnapshotTests
             [$"{FirItemTpl} Name"] = "Corrugated hose",
             [$"{ToolTpl} Name"] = "Leatherman Multitool",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => globalDict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templateTable = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
-        typeof(TemplateTable).GetProperty(nameof(TemplateTable.Items))!.SetValue(
-            templateTable,
-            new Dictionary<MongoId, TemplateItem>());
-        var templates = new SptItemTemplateCatalog(templateTable);
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var display = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, display) = CreateLocalizationStack(globalDict);
 
         return new ProfileHideoutProgressSnapshotProvider(
             profileResolver,
@@ -833,22 +776,6 @@ public sealed class HideoutProgressSnapshotTests
             NeedFuelForAllProductionTime = false,
             ProductionLimitCount = 0,
             Requirements = requirements ?? [],
-        };
-
-    private static HideoutTable CreateHideoutTable()
-        => new()
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData
-            {
-                Recipes = [],
-                ScavRecipes = [],
-                CultistRecipes = [],
-            },
-            Settings = null!,
-            Qte = [],
         };
 
     private sealed class TestItemTemplate

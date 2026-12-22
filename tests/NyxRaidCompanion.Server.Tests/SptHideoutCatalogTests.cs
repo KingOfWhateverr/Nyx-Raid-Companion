@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,6 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -23,12 +21,11 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Servers;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
@@ -284,37 +281,7 @@ public sealed class SptHideoutCatalogTests
         templates.Achievements.Add(achievement);
 
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(static () => new GlobalLocaleDictionary(), cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var itemCatalog = new SptItemTemplateCatalog(templates);
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(new GlobalLocaleDictionary(), templates);
         var rewardExtractor = new TaskIndexRewardExtractor(
             displayNames,
             new TraderLocaleResolver(localeCatalog),
@@ -358,9 +325,7 @@ public sealed class SptHideoutCatalogTests
         services.AddSingleton(taskIndexProvider);
         await using var serviceProvider = services.BuildServiceProvider();
 
-        var context = new DefaultHttpContext { RequestServices = serviceProvider };
-        context.Request.Method = HttpMethods.Post;
-        context.Response.Body = new MemoryStream();
+        var context = CreateHttpContext(serviceProvider, HttpMethods.Post, "");
 
         try
         {
@@ -405,36 +370,7 @@ public sealed class SptHideoutCatalogTests
         var jsonUtil = CreateJsonUtil();
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var templates = CreateEmptyTemplateTable();
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(static () => new GlobalLocaleDictionary(), cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var itemCatalog = new SptItemTemplateCatalog(templates);
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(new GlobalLocaleDictionary(), templates);
         var index = new HideoutTaskProductionUnlockIndex(
             logger,
             new HideoutProductionCatalogFileService(hideout, jsonUtil),
@@ -672,14 +608,12 @@ public sealed class SptHideoutCatalogTests
 
         var jsonUtil = CreateJsonUtil();
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
-        saveServer.AddProfile(new SptProfile
+        using var temp = new TempTestDirectory();
+        var profileResolver = CreateProfileResolver(logger, temp.FilePath("profile.json"), new SptProfile
         {
             ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileId) },
             CharacterData = new Characters { PmcData = pmc },
         });
-        var profileHelper = new ProfileHelper(TestLoggerFactory.Create<ProfileHelper>(), null!, null!, null!, saveServer, null!, new TimeUtil(), null!, null!);
-        var profileResolver = new SelectedPmcProfileResolver(new ProfileSelectionService(profileHelper, new ActiveProfileTracker(null!), new SelectedProfileStore(logger)));
 
         var globalDict = new GlobalLocaleDictionary
         {
@@ -690,38 +624,7 @@ public sealed class SptHideoutCatalogTests
             ["hideout_area_13_name"] = "Library",
             ["hideout_area_14_name"] = "Scav Case",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => globalDict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templateTable = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
-        typeof(TemplateTable).GetProperty(nameof(TemplateTable.Items))!.SetValue(templateTable, new Dictionary<MongoId, TemplateItem>());
-        var itemCatalog = new SptItemTemplateCatalog(templateTable);
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var display = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, display) = CreateLocalizationStack(globalDict);
 
         var provider = new ProfileHideoutProgressSnapshotProvider(
             profileResolver,
@@ -858,52 +761,4 @@ public sealed class SptHideoutCatalogTests
 
         throw new Xunit.Sdk.XunitException($"Property '{propertyName}' was not present.");
     }
-
-    private static JsonUtil CreateJsonUtil()
-        => new([new SptJsonConverterRegistrator()]);
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
-
-    private static HideoutTable CreateHideoutTable()
-        => new()
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData
-            {
-                Recipes = [],
-                ScavRecipes = [],
-                CultistRecipes = []
-            },
-            Settings = null!,
-            Qte = []
-        };
 }

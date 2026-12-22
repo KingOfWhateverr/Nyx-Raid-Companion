@@ -18,20 +18,17 @@ using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -141,63 +138,20 @@ public sealed class InternalVersioningAndSchemasTests
         try
         {
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-            var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+            var jsonUtil = CreateJsonUtil();
             var templates = CreateEmptyTemplateTable();
             var traders = new TradersTable();
-            var hideout = CreateEmptyHideoutTable();
-            var localeTable = new LocaleTable
-            {
-                Global = [],
-                Menu = [],
-                Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-            };
+            var hideout = CreateHideoutTable();
             var localeSettings = new LocaleSettingsStore(logger, discovery: null, desiredLocaleProvider: null, filePath: IOPath.Combine(tempDir, "locale.json"));
-            var localeCatalog = new SptLocaleCatalog(
-                logger,
-                new LocaleService(
-                    TestLoggerFactory.Create<LocaleService>(),
-                    localeTable,
-                    new LocaleConfig
-                    {
-                        GameLocale = "en",
-                        ServerLocale = "en",
-                        ServerSupportedLocales = ["en"],
-                        Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                    }),
-                localeSettings);
-
+            var (localeCatalog, displayNames) = CreateLocalizationStack(traders, localeSettings: localeSettings, templates: templates);
             var itemCatalog = new SptItemTemplateCatalog(templates);
-            var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-            var traderCatalog = new SptTraderCatalog(traders);
-            var displayNames = new SptDisplayNameResolver(
-                localeCatalog,
-                taskLocale,
-                new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-                new TraderDisplayNameResolver(traderCatalog),
-                new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback));
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var skillDisplayNames = new SkillDisplayNameResolver(displayNames);
             var rewardExtractor = new TaskIndexRewardExtractor(displayNames, traderLocale, hideoutLocale, skillDisplayNames);
 
-            var taskConfig = new QuestConfig
-            {
-                MailRedeemTimeHours = [],
-                UsecOnlyQuests = [],
-                BearOnlyQuests = [],
-                ProfileBlacklist = [],
-                ProfileWhitelist = [],
-                WithheldQuests = [],
-                HiddenVariableGates = [],
-                RepeatableQuestTemplates = null!,
-                ShowNonSeasonalEventQuests = false,
-                EventQuests = [],
-                RepeatableQuests = [],
-                LocationIdMap = [],
-            };
+            var taskConfig = CreateEmptyQuestConfig();
 
             var runtimeState = new TaskIndexRuntimeState();
             var assigner = new ObjectiveMapAssigner(
@@ -215,7 +169,7 @@ public sealed class InternalVersioningAndSchemasTests
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
                 taskConfig: new SptTaskConfigProvider(taskConfig),
                 objectiveMapAssigner: assigner,
-                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
+                eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, taskConfig, tempDir),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
                 taskAssortUnlockIndex: null!,
@@ -260,7 +214,7 @@ public sealed class InternalVersioningAndSchemasTests
             Assert.Same(treeDto, indexProvider.GetOrBuildTree());
             Assert.False(new TaskIndexBuildPipeline(runtimeState, indexBuilder, null!, logger).TryPrewarmTree());
 
-            var profileResolver = CreateEmptyProfileResolver(logger, IOPath.Combine(tempDir, "profile-selection.json"));
+            var profileResolver = CreateProfileResolver(logger, IOPath.Combine(tempDir, "profile-selection.json"));
             var snapshotCache = new RaidBoardSnapshotCache();
 
             // /api/status
@@ -354,82 +308,6 @@ public sealed class InternalVersioningAndSchemasTests
             }
         }
     }
-
-    private static SelectedPmcProfileResolver CreateEmptyProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        string selectionPath)
-    {
-        var saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        return new SelectedPmcProfileResolver(
-            new ProfileSelectionService(
-                profileHelper,
-                new ActiveProfileTracker(profileActivityService: null!),
-                new SelectedProfileStore(logger, selectionPath)));
-    }
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = [],
-        };
-
-    internal static HideoutTable CreateEmptyHideoutTable()
-        => new()
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData
-            {
-                Recipes = [],
-                ScavRecipes = [],
-                CultistRecipes = [],
-            },
-            Settings = null!,
-            Qte = [],
-        };
 
 #pragma warning disable CA1852 // DispatchProxy requires an unsealed proxy base type.
     private class CapturingWarningLoggerProxy : DispatchProxy

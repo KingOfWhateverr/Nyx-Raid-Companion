@@ -14,7 +14,6 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.Common.Models.Logging;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -24,12 +23,11 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Servers;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
@@ -365,7 +363,7 @@ public sealed class RequiredItemsInventoryTests
         const string repeatableTpl = "590c2e1186f77425357b6106";
         const string armorTpl = "545cdb794bdc2d3a198b456a";
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
         var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-items-craft-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
@@ -571,7 +569,7 @@ public sealed class RequiredItemsInventoryTests
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
             var profileResolver = CreateProfileResolver(
-                logger,
+                logger, IOPath.Combine(tempDir, "profileResolver.json"),
                 new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileWithRepId) }, CharacterData = new Characters { PmcData = pmcWithRepeatable } },
                 new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profilePlainId) }, CharacterData = new Characters { PmcData = pmcPlain } });
             var hideoutCatalog = new HideoutCatalogFileService(hideout, jsonUtil);
@@ -809,7 +807,7 @@ public sealed class RequiredItemsInventoryTests
 
         // End-to-end provider check: moving an armor plate (excluded from Loadout.EquippedGear)
         // or an earpiece from Stash into an equipped slot invalidates ItemsVersion.
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
         var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-equipped-version-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
@@ -859,15 +857,7 @@ public sealed class RequiredItemsInventoryTests
                         ]),
                 ]);
 
-            var hideout = new HideoutTable
-            {
-                Areas = [],
-                CustomAreas = [],
-                Customisation = null!,
-                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-                Settings = null!,
-                Qte = [],
-            };
+            var hideout = CreateHideoutTable();
 
             var plateItem = MakeSptItem(armorPlateId, tplArmorPlate, stashRoot, "hideout");
             var earpieceItem = MakeSptItem(earpieceId, tplEarpiece, stashRoot, "hideout");
@@ -892,7 +882,7 @@ public sealed class RequiredItemsInventoryTests
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
             var profileResolver = CreateProfileResolver(
-                logger,
+                logger, IOPath.Combine(tempDir, "profileResolver.json"),
                 new SptProfile
                 {
                     ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileId) },
@@ -953,7 +943,7 @@ public sealed class RequiredItemsInventoryTests
         const string usdTpl = "5696686a4bdc2da3298b456a";
         const string eurTpl = "569668774bdc2da2298b4568";
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
         var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-items-unlocked-cash-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
@@ -1040,7 +1030,7 @@ public sealed class RequiredItemsInventoryTests
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
             var profileResolver = CreateProfileResolver(
-                logger,
+                logger, IOPath.Combine(tempDir, "profileResolver.json"),
                 new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(unlockedProfileId) }, CharacterData = new Characters { PmcData = pmcUnlocked } },
                 new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(lockedProfileId) }, CharacterData = new Characters { PmcData = pmcLocked } });
 
@@ -1236,37 +1226,7 @@ public sealed class RequiredItemsInventoryTests
         ISptLogger<NyxRaidCompanionMod> logger,
         ProfileSelectionService? selection = null)
     {
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(static () => new GlobalLocaleDictionary(), cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var itemCatalog = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNameResolver) = CreateLocalizationStack(new GlobalLocaleDictionary());
         var mapLocale = new MapLocaleResolver(localeCatalog);
         var traderLocale = new TraderLocaleResolver(localeCatalog);
         var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
@@ -1290,23 +1250,7 @@ public sealed class RequiredItemsInventoryTests
             seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
             taskConfig: null!,
             objectiveMapAssigner: assigner,
-            eventTaskCatalogFile: new EventTaskCatalogFileService(
-                logger,
-                new SptTaskConfigProvider(new QuestConfig
-                {
-                    MailRedeemTimeHours = [],
-                    UsecOnlyQuests = [],
-                    BearOnlyQuests = [],
-                    ProfileBlacklist = [],
-                    ProfileWhitelist = [],
-                    WithheldQuests = [],
-                    HiddenVariableGates = [],
-                    RepeatableQuestTemplates = null!,
-                    ShowNonSeasonalEventQuests = false,
-                    EventQuests = [],
-                    RepeatableQuests = [],
-                    LocationIdMap = [],
-                })),
+            eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, CreateEmptyQuestConfig(), tempDirectory),
             mapLocale: mapLocale,
             traderLocale: traderLocale,
             taskAssortUnlockIndex: null!,
@@ -1338,69 +1282,4 @@ public sealed class RequiredItemsInventoryTests
 
         return provider;
     }
-
-    private static SelectedPmcProfileResolver CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        params SptProfile[] profiles)
-    {
-        var saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        return new SelectedPmcProfileResolver(
-            new ProfileSelectionService(
-                profileHelper,
-                new ActiveProfileTracker(profileActivityService: null!),
-                new SelectedProfileStore(logger)));
-    }
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = [],
-        };
 }

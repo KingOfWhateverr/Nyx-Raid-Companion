@@ -3,6 +3,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -13,7 +14,7 @@ public sealed class SptItemTemplateCatalogTests
     [Fact]
     public void CatalogObservesItemsAddedToTheInjectedTemplateTableAfterConstruction()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         var catalog = new SptItemTemplateCatalog(templates);
 
         Assert.False(catalog.TryGet(ItemId, out _));
@@ -45,7 +46,7 @@ public sealed class SptItemTemplateCatalogTests
     [InlineData("not-a-mongo-id")]
     public void CatalogRejectsInvalidTemplateIds(string itemId)
     {
-        var catalog = new SptItemTemplateCatalog(CreateTemplateTable());
+        var catalog = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
 
         Assert.False(catalog.TryGet(itemId, out _));
     }
@@ -69,7 +70,7 @@ public sealed class SptItemTemplateCatalogTests
         const string nullPropertiesId = "aaaaaaaaaaaaaaaaaaaaaa04";
         const string missingId = "aaaaaaaaaaaaaaaaaaaaaa99";
 
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         templates.Items[new MongoId(maxDurabilityId)] = new TemplateItem
         {
             Id = new MongoId(maxDurabilityId),
@@ -106,33 +107,4 @@ public sealed class SptItemTemplateCatalogTests
         Assert.False(catalog.TryGetTemplateMaxDurability(missingId, out _));
         Assert.False(catalog.TryGetTemplateMaxDurability("not-a-mongo-id", out _));
     }
-
-    private static TemplateTable CreateTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
 }

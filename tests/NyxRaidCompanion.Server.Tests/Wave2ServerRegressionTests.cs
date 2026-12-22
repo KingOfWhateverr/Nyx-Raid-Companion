@@ -23,7 +23,6 @@ using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Helpers.Quest;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
@@ -36,13 +35,13 @@ using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Services;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
 using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
@@ -246,7 +245,8 @@ public sealed class Wave2ServerRegressionTests
             },
         };
 
-        var snapshot = CreateHideoutProvider(hideout, pmc, ProfileAId, "standard", CreateJsonUtil())
+        using var temp = new TempTestDirectory();
+        var snapshot = CreateHideoutProvider(temp, hideout, pmc, ProfileAId, "standard", CreateJsonUtil())
             .Build(ProfileAId);
 
         Assert.NotNull(snapshot.ActiveCrafts);
@@ -395,7 +395,8 @@ public sealed class Wave2ServerRegressionTests
         };
 
         var snapshotCache = new RaidBoardSnapshotCache();
-        var provider = CreateHideoutProvider(hideout, pmc, ProfileAId, "standard", jsonUtil, templates, snapshotCache);
+        using var temp = new TempTestDirectory();
+        var provider = CreateHideoutProvider(temp, hideout, pmc, ProfileAId, "standard", jsonUtil, templates, snapshotCache);
 
         // State 1: 1 stripped + 1 complete -> InStashCount == 1
         var snap1 = provider.Build(ProfileAId);
@@ -1010,7 +1011,7 @@ public sealed class Wave2ServerRegressionTests
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
                 taskConfig: new SptTaskConfigProvider(questConfig),
                 objectiveMapAssigner: assigner,
-                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(questConfig)),
+                eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, questConfig, tempDir.FullName),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
                 taskAssortUnlockIndex: assortUnlocks,
@@ -1358,14 +1359,7 @@ public sealed class Wave2ServerRegressionTests
                     QuestAssort = [],
                 },
             };
-            var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var displayNames = new SptDisplayNameResolver(
-                localeCatalog,
-                new TaskLocaleTextResolver(localeCatalog),
-                new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-                new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-                new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback));
+            var displayNames = CreateDisplayNames(localeCatalog, itemCatalog, traders);
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
@@ -2626,7 +2620,8 @@ public sealed class Wave2ServerRegressionTests
             },
         };
 
-        var offSnap = CreateHideoutProvider(offHideout, offPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
+        using var temp = new TempTestDirectory();
+        var offSnap = CreateHideoutProvider(temp, offHideout, offPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
         var securityArea = Assert.Single(offSnap.Areas, static a => a.Type == (int)HideoutAreas.Security);
         Assert.True(securityArea.CanUpgradeNow);
 
@@ -2697,7 +2692,7 @@ public sealed class Wave2ServerRegressionTests
             },
         };
 
-        var onSnap = CreateHideoutProvider(onHideout, onPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
+        var onSnap = CreateHideoutProvider(temp, onHideout, onPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
         var onCrafts = onSnap.ActiveCrafts!.ToDictionary(static c => c.RecipeId, StringComparer.OrdinalIgnoreCase);
 
         var btcActive = onCrafts[btcRecipeId];
@@ -2735,7 +2730,7 @@ public sealed class Wave2ServerRegressionTests
                 },
             },
         };
-        var zeroGpuSnap = CreateHideoutProvider(onHideout, zeroGpuPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
+        var zeroGpuSnap = CreateHideoutProvider(temp, onHideout, zeroGpuPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
         Assert.True(Assert.Single(zeroGpuSnap.ActiveCrafts!).IsPaused);
 
         var fullBufferPmc = new PmcData
@@ -2769,7 +2764,7 @@ public sealed class Wave2ServerRegressionTests
                 },
             },
         };
-        var fullBufferSnap = CreateHideoutProvider(onHideout, fullBufferPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
+        var fullBufferSnap = CreateHideoutProvider(temp, onHideout, fullBufferPmc, ProfileAId, "standard", jsonUtil).Build(ProfileAId);
         var fullBtc = Assert.Single(fullBufferSnap.ActiveCrafts!);
         Assert.True(fullBtc.IsPaused);
         Assert.True(fullBtc.IsReadyToCollect);
@@ -2861,7 +2856,8 @@ public sealed class Wave2ServerRegressionTests
                 },
             });
 
-            var hideoutSnap = CreateHideoutProvider(hideout, pmc, ProfileAId, "standard", jsonUtil, tradersTable: tradersTable)
+            using var temp = new TempTestDirectory();
+            var hideoutSnap = CreateHideoutProvider(temp, hideout, pmc, ProfileAId, "standard", jsonUtil, tradersTable: tradersTable)
                 .Build(ProfileAId);
             var lavatory = Assert.Single(hideoutSnap.Areas, static a => a.Type == (int)lavatoryArea);
             Assert.True(lavatory.CanUpgradeNow);
@@ -3063,7 +3059,7 @@ public sealed class Wave2ServerRegressionTests
             seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
             taskConfig: new SptTaskConfigProvider(taskConfig),
             objectiveMapAssigner: assigner,
-            eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
+            eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, taskConfig, tempDirectory),
             mapLocale: mapLocale,
             traderLocale: traderLocale,
             taskAssortUnlockIndex: null!,
@@ -3094,6 +3090,7 @@ public sealed class Wave2ServerRegressionTests
     }
 
     private static ProfileHideoutProgressSnapshotProvider CreateHideoutProvider(
+        TempTestDirectory temp,
         HideoutTable hideout,
         PmcData pmc,
         string profileId,
@@ -3113,21 +3110,7 @@ public sealed class Wave2ServerRegressionTests
             },
             CharacterData = new Characters { PmcData = pmc },
         };
-        var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
-        saveServer.AddProfile(sptProfile);
-
-        var profileHelper = new ProfileHelper(
-            TestLoggerFactory.Create<ProfileHelper>(),
-            null!,
-            null!,
-            null!,
-            saveServer,
-            null!,
-            new TimeUtil(),
-            null!,
-            null!);
-        var profileResolver = new SelectedPmcProfileResolver(
-            new ProfileSelectionService(profileHelper, new ActiveProfileTracker(null!), new SelectedProfileStore(logger)));
+        var profileResolver = CreateProfileResolver(out var saveServer, logger, temp.FilePath($"{Guid.NewGuid():N}.json"), sptProfile);
 
         var effectiveTemplates = templateTable ?? CreateEmptyTemplateTable();
         var (localeCatalog, display) = CreateLocalizationStack(
@@ -3158,79 +3141,6 @@ public sealed class Wave2ServerRegressionTests
             tradersTable: tradersTable);
     }
 
-    private static (SptLocaleCatalog Catalog, SptDisplayNameResolver DisplayNames) CreateLocalizationStack(
-        IReadOnlyDictionary<string, string> englishEntries,
-        TemplateTable? templates = null)
-    {
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var dict = new GlobalLocaleDictionary();
-        foreach (var (k, v) in englishEntries)
-        {
-            dict[k] = v;
-        }
-
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => dict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var itemCatalog = new SptItemTemplateCatalog(templates ?? CreateEmptyTemplateTable());
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
-
-        return (localeCatalog, displayNames);
-    }
-
-    private static SelectedPmcProfileResolver CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        string selectionPath,
-        params SptProfile[] profiles)
-    {
-        var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            TestLoggerFactory.Create<ProfileHelper>(),
-            null!,
-            null!,
-            null!,
-            saveServer,
-            null!,
-            new TimeUtil(),
-            null!,
-            null!);
-        return new SelectedPmcProfileResolver(
-            new ProfileSelectionService(
-                profileHelper,
-                new ActiveProfileTracker(new ProfileActivityService(new TimeUtil(), saveServer)),
-                new SelectedProfileStore(logger, selectionPath)));
-    }
-
     private static LocationTable CreateLocationTable(
         Location? bigmap = null,
         Location? woods = null,
@@ -3255,22 +3165,6 @@ public sealed class Wave2ServerRegressionTests
             Sandbox = new Location(),
             SandboxHigh = new Location(),
             Base = new LocationsBase { Paths = [] },
-        };
-
-    private static HideoutTable CreateHideoutTable(HideoutSettingsBase? settings = null)
-        => new()
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData
-            {
-                Recipes = [],
-                ScavRecipes = [],
-                CultistRecipes = [],
-            },
-            Settings = settings ?? null!,
-            Qte = [],
         };
 
     private static HideoutProduction CreateRecipe(
@@ -3298,54 +3192,6 @@ public sealed class Wave2ServerRegressionTests
             ProductionLimitCount = 0,
         };
 
-    private static QuestConfig CreateEmptyQuestConfig()
-        => new()
-        {
-            WithheldQuests = [],
-            HiddenVariableGates = [],
-            MailRedeemTimeHours = [],
-            UsecOnlyQuests = [],
-            BearOnlyQuests = [],
-            ProfileBlacklist = [],
-            ProfileWhitelist = [],
-            RepeatableQuestTemplates = null!,
-            ShowNonSeasonalEventQuests = false,
-            EventQuests = [],
-            RepeatableQuests = [],
-            LocationIdMap = [],
-        };
-
-    private static TemplateTable CreateEmptyTemplateTable(
-        List<Achievement>? achievements = null,
-        HandbookBase? handbook = null)
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = handbook ?? null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = achievements ?? [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
-
     private static TaskTreeIndexResponseDto CreateEmptyTree(string version)
         => new(
             ApiVersion: RaidBoardVersions.ApiVersion,
@@ -3354,7 +3200,4 @@ public sealed class Wave2ServerRegressionTests
             BuildDurationMs: 0,
             Stats: new TaskTreeIndexStatsDto(0, 0, 0, 0),
             Traders: []);
-
-    private static JsonUtil CreateJsonUtil()
-        => new([new SptJsonConverterRegistrator()]);
 }

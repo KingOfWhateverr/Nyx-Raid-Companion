@@ -5,6 +5,7 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Services;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -101,7 +102,7 @@ public sealed class SptTraderDatabaseProjectionTests
     public void AssortIndexProjectsAllStagesAndTypedSuitMetadataAddedAfterConstruction()
     {
         var traders = new TradersTable();
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         var index = CreateAssortIndex(traders, templates);
 
         var trader = CreateTrader();
@@ -177,7 +178,7 @@ public sealed class SptTraderDatabaseProjectionTests
         };
         traders[new MongoId(TraderId)] = trader;
 
-        var index = CreateAssortIndex(traders, CreateTemplateTable());
+        var index = CreateAssortIndex(traders, CreateEmptyTemplateTable());
         Assert.Single(index.GetRewardsForTask(SuccessTaskId));
 
         trader.QuestAssort["fail"] = new Dictionary<MongoId, MongoId>
@@ -218,34 +219,5 @@ public sealed class SptTraderDatabaseProjectionTests
             QuestAssort = [],
             Suits = [],
             Services = []
-        };
-
-    private static TemplateTable CreateTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
         };
 }

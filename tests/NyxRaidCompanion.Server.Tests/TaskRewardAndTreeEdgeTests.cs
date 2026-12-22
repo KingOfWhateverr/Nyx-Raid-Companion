@@ -14,10 +14,10 @@ using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -353,42 +353,11 @@ public sealed class TaskRewardAndTreeEdgeTests
 
     private static (SptLocaleCatalog LocaleCatalog, SptDisplayNameResolver DisplayNameResolver) CreateDisplayResolvers()
     {
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
-        var localeTable = new LocaleTable
-        {
-            Global = [],
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" }
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                localeServiceLogger,
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                }));
-        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
         var traders = new TradersTable
         {
             [new MongoId(PraporId)] = new Trader { Base = new TraderBase { Nickname = "Prapor" }, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] }
         };
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
-
-        return (localeCatalog, displayNameResolver);
+        return CreateLocalizationStack(traders);
     }
 
     [Fact]
@@ -456,20 +425,12 @@ public sealed class TaskRewardAndTreeEdgeTests
         var templateTable = CreateEmptyTemplateTable();
         var assortUnlocks = new TraderTaskAssortUnlockIndex(traders, templateTable, static _ => "Trader", static id => id, static id => id);
         var serviceUnlocks = new TraderTaskServiceUnlockIndex(new TraderServiceCatalog(traders), static _ => "Trader", static (s, _) => s);
-        var hideout = new HideoutTable
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-            Settings = null!,
-            Qte = []
-        };
+        var hideout = CreateHideoutTable();
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var (localeCatalog, displayNameResolver) = CreateDisplayResolvers();
         var prodUnlocks = new HideoutTaskProductionUnlockIndex(
             logger,
-            new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
+            new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()),
             new HideoutLocaleResolver(localeCatalog),
             displayNameResolver);
 
@@ -479,35 +440,6 @@ public sealed class TaskRewardAndTreeEdgeTests
             serviceUnlocks,
             prodUnlocks);
     }
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
 
     private static TaskIndexTaskDto CreateIndexTask(
         string taskId,

@@ -7,6 +7,7 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -122,7 +123,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderParsesValidBodyAndRewindsStream()
     {
         var json = Encoding.UTF8.GetBytes("{\"enabled\":true}");
-        var context = CreateJsonPost(json, json.Length);
+        var context = CreateJsonPostContext(json, json.Length);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -135,7 +136,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderAcceptsBodyWithoutContentLength()
     {
         var json = Encoding.UTF8.GetBytes("{\"enabled\":true}");
-        var context = CreateJsonPost(json, contentLength: null);
+        var context = CreateJsonPostContext(json, contentLength: null);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -146,7 +147,7 @@ public sealed class PersistenceAndRequestTests
     [Fact]
     public async Task JsonBodyReaderRejectsOversizedBodyWithSpecificError()
     {
-        var context = CreateJsonPost(
+        var context = CreateJsonPostContext(
             "{}"u8.ToArray(),
             RaidBoardEndpointUtilities.MaxJsonRequestBodyBytes + 1L);
         context.Response.Body = new MemoryStream();
@@ -163,7 +164,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderEnforcesStreamingLimitWithoutContentLength()
     {
         var body = new byte[RaidBoardEndpointUtilities.MaxJsonRequestBodyBytes + 1];
-        var context = CreateJsonPost(body, contentLength: null);
+        var context = CreateJsonPostContext(body, contentLength: null);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -175,7 +176,7 @@ public sealed class PersistenceAndRequestTests
     [Fact]
     public async Task JsonBodyReaderDistinguishesUnsupportedMediaType()
     {
-        var context = CreateJsonPost("{}"u8.ToArray(), 2);
+        var context = CreateJsonPostContext("{}"u8.ToArray(), 2);
         context.Request.ContentType = "text/plain";
         context.Response.Body = new MemoryStream();
 
@@ -211,16 +212,6 @@ public sealed class PersistenceAndRequestTests
         {
             Directory.Delete(directory, recursive: true);
         }
-    }
-
-    private static DefaultHttpContext CreateJsonPost(byte[] body, long? contentLength)
-    {
-        var context = new DefaultHttpContext();
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = contentLength;
-        context.Request.Body = new MemoryStream(body);
-        return context;
     }
 
     private sealed record TestSettings(string Value);

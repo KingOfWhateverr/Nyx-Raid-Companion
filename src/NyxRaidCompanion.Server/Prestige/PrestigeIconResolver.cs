@@ -13,6 +13,14 @@ namespace NyxRaidCompanion.Server.Prestige;
 [Injectable(InjectionType.Singleton)]
 public sealed class PrestigeIconResolver(TemplateTable templates, ImageRouterService? routes = null, FileUtil? files = null)
 {
+    private readonly string? _directory;
+
+    internal PrestigeIconResolver(TemplateTable templates, ImageRouterService routes, FileUtil files, string directory)
+        : this(templates, routes, files)
+    {
+        _directory = directory;
+    }
+
     public bool TryGetIconFilePath(string? prestigeId, out string? filePath)
     {
         filePath = null;
@@ -37,7 +45,7 @@ public sealed class PrestigeIconResolver(TemplateTable templates, ImageRouterSer
             return false;
         }
 
-        var directory = Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "prestige");
+        var directory = _directory ?? Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "prestige");
         filePath = ImageAssetPathResolver.GetContainedImage(Path.Combine(directory, name), directory);
         if (filePath is not null)
         {

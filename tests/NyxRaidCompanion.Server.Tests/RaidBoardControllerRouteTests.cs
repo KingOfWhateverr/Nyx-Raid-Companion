@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -12,13 +11,13 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Controllers;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Profile;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
@@ -109,16 +108,7 @@ public sealed class RaidBoardControllerRouteTests
         try
         {
             var store = new PinnedTasksStore(logger, IOPath.Combine(tempDirectory, "pins.json"));
-            var saveServer = new SaveServer(
-                fileUtil: null!,
-                saveLoadRouters: [],
-                jsonUtil: null!,
-                hashUtil: null!,
-                profileValidatorService: null!,
-                backupService: null!,
-                logger: TestLoggerFactory.Create<SaveServer>(),
-                coreConfig: null!);
-            saveServer.AddProfile(new SptProfile
+            var profileResolver = CreateProfileResolver(logger, IOPath.Combine(tempDirectory, "profile.json"), new SptProfile
             {
                 ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileId) },
                 CharacterData = new Characters
@@ -129,21 +119,6 @@ public sealed class RaidBoardControllerRouteTests
                     }
                 }
             });
-            var profileHelper = new ProfileHelper(
-                logger: TestLoggerFactory.Create<ProfileHelper>(),
-                templateTable: null!,
-                globalTable: null!,
-                cloner: null!,
-                saveServer: saveServer,
-                watermark: null!,
-                timeUtil: new TimeUtil(),
-                serverLocalisationService: null!,
-                inventoryConfig: null!);
-            var profileResolver = new SelectedPmcProfileResolver(
-                new ProfileSelectionService(
-                    profileHelper,
-                    new ActiveProfileTracker(profileActivityService: null!),
-                    new SelectedProfileStore(logger)));
 
             var diagnosticListener = new DiagnosticListener("NyxRaidCompanion.Server.Tests");
             var services = new ServiceCollection();
@@ -203,39 +178,6 @@ public sealed class RaidBoardControllerRouteTests
                 Directory.Delete(tempDirectory, recursive: true);
             }
         }
-    }
-
-    private static DefaultHttpContext CreateHttpContext(
-        IServiceProvider services,
-        string method,
-        string path,
-        string? queryString = null,
-        string? bodyJson = null)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = method;
-        context.Request.Path = path;
-        if (!string.IsNullOrEmpty(queryString))
-        {
-            context.Request.QueryString = new QueryString(queryString);
-        }
-
-        if (bodyJson is not null)
-        {
-            var bytes = Encoding.UTF8.GetBytes(bodyJson);
-            context.Request.ContentType = "application/json";
-            context.Request.ContentLength = bytes.Length;
-            context.Request.Body = new MemoryStream(bytes);
-        }
-
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
     }
 
     private static string[] ReadStringArray(JsonElement root, string propertyName)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +14,6 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using SPTarkov.Common.Models.Logging;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -23,12 +21,11 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
@@ -106,33 +103,7 @@ public sealed class TaskKeyCatalogAndNotesTests
             [$"{Dorm206KeyTpl} ShortName"] = "Dorm 206",
             [$"{Dorm206KeyTpl} Description"] = "A key to room 206 in the two-story dormitory.",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => english, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var locale = new SptLocaleCatalog(logger, new LocaleService(
-            TestLoggerFactory.Create<LocaleService>(),
-            localeTable,
-            new LocaleConfig
-            {
-                GameLocale = "en",
-                ServerLocale = "en",
-                ServerSupportedLocales = ["en"],
-                Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            }));
-        var fallback = new GlobalLocaleFallbackScanner(locale);
-        var displayNames = new SptDisplayNameResolver(
-            locale,
-            new TaskLocaleTextResolver(locale),
-            new ItemDisplayNameResolver(locale, new SptItemTemplateCatalog(CreateTemplateTable())),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(locale, fallback),
-            new AchievementDisplayNameResolver(locale, fallback));
+        var (_, displayNames) = CreateLocalizationStack(english);
 
         var keyText = TaskKeyCatalog.GetLocalizedKeyText($" {Dorm206KeyTpl} ", displayNames);
         Assert.Equal("Dorm 206", keyText.ShortName);
@@ -187,7 +158,7 @@ public sealed class TaskKeyCatalogAndNotesTests
     [Fact]
     public void OwnedKeyStatusExtractorClassifiesPouchCarriedStashUsesAndInvalidatesItemsVersion()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         templates.Items[new MongoId(Dorm206KeyTpl)] = new TemplateItem
         {
             Id = new MongoId(Dorm206KeyTpl),
@@ -369,8 +340,8 @@ public sealed class TaskKeyCatalogAndNotesTests
         try
         {
             var store = new TaskNotesStore(filePath, logger);
-            var (profileResolver, _) = CreateProfileResolver(
-                logger,
+            var profileResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDir, "profileResolver.json"),
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20),
                 CreateProfile(ProfileBId, "Bravo", "Bear", 15));
 
@@ -447,46 +418,6 @@ public sealed class TaskKeyCatalogAndNotesTests
         }
     }
 
-    private static (SelectedPmcProfileResolver Resolver, SaveServer SaveServer) CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        params SptProfile[] profiles)
-    {
-        var saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        var activityService = new ProfileActivityService(new TimeUtil(), saveServer);
-        var activeTracker = new ActiveProfileTracker(activityService);
-        var selectionService = new ProfileSelectionService(
-            profileHelper,
-            activeTracker,
-            new SelectedProfileStore(logger));
-
-        return (new SelectedPmcProfileResolver(selectionService), saveServer);
-    }
-
     private static SptProfile CreateProfile(string profileId, string nickname, string side, int level)
         => new()
         {
@@ -505,66 +436,6 @@ public sealed class TaskKeyCatalogAndNotesTests
                 },
             },
         };
-
-    private static TemplateTable CreateTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = [],
-        };
-
-    private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Get;
-        if (!string.IsNullOrEmpty(queryString))
-        {
-            context.Request.QueryString = new QueryString(queryString);
-        }
-
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static DefaultHttpContext CreateJsonPostContext(IServiceProvider services, string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = bytes.Length;
-        context.Request.Body = new MemoryStream(bytes);
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
-    }
 
     private sealed class TestPmc
     {

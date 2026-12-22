@@ -14,9 +14,11 @@ using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Image;
-using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -53,7 +55,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
                 Restartable = false,
                 Side = "Pmc",
             };
-            var templates = CreateTemplateTable();
+            var templates = CreateEmptyTemplateTable();
             templates.Quests[id] = template;
             var routes = new ImageRouterService();
             var resolver = new TaskImageResolver(templates, routes, new FileUtil(), images);
@@ -87,7 +89,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             templates.Quests[id] = template;
 
             using var provider = new ServiceCollection().AddSingleton(resolver).BuildServiceProvider();
-            var context = new DefaultHttpContext { RequestServices = provider };
+            var context = CreateGetContext(provider);
             context.Request.RouteValues["taskId"] = taskId;
             using var body = new MemoryStream();
             context.Response.Body = body;
@@ -100,19 +102,19 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             Assert.NotEmpty(context.Response.Headers.LastModified.ToString());
             Assert.Equal(new byte[] { 1, 2, 3 }, body.ToArray());
 
-            var revalidated = new DefaultHttpContext { RequestServices = provider };
+            var revalidated = CreateGetContext(provider);
             revalidated.Request.RouteValues["taskId"] = taskId;
             revalidated.Request.Headers.IfModifiedSince = context.Response.Headers.LastModified;
             await RaidBoardUiEndpoints.WriteTaskImageAsync(revalidated);
             Assert.Equal(StatusCodes.Status304NotModified, revalidated.Response.StatusCode);
 
-            var tagged = new DefaultHttpContext { RequestServices = provider };
+            var tagged = CreateGetContext(provider);
             tagged.Request.RouteValues["taskId"] = taskId;
             tagged.Request.Headers.IfNoneMatch = context.Response.Headers.ETag;
             await RaidBoardUiEndpoints.WriteTaskImageAsync(tagged);
             Assert.Equal(StatusCodes.Status304NotModified, tagged.Response.StatusCode);
 
-            var invalid = new DefaultHttpContext { RequestServices = provider };
+            var invalid = CreateGetContext(provider);
             invalid.Request.RouteValues["taskId"] = "../image.jpg";
             await RaidBoardUiEndpoints.WriteTaskImageAsync(invalid);
             Assert.Equal(StatusCodes.Status404NotFound, invalid.Response.StatusCode);
@@ -152,7 +154,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             var handbookPath = WriteImage(temp.FullName, "handbook", "icon_keys.png");
             var hideoutPath = WriteImage(temp.FullName, "hideout", "icon_hideout_unlocked.png");
             var catalog = new HandbookAssetAndPriceCatalog(
-                CreateTemplateTable() with { Handbook = handbook }, new ImageRouterService(), new FileUtil(), temp.FullName);
+                CreateEmptyTemplateTable() with { Handbook = handbook }, new ImageRouterService(), new FileUtil(), temp.FullName);
 
             Assert.True(catalog.TryGetItemMetadata(keyTpl.ToString().ToUpperInvariant(), out var key));
             Assert.Equal(new HandbookItemMetadata("icon_keys.png", 15300), key);
@@ -197,7 +199,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             imageRoutes.AddRoute("/files/trader/prapor", avatarPath);
             var traderAvatars = new TraderAvatarResolver(tradersTable, imageRoutes, fileUtil);
 
-            var (localeCatalog, displayNameResolver) = CreateLocaleAndDisplayResolvers(tradersTable);
+            var (localeCatalog, displayNameResolver) = CreateLocalizationStack(tradersTable);
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
 
@@ -320,12 +322,8 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             using var provider = services.BuildServiceProvider();
 
             // Valid avatar request returns 200 + PNG bytes + ETag.
-            var okContext = new DefaultHttpContext
-            {
-                RequestServices = provider
-            };
+            var okContext = CreateGetContext(provider);
             okContext.Request.RouteValues["traderId"] = PraporId;
-            okContext.Response.Body = new MemoryStream();
 
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(okContext);
 
@@ -338,20 +336,14 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             Assert.Equal(pngBytes, actualBytes);
 
             // Revalidation with matching ETag returns 304 Not Modified.
-            var notModifiedContext = new DefaultHttpContext
-            {
-                RequestServices = provider
-            };
+            var notModifiedContext = CreateGetContext(provider);
             notModifiedContext.Request.RouteValues["traderId"] = PraporId;
             notModifiedContext.Request.Headers.IfNoneMatch = etag;
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(notModifiedContext);
             Assert.Equal(StatusCodes.Status304NotModified, notModifiedContext.Response.StatusCode);
 
             // Missing trader returns 404.
-            var missingContext = new DefaultHttpContext
-            {
-                RequestServices = provider
-            };
+            var missingContext = CreateGetContext(provider);
             missingContext.Request.RouteValues["traderId"] = TherapistId;
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(missingContext);
             Assert.Equal(StatusCodes.Status404NotFound, missingContext.Response.StatusCode);
@@ -436,72 +428,6 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
         Assert.True(unknownOrder > RaidBoardUiMetadataHelper.GetMapUiOrderIndex(MapConstants.ArenaId));
         Assert.True(unknownOrder < RaidBoardUiMetadataHelper.GetMapUiOrderIndex(MapConstants.NoMapId));
     }
-
-    private static (SptLocaleCatalog Catalog, SptDisplayNameResolver DisplayNames) CreateLocaleAndDisplayResolvers(
-        TradersTable tradersTable)
-    {
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
-        var localeTable = new LocaleTable
-        {
-            Global = [],
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" }
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                localeServiceLogger,
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                }));
-        var templates = new SptItemTemplateCatalog(CreateTemplateTable());
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
-
-        return (localeCatalog, displayNameResolver);
-    }
-
-    private static TemplateTable CreateTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
 
     private static string WriteImage(string root, string directory, string fileName)
     {

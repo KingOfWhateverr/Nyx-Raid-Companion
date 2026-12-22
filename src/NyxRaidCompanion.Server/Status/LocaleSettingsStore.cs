@@ -23,6 +23,7 @@ public sealed class LocaleSettingsStore
     private readonly SptGlobalLocaleDiscovery? _discovery;
     private readonly Func<string?>? _desiredLocaleProvider;
     private readonly string? _customFilePath;
+    private readonly Func<long> _tickCountProvider;
 
     private volatile bool _loaded;
     private long _retryAfter;
@@ -44,9 +45,11 @@ public sealed class LocaleSettingsStore
         ISptLogger<NyxRaidCompanionMod> logger,
         SptGlobalLocaleDiscovery? discovery,
         Func<string?>? desiredLocaleProvider,
-        string? filePath)
+        string? filePath,
+        Func<long>? tickCountProvider = null)
     {
         _logger = logger;
+        _tickCountProvider = tickCountProvider ?? (static () => Environment.TickCount64);
         _discovery = discovery;
         _desiredLocaleProvider = desiredLocaleProvider;
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
@@ -84,7 +87,7 @@ public sealed class LocaleSettingsStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (!forWrite && (_loaded || Environment.TickCount64 < _retryAfter))
+        if (!forWrite && (_loaded || _tickCountProvider() < _retryAfter))
         {
             return;
         }
@@ -96,7 +99,7 @@ public sealed class LocaleSettingsStore
             root => Sanitize(root.Deserialize<LocaleSettingsDto>(s_readOptions)),
             LogLoadFailure);
 
-        _retryAfter = result.CanCache ? 0 : Environment.TickCount64 + 5000;
+        _retryAfter = result.CanCache ? 0 : _tickCountProvider() + 5000;
         _loaded = false;
         if (forWrite)
         {

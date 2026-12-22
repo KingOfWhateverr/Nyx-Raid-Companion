@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -24,7 +23,6 @@ using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -34,13 +32,12 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
@@ -221,7 +218,7 @@ public sealed class Wave1AServerRegressionTests
                 SalewaTpl,
                 "Salewa first aid kit");
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-            var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+            var jsonUtil = CreateJsonUtil();
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
@@ -244,7 +241,7 @@ public sealed class Wave1AServerRegressionTests
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
                 taskConfig: new SptTaskConfigProvider(taskConfig),
                 objectiveMapAssigner: assigner,
-                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
+                eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, taskConfig, tempDir.FullName),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
                 taskAssortUnlockIndex: null!,
@@ -297,7 +294,7 @@ public sealed class Wave1AServerRegressionTests
     }
 
     [Fact]
-    public async Task LocaleSettingsStoreDoesNotLatchWhileDiscoveryEmptyOrLockedAndHonorsSchemaBounds()
+    public void LocaleSettingsStoreDoesNotLatchWhileDiscoveryEmptyOrLockedAndHonorsSchemaBounds()
     {
         var tempDir = Directory.CreateTempSubdirectory("nrc-wave1a-locale-");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -325,7 +322,8 @@ public sealed class Wave1AServerRegressionTests
             Assert.Equal("ru", store.Get().LocaleCode);
 
             // 2) Transient lock does not latch "en" on a fresh store instance, and Save throws IOException while locked.
-            var lockedStore = new LocaleSettingsStore(logger, discovery, desiredLocaleProvider: null, localePath);
+            long ticks = 0;
+            var lockedStore = new LocaleSettingsStore(logger, discovery, desiredLocaleProvider: null, localePath, () => ticks);
             using (var lockStream = new FileStream(localePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 Assert.Equal("en", lockedStore.Get().LocaleCode);
@@ -333,7 +331,9 @@ public sealed class Wave1AServerRegressionTests
             }
 
             Assert.Equal("en", lockedStore.Get().LocaleCode);
-            await Task.Delay(TimeSpan.FromSeconds(5.1));
+            ticks += 4999;
+            Assert.Equal("en", lockedStore.Get().LocaleCode);
+            ticks++;
             Assert.Equal("ru", lockedStore.Get().LocaleCode);
 
             // 3) Future schemaVersion > 1 refuses to overwrite on Save.
@@ -539,7 +539,7 @@ public sealed class Wave1AServerRegressionTests
             Assert.Equal("manual rebuild failed", failedSnapshot.LastError);
 
             // 2) F-02: Switching between two cached PMCs with different side|edition retains live condition progress for BOTH.
-            var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+            var jsonUtil = CreateJsonUtil();
             var profileResolver = CreateProfileResolver(out var saves,
                 logger,
                 IOPath.Combine(tempDir.FullName, "profile-selection.json"),
@@ -571,7 +571,7 @@ public sealed class Wave1AServerRegressionTests
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
                 taskConfig: new SptTaskConfigProvider(taskConfig),
                 objectiveMapAssigner: assigner,
-                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
+                eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, taskConfig, tempDir.FullName),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
                 taskAssortUnlockIndex: null!,
@@ -649,7 +649,7 @@ public sealed class Wave1AServerRegressionTests
                   }
                 }
                 """;
-            var hideoutTable = InternalVersioningAndSchemasTests.CreateEmptyHideoutTable();
+            var hideoutTable = CreateHideoutTable();
             hideoutTable.Areas.Add(jsonUtil.Deserialize<HideoutArea>(hideoutAreaJson)!);
             // Inject task "6600000000000000000000bb" with distinct titles into Usec vs Bear trees.
             var usecNamedIndex = CreateLiveLevelTaskIndex("v-usec-named", "6600000000000000000000bb", "Usec Exclusive Task", 10);
@@ -796,7 +796,7 @@ public sealed class Wave1AServerRegressionTests
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
                 taskConfig: new SptTaskConfigProvider(taskConfig),
                 objectiveMapAssigner: assigner,
-                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
+                eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, taskConfig, tempDir.FullName),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
                 taskAssortUnlockIndex: new TraderTaskAssortUnlockIndex(emptyTradersForDbNotReady, emptyTemplatesForDbNotReady, static _ => "Trader", static id => id, static id => id),
@@ -955,48 +955,19 @@ public sealed class Wave1AServerRegressionTests
             [$"{itemTpl} Name"] = itemLabel,
             [$"{PraporId} Nickname"] = "Prapor",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => english, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
         var templateTable = CreateEmptyTemplateTable();
-        var itemCatalog = new SptItemTemplateCatalog(templateTable);
         var traders = new TradersTable();
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(english, templateTable, traders);
         var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
         var rewardExtractor = new TaskIndexRewardExtractor(
             displayNames,
             new TraderLocaleResolver(localeCatalog),
             hideoutLocale,
             new SkillDisplayNameResolver(displayNames));
-        var hideout = InternalVersioningAndSchemasTests.CreateEmptyHideoutTable();
+        var hideout = CreateHideoutTable();
         var prodUnlocks = new HideoutTaskProductionUnlockIndex(
             logger,
-            new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
+            new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()),
             hideoutLocale,
             displayNames);
 
@@ -1007,93 +978,6 @@ public sealed class Wave1AServerRegressionTests
             prodUnlocks);
 
         return (treeBuilder, localeCatalog, displayNames);
-    }
-
-    private static QuestConfig CreateEmptyQuestConfig()
-        => new()
-        {
-            WithheldQuests = [],
-            HiddenVariableGates = [],
-            MailRedeemTimeHours = [],
-            UsecOnlyQuests = [],
-            BearOnlyQuests = [],
-            ProfileBlacklist = [],
-            ProfileWhitelist = [],
-            RepeatableQuestTemplates = null!,
-            ShowNonSeasonalEventQuests = false,
-            EventQuests = [],
-            RepeatableQuests = [],
-            LocationIdMap = [],
-        };
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
-
-    private static SelectedPmcProfileResolver CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        string selectionPath,
-        params SptProfile[] profiles)
-        => CreateProfileResolver(out _, logger, selectionPath, profiles);
-
-    private static SelectedPmcProfileResolver CreateProfileResolver(
-        out SaveServer saveServer, ISptLogger<NyxRaidCompanionMod> logger, string selectionPath, params SptProfile[] profiles)
-    {
-        saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        return new SelectedPmcProfileResolver(
-            new ProfileSelectionService(
-                profileHelper,
-                new ActiveProfileTracker(new ProfileActivityService(new TimeUtil(), saveServer)),
-                new SelectedProfileStore(logger, selectionPath)));
     }
 
     private static SptProfile CreateSptProfile(
@@ -1124,35 +1008,4 @@ public sealed class Wave1AServerRegressionTests
                 },
             },
         };
-
-    private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Get;
-        if (!string.IsNullOrEmpty(queryString))
-        {
-            context.Request.QueryString = new QueryString(queryString);
-        }
-
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static DefaultHttpContext CreateJsonPostContext(IServiceProvider services, string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = bytes.Length;
-        context.Request.Body = new MemoryStream(bytes);
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
-    }
 }

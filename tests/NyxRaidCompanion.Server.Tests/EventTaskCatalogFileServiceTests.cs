@@ -5,6 +5,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -26,22 +27,8 @@ public sealed class EventTaskCatalogFileServiceTests
             var canonicalPath = Path.Combine(directory.FullName, "event-tasks.json");
             File.WriteAllText(legacyPath, legacy);
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-            var config = new QuestConfig
-            {
-                WithheldQuests = [],
-                HiddenVariableGates = [],
-                MailRedeemTimeHours = [],
-                UsecOnlyQuests = [],
-                BearOnlyQuests = [],
-                ProfileBlacklist = [],
-                ProfileWhitelist = [],
-                RepeatableQuestTemplates = null!,
-                ShowNonSeasonalEventQuests = false,
-                EventQuests = [],
-                RepeatableQuests = [],
-                LocationIdMap = []
-            };
-            var service = new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(config), canonicalPath);
+            var config = CreateEmptyQuestConfig();
+            var service = CreateEventTaskCatalogFileService(logger, config, directory.FullName);
 
             service.LoadOrCreate();
             var snapshot = service.GetClassificationSnapshot();

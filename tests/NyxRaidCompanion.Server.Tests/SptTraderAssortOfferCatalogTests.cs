@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +25,9 @@ using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -597,7 +599,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             displayNameResolver,
             tradersTable);
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
         var stage = (Stage)RuntimeHelpers.GetUninitializedObject(typeof(Stage));
         stage.Requirements =
         [
@@ -717,8 +719,7 @@ public sealed class SptTraderAssortOfferCatalogTests
 
         try
         {
-            var rebuildContext = new DefaultHttpContext { RequestServices = provider };
-            rebuildContext.Response.Body = new MemoryStream();
+            var rebuildContext = CreateHttpContext(provider, HttpMethods.Post, "");
             await RaidBoardAdminEndpoints.HandleManualRebuildAsync(rebuildContext, logger);
 
             Assert.Equal(StatusCodes.Status202Accepted, rebuildContext.Response.StatusCode);
@@ -854,44 +855,12 @@ public sealed class SptTraderAssortOfferCatalogTests
             },
         };
 
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
         var dict = new GlobalLocaleDictionary
         {
             [$"{RoublesTpl} Name"] = "Roubles",
             [$"{PraporId} Nickname"] = "Prapor",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => dict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                localeServiceLogger,
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(dict, traders: tradersTable);
 
         return (localeCatalog, displayNames, tradersTable);
     }
@@ -972,15 +941,7 @@ public sealed class SptTraderAssortOfferCatalogTests
 
             var templatesTable = CreateEmptyTemplateTable();
             var itemTemplates = new SptItemTemplateCatalog(templatesTable);
-            var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-            var displayNameResolver = new SptDisplayNameResolver(
-                localeCatalog,
-                taskLocale,
-                new ItemDisplayNameResolver(localeCatalog, itemTemplates),
-                new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-                new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback));
+            var displayNameResolver = CreateDisplayNames(localeCatalog, itemTemplates, tradersTable);
 
             var phraseCatalog = new ServerPhraseCatalog(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
@@ -995,15 +956,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             Assert.Equal("Prapor", initialOffer.TraderName);
             Assert.Equal("Roubles", initialOffer.Costs[0].Label);
 
-            var hideout = new HideoutTable
-            {
-                Areas = [],
-                CustomAreas = [],
-                Customisation = null!,
-                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-                Settings = null!,
-                Qte = [],
-            };
+            var hideout = CreateHideoutTable();
 
             var services = new ServiceCollection();
             services.AddSingleton(settingsStore);
@@ -1011,19 +964,13 @@ public sealed class SptTraderAssortOfferCatalogTests
             services.AddSingleton(localeCatalog);
             services.AddSingleton(new TraderTaskAssortUnlockIndex(logger, traderLocale, displayNameResolver, tradersTable, templatesTable, phraseCatalog));
             services.AddSingleton(new TraderTaskServiceUnlockIndex(logger, new TraderServiceCatalog(tradersTable), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNameResolver, phraseCatalog));
-            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
+            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
             services.AddSingleton(new RaidBoardSnapshotCache());
             services.AddSingleton(taskIndexProvider);
             services.AddSingleton(offerCatalog);
             using var provider = services.BuildServiceProvider();
 
-            var bytes = Encoding.UTF8.GetBytes("""{"localeCode":"ru"}""");
-            var context = new DefaultHttpContext { RequestServices = provider };
-            context.Request.Method = HttpMethods.Post;
-            context.Request.ContentType = "application/json";
-            context.Request.ContentLength = bytes.Length;
-            context.Request.Body = new MemoryStream(bytes);
-            context.Response.Body = new MemoryStream();
+            var context = CreateJsonPostContext(provider, """{"localeCode":"ru"}""");
 
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(context, logger);
             await taskIndexProvider.CurrentBackgroundWork;
@@ -1042,14 +989,5 @@ public sealed class SptTraderAssortOfferCatalogTests
                 Directory.Delete(tempDirectory, recursive: true);
             }
         }
-    }
-
-    private static TemplateTable CreateEmptyTemplateTable()
-    {
-        var table = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
-        typeof(TemplateTable).GetProperty(nameof(TemplateTable.Items))!.SetValue(
-            table,
-            new Dictionary<MongoId, TemplateItem>());
-        return table;
     }
 }

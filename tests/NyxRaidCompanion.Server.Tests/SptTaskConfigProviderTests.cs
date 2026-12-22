@@ -4,6 +4,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -16,7 +17,7 @@ public sealed class SptTaskConfigProviderTests
     [Fact]
     public void ProviderProjectsFreshSnapshotsFromInjectedTaskConfig()
     {
-        var config = CreateTaskConfig();
+        var config = CreateEmptyQuestConfig();
         config.UsecOnlyQuests.Add(new MongoId(FirstTaskId));
         var provider = new SptTaskConfigProvider(config);
 
@@ -35,7 +36,7 @@ public sealed class SptTaskConfigProviderTests
     [Fact]
     public void EditionRulesAreCaseInsensitiveAndBlacklistTakesPrecedence()
     {
-        var config = CreateTaskConfig();
+        var config = CreateEmptyQuestConfig();
         config.ProfileWhitelist[new MongoId(FirstTaskId)] = ["edge_of_darkness", "standard"];
         config.ProfileBlacklist["Standard"] = [new MongoId(FirstTaskId), new MongoId(SecondTaskId)];
         var snapshot = new SptTaskConfigProvider(config).GetOrLoad();
@@ -89,22 +90,5 @@ public sealed class SptTaskConfigProviderTests
             StartTimestamp = 0,
             EndTimestamp = 0,
             Yearly = false
-        };
-
-    private static QuestConfig CreateTaskConfig()
-        => new()
-        {
-            MailRedeemTimeHours = [],
-            UsecOnlyQuests = [],
-            BearOnlyQuests = [],
-            ProfileBlacklist = [],
-            ProfileWhitelist = [],
-            RepeatableQuestTemplates = null!,
-            ShowNonSeasonalEventQuests = false,
-            EventQuests = [],
-            RepeatableQuests = [],
-            LocationIdMap = [],
-            HiddenVariableGates = [],
-            WithheldQuests = []
         };
 }

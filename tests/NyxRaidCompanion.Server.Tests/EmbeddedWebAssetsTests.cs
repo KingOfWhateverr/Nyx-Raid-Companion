@@ -5,6 +5,7 @@ using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -48,8 +49,7 @@ public sealed class EmbeddedWebAssetsTests
     [Fact]
     public async Task RenderRaidBoardPageAsyncReturns200HtmlShellWithNoStore()
     {
-        var context = new DefaultHttpContext();
-        context.Response.Body = new MemoryStream();
+        var context = CreateGetContext();
 
         await RaidBoardUiEndpoints.RenderRaidBoardPageAsync(context);
 
@@ -57,9 +57,7 @@ public sealed class EmbeddedWebAssetsTests
         Assert.Equal("text/html; charset=utf-8", context.Response.ContentType);
         Assert.Equal("no-store", context.Response.Headers.CacheControl.ToString());
 
-        context.Response.Body.Position = 0;
-        using var reader = new StreamReader(context.Response.Body, Encoding.UTF8);
-        var body = await reader.ReadToEndAsync();
+        var body = ReadResponseBody(context);
         Assert.Equal(EmbeddedWebAssets.RenderHtmlShell(), body);
     }
 
@@ -68,8 +66,7 @@ public sealed class EmbeddedWebAssetsTests
     {
         var expected = EmbeddedWebAssets.TryGetCss();
 
-        var okContext = new DefaultHttpContext();
-        okContext.Response.Body = new MemoryStream();
+        var okContext = CreateGetContext();
         await RaidBoardUiEndpoints.HandleAppCssAsync(okContext);
 
         Assert.Equal(StatusCodes.Status200OK, okContext.Response.StatusCode);
@@ -78,9 +75,8 @@ public sealed class EmbeddedWebAssetsTests
         Assert.Equal(expected.ETag, okContext.Response.Headers.ETag.ToString());
         Assert.Equal(expected.Bytes.ToArray(), ((MemoryStream)okContext.Response.Body).ToArray());
 
-        var notModifiedContext = new DefaultHttpContext();
+        var notModifiedContext = CreateGetContext();
         notModifiedContext.Request.Headers.IfNoneMatch = expected.ETag;
-        notModifiedContext.Response.Body = new MemoryStream();
         await RaidBoardUiEndpoints.HandleAppCssAsync(notModifiedContext);
 
         Assert.Equal(StatusCodes.Status304NotModified, notModifiedContext.Response.StatusCode);
@@ -92,8 +88,7 @@ public sealed class EmbeddedWebAssetsTests
     {
         var expected = EmbeddedWebAssets.TryGetJs();
 
-        var okContext = new DefaultHttpContext();
-        okContext.Response.Body = new MemoryStream();
+        var okContext = CreateGetContext();
         await RaidBoardUiEndpoints.HandleAppJsAsync(okContext);
 
         Assert.Equal(StatusCodes.Status200OK, okContext.Response.StatusCode);
@@ -102,9 +97,8 @@ public sealed class EmbeddedWebAssetsTests
         Assert.Equal(expected.ETag, okContext.Response.Headers.ETag.ToString());
         Assert.Equal(expected.Bytes.ToArray(), ((MemoryStream)okContext.Response.Body).ToArray());
 
-        var notModifiedContext = new DefaultHttpContext();
+        var notModifiedContext = CreateGetContext();
         notModifiedContext.Request.Headers.IfNoneMatch = expected.ETag;
-        notModifiedContext.Response.Body = new MemoryStream();
         await RaidBoardUiEndpoints.HandleAppJsAsync(notModifiedContext);
 
         Assert.Equal(StatusCodes.Status304NotModified, notModifiedContext.Response.StatusCode);

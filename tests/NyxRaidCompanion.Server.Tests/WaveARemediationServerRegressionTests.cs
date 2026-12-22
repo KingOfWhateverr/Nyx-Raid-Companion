@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -21,7 +19,6 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using SPTarkov.Common.Models.Logging;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -31,13 +28,14 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
 using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
@@ -446,7 +444,8 @@ public sealed class WaveARemediationServerRegressionTests
             },
         };
 
-        var standardSnapshot = CreateHideoutProvider(hideout, standardPoweredPmc, ProfileAId, "standard", jsonUtil)
+        using var temp = new TempTestDirectory();
+        var standardSnapshot = CreateHideoutProvider(temp, hideout, standardPoweredPmc, ProfileAId, "standard", jsonUtil)
             .Build(ProfileAId);
 
         var activePowered = Assert.Single(standardSnapshot.ActiveCrafts!);
@@ -496,7 +495,7 @@ public sealed class WaveARemediationServerRegressionTests
             },
         };
 
-        var eodSnapshot = CreateHideoutProvider(hideout, eodUnpoweredPmc, ProfileBId, "edge_of_darkness", jsonUtil)
+        var eodSnapshot = CreateHideoutProvider(temp, hideout, eodUnpoweredPmc, ProfileBId, "edge_of_darkness", jsonUtil)
             .Build(ProfileBId);
 
         var activeSlowed = Assert.Single(eodSnapshot.ActiveCrafts!);
@@ -620,7 +619,7 @@ public sealed class WaveARemediationServerRegressionTests
             var pinsStore = new PinnedTasksStore(logger, pinsPath);
             var notesStore = new TaskNotesStore(notesPath, logger);
             var profileResolver = CreateProfileResolver(
-                logger,
+                logger, IOPath.Combine(tempDir.FullName, "profileResolver.json"),
                 CreateSptProfile(ProfileAId, "Alpha", "Usec", 25, "standard"),
                 CreateSptProfile(ProfileBId, "Bravo", "Bear", 30, "edge_of_darkness"));
 
@@ -1018,7 +1017,6 @@ public sealed class WaveARemediationServerRegressionTests
     private static (TaskIndexRewardExtractor Extractor, SptLocaleCatalog LocaleCatalog, SptDisplayNameResolver DisplayNames)
         CreateRewardExtractorStack()
     {
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var english = new GlobalLocaleDictionary
         {
             [$"{LedxTpl} Name"] = "LEDX Skin Transilluminator",
@@ -1026,28 +1024,6 @@ public sealed class WaveARemediationServerRegressionTests
             ["hideout_area_10_name"] = "Workbench",
             [$"{PraporId} Nickname"] = "Prapor",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => english, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
         var traders = new TradersTable
         {
             [new MongoId(PraporId)] = new Trader
@@ -1058,14 +1034,7 @@ public sealed class WaveARemediationServerRegressionTests
                 QuestAssort = [],
             },
         };
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(english, traders: traders);
 
         var extractor = new TaskIndexRewardExtractor(
             displayNames,
@@ -1143,14 +1112,7 @@ public sealed class WaveARemediationServerRegressionTests
                 QuestAssort = [],
             },
         };
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var displayNames = CreateDisplayNames(localeCatalog, templates, traders);
 
         var extractor = new TaskIndexRewardExtractor(
             displayNames,
@@ -1163,6 +1125,7 @@ public sealed class WaveARemediationServerRegressionTests
     }
 
     private static ProfileHideoutProgressSnapshotProvider CreateHideoutProvider(
+        TempTestDirectory temp,
         HideoutTable hideout,
         PmcData pmc,
         string profileId,
@@ -1179,21 +1142,7 @@ public sealed class WaveARemediationServerRegressionTests
             },
             CharacterData = new Characters { PmcData = pmc },
         };
-        var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
-        saveServer.AddProfile(sptProfile);
-
-        var profileHelper = new ProfileHelper(
-            TestLoggerFactory.Create<ProfileHelper>(),
-            null!,
-            null!,
-            null!,
-            saveServer,
-            null!,
-            new TimeUtil(),
-            null!,
-            null!);
-        var profileResolver = new SelectedPmcProfileResolver(
-            new ProfileSelectionService(profileHelper, new ActiveProfileTracker(null!), new SelectedProfileStore(logger)));
+        var profileResolver = CreateProfileResolver(out var saveServer, logger, temp.FilePath($"{Guid.NewGuid():N}.json"), sptProfile);
 
         var globalDict = new GlobalLocaleDictionary
         {
@@ -1202,40 +1151,7 @@ public sealed class WaveARemediationServerRegressionTests
             [$"{LedxTpl} Name"] = "LEDX Skin Transilluminator",
             [$"{CarBatteryTpl} Name"] = "Car battery",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => globalDict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                TestLoggerFactory.Create<LocaleService>(),
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templateTable = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
-        typeof(TemplateTable).GetProperty(nameof(TemplateTable.Items))!.SetValue(
-            templateTable,
-            new Dictionary<MongoId, TemplateItem>());
-        var itemCatalog = new SptItemTemplateCatalog(templateTable);
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var display = new SptDisplayNameResolver(
-            localeCatalog,
-            new TaskLocaleTextResolver(localeCatalog),
-            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, display) = CreateLocalizationStack(globalDict);
 
         return new ProfileHideoutProgressSnapshotProvider(
             profileResolver,
@@ -1248,32 +1164,6 @@ public sealed class WaveARemediationServerRegressionTests
             new HideoutProductionCatalogFileService(hideout, jsonUtil),
             taskIndexProvider: null,
             saveServer: saveServer);
-    }
-
-    private static SelectedPmcProfileResolver CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        params SptProfile[] profiles)
-    {
-        var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            TestLoggerFactory.Create<ProfileHelper>(),
-            null!,
-            null!,
-            null!,
-            saveServer,
-            null!,
-            new TimeUtil(),
-            null!,
-            null!);
-        var activityService = new ProfileActivityService(new TimeUtil(), saveServer);
-        var activeTracker = new ActiveProfileTracker(activityService);
-        var selectionService = new ProfileSelectionService(profileHelper, activeTracker, new SelectedProfileStore(logger));
-        return new SelectedPmcProfileResolver(selectionService);
     }
 
     private static SptProfile CreateSptProfile(string profileId, string nickname, string side, int level, string edition)
@@ -1354,22 +1244,6 @@ public sealed class WaveARemediationServerRegressionTests
             FailConditions: [],
             FailRules: []);
 
-    private static HideoutTable CreateHideoutTable()
-        => new()
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData
-            {
-                Recipes = [],
-                ScavRecipes = [],
-                CultistRecipes = [],
-            },
-            Settings = null!,
-            Qte = [],
-        };
-
     private static HideoutProduction CreateRecipe(
         string id,
         HideoutAreas areaType,
@@ -1395,35 +1269,6 @@ public sealed class WaveARemediationServerRegressionTests
             ProductionLimitCount = 0,
         };
 
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
-
     private static TaskIndexResponseDto CreateEmptyIndex(string version)
         => new(
             ApiVersion: "1.1.0",
@@ -1441,38 +1286,4 @@ public sealed class WaveARemediationServerRegressionTests
             BuildDurationMs: 0,
             Stats: new TaskTreeIndexStatsDto(0, 0, 0, 0),
             Traders: []);
-
-    private static JsonUtil CreateJsonUtil()
-        => new([new SptJsonConverterRegistrator()]);
-
-    private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Get;
-        if (!string.IsNullOrEmpty(queryString))
-        {
-            context.Request.QueryString = new QueryString(queryString);
-        }
-
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static DefaultHttpContext CreateJsonPostContext(IServiceProvider services, string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = bytes.Length;
-        context.Request.Body = new MemoryStream(bytes);
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
-    }
 }

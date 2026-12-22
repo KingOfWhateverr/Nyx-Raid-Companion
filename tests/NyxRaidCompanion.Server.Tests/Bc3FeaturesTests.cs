@@ -18,10 +18,11 @@ using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Commerce;
-using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using SptPrestige = SPTarkov.Server.Core.Models.Eft.Common.Tables.Prestige;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
@@ -281,32 +282,24 @@ public sealed class Bc3FeaturesTests
     [Fact]
     public void PrestigeIconPrefersRouteOverAlternateDiskExtension()
     {
-        var directory = System.IO.Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "prestige");
-        Directory.CreateDirectory(directory);
+        using var temp = new TempTestDirectory();
+        var directory = temp.FullName;
         var stem = Guid.NewGuid().ToString("N");
         var jpg = System.IO.Path.Combine(directory, stem + ".jpg");
         var webp = System.IO.Path.Combine(directory, stem + ".webp");
-        try
+        File.WriteAllBytes(jpg, [1]);
+        File.WriteAllBytes(webp, [2]);
+        var templates = CreateTemplates(new SptPrestige
         {
-            File.WriteAllBytes(jpg, [1]);
-            File.WriteAllBytes(webp, [2]);
-            var templates = CreateTemplates(new SptPrestige
-            {
-                Elements = [new PrestigeElement { Id = "tier", Image = $"/files/prestige/{stem}.png" }]
-            });
-            var routes = new SPTarkov.Server.Core.Services.Image.ImageRouterService();
-            var resolver = new PrestigeIconResolver(templates, routes, new FileUtil());
-            Assert.True(resolver.TryGetIconFilePath("tier", out var disk));
-            Assert.Equal(jpg, disk);
-            routes.AddRoute($"/files/prestige/{stem}", webp);
-            Assert.True(resolver.TryGetIconFilePath("tier", out var routed));
-            Assert.Equal(webp, routed);
-        }
-        finally
-        {
-            File.Delete(jpg);
-            File.Delete(webp);
-        }
+            Elements = [new PrestigeElement { Id = "tier", Image = $"/files/prestige/{stem}.png" }]
+        });
+        var routes = new SPTarkov.Server.Core.Services.Image.ImageRouterService();
+        var resolver = new PrestigeIconResolver(templates, routes, new FileUtil(), directory);
+        Assert.True(resolver.TryGetIconFilePath("tier", out var disk));
+        Assert.Equal(jpg, disk);
+        routes.AddRoute($"/files/prestige/{stem}", webp);
+        Assert.True(resolver.TryGetIconFilePath("tier", out var routed));
+        Assert.Equal(webp, routed);
     }
 
     [Theory]
@@ -497,64 +490,17 @@ public sealed class Bc3FeaturesTests
         Side = "All",
     };
 
-    private static TemplateTable CreateTemplates(SptPrestige? prestige = null) => new()
-    {
-        Character = [],
-        CustomisationStorage = [],
-        Items = [],
-        Prestige = prestige!,
-        Quests = [],
-        RepeatableQuests = null!,
-        Handbook = null!,
-        Customization = [],
-        Dialogue = null!,
-        Profiles = [],
-        Prices = [],
-        DefaultEquipmentPresets = [],
-        Achievements = [],
-        CustomAchievements = [],
-        LocationServices = null!,
-        MainQuestNotes = [],
-        MainQuests = null!,
-        QuestChains = null!,
-        VariableGroups = [],
-        QuestVariables = [],
-        SubtitleTracks = [],
-        Tapes = [],
-        Endings = null!,
-        LeagueRanks = []
-    };
+    private static TemplateTable CreateTemplates(SptPrestige? prestige = null) => CreateEmptyTemplateTable() with { Prestige = prestige! };
 
     private static SptAchievementCatalog CreateAchievementCatalog(TemplateTable templates, GlobalLocaleDictionary? english = null)
     {
         var (locales, names) = CreateNames(templates, english);
         var rewards = new TaskIndexRewardExtractor(names, new TraderLocaleResolver(locales),
             new HideoutLocaleResolver(locales), new SkillDisplayNameResolver(names));
-        return new SptAchievementCatalog(templates, new JsonUtil([new SptJsonConverterRegistrator()]),
+        return new SptAchievementCatalog(templates, CreateJsonUtil(),
             names, rewards, new MapLocaleResolver(locales));
     }
 
     internal static (SptLocaleCatalog, SptDisplayNameResolver) CreateNames(TemplateTable templates, GlobalLocaleDictionary? english)
-    {
-        var localeTable = new LocaleTable
-        {
-            Global = new() { ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => english ?? [], cacheValue: true) },
-            Menu = [],
-            Languages = new() { ["en"] = "English" },
-        };
-        var locales = new SptLocaleCatalog(TestLoggerFactory.Create<NyxRaidCompanionMod>(),
-            new LocaleService(TestLoggerFactory.Create<LocaleService>(), localeTable, new LocaleConfig
-            {
-                GameLocale = "en",
-                ServerLocale = "en",
-                ServerSupportedLocales = ["en"],
-                Fallbacks = [],
-            }));
-        var fallback = new GlobalLocaleFallbackScanner(locales);
-        var names = new SptDisplayNameResolver(locales, new TaskLocaleTextResolver(locales),
-            new ItemDisplayNameResolver(locales, new SptItemTemplateCatalog(templates)),
-            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
-            new CustomizationDisplayNameResolver(locales, fallback), new AchievementDisplayNameResolver(locales, fallback));
-        return (locales, names);
-    }
+        => CreateLocalizationStack(english ?? [], templates);
 }

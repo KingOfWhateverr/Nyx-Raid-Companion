@@ -6,6 +6,7 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -17,7 +18,7 @@ public sealed class TaskSkillRequirementCatalogTests
     [Fact]
     public void CatalogReadsTopLevelCounterAndChildrenSkillConditionsFromLiveTemplates()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         templates.Quests[new MongoId(TaskId)] = CreateTask(
             TaskId,
             new QuestCondition
@@ -71,7 +72,7 @@ public sealed class TaskSkillRequirementCatalogTests
     [Fact]
     public void CatalogObservesMutationsToTheInjectedTaskTableAndUpdatesItsVersion()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         var condition = new QuestCondition
         {
             Id = new MongoId("111111111111111111111111"),
@@ -168,36 +169,4 @@ public sealed class TaskSkillRequirementCatalogTests
         using var document = JsonDocument.Parse(json);
         return document.RootElement.Clone();
     }
-
-    private static JsonUtil CreateJsonUtil()
-        => new([new SptJsonConverterRegistrator()]);
-
-    internal static TemplateTable CreateTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
-        };
 }
