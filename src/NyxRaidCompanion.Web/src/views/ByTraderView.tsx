@@ -14,6 +14,7 @@ import {
 import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
+import { OPERATIONAL_SECTION_SENTINEL } from "../domain/eftIds";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
   buildChoiceForkMap,
@@ -318,7 +319,7 @@ export function ByTraderView({
     setSelectedTaskId(firstActive?.taskId ?? null);
   }, [filteredTasks, selectedTaskId, statusMaps]);
 
-  // Reset detail scroll position whenever selected task changes (U-02)
+  // Reset detail scroll position whenever selected task changes
   useEffect(() => {
     if (!selectedTaskId) return;
     if (detailScrollRef.current) {
@@ -326,10 +327,10 @@ export function ByTraderView({
     }
   }, [selectedTaskId]);
 
-  // Deep-link scroll & highlight for Operational Tasks (U-09)
+  // Deep-link scroll & highlight for Operational Tasks
   useEffect(() => {
     if (!selectedOperationalTaskId) return;
-    const isSpecificTask = selectedOperationalTaskId !== "__section__";
+    const isSpecificTask = selectedOperationalTaskId !== OPERATIONAL_SECTION_SENTINEL;
     const matchingRep = isSpecificTask
       ? sortedTraderRepeatables.find((rq) => rq.taskId === selectedOperationalTaskId)
       : undefined;
@@ -712,7 +713,7 @@ export function ByTraderView({
           {filteredTraderRepeatables.length > 0 && (
             <div
               ref={repeatableSectionRef}
-              class={`nrc-repeatable-section ${highlightedOpTaskId === "__section__" ? "is-highlighted" : ""}`}
+              class={`nrc-repeatable-section ${highlightedOpTaskId === OPERATIONAL_SECTION_SENTINEL ? "is-highlighted" : ""}`}
             >
               <div class="nrc-repeatable-head">
                 {t("repeatable.heading", { count: filteredTraderRepeatables.length })}

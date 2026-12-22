@@ -10,6 +10,7 @@ import type {
   TraderLoyaltyThresholdDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { CURRENCY_TEMPLATE_IDS } from "./eftIds";
 import { lookupMapCI } from "./lookup";
 import {
   BTR_DRIVER_TRADER_ID,
@@ -193,13 +194,8 @@ export interface UnlockSearchEntry {
   achievementRarity?: string;
 }
 
-const CURRENCY_TEMPLATE_IDS = new Set([
-  "5449016a4bdc2d6f028b456f", // Roubles
-  "5696686a4bdc2da3298b456a", // Dollars
-  "569668774bdc2da2298b4568", // Euros
-  "59faff1d86f7746c51718c9c", // Physical Bitcoin
-  "5d235b4d86f7742e017bc88a", // GP coin
-]);
+/** Floating-point tolerance for trader standing / sales / numeric requirement comparisons. */
+const STANDING_EPSILON = 1e-6;
 
 const PRIMARY_UNLOCK_REWARD_TYPES = new Set([
   "assortmentunlock",
@@ -376,7 +372,7 @@ function computeDerankWarningsFromProjections(
     const projectedStanding = roundStanding(baseStanding + proj.signedDeltaSum);
     const effectiveStandingDelta = roundStanding(projectedStanding - currentStanding);
 
-    if (projectedStanding >= currentStanding - 1e-6) {
+    if (projectedStanding >= currentStanding - STANDING_EPSILON) {
       continue;
     }
 
@@ -387,7 +383,7 @@ function computeDerankWarningsFromProjections(
         projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
         continue;
       }
-      if (projectedStanding >= threshold.minStanding - 1e-6) {
+      if (projectedStanding >= threshold.minStanding - STANDING_EPSILON) {
         projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
       }
     }
@@ -1033,8 +1029,12 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
         const projectedLevelForScope =
           scope === "ready" ? projectedReadyLevel : projectedActiveLevel;
         const levelMet = projectedLevelForScope >= threshold.minLevel;
-        const standingMet = traderInfo ? traderInfo.standing >= threshold.minStanding - 1e-6 : true;
-        const salesMet = traderInfo ? traderInfo.salesSum >= threshold.minSalesSum - 1e-6 : true;
+        const standingMet = traderInfo
+          ? traderInfo.standing >= threshold.minStanding - STANDING_EPSILON
+          : true;
+        const salesMet = traderInfo
+          ? traderInfo.salesSum >= threshold.minSalesSum - STANDING_EPSILON
+          : true;
         const isUnlocked = levelMet && standingMet && salesMet;
 
         milestones.push({
@@ -1283,6 +1283,13 @@ function buildFirCountByTpl(inventoryByTpl: KappaInventoryInput): Map<string, nu
   return firByTpl;
 }
 
+/**
+ * Evaluates Collector / Kappa readiness across both legacy and EFT 1.0 schemas.
+ * In EFT 1.0, Collector shifted from a pure task-chain unlock to also requiring
+ * explicit trader loyalty/standing gates (e.g. Fence rep) plus PMC level and FIR
+ * handover items. When trader requirements are present (`isModernCollector`),
+ * progress combines tasks, trader gates, and level into one unified denominator.
+ */
 export function computeKappaReadiness(
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
@@ -1561,18 +1568,18 @@ function isNumericRequirementMet(
 ): boolean {
   switch ((compareMethod ?? ">=").trim()) {
     case ">=":
-      return currentValue >= requiredValue - 1e-6;
+      return currentValue >= requiredValue - STANDING_EPSILON;
     case ">":
       return currentValue > requiredValue;
     case "<=":
-      return currentValue <= requiredValue + 1e-6;
+      return currentValue <= requiredValue + STANDING_EPSILON;
     case "<":
       return currentValue < requiredValue;
     case "==":
     case "=":
-      return Math.abs(currentValue - requiredValue) < 1e-6;
+      return Math.abs(currentValue - requiredValue) < STANDING_EPSILON;
     default:
-      return currentValue >= requiredValue - 1e-6;
+      return currentValue >= requiredValue - STANDING_EPSILON;
   }
 }
 
@@ -1617,6 +1624,13 @@ export function formatUnlockCountdown(
   return `${remaining}s`;
 }
 
+/**
+ * Computes the remaining level, trader loyalty/standing, and critical-path
+ * time-gate cost to reach one or more target tasks.
+ * Uses topological (Kahn) longest-path DP over uncompleted prerequisites so
+ * parallel time-gated branches overlap rather than summing linearly, while
+ * preserving min/max delay bounds for randomized cooldown gates.
+ */
 export function computeTargetPathCost(
   targetTaskIds: readonly string[],
   taskIndex: BuiltTaskIndex,

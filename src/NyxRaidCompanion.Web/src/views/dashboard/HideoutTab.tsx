@@ -16,34 +16,79 @@ import {
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import type { HideoutAreaProgressDto, HideoutProgressResponseDto } from "../../types/api";
 import { clampPercent, formatCountdown } from "./dashboardUtils";
 
 function remainingStages(area: HideoutAreaProgressDto) {
-  return area.upcomingStages?.length ? area.upcomingStages : area.nextStage ? [area.nextStage] : [];
+  if (area.upcomingStages?.length) return area.upcomingStages;
+  if (area.nextStage) return [area.nextStage];
+  return [];
 }
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
+
+function resolveFirPolicyBanner(
+  policy: string,
+  t: Translator
+): { label: string; cssClass: string } | null {
+  switch (policy) {
+    case "non_fir":
+      return { label: t("hideout.firPolicyNonFir"), cssClass: "is-non-fir" };
+    case "mixed":
+      return { label: t("hideout.firPolicyMixed"), cssClass: "is-mixed" };
+    case "all_fir":
+      return { label: t("hideout.firPolicyAllFir"), cssClass: "is-all-fir" };
+    default:
+      return null;
+  }
+}
+
+function formatStationProgressLabel(
+  area: HideoutAreaProgressDto,
+  countdown: string,
+  t: Translator
 ): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
+  if (area.isConstructing) {
+    return countdown
+      ? t("hideout.constructingTime", { duration: countdown })
+      : t("dashboard.constructing");
   }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
+  return t("hideout.stageProgress", {
+    current: area.currentLevel,
+    max: area.maxLevel,
   });
+}
+
+function getChainStageTagClass(canUpgradeNow: boolean, isConstructing: boolean): string {
+  if (canUpgradeNow) return "nrc-tag-handin";
+  if (isConstructing) return "nrc-tag-timegate";
+  return "";
+}
+
+function renderActiveCraftStatusBadge(
+  isPaused: boolean,
+  pausedRemaining: string,
+  isReady: boolean,
+  countdown: string,
+  t: Translator
+): JSX.Element | null {
+  if (isPaused) {
+    return (
+      <span class="nrc-tag nrc-tag-timegate">
+        {t("hideout.craftPaused")}
+        {pausedRemaining ? ` · ${pausedRemaining}` : ""}
+      </span>
+    );
+  }
+  if (isReady) {
+    return (
+      <span class="nrc-status-badge is-complete is-compact">{t("hideout.readyToCollect")}</span>
+    );
+  }
+  if (countdown) {
+    return <span class="nrc-timegate-pill">{countdown}</span>;
+  }
+  return null;
 }
 
 export interface HideoutTabProps {
@@ -352,14 +397,7 @@ export function HideoutTab({
   }
 
   const firPolicyNorm = (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase();
-  const firPolicyBanner =
-    firPolicyNorm === "non_fir"
-      ? { label: t("hideout.firPolicyNonFir"), cssClass: "is-non-fir" }
-      : firPolicyNorm === "mixed"
-        ? { label: t("hideout.firPolicyMixed"), cssClass: "is-mixed" }
-        : firPolicyNorm === "all_fir"
-          ? { label: t("hideout.firPolicyAllFir"), cssClass: "is-all-fir" }
-          : null;
+  const firPolicyBanner = resolveFirPolicyBanner(firPolicyNorm, t);
 
   const filterOptions: Array<{ id: HideoutStatusFilter; label: string }> = [
     { id: "all", label: t("hideout.filterAll", { count: filterCounts.all }) },
@@ -467,18 +505,13 @@ export function HideoutTab({
                       {craft.isContinuous && (
                         <span class="nrc-tag is-compact">{t("hideout.continuous")}</span>
                       )}
-                      {craft.isPaused ? (
-                        <span class="nrc-tag nrc-tag-timegate">
-                          {t("hideout.craftPaused")}
-                          {pausedRemaining ? ` · ${pausedRemaining}` : ""}
-                        </span>
-                      ) : isReady ? (
-                        <span class="nrc-status-badge is-complete is-compact">
-                          {t("hideout.readyToCollect")}
-                        </span>
-                      ) : countdown ? (
-                        <span class="nrc-timegate-pill">{countdown}</span>
-                      ) : null}
+                      {renderActiveCraftStatusBadge(
+                        Boolean(craft.isPaused),
+                        pausedRemaining,
+                        isReady,
+                        countdown,
+                        t
+                      )}
                     </div>
                   );
                 })}
@@ -605,14 +638,7 @@ export function HideoutTab({
                         />
                       </div>
                       <div class="nrc-text-xs nrc-text-muted">
-                        {area.isConstructing
-                          ? countdown
-                            ? t("hideout.constructingTime", { duration: countdown })
-                            : t("dashboard.constructing")
-                          : t("hideout.stageProgress", {
-                              current: area.currentLevel,
-                              max: area.maxLevel,
-                            })}
+                        {formatStationProgressLabel(area, countdown, t)}
                       </div>
                     </button>
                     {pinNextButton(area, true)}
@@ -908,7 +934,7 @@ export function HideoutTab({
                                     return (
                                       <span
                                         key={s.pinKey}
-                                        class={`nrc-tag ${s.canUpgradeNow ? "nrc-tag-handin" : s.isConstructing ? "nrc-tag-timegate" : ""}`}
+                                        class={`nrc-tag ${getChainStageTagClass(s.canUpgradeNow, s.isConstructing)}`}
                                       >
                                         <span class="nrc-mono">{idx + 1}.</span>
                                         <span>

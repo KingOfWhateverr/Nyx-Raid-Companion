@@ -9,7 +9,7 @@ import {
   formatMapRefLabel,
   isNonRaidMapId,
 } from "../../domain/taskIndex";
-import { formatNumber } from "../../i18n";
+import { formatNumber, type Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
@@ -28,6 +28,21 @@ import {
   getSeverityLabel,
   resolveActiveStoryChapter,
 } from "./storyHelpers";
+
+function getStoryStepStatusClass(status: TaskStatus): string {
+  if (status === TaskStatusEnum.Success) return "is-complete";
+  if (status === TaskStatusEnum.Started || status === TaskStatusEnum.AvailableForFinish) {
+    return "is-active";
+  }
+  if (status === TaskStatusEnum.Fail) return "is-failed";
+  return "";
+}
+
+function getCompletableStateLabel(state: string, t: Translator): string {
+  if (state === "InInventory") return t("story.completableInInventory");
+  if (state === "Completed") return t("story.completableCompleted");
+  return t("story.completableMissing");
+}
 
 interface StoryChaptersTabProps {
   storyIndex: StoryIndexResponseDto;
@@ -232,7 +247,7 @@ export function StoryChaptersTab({
                 return (
                   <article
                     key={step.stepId}
-                    class={`nrc-story-step-card ${stepStatus === TaskStatusEnum.Success ? "is-complete" : stepStatus === TaskStatusEnum.Started || stepStatus === TaskStatusEnum.AvailableForFinish ? "is-active" : stepStatus === TaskStatusEnum.Fail ? "is-failed" : ""}`}
+                    class={`nrc-story-step-card ${getStoryStepStatusClass(stepStatus)}`}
                     data-step-id={step.stepId}
                   >
                     <div class="nrc-story-step-head">
@@ -359,11 +374,12 @@ export function StoryChaptersTab({
 
                           const objMapLabel = formatMapRefLabel(obj.map, taskIndex.mapById);
                           const effectiveTarget = prog ? prog.target : (obj.requiredCount ?? 0);
-                          const effectiveCurrent = prog
-                            ? prog.current
-                            : isComplete
-                              ? effectiveTarget
-                              : 0;
+                          let effectiveCurrent = 0;
+                          if (prog) {
+                            effectiveCurrent = prog.current;
+                          } else if (isComplete) {
+                            effectiveCurrent = effectiveTarget;
+                          }
                           const showProgressCounter = effectiveTarget > 1;
                           const hasObjTags = Boolean(objMapLabel || completableState || obj.isTape);
 
@@ -387,11 +403,7 @@ export function StoryChaptersTab({
                                       <span
                                         class={`nrc-story-completable-pill is-${completableState.toLowerCase()}`}
                                       >
-                                        {completableState === "InInventory"
-                                          ? t("story.completableInInventory")
-                                          : completableState === "Completed"
-                                            ? t("story.completableCompleted")
-                                            : t("story.completableMissing")}
+                                        {getCompletableStateLabel(completableState, t)}
                                       </span>
                                     )}
                                     {obj.isTape && (

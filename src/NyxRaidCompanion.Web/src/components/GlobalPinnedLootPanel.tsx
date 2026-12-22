@@ -7,7 +7,7 @@ import {
 } from "../domain/hideoutIntel";
 import { buildLowercaseRecordMap } from "../domain/lookup";
 import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
-import { formatNumber, type Translator, t as translate } from "../i18n";
+import { formatNumber, translateWithFallback as tr, t as translate } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type {
@@ -17,27 +17,6 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
-}
 
 function getHandbookIconUrl(
   handbookByLowerTpl: ReadonlyMap<string, ItemHandbookEntryDto>,

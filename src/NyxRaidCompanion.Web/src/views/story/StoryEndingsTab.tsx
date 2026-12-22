@@ -1,14 +1,34 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { IconLock } from "../../components/Icons";
-import { buildStoryFlowchartLayout } from "../../domain/storyDagLayout";
+import { buildStoryFlowchartLayout, type StoryDagVisualState } from "../../domain/storyDagLayout";
 import { formatRewardAmount } from "../../domain/taskIndex";
+import type { Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
 import type { StoryIndexResponseDto, StoryStatusResponseDto } from "../../types/api";
 import { formatRubCost, getEndingStateCssClass, getEndingStateLabel } from "./storyHelpers";
+
+function formatEvidenceMarginText(margin: number | null, t: Translator): string | null {
+  if (margin === null) return null;
+  if (margin < 0) return t("story.evidenceMarginDeficit", { count: Math.abs(margin) });
+  if (margin === 0) return t("story.evidenceMarginZero");
+  return t("story.evidenceMarginSpare", { count: margin });
+}
+
+function getEvidenceMarginToneClass(margin: number | null): string {
+  if (margin !== null && margin < 0) return "is-danger";
+  if (margin === 0) return "is-warning";
+  return "is-ok";
+}
+
+function getStoryEdgeArrowMarker(state: StoryDagVisualState): string {
+  if (state === "taken") return "url(#nrc-story-arrow-taken)";
+  if (state === "active") return "url(#nrc-story-arrow-active)";
+  return "url(#nrc-story-arrow-default)";
+}
 
 interface StoryEndingsTabProps {
   storyIndex: StoryIndexResponseDto;
@@ -76,14 +96,7 @@ export function StoryEndingsTab({
               !revealedEndingIds.has(ending.endingId);
 
             const margin = live?.majorEvidenceMargin ?? null;
-            const marginText =
-              margin === null
-                ? null
-                : margin < 0
-                  ? t("story.evidenceMarginDeficit", { count: Math.abs(margin) })
-                  : margin === 0
-                    ? t("story.evidenceMarginZero")
-                    : t("story.evidenceMarginSpare", { count: margin });
+            const marginText = formatEvidenceMarginText(margin, t);
 
             const hasSpoilerDetails = ending.rewards.length > 0 || ending.consequences.length > 0;
             const canToggleSpoiler = spoilerMode === "progressive" && liveState !== "Achieved";
@@ -120,9 +133,7 @@ export function StoryEndingsTab({
                         </span>
                       )}
                     {marginText && (
-                      <span
-                        class={`nrc-tag ${margin !== null && margin < 0 ? "is-danger" : margin === 0 ? "is-warning" : "is-ok"}`}
-                      >
+                      <span class={`nrc-tag ${getEvidenceMarginToneClass(margin)}`}>
                         {t("story.evidenceMargin", { margin: marginText })}
                       </span>
                     )}
@@ -284,12 +295,7 @@ export function StoryEndingsTab({
                 </defs>
 
                 {flowchart.edges.map((edge) => {
-                  const marker =
-                    edge.state === "taken"
-                      ? "url(#nrc-story-arrow-taken)"
-                      : edge.state === "active"
-                        ? "url(#nrc-story-arrow-active)"
-                        : "url(#nrc-story-arrow-default)";
+                  const marker = getStoryEdgeArrowMarker(edge.state);
                   return (
                     <g key={edge.id} class={`nrc-story-dag-edge is-${edge.state}`}>
                       <path d={edge.pathD} class="nrc-story-dag-edge-path" marker-end={marker} />

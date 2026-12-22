@@ -1,3 +1,11 @@
+/**
+ * Settings backup export/import codec (`BACKUP_SCHEMA` / `BACKUP_VERSION`).
+ *
+ * Restores are strictly scoped to user UI state (pins, notes, local preferences,
+ * and task visibility flags) and never mutate SPT profile progress or game data.
+ * All imported arrays and records are schema-validated, deduplicated, and clamped
+ * to `MAX_BACKUP_PINS_PER_LIST` before persisting.
+ */
 import { BACKUP_SCHEMA, BACKUP_VERSION } from "../state/storageVersions";
 import type { TaskVisibilitySettingsDto, UpdateTaskVisibilityRequestDto } from "../types/api";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";

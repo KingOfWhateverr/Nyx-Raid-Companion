@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
+import type { Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type {
@@ -11,6 +12,30 @@ import type {
   StoryStatusResponseDto,
 } from "../../types/api";
 import { getEvidenceStateCssClass, getEvidenceStateLabel } from "./storyHelpers";
+
+function formatEvidenceMarginLabel(margin: number, t: Translator): string {
+  if (margin < 0) return t("story.evidenceMarginDeficit", { count: Math.abs(margin) });
+  if (margin === 0) return t("story.evidenceMarginZero");
+  return t("story.evidenceMarginSpare", { count: margin });
+}
+
+function getEvidenceMarginPillClass(margin: number): string {
+  if (margin < 0) return "is-critical";
+  if (margin === 0) return "is-warning";
+  return "is-ok";
+}
+
+function resolveEvidenceWarningText(
+  item: StoryEvidenceItemDto,
+  sourceStepTitle: string | null,
+  t: Translator
+): string | null {
+  if (!item.missableWarning) return null;
+  if (sourceStepTitle) {
+    return t("story.evidenceMissableStep", { step: sourceStepTitle });
+  }
+  return item.missableWarning;
+}
 
 interface StoryEvidenceTabProps {
   storyIndex: StoryIndexResponseDto;
@@ -103,12 +128,7 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
     { id: "Lost", label: t("story.evidenceStateLost") },
   ];
 
-  const marginLabel =
-    margin < 0
-      ? t("story.evidenceMarginDeficit", { count: Math.abs(margin) })
-      : margin === 0
-        ? t("story.evidenceMarginZero")
-        : t("story.evidenceMarginSpare", { count: margin });
+  const marginLabel = formatEvidenceMarginLabel(margin, t);
 
   const showMajor = tier === "major" || tier === "all";
   const showMinor = tier === "minor" || tier === "all";
@@ -128,9 +148,7 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
             </span>
           </div>
           <div class="nrc-tag-row">
-            <span
-              class={`nrc-story-margin-pill ${margin < 0 ? "is-critical" : margin === 0 ? "is-warning" : "is-ok"}`}
-            >
+            <span class={`nrc-story-margin-pill ${getEvidenceMarginPillClass(margin)}`}>
               {marginLabel}
             </span>
             {majorLost > 0 && (
@@ -213,11 +231,7 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
                 const sourceStepTitle = item.sourceStepId
                   ? (stepTitleByLowerId.get(item.sourceStepId.trim().toLowerCase()) ?? null)
                   : null;
-                const warningText = item.missableWarning
-                  ? sourceStepTitle
-                    ? t("story.evidenceMissableStep", { step: sourceStepTitle })
-                    : item.missableWarning
-                  : null;
+                const warningText = resolveEvidenceWarningText(item, sourceStepTitle, t);
 
                 return (
                   <article

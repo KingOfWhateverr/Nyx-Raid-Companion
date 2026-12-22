@@ -35,9 +35,9 @@ import type {
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { ByTraderView } from "../views/ByTraderView";
 import { AchievementsTab } from "../views/dashboard/AchievementsTab";
-import { DashboardOverviewTab } from "../views/dashboard/DashboardOverviewTab";
 import { GunsmithTab } from "../views/dashboard/GunsmithTab";
 import { HideoutTab } from "../views/dashboard/HideoutTab";
+import { OverviewTab } from "../views/dashboard/OverviewTab";
 import { RequiredItemsTab } from "../views/dashboard/RequiredItemsTab";
 import { TradersKappaTab } from "../views/dashboard/TradersKappaTab";
 import { SettingsView } from "../views/SettingsView";
@@ -2209,7 +2209,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(appStore.getState().pinnedTaskIds.size).toBe(2);
   });
 
-  it("10. DashboardOverviewTab and ByTraderView render Instant Turn-In, Map Synergy (+N), and Expiring Soon operational triage pills", async () => {
+  it("10. OverviewTab and ByTraderView render Instant Turn-In, Map Synergy (+N), and Expiring Soon operational triage pills", async () => {
     const nowUnix = Math.floor(Date.now() / 1000);
     const rqInstant: RepeatableTaskDto = {
       taskId: "rq-prapor-instant",
@@ -2281,7 +2281,8 @@ describe("uiComponents happy-dom integration", () => {
       const state = useAppStore();
       if (!state.taskIndex) return null;
       return (
-        <DashboardOverviewTab
+        <OverviewTab
+          skillGroups={state.skillGroups}
           taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           activeProfile={state.activeProfile}

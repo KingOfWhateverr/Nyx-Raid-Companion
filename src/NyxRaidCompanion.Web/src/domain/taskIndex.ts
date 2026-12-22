@@ -18,6 +18,16 @@ import type {
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  BTR_DRIVER_TRADER_ID,
+  COLLECTOR_TASK_ID,
+  DOLLARS_TPL,
+  EUROS_TPL,
+  JAEGER_INTRODUCTION_TASK_ID,
+  JAEGER_TRADER_ID,
+  LIGHTKEEPER_TRADER_ID,
+  ROUBLES_TPL,
+} from "./eftIds";
 import { CaseInsensitiveMap, lookupMapCI } from "./lookup";
 
 export type TaskStatusCategory = "complete" | "active" | "available" | "failed" | "locked";
@@ -121,8 +131,7 @@ const NON_RAID_MAP_IDS = new Set([
   "hand_in",
 ]);
 
-export const BTR_DRIVER_TRADER_ID = "656f0f98d80a697f855d34b1";
-export const LIGHTKEEPER_TRADER_ID = "638f541a29ffd1183d187f57";
+export { BTR_DRIVER_TRADER_ID, LIGHTKEEPER_TRADER_ID };
 
 const CANONICAL_CONCRETE_MAP_IDS = new Set([
   "bigmap",
@@ -684,7 +693,7 @@ export function buildTaskIndex(
     }
   }
 
-  const collectorTaskId = meta?.collectorTaskId || "5c51aac186f77432ea65c552";
+  const collectorTaskId = meta?.collectorTaskId || COLLECTOR_TASK_ID;
   const fleaMarketMinLevel =
     typeof meta?.fleaMarketMinLevel === "number" &&
     Number.isFinite(meta.fleaMarketMinLevel) &&
@@ -1092,6 +1101,12 @@ export function formatMapRefLabel(
   return ids.join(" / ");
 }
 
+/**
+ * Picks the single active/completed member of a BTR Driver variant family (same
+ * task name across mutually exclusive branch IDs) by status priority, returning
+ * `null` when all variants are still locked or tied so callers can collapse to
+ * the canonical summary variant.
+ */
 export function resolveBtrActiveFamilyMember(
   family: BtrVariantFamily,
   statusMaps: LiveStatusMaps | null | undefined
@@ -1140,6 +1155,11 @@ export function resolveBtrActiveFamilyMember(
   return null;
 }
 
+/**
+ * Returns true when a BTR Driver variant or mutually exclusive choice sibling
+ * should be hidden from active prep/allocation lists because another variant in
+ * the same family is active/chosen, pinned, or acts as the default summary card.
+ */
 export function isInactiveBtrChoiceTask(
   task: TaskBranchDto,
   index: BuiltTaskIndex,
@@ -1315,6 +1335,9 @@ export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[]
       }
     }
 
+    // Gunsmith parts share prerequisite chains and minLevel progression, so level
+    // breaks ties before part number; Gunsmith Master tasks unlock in parallel at
+    // similar levels, so part number is preferred first for readable numeric order.
     const compareEntries = (a: GunsmithTaskEntry, b: GunsmithTaskEntry): number => {
       const lvlA = a.task.minLevel ?? Number.MAX_SAFE_INTEGER;
       const lvlB = b.task.minLevel ?? Number.MAX_SAFE_INTEGER;
@@ -1397,13 +1420,13 @@ export function formatRewardAmount(reward: TaskRewardDto, localeCode?: string | 
   const tpl = reward.sourceItemTpl?.trim().toLowerCase();
   const label = reward.label?.toLowerCase() ?? "";
   const formatted = new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(reward.amount);
-  if (tpl === "5449016a4bdc2d6f028b456f" || (!tpl && label.includes("roubles"))) {
+  if (tpl === ROUBLES_TPL || (!tpl && label.includes("roubles"))) {
     return `₽${formatted}`;
   }
-  if (tpl === "5696686a4bdc2da3298b456a" || (!tpl && label.includes("dollars"))) {
+  if (tpl === DOLLARS_TPL || (!tpl && label.includes("dollars"))) {
     return `$${formatted}`;
   }
-  if (tpl === "569668774bdc2da2298b4568" || (!tpl && label.includes("euros"))) {
+  if (tpl === EUROS_TPL || (!tpl && label.includes("euros"))) {
     return `€${formatted}`;
   }
   return formatted;
@@ -1507,7 +1530,7 @@ export interface TraderAccessInfo {
 
 const KNOWN_TRADER_UNLOCK_TASK_FALLBACKS: Record<string, readonly string[]> = {
   // Jaeger <- Introduction
-  "5c0647fdd443bc2504c2d371": ["5d2495a886f77425cd51e403"],
+  [JAEGER_TRADER_ID]: [JAEGER_INTRODUCTION_TASK_ID],
 };
 
 export function isTaskLinkSatisfied(

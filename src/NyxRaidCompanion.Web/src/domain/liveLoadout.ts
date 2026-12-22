@@ -18,6 +18,7 @@ import type {
   TaskRaidConstraintsDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { CASH_CURRENCY_TPLS, DOLLARS_TPL, EUROS_TPL, ROUBLES_TPL } from "./eftIds";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 import {
   type ItemQualifierInfo,
@@ -788,14 +789,8 @@ function evaluateModGroupsAgainstStashAndWeapons(
   };
 }
 
-const CASH_ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const CASH_DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const CASH_EUROS_TPL = "569668774bdc2da2298b4568";
-
 function isCashCurrencyTemplate(tplLower: string): boolean {
-  return (
-    tplLower === CASH_ROUBLES_TPL || tplLower === CASH_DOLLARS_TPL || tplLower === CASH_EUROS_TPL
-  );
+  return tplLower === ROUBLES_TPL || tplLower === DOLLARS_TPL || tplLower === EUROS_TPL;
 }
 
 function getCashBalanceForTemplate(
@@ -803,9 +798,9 @@ function getCashBalanceForTemplate(
   cashBalances?: CashBalancesDto | null
 ): number {
   if (!cashBalances) return 0;
-  if (tplLower === CASH_ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
-  if (tplLower === CASH_DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
-  if (tplLower === CASH_EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
+  if (tplLower === ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
+  if (tplLower === DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
+  if (tplLower === EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
   return 0;
 }
 
@@ -918,7 +913,7 @@ function createSharedLoadoutInventoryPool(
 
   const cashRemainingByTpl = new Map<string, number>();
   const carriedCashRemainingByTpl = new Map<string, number>();
-  for (const cashTpl of [CASH_ROUBLES_TPL, CASH_DOLLARS_TPL, CASH_EUROS_TPL]) {
+  for (const cashTpl of CASH_CURRENCY_TPLS) {
     let stackTotal = 0;
     let stackCarriedTotal = 0;
     for (const entry of stackPool) {
@@ -957,6 +952,13 @@ function createSharedLoadoutInventoryPool(
   };
 }
 
+/**
+ * Claims required items from a mutable shared PMC/stash inventory pool so multiple
+ * bring-into-raid checks cannot double-count the same physical stack.
+ * Prefers non-FIR stacks when FIR is not required (preserving FIR items for stricter
+ * checks), consumes carried units before stash units, and attributes secure-container
+ * and special-slot counts proportionally to the claimed carried units.
+ */
 function claimFromSharedInventoryPool(
   pool: SharedLoadoutInventoryPool,
   tplSet: Set<string>,

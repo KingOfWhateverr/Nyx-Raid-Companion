@@ -307,6 +307,8 @@ function buildSmoothEdgePath(
   const tX = target.x;
   const tY = target.y + target.height / 2;
 
+  // Back-edges (or edges whose target sits left of source) loop underneath both nodes
+  // with a proportional drop so cycle arcs stay visually distinct from left-to-right flow.
   if (isBackEdge || tX < sX - 8) {
     const startX = source.x + source.width / 2;
     const startY = source.y + source.height;
@@ -341,7 +343,8 @@ function buildSmoothEdgePath(
     };
   }
 
-  // Smooth spline through Dagre interior waypoints using Catmull-Rom -> Cubic Bezier
+  // Convert Dagre's polyline waypoints into a C1-continuous cubic Bezier spline via
+  // Catmull-Rom tangents (clamped endpoints, tension 0.28 avoids overshooting narrow ranks).
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(0, i - 1)];

@@ -56,9 +56,9 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { ByMapView } from "../views/ByMapView";
-import { DashboardOverviewTab } from "../views/dashboard/DashboardOverviewTab";
 import { GunsmithTab } from "../views/dashboard/GunsmithTab";
 import { HideoutTab } from "../views/dashboard/HideoutTab";
+import { OverviewTab } from "../views/dashboard/OverviewTab";
 import { RequiredItemsTab } from "../views/dashboard/RequiredItemsTab";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
@@ -1775,10 +1775,11 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
     expect(detailPane.textContent).toContain("0 Task / Hideout Needs — Safe to Sell");
     expect(detailPane.querySelector(".nrc-detail-title")?.textContent).not.toContain("Bolts");
 
-    // 2. U-03 & U-11: DashboardOverviewTab omits duplicate GlobalPinnedLootPanel / Recommended Next Raids and counts pinnedCraftIds in Pinned total
+    // 2. U-03 & U-11: OverviewTab omits duplicate GlobalPinnedLootPanel / Recommended Next Raids and counts pinnedCraftIds in Pinned total
     await act(async () => {
       render(
-        <DashboardOverviewTab
+        <OverviewTab
+          skillGroups={[]}
           taskIndex={index}
           statusMaps={statusMaps}
           hideoutProgress={hideout}
@@ -2012,7 +2013,7 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
     expect(normalized[0].traderColor).toBe(first[0].traderColor);
   });
 
-  it("M-04: buildXpMilestoneForecast and DashboardOverviewTab use configurable fleaMarketMinLevel and suppress milestones beyond max level", async () => {
+  it("M-04: buildXpMilestoneForecast and OverviewTab use configurable fleaMarketMinLevel and suppress milestones beyond max level", async () => {
     const pmcLevelCumulativeXp = Array.from({ length: 20 }, (_, i) => i * 10_000);
     const qFleaPush = makeTask({
       taskId: "q-flea-push",
@@ -2066,7 +2067,7 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
     });
     expect(forecastLv99.milestones.some((m) => m.id === "flea-market")).toBe(false);
 
-    // 3. DashboardOverviewTab renders interpolated "Flea Market (Lv 10)"
+    // 3. OverviewTab renders interpolated "Flea Market (Lv 10)"
     try {
       (appStore as unknown as { setState: (p: unknown) => void }).setState({
         meta: metaLv10,
@@ -2076,7 +2077,8 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
 
       await act(async () => {
         render(
-          <DashboardOverviewTab
+          <OverviewTab
+            skillGroups={[]}
             taskIndex={indexLv10}
             statusMaps={statusMaps}
             pmcLevelCumulativeXp={pmcLevelCumulativeXp}

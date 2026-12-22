@@ -22,7 +22,6 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { ByTraderView } from "../views/ByTraderView";
-import { DashboardOverviewTab } from "../views/dashboard/DashboardOverviewTab";
 import { OverviewTab } from "../views/dashboard/OverviewTab";
 import { RequiredItemsTab } from "../views/dashboard/RequiredItemsTab";
 
@@ -845,7 +844,7 @@ describe("Milestone 5A — Cross-Board Storyline Integration", () => {
     expect(window.location.search).toMatch(/^\?view=story&storyTab=chapters&chapter=/);
   });
 
-  it("4. OverviewTab & DashboardOverviewTab render 1.0 Storyline Summary Card respecting storySpoilerMode", () => {
+  it("4. OverviewTab renders 1.0 Storyline Summary Card respecting storySpoilerMode", () => {
     const { meta, taskIndex, statusMaps } = makeTaskIndexFixtures();
     const storyIndex = makeStoryIndex();
     const storyStatus = makeStoryStatus();
@@ -924,19 +923,6 @@ describe("Milestone 5A — Cross-Board Storyline Integration", () => {
     const achievedBadge = container.querySelector('[data-testid="overview-story-ending-badge"]');
     expect(achievedBadge?.textContent).toContain("Achieved Ending");
     expect(achievedBadge?.textContent).toContain("Savior");
-
-    // Also renders cleanly in DashboardOverviewTab
-    act(() => {
-      render(
-        <DashboardOverviewTab
-          taskIndex={taskIndex}
-          statusMaps={statusMaps}
-          t={(key, params) => translate("en", key, params)}
-        />,
-        container
-      );
-    });
-    expect(container.querySelector('[data-testid="overview-story-summary-card"]')).not.toBeNull();
   });
 
   it("5. TaskDetailContent shows official BSG chainName badge and ByTraderView filters tasks by chainName", () => {

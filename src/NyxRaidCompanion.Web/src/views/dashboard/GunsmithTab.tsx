@@ -22,7 +22,7 @@ import {
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../../domain/traderOffers";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
@@ -34,28 +34,6 @@ import {
   TaskStatus,
   type TaskWeaponAssemblyRequirementDto,
 } from "../../types/api";
-
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
-  });
-}
 
 function formatComp(c: TaskNumericComparisonDto | null, unit = ""): string {
   if (!c || c.value <= 0) return "";

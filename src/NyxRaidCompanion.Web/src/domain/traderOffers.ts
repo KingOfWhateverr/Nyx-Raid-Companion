@@ -7,6 +7,14 @@ import type {
   TraderOfferCostItemDto,
 } from "../types/api";
 import { TaskStatus } from "../types/api";
+import {
+  DOGTAG_BEAR_TPL,
+  DOGTAG_PARENT_TPL,
+  DOGTAG_USEC_TPL,
+  DOLLARS_TPL,
+  EUROS_TPL,
+  ROUBLES_TPL,
+} from "./eftIds";
 import { lookupMapCI } from "./lookup";
 import {
   type BuiltTaskIndex,
@@ -15,13 +23,6 @@ import {
   isTaskFailedStatus,
   type LiveStatusMaps,
 } from "./taskIndex";
-
-const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const EUROS_TPL = "569668774bdc2da2298b4568";
-const DOGTAG_USEC_TPL = "59f32c3b86f77472a31742f0";
-const DOGTAG_BEAR_TPL = "59f32bb586f774757e1e8442";
-const DOGTAG_PARENT_TPL = "55818b224bdc2dde698b456f";
 
 export type TraderOfferReadiness =
   | "available_now"

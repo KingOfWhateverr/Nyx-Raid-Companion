@@ -1,3 +1,4 @@
+import { PLAYER_SELF_TRADER_ID } from "../../domain/eftIds";
 import { formatNumber, type Translator } from "../../i18n";
 import type {
   StoryAdvisoryCategory,
@@ -12,7 +13,7 @@ import type {
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
 
-export const STORY_PLAYER_TRADER_ID = "67f7af56c117b6140af2a607";
+export const STORY_PLAYER_TRADER_ID = PLAYER_SELF_TRADER_ID;
 
 export function getDisplayStoryTraderName(
   traderId: string | null | undefined,

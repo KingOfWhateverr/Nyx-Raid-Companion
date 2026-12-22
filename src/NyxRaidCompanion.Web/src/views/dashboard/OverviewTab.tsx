@@ -23,7 +23,7 @@ import {
   isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
@@ -41,28 +41,6 @@ import type {
 import { TaskStatus } from "../../types/api";
 import { clampPercent } from "./dashboardUtils";
 import { StorylineSummaryCard } from "./StorylineSummaryCard";
-
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
-  });
-}
 
 export interface OverviewTabProps {
   skillGroups: readonly SkillProgressGroupDto[];
@@ -559,7 +537,7 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* 1b. 1.0 Storyline Summary Card */}
+      {/* 2. 1.0 Storyline Summary Card */}
       <StorylineSummaryCard
         storyIndex={state.storyIndex}
         storyStatus={state.storyStatus}
@@ -568,7 +546,7 @@ export function OverviewTab({
         t={t}
       />
 
-      {/* 2. XP & Milestone Forecast */}
+      {/* 3. XP & Milestone Forecast */}
       <section class="nrc-forecast-card nrc-forecast-compact">
         <div class="nrc-forecast-head">
           <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
@@ -637,6 +615,7 @@ export function OverviewTab({
         )}
       </section>
 
+      {/* 4. Prestige Progress */}
       {prestige && prestigeMaxLevel > 0 && (
         <section class="nrc-forecast-card nrc-prestige-card">
           <div class="nrc-forecast-head">
@@ -748,6 +727,7 @@ export function OverviewTab({
           )}
         </section>
       )}
+      {/* 5. Skill Requirements */}
       {skills.length > 0 && (
         <section class="nrc-section-block">
           <h3 class="nrc-section-heading">
@@ -827,7 +807,7 @@ export function OverviewTab({
           </div>
         </section>
       )}
-      {/* 4. Operational Task ROI Triage */}
+      {/* 6. Operational Task ROI Triage */}
       {repeatableTriageItems.length > 0 && (
         <section class="nrc-forecast-card nrc-ops-triage-card">
           <div class="nrc-forecast-head">
@@ -952,7 +932,7 @@ export function OverviewTab({
         </section>
       )}
 
-      {/* 5. Pinned Goals & Recent Activity */}
+      {/* 7. Pinned Goals & Recent Activity */}
       <div class="nrc-command-center-grid nrc-overview-bottom-grid" style={{ alignItems: "start" }}>
         <section class="nrc-forecast-card">
           <div class="nrc-forecast-head">

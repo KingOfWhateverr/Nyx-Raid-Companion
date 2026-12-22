@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
+import { PLAYER_SELF_TRADER_ID, ROUBLES_TPL } from "../domain/eftIds";
 import {
   isAcquisitionObjectiveType,
   isHandInObjectiveType,
@@ -45,7 +46,7 @@ import {
   normalizeMapBucketId,
 } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -141,23 +142,6 @@ const LOADOUT_CHECK_STATUS_ORDER: Record<LoadoutCheckStatus, number> = {
   pack_from_stash: 3,
   ready: 4,
 };
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) return res;
-  if (!params) return englishFallback;
-  return englishFallback.replace(/\{(\w+)\}/g, (_, k: string) =>
-    k in params ? String(params[k]) : `{${k}}`
-  );
-}
 
 function formatContainerSuffix(
   t: Translator,
@@ -1313,10 +1297,7 @@ export function RaidPrepPanel({
       }
     }
     const p = check.guidanceParams;
-    if (
-      check.guidanceKind === "carrying_item" &&
-      check.requiredItemTpl === "5449016a4bdc2d6f028b456f"
-    ) {
+    if (check.guidanceKind === "carrying_item" && check.requiredItemTpl === ROUBLES_TPL) {
       const secured = state.loadout?.carriedItems
         .filter((i) => i.templateId === check.requiredItemTpl)
         .reduce((sum, i) => sum + i.inSecuredContainerCount, 0);
@@ -1389,11 +1370,9 @@ export function RaidPrepPanel({
               );
             if (
               checks.some(
-                (c) =>
-                  c.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
-                  Number(c.guidanceParams?.required) > 0
+                (c) => c.requiredItemTpl === ROUBLES_TPL && Number(c.guidanceParams?.required) > 0
               ) ||
-              (required?.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
+              (required?.requiredItemTpl === ROUBLES_TPL &&
                 required.requiredItemCount > 0 &&
                 !checks.length)
             ) {
@@ -1683,7 +1662,7 @@ export function RaidPrepPanel({
                   {storyMapItems.steps.map((step) => {
                     const visibleTraderName =
                       step.traderName?.trim() &&
-                      step.traderId !== "67f7af56c117b6140af2a607" &&
+                      step.traderId !== PLAYER_SELF_TRADER_ID &&
                       step.traderName.trim().toLowerCase() !== "trader_player"
                         ? step.traderName.trim()
                         : "";

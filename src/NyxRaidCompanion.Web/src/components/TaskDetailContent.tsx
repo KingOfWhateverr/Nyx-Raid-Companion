@@ -31,7 +31,12 @@ import {
   normalizeMapBucketId,
 } from "../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { formatNumber, type Translator, t as translate } from "../i18n";
+import {
+  formatNumber,
+  type Translator,
+  translateWithFallback as tr,
+  t as translate,
+} from "../i18n";
 import { formatObjectiveTypeLabel, formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -167,23 +172,6 @@ function formatComparison(
 
 function buildTarkovWikiUrl(title: string): string {
   return `https://escapefromtarkov.fandom.com/wiki/${encodeURIComponent(title.trim().replace(/\s+/g, "_"))}`;
-}
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) return res;
-  if (!params) return englishFallback;
-  return englishFallback.replace(/\{(\w+)\}/g, (_, k: string) =>
-    k in params ? String(params[k]) : `{${k}}`
-  );
 }
 
 export function WeaponAssemblyCard({

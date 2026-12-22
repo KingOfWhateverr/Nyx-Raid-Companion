@@ -3,6 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { IconLock } from "../../components/Icons";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
+import { FENCE_TRADER_ID } from "../../domain/eftIds";
 import { lookupMapCI } from "../../domain/lookup";
 import { computeKappaReadiness } from "../../domain/progressionIntel";
 import {
@@ -100,7 +101,7 @@ export function TradersKappaTab({
   const kappaRemainingIds = kappaReadiness.remainingTaskIds;
   const fenceCollectorStandingReq = useMemo(() => {
     const match = kappaReadiness.traderRequirements.find(
-      (req) => req.traderId.toLowerCase() === "579dc571d53a0658a154fbec" && req.kind === "standing"
+      (req) => req.traderId.toLowerCase() === FENCE_TRADER_ID && req.kind === "standing"
     );
     return match?.requiredValue ?? 3.0;
   }, [kappaReadiness.traderRequirements]);
@@ -280,7 +281,7 @@ export function TradersKappaTab({
                     style={{ width: `${pct}%`, backgroundColor: color }}
                   />
                 </div>
-                {trader.traderId.trim().toLowerCase() === "579dc571d53a0658a154fbec" ? (
+                {trader.traderId.trim().toLowerCase() === FENCE_TRADER_ID ? (
                   <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
                     <span
                       class={

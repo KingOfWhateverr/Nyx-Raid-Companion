@@ -7,7 +7,7 @@ import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { BootScreen } from "./components/StatusViews";
 import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
-import type { Translator } from "./i18n";
+import { translateWithFallback as tr } from "./i18n";
 import { useTranslation } from "./i18n/useTranslation";
 import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
@@ -26,27 +26,6 @@ const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
   "6": "dossier",
   "7": "settings",
 };
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
-}
 
 export function App(): JSX.Element {
   const { t } = useTranslation();

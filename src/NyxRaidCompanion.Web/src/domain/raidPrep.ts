@@ -21,6 +21,7 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { DOLLARS_TPL, EUROS_TPL, ROUBLES_TPL } from "./eftIds";
 import { buildLowercaseRecordMap } from "./lookup";
 import {
   type BuiltTaskIndex,
@@ -890,10 +891,6 @@ interface NormalizedPrepObjective {
   state: ObjectiveProgressState;
   remainingQuantity: number | null;
 }
-
-const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const EUROS_TPL = "569668774bdc2da2298b4568";
 
 function isCashCurrencyTpl(tpl: string | null | undefined): boolean {
   const norm = tpl?.trim().toLowerCase();
@@ -2826,6 +2823,20 @@ export function evaluateKeyGroupReadiness(
   return best;
 }
 
+const MAP_SCORE_WEIGHTS = {
+  activeObjective: 10,
+  activeTask: 15,
+  kappaTask: 20,
+  pinnedTask: 25,
+  repeatableTask: 12,
+  synergyCluster: 18,
+  storyStep: 12,
+  storyHazard: 6,
+  availableIncluded: 6,
+  availableExcluded: 2,
+  conflictPenalty: 5,
+} as const;
+
 export function rankRecommendedRaidMaps(
   index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
@@ -3089,16 +3100,19 @@ export function rankRecommendedRaidMaps(
     const storyCount = storyStepCount + storyHazardCount;
 
     const rawScore =
-      activeObjectiveCount * 10 +
-      activeTaskCount * 15 +
-      kappaTaskCount * 20 +
-      pinnedTaskCount * 25 +
-      repeatableCount * 12 +
-      synergyCount * 18 +
-      storyStepCount * 12 +
-      storyHazardCount * 6 +
-      (includeAvailable ? availableTaskCount * 6 : availableTaskCount * 2) -
-      (hasConflict ? 5 : 0);
+      activeObjectiveCount * MAP_SCORE_WEIGHTS.activeObjective +
+      activeTaskCount * MAP_SCORE_WEIGHTS.activeTask +
+      kappaTaskCount * MAP_SCORE_WEIGHTS.kappaTask +
+      pinnedTaskCount * MAP_SCORE_WEIGHTS.pinnedTask +
+      repeatableCount * MAP_SCORE_WEIGHTS.repeatableTask +
+      synergyCount * MAP_SCORE_WEIGHTS.synergyCluster +
+      storyStepCount * MAP_SCORE_WEIGHTS.storyStep +
+      storyHazardCount * MAP_SCORE_WEIGHTS.storyHazard +
+      availableTaskCount *
+        (includeAvailable
+          ? MAP_SCORE_WEIGHTS.availableIncluded
+          : MAP_SCORE_WEIGHTS.availableExcluded) -
+      (hasConflict ? MAP_SCORE_WEIGHTS.conflictPenalty : 0);
 
     const score = Math.max(0, rawScore);
     const reasons: string[] = [];

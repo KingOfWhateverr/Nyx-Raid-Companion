@@ -1,3 +1,4 @@
+// "dossier" is retained as a backward-compatible URL route key mapping to the Profile view.
 export type AppView = "raid-prep" | "story" | "tasks" | "tree" | "stash" | "dossier" | "settings";
 
 export type StoryTab = "endings" | "chapters" | "evidence" | "tapes" | "watchlist";

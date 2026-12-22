@@ -24,7 +24,7 @@ import {
   type LiveStatusMaps,
 } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import type { AppView, DashboardTab } from "../state/router";
@@ -34,6 +34,7 @@ import {
   type RaidBoardMetaDto,
   type RepeatableTaskDto,
   type RequiredItemInventoryStackDto,
+  TaskStatus,
 } from "../types/api";
 import { useDialogFocusTrap } from "./focusTrap";
 import { IconPin, IconSearch } from "./Icons";
@@ -102,27 +103,6 @@ interface CommandSearchModalProps {
   taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   onClose: () => void;
-}
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
 }
 
 interface SearchCatalogEntry {
@@ -226,7 +206,11 @@ export function CommandSearchModal({
         .sort((a, b) => {
           const sA = getTaskStatus(a.taskId, statusMaps);
           const sB = getTaskStatus(b.taskId, statusMaps);
-          const prio = (s: number) => (s === 2 || s === 3 ? 0 : s === 1 || s === 9 ? 1 : 2);
+          const prio = (s: TaskStatus): number => {
+            if (s === TaskStatus.Started || s === TaskStatus.AvailableForFinish) return 0;
+            if (s === TaskStatus.AvailableForStart || s === TaskStatus.AvailableAfter) return 1;
+            return 2;
+          };
           const pDiff = prio(sA) - prio(sB);
           if (pDiff !== 0) return pDiff;
           return (a.minLevel ?? 999) - (b.minLevel ?? 999);
@@ -619,6 +603,8 @@ export function CommandSearchModal({
         keywords: "dossier overview xp level",
         action: () => appStore.setDashboardTab("overview" as DashboardTab),
       },
+      // Legacy shortcut: Skills now live inside Profile Overview, and setDashboardTab("skills")
+      // normalizes cleanly to the Overview tab while keeping "skills" searchable.
       {
         id: "nav-skills",
         label: `${t("topbar.navDossier")} · ${t("dashboard.tabSkills")}`,

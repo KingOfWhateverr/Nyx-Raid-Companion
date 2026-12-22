@@ -39,6 +39,7 @@ import {
   isTaskFailedStatus,
   type LiveStatusMaps,
 } from "../domain/taskIndex";
+import { translateWithFallback } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -63,27 +64,6 @@ interface TransformState {
 const MIN_SCALE = 0.16;
 const MAX_SCALE = 2.2;
 const KEYBOARD_PAN_STEP = 60;
-
-function translateWithFallback(
-  t: (key: never, params?: Record<string, string | number>) => string,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (_match, name: string) =>
-    name in params ? String(params[name]) : `{${name}}`
-  );
-}
 
 export function TaskTreeView({
   taskIndex,
@@ -501,7 +481,7 @@ export function TaskTreeView({
     zoomAroundCenter,
   ]);
 
-  // Release latched drag state if window loses focus mid-drag (U-14)
+  // Release latched drag state if window loses focus mid-drag
   useEffect(() => {
     const onBlur = () => {
       activePointersRef.current.clear();

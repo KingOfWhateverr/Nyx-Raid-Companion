@@ -1,3 +1,4 @@
+import { PEACEKEEPER_TRADER_ID } from "../../domain/eftIds";
 import type { TaskStatusTraderInfoDto, TraderLoyaltyThresholdDto } from "../../types/api";
 
 /** Computes a rounded percentage clamped to [0, 100], returning emptyFallback when total <= 0. */
@@ -128,7 +129,7 @@ export function computeNextLoyaltyGap(
 /** Formats trader sales/spend amounts compactly with the trader's currency symbol. */
 export function formatTraderSalesCompact(amount: number, traderIdOrSlug?: string | null): string {
   const norm = (traderIdOrSlug ?? "").trim().toLowerCase();
-  const isUsd = norm === "peacekeeper" || norm === "5935c25fb3acc3127c3d8cd9";
+  const isUsd = norm === "peacekeeper" || norm === PEACEKEEPER_TRADER_ID;
   const symbol = isUsd ? "$" : "₽";
   const safe = Math.max(0, amount);
   if (safe >= 1_000_000) {

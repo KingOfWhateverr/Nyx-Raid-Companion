@@ -77,6 +77,24 @@ export function createTranslator(localeCode: string | null | undefined): Transla
   return (key, params) => t(code, key, params);
 }
 
+/**
+ * Looks up a translation key via a `Translator` (supporting keys added before
+ * all locale dictionaries catch up) and falls back to an interpolated English
+ * string when the translator echoes the raw key back.
+ */
+export function translateWithFallback(
+  translator: Translator,
+  key: string,
+  englishFallback: string,
+  params?: TranslationParams
+): string {
+  const res = (translator as unknown as (k: string, p?: TranslationParams) => string)(key, params);
+  if (res && res !== key) {
+    return res;
+  }
+  return interpolate(englishFallback, params);
+}
+
 export type {
   LocaleCode,
   LocaleLanguageInfo,

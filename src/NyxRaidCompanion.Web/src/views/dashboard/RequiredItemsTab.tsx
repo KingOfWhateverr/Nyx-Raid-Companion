@@ -27,7 +27,7 @@ import {
 import { buildItemLabelsByTpl } from "../../domain/liveLoadout";
 import type { BuiltTaskIndex, LiveStatusMaps } from "../../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import type {
   HideoutProgressResponseDto,
@@ -35,28 +35,6 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../../types/api";
 import { clampPercent } from "./dashboardUtils";
-
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
-  });
-}
 
 export interface RequiredItemsTabProps {
   taskIndex: BuiltTaskIndex;
@@ -1128,6 +1106,7 @@ export function RequiredItemsTab({
             </button>
           ))}
         </div>
+        {/* Row 1: Search, Source, Priority & Sort */}
         <div class="nrc-items-toolbar-row">
           <input
             type="search"

@@ -27,6 +27,7 @@ import {
   updatePinnedTasks,
   updatePins,
 } from "../api/client";
+import { OPERATIONAL_SECTION_SENTINEL } from "../domain/eftIds";
 import { makeHideoutPinKey, parseHideoutPinKey } from "../domain/hideoutIntel";
 import {
   buildItemLabelsByTpl,
@@ -757,6 +758,99 @@ function writeCachedStoryIndex(storyIndexVersion: string, index: StoryIndexRespo
   }
 }
 
+type EmptyProfileStatePatch = Pick<
+  AppStoreState,
+  | "activeProfile"
+  | "discoveredProfileBannerNickname"
+  | "selectedOperationalTaskId"
+  | "statusVersion"
+  | "itemsVersion"
+  | "hideoutVersion"
+  | "skillsVersion"
+  | "achievementsVersion"
+  | "settingsVersion"
+  | "storyStatusVersion"
+  | "storyStatus"
+  | "traderStatusById"
+  | "statusMaps"
+  | "repeatableTasks"
+  | "inventoryStacks"
+  | "scavItems"
+  | "categoryMatchedItemNames"
+  | "stashWeaponDurabilities"
+  | "categoryCounts"
+  | "loadout"
+  | "ownedKeys"
+  | "cashBalances"
+  | "hideoutProgress"
+  | "skillGroups"
+  | "achievementsProgress"
+  | "pinnedTaskIds"
+  | "pinnedHideoutTargets"
+  | "pinnedCraftIds"
+  | "pinnedItemTpls"
+  | "taskNotes"
+>;
+
+function createEmptyProfileStatePatch(): EmptyProfileStatePatch {
+  return {
+    activeProfile: null,
+    discoveredProfileBannerNickname: null,
+    selectedOperationalTaskId: null,
+    statusVersion: "",
+    itemsVersion: "",
+    hideoutVersion: "",
+    skillsVersion: "",
+    achievementsVersion: "",
+    settingsVersion: "",
+    storyStatusVersion: "",
+    storyStatus: null,
+    traderStatusById: new CaseInsensitiveMap(),
+    statusMaps: buildLiveStatusMaps([]),
+    repeatableTasks: [],
+    inventoryStacks: [],
+    scavItems: [],
+    categoryMatchedItemNames: {},
+    stashWeaponDurabilities: [],
+    categoryCounts: {},
+    loadout: null,
+    ownedKeys: [],
+    cashBalances: null,
+    hideoutProgress: null,
+    skillGroups: [],
+    achievementsProgress: null,
+    pinnedTaskIds: new Set(),
+    pinnedHideoutTargets: new Set(),
+    pinnedCraftIds: new Set(),
+    pinnedItemTpls: new Set(),
+    taskNotes: {},
+  };
+}
+
+/**
+ * Central state and sync coordinator for the Raid Board SPA.
+ *
+ * Concurrency & generation guards:
+ * - `bootstrapGeneration`, `pollGeneration`, `refreshGeneration`, `refreshAllSeq`,
+ *   `profileSelectionSeq`, and `rebuildPollGeneration` are monotonic counters checked
+ *   after every `await` so stale responses from superseded polls, profile switches,
+ *   index rebuilds, or `destroy()` calls are silently discarded.
+ * - `pinWriteChain` / `noteWriteChain` serialize optimistic pin and note mutations in
+ *   FIFO order while `pinMutationSeq` / `noteMutationSeq` prevent older responses or
+ *   concurrent polls from overwriting newer optimistic edits.
+ *
+ * Profile switching (`selectProfile`):
+ * - Clears profile-scoped state immediately via `createEmptyProfileStatePatch()` while
+ *   keeping `lastCommittedProfileSnapshot` for rollback. If `apiSetProfile` fails before
+ *   `switchedOnServer` flips true, the store rolls back to the previous snapshot; once
+ *   the server has switched profiles, subsequent live-fetch failures keep the new profile
+ *   and mark `syncHealth: "retrying"` so the next poll completes hydration.
+ *
+ * Polling (`pollTick`):
+ * - Polls `/api/versions` (3.5s out of raid, 15s in raid, paused when tab hidden) and
+ *   fetches only domains whose version changed, plus full resync on index rebuild,
+ *   server-side profile change, or raid exit (triggering post-raid recap diffs).
+ */
 class AppStore {
   private state: AppStoreState;
   private listeners = new Set<() => void>();
@@ -1890,36 +1984,7 @@ class AppStore {
           : pid) || undefined;
 
       if (profileChanged) {
-        patch.activeProfile = null;
-        patch.discoveredProfileBannerNickname = null;
-        patch.selectedOperationalTaskId = null;
-        patch.statusVersion = "";
-        patch.itemsVersion = "";
-        patch.hideoutVersion = "";
-        patch.skillsVersion = "";
-        patch.achievementsVersion = "";
-        patch.settingsVersion = "";
-        patch.storyStatusVersion = "";
-        patch.storyStatus = null;
-        patch.traderStatusById = new CaseInsensitiveMap();
-        patch.statusMaps = buildLiveStatusMaps([]);
-        patch.repeatableTasks = [];
-        patch.inventoryStacks = [];
-        patch.scavItems = [];
-        patch.categoryMatchedItemNames = {};
-        patch.stashWeaponDurabilities = [];
-        patch.categoryCounts = {};
-        patch.loadout = null;
-        patch.ownedKeys = [];
-        patch.cashBalances = null;
-        patch.hideoutProgress = null;
-        patch.skillGroups = [];
-        patch.achievementsProgress = null;
-        patch.pinnedTaskIds = new Set();
-        patch.pinnedHideoutTargets = new Set();
-        patch.pinnedCraftIds = new Set();
-        patch.pinnedItemTpls = new Set();
-        patch.taskNotes = {};
+        Object.assign(patch, createEmptyProfileStatePatch());
       }
 
       const pinSeqAtStart = this.pinMutationSeq;
@@ -2617,7 +2682,7 @@ class AppStore {
   openOperationalTask(traderId: string, repeatableTaskId?: string | null): void {
     const trimmedTrader = traderId.trim();
     if (!trimmedTrader) return;
-    const trimmedRepId = repeatableTaskId?.trim() || "__section__";
+    const trimmedRepId = repeatableTaskId?.trim() || OPERATIONAL_SECTION_SENTINEL;
     this.setState({ selectedOperationalTaskId: trimmedRepId });
     this.navigate({
       view: "tasks",
@@ -3223,43 +3288,14 @@ class AppStore {
     this.notesNeedsRetry = false;
     this.setState({
       ...routePatch,
+      ...createEmptyProfileStatePatch(),
       selectedProfileId: next,
-      activeProfile: null,
-      discoveredProfileBannerNickname: null,
-      statusVersion: "",
-      itemsVersion: "",
-      hideoutVersion: "",
-      skillsVersion: "",
-      achievementsVersion: "",
-      settingsVersion: "",
-      storyStatusVersion: "",
-      storyStatus: null,
-      traderStatusById: new CaseInsensitiveMap(),
-      statusMaps: buildLiveStatusMaps([]),
-      repeatableTasks: [],
-      inventoryStacks: [],
       inRaid: false,
       inRaidLocation: null,
       inRaidCharacter: null,
-      scavItems: [],
-      categoryMatchedItemNames: {},
-      stashWeaponDurabilities: [],
-      categoryCounts: {},
-      loadout: null,
-      ownedKeys: [],
-      cashBalances: null,
-      hideoutProgress: null,
-      skillGroups: [],
-      achievementsProgress: null,
-      pinnedTaskIds: new Set(),
-      pinnedHideoutTargets: new Set(),
-      pinnedCraftIds: new Set(),
-      pinnedItemTpls: new Set(),
-      taskNotes: {},
       selectedItemTpl: null,
       selectedHideoutAreaType: null,
       selectedAchievementId: null,
-      selectedOperationalTaskId: null,
       treeHighlightedTaskId: null,
       recapEvents: readStoredRecapFeed(next),
       unreadRecapCount: 0,

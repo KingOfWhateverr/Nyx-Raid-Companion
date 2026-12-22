@@ -24,32 +24,18 @@ import {
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, translateWithFallback } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type { RaidBoardMetaMapDto, RepeatableTaskDto, TaskBranchDto } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
-function translateWithFallback(
-  t: (key: never, params?: Record<string, string | number>) => string,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (_match, name: string) =>
-    name in params ? String(params[name]) : `{${name}}`
-  );
+function getMapTaskSortPriority(status: TaskStatus): number {
+  if (isTaskActiveStatus(status)) return 0;
+  if (isTaskAvailableStatus(status)) return 1;
+  if (status === TaskStatus.Success) return 3;
+  return 2;
 }
 
 interface ByMapViewProps {
@@ -295,9 +281,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
 
       const sA = getTaskStatus(a.taskId, statusMaps);
       const sB = getTaskStatus(b.taskId, statusMaps);
-      const prio = (s: TaskStatus) =>
-        isTaskActiveStatus(s) ? 0 : isTaskAvailableStatus(s) ? 1 : s === TaskStatus.Success ? 3 : 2;
-      const pDiff = prio(sA) - prio(sB);
+      const pDiff = getMapTaskSortPriority(sA) - getMapTaskSortPriority(sB);
       if (pDiff !== 0) return pDiff;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
@@ -577,15 +561,16 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                         />
                         <span style={{ color }}>{traderName}</span>
                       </span>
-                      {isExpiringSoon && expiry ? (
-                        <span class="nrc-ops-expiring-pill nrc-mono">
-                          {t("ops.expiringSoon", { duration: expiry })}
-                        </span>
-                      ) : expiry ? (
-                        <span class="nrc-timegate-pill">
-                          {t("repeatable.expiresIn", { duration: expiry })}
-                        </span>
-                      ) : null}
+                      {expiry &&
+                        (isExpiringSoon ? (
+                          <span class="nrc-ops-expiring-pill nrc-mono">
+                            {t("ops.expiringSoon", { duration: expiry })}
+                          </span>
+                        ) : (
+                          <span class="nrc-timegate-pill">
+                            {t("repeatable.expiresIn", { duration: expiry })}
+                          </span>
+                        ))}
                       {rep.xpReward > 0 && (
                         <span class="nrc-mono nrc-ok-text">
                           {t("repeatable.xpReward", { xp: formatNumber(rep.xpReward, locale) })}

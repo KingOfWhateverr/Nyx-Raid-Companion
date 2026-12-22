@@ -1,10 +1,16 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { normalizeMapBucketId } from "../domain/taskIndex";
-import { formatNumber, getBcp47LocaleTag, type TranslationKey, type Translator } from "../i18n";
+import {
+  formatNumber,
+  getBcp47LocaleTag,
+  type TranslationKey,
+  type Translator,
+  translateWithFallback as tr,
+} from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
-import { type AppStoreState, appStore } from "../state/store";
+import { type AppStoreState, appStore, type SyncHealth } from "../state/store";
 import {
   IconActivity,
   IconCrosshair,
@@ -63,25 +69,18 @@ const NAV_ITEMS: Array<{
   },
 ];
 
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
+function resolveSyncLabel(isRebuilding: boolean, syncHealth: SyncHealth, t: Translator): string {
+  if (isRebuilding) return t("topbar.syncRebuilding");
+  switch (syncHealth) {
+    case "live":
+      return t("topbar.syncLive");
+    case "syncing":
+      return t("topbar.syncSyncing");
+    case "paused":
+      return t("topbar.syncPaused");
+    default:
+      return t("topbar.syncRetrying");
   }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
 }
 
 function formatSyncTime(value: string, localeCode: string): string {
@@ -134,6 +133,8 @@ export function TopBar({
         setRecapOpen(false);
       }
     };
+    // Capture-phase Escape gives the recap popover precedence over underlying drawers/views,
+    // while `suppressRecapEscape` yields to higher-priority modals (search, shortcuts).
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("mousedown", onPointerDown);
     return () => {
@@ -142,15 +143,7 @@ export function TopBar({
     };
   }, [recapOpen, suppressRecapEscape]);
 
-  const syncLabel = isRebuilding
-    ? t("topbar.syncRebuilding")
-    : syncHealth === "live"
-      ? t("topbar.syncLive")
-      : syncHealth === "syncing"
-        ? t("topbar.syncSyncing")
-        : syncHealth === "paused"
-          ? t("topbar.syncPaused")
-          : t("topbar.syncRetrying");
+  const syncLabel = resolveSyncLabel(isRebuilding, syncHealth, t);
 
   const formattedSyncTime = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt, locale) : "";
   const rawSideLower = (activeProfile?.side || "").trim().toLowerCase();

@@ -15,6 +15,7 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { BipartiteFlowSolver } from "./bipartiteFlow";
+import { CURRENCY_TEMPLATE_IDS } from "./eftIds";
 import { buildLowercaseRecordMap } from "./lookup";
 import {
   type BuiltTaskIndex,
@@ -267,14 +268,6 @@ export function getStackEquippedCount(stack: RequiredItemInventoryStackDto): num
   }
   return Math.min(stack.count, raw);
 }
-
-const CURRENCY_TEMPLATE_IDS = new Set([
-  "5449016a4bdc2d6f028b456f", // Roubles
-  "5696686a4bdc2da3298b456a", // Dollars
-  "569668774bdc2da2298b4568", // Euros
-  "59faff1d86f7746c51718c9c", // Physical Bitcoin
-  "5d235b4d86f7742e017bc88a", // GP coin
-]);
 
 export function isCurrencyTemplateId(tpl: string | null | undefined): boolean {
   const normalized = tpl?.trim().toLowerCase();
@@ -940,6 +933,13 @@ function pruneSupersetClauses(clauses: readonly (readonly string[])[]): string[]
   return minimal;
 }
 
+/**
+ * Attempts to factor EFT's disjunctive normal form (DNF) gear constraint clauses
+ * into independent AnyOf equipment slots when the clauses form an exact Cartesian
+ * product (e.g. `[[A,C],[A,D],[B,C],[B,D]]` -> `[[A,B], [C,D]]`).
+ * Returns `null` for irregular DNF sets so the caller falls back to picking the
+ * best-satisfied single branch.
+ */
 function tryFactorCartesianSlots(clauses: readonly (readonly string[])[]): string[][] | null {
   if (clauses.length < 2) return null;
   const k = clauses[0].length;

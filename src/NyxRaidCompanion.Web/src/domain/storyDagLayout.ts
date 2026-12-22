@@ -9,6 +9,7 @@ import type {
   StoryStatusResponseDto,
 } from "../types/api";
 import { TaskStatus } from "../types/api";
+import { ARMORED_CASE_KEPT_VAR_ID, ARMORED_CASE_STEP_ID, PLAYER_SELF_TRADER_ID } from "./eftIds";
 import { buildLowercaseRecordMap } from "./lookup";
 
 export type StoryDagVisualState = "taken" | "active" | "available" | "locked-out";
@@ -67,7 +68,6 @@ export const STORY_ENDING_NODE_HEIGHT = 82;
 const EDGE_LABEL_HEIGHT = 32;
 const CANVAS_PAD = 36;
 const MIN_EDGE_MARGIN = 16;
-const PLAYER_TRADER_ID = "67f7af56c117b6140af2a607";
 
 function estimateEdgeLabelWidth(label: string): number {
   return Math.round(Math.min(184, Math.max(88, label.length * 6.8 + 20)));
@@ -77,7 +77,7 @@ function getDisplayTraderName(
   traderId: string | null | undefined,
   traderName: string | null | undefined
 ): string | null {
-  if (normalizeId(traderId) === PLAYER_TRADER_ID) return null;
+  if (normalizeId(traderId) === PLAYER_SELF_TRADER_ID) return null;
   const trimmed = (traderName ?? "").trim();
   return trimmed.length > 0 ? trimmed : null;
 }
@@ -90,6 +90,11 @@ interface LabelBox {
   h: number;
 }
 
+/**
+ * Iteratively nudges Dagre edge-label midpoints vertically (up to 16 passes) so
+ * decision pills neither collide with fork/ending node boxes nor stack on top of
+ * horizontally overlapping sibling branch labels.
+ */
 function separateEdgeLabels(nodes: StoryDagNodeLayout[], edges: StoryDagEdgeLayout[]): void {
   if (edges.length === 0) return;
   const boxes: LabelBox[] = edges.map((edge) => ({
@@ -218,6 +223,12 @@ function mapEndingLiveStateToVisual(liveState: StoryEndingLiveState | null): Sto
   }
 }
 
+/**
+ * Determines whether the player has taken a given story fork option.
+ * Primary check matches the backend story variable ID/value directly; falls back
+ * to `storyStatus.armoredCaseChoice` for Falling Skies' Armored Case fork where
+ * older/localized profiles may omit or rename the raw variable key.
+ */
 function isDecisionOptionTaken(
   option: StoryDecisionOptionDto,
   fork: StoryDecisionForkDto,
@@ -237,9 +248,7 @@ function isDecisionOptionTaken(
     }
   }
 
-  // Locale-independent fallback for Armored Case choice (Falling Skies step 679cdee4ce3a208fee0ad657)
-  const ARMORED_CASE_STEP_ID = "679cdee4ce3a208fee0ad657";
-  const ARMORED_CASE_KEPT_VAR_ID = "68d82af444abe9f4e6f8fbaf";
+  // Locale-independent fallback for Armored Case choice (Falling Skies step)
   const forkSig = `${fork.forkId} ${fork.title}`.toLowerCase();
   const optSig = `${option.optionId} ${option.label}`.toLowerCase();
   const isArmoredCaseFork =

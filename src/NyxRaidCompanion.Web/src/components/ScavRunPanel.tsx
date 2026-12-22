@@ -1,4 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
+import { BITCOIN_TPL, GPU_TPL, LEDX_TPL, SUGAR_TPL } from "../domain/eftIds";
 import { isHideoutNextStageAvailable } from "../domain/hideoutIntel";
 import { buildItemAllocations } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
@@ -7,10 +8,10 @@ import { appStore, useAppStore } from "../state/store";
 import type { RaidPrepPanelProps } from "./RaidPrepPanel";
 
 const commonNames: Record<string, string> = {
-  "59faff1d86f7746c51718c9c": "Physical Bitcoin",
-  "5c0530ee86f774697952d952": "LEDX Skin Transilluminator",
-  "57347ca924597744596b4e71": "Graphics card (GPU)",
-  "59e3577886f774176a362503": "Pack of sugar",
+  [BITCOIN_TPL]: "Physical Bitcoin",
+  [LEDX_TPL]: "LEDX Skin Transilluminator",
+  [GPU_TPL]: "Graphics card (GPU)",
+  [SUGAR_TPL]: "Pack of sugar",
 };
 
 type LootRow = {
@@ -153,12 +154,16 @@ export function ScavRunPanel({
     storyIndex,
     storyStatus,
   ]);
+  const resolveScavAlertName = (tpl: string, rawTemplateId: string): string | null => {
+    const neededName = needed.get(tpl);
+    if (neededName) return neededName;
+    if (!watched.has(tpl)) return null;
+    return labels.get(tpl) || commonNames[tpl] || rawTemplateId;
+  };
   const alerts = scavItems.flatMap((item) => {
-    const tpl = item.templateId.toLowerCase();
-    const name =
-      needed.get(tpl) ||
-      (watched.has(tpl) ? labels.get(tpl) || commonNames[tpl] || item.templateId : null);
-    return name && item.count > 0 ? [`${item.count}× ${item.label || name}`] : [];
+    if (item.count <= 0) return [];
+    const name = resolveScavAlertName(item.templateId.toLowerCase(), item.templateId);
+    return name ? [`${item.count}× ${item.label || name}`] : [];
   });
   const search = query.trim().toLowerCase();
   function section(title: string, items: LootRow[]) {

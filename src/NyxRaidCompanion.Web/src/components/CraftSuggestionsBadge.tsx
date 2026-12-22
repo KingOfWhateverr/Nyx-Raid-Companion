@@ -6,32 +6,11 @@ import {
   type HideoutCraftSuggestion,
 } from "../domain/hideoutIntel";
 import { formatDurationSeconds } from "../domain/taskIndex";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import { useDialogFocusTrap } from "./focusTrap";
 import { IconPin } from "./Icons";
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
-}
 
 export function isCraftRecipePinned(
   pinnedCraftIds: ReadonlySet<string> | null | undefined,
