@@ -546,9 +546,13 @@ describe("P2: Strict O(1) CaseInsensitiveMap & BuiltTaskIndex reverse indices", 
       large.set(`ID_${i}`, i);
     }
     const startMs = performance.now();
+    let unexpectedHits = 0;
     for (let i = 0; i < 10_000; i++) {
-      expect(lookupMapCI(large, `MISS_${i}`)).toBeUndefined();
+      if (lookupMapCI(large, `MISS_${i}`) !== undefined) {
+        unexpectedHits++;
+      }
     }
+    expect(unexpectedHits).toBe(0);
     expect(performance.now() - startMs).toBeLessThan(150);
 
     // buildLiveStatusMaps uses CaseInsensitiveMap for O(1) getTaskStatus hits and misses.

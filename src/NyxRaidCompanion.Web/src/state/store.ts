@@ -851,7 +851,94 @@ function createEmptyProfileStatePatch(): EmptyProfileStatePatch {
  *   fetches only domains whose version changed, plus full resync on index rebuild,
  *   server-side profile change, or raid exit (triggering post-raid recap diffs).
  */
-class AppStore {
+function createInitialAppStoreState(): AppStoreState {
+  const theme = readPreference(THEME_STORAGE_KEY);
+  return {
+    theme: theme === "light" || theme === "system" ? theme : "dark",
+    showInternalIds: readPreference(SHOW_INTERNAL_IDS_KEY) === "true",
+    bootPhase: "connecting",
+    bootMessage: "Connecting to Nyx Raid Companion…",
+    bootError: null,
+    warmingState: null,
+    syncHealth: "syncing",
+    lastSyncedAt: null,
+    route:
+      typeof window !== "undefined"
+        ? parseRouteFromLocation()
+        : {
+            view: "raid-prep",
+            trader: null,
+            map: null,
+            task: null,
+            focus: null,
+            tab: "overview",
+            mode: "trader",
+            storyTab: "endings",
+            chapter: null,
+          },
+    meta: null,
+    tree: null,
+    taskIndex: null,
+    profiles: [],
+    selectedProfileId: "",
+    activeProfile: null,
+    discoveredProfileBannerNickname: null,
+    statusVersion: "",
+    itemsVersion: "",
+    hideoutVersion: "",
+    skillsVersion: "",
+    achievementsVersion: "",
+    settingsVersion: "",
+    storyIndexVersion: "",
+    storyStatusVersion: "",
+    storyIndex: null,
+    storyStatus: null,
+    storySpoilerMode: readStoredStorySpoilerMode(),
+    traderStatusById: new CaseInsensitiveMap(),
+    statusMaps: buildLiveStatusMaps([]),
+    repeatableTasks: [],
+    inventoryStacks: [],
+    inRaid: false,
+    inRaidLocation: null,
+    inRaidCharacter: null,
+    scavItems: [],
+    categoryMatchedItemNames: {},
+    stashWeaponDurabilities: [],
+    categoryCounts: {},
+    loadout: null,
+    ownedKeys: [],
+    cashBalances: null,
+    recapEvents: [],
+    unreadRecapCount: 0,
+    dismissedTaskRaidSignature: null,
+    hideoutProgress: null,
+    skillGroups: [],
+    achievementsProgress: null,
+    raidPrepPinnedOnly: false,
+    raidPrepMode: "pmc",
+    autoFocusRaidMap: readPreference(AUTO_FOCUS_RAID_MAP_KEY) === "true",
+    includeAvailableInPrep: false,
+    pinnedRailCollapsed: false,
+    selectedItemTpl: null,
+    selectedHideoutAreaType: null,
+    selectedAchievementId: null,
+    selectedOperationalTaskId: null,
+    treeHighlightedTaskId: null,
+    pinnedTaskIds: new Set(),
+    pinnedHideoutTargets: new Set(),
+    pinnedCraftIds: new Set(),
+    pinnedItemTpls: new Set(),
+    taskNotes: {},
+    allocationPriority: readStoredAllocPriority(),
+    includeRepeatablesInItems: readStoredIncludeRepeatables(),
+    taskVisibility: null,
+    localeSettings: null,
+    rebuildState: null,
+    isUpdatingSettings: false,
+  };
+}
+
+export class AppStore {
   private state: AppStoreState;
   private listeners = new Set<() => void>();
   private pollTimer: number | null = null;
@@ -1052,92 +1139,55 @@ class AppStore {
   }
 
   constructor() {
-    const theme = readPreference(THEME_STORAGE_KEY);
-    this.state = {
-      theme: theme === "light" || theme === "system" ? theme : "dark",
-      showInternalIds: readPreference(SHOW_INTERNAL_IDS_KEY) === "true",
-      bootPhase: "connecting",
-      bootMessage: "Connecting to Nyx Raid Companion…",
-      bootError: null,
-      warmingState: null,
-      syncHealth: "syncing",
-      lastSyncedAt: null,
-      route:
-        typeof window !== "undefined"
-          ? parseRouteFromLocation()
-          : {
-              view: "raid-prep",
-              trader: null,
-              map: null,
-              task: null,
-              focus: null,
-              tab: "overview",
-              mode: "trader",
-              storyTab: "endings",
-              chapter: null,
-            },
-      meta: null,
-      tree: null,
-      taskIndex: null,
-      profiles: [],
-      selectedProfileId: "",
-      activeProfile: null,
-      discoveredProfileBannerNickname: null,
-      statusVersion: "",
-      itemsVersion: "",
-      hideoutVersion: "",
-      skillsVersion: "",
-      achievementsVersion: "",
-      settingsVersion: "",
-      storyIndexVersion: "",
-      storyStatusVersion: "",
-      storyIndex: null,
-      storyStatus: null,
-      storySpoilerMode: readStoredStorySpoilerMode(),
-      traderStatusById: new CaseInsensitiveMap(),
-      statusMaps: buildLiveStatusMaps([]),
-      repeatableTasks: [],
-      inventoryStacks: [],
-      inRaid: false,
-      inRaidLocation: null,
-      inRaidCharacter: null,
-      scavItems: [],
-      categoryMatchedItemNames: {},
-      stashWeaponDurabilities: [],
-      categoryCounts: {},
-      loadout: null,
-      ownedKeys: [],
-      cashBalances: null,
-      recapEvents: [],
-      unreadRecapCount: 0,
-      dismissedTaskRaidSignature: null,
-      hideoutProgress: null,
-      skillGroups: [],
-      achievementsProgress: null,
-      raidPrepPinnedOnly: false,
-      raidPrepMode: "pmc",
-      autoFocusRaidMap: readPreference(AUTO_FOCUS_RAID_MAP_KEY) === "true",
-      includeAvailableInPrep: false,
-      pinnedRailCollapsed: false,
-      selectedItemTpl: null,
-      selectedHideoutAreaType: null,
-      selectedAchievementId: null,
-      selectedOperationalTaskId: null,
-      treeHighlightedTaskId: null,
-      pinnedTaskIds: new Set(),
-      pinnedHideoutTargets: new Set(),
-      pinnedCraftIds: new Set(),
-      pinnedItemTpls: new Set(),
-      taskNotes: {},
-      allocationPriority: readStoredAllocPriority(),
-      includeRepeatablesInItems: readStoredIncludeRepeatables(),
-      taskVisibility: null,
-      localeSettings: null,
-      rebuildState: null,
-      isUpdatingSettings: false,
-    };
+    this.state = createInitialAppStoreState();
     this.applyTheme();
     syncDocumentLang(getActiveLocale(this.state));
+  }
+
+  /** Test helper: apply a partial state patch through normal store notification. */
+  applyTestState(patch: Partial<AppStoreState>): void {
+    this.setState(patch);
+  }
+
+  /**
+   * Test helper: tear down active timers/listeners and reset state to a clean
+   * initial snapshot (optionally merged with `patch`) without side-effect jumps.
+   */
+  resetForTest(patch?: Partial<AppStoreState>): void {
+    this.destroy();
+    if (typeof window === "undefined") {
+      this.bootstrapGeneration++;
+      this.pollGeneration++;
+      this.rebuildPollGeneration++;
+      this.isPollingInFlight = false;
+      this.pollFailureCount = 0;
+      this.bootErrorRetryCount = 0;
+      this.drawerOpenedInApp = false;
+      this.pinsNeedsRetry = false;
+      this.notesNeedsRetry = false;
+    }
+    this.pendingRaidExitSeq = null;
+    this.refreshIndexPromise = null;
+    this.refreshIndexProfileId = undefined;
+    this.refreshIndexProfileSeq = undefined;
+    this.refreshGeneration++;
+    this.refreshAllSeq++;
+    this.lastPollTimeMs = 0;
+    this.pinMutationSeq++;
+    this.pinWriteChain = Promise.resolve();
+    this.noteMutationSeq++;
+    this.noteWriteChain = Promise.resolve();
+    this.profileSelectionSeq++;
+    this.state = patch
+      ? { ...createInitialAppStoreState(), ...patch }
+      : createInitialAppStoreState();
+    this.lastCommittedProfileSnapshot =
+      this.state.activeProfile !== null ? this.captureProfileSnapshot() : null;
+    this.applyTheme();
+    syncDocumentLang(getActiveLocale(this.state));
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 
   getState(): AppStoreState {
@@ -3639,6 +3689,10 @@ class AppStore {
       void poll();
     }, 700);
   }
+}
+
+export function createAppStore(): AppStore {
+  return new AppStore();
 }
 
 export const appStore = new AppStore();
