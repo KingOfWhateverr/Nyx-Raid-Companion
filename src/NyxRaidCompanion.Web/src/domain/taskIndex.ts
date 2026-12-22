@@ -65,34 +65,34 @@ export interface BuiltTaskIndex {
 }
 
 const KNOWN_TRADER_COLORS: Record<string, string> = {
-  prapor: "#f97316",
-  therapist: "#22c55e",
-  skier: "#06b6d4",
-  peacekeeper: "#3b82f6",
-  mechanic: "#a855f7",
-  ragman: "#ec4899",
-  jaeger: "#eab308",
-  fence: "#9ca3af",
-  lightkeeper: "#14b8a6",
-  "btr-driver": "#ef4444",
-  ref: "#84cc16",
-  "mr-kerman": "#f59e0b",
-  voevoda: "#10b981",
-  taran: "#6366f1",
-  survivor: "#38bdf8",
-  "radio-station": "#fb7185",
-  story: "#d8b56c",
+  prapor: "#c47644",
+  therapist: "#5e9968",
+  skier: "#5496a4",
+  peacekeeper: "#5c84b4",
+  mechanic: "#8d74ad",
+  ragman: "#b06a82",
+  jaeger: "#b89342",
+  fence: "#868c92",
+  lightkeeper: "#4e968c",
+  "btr-driver": "#b85a52",
+  ref: "#7e9b4e",
+  "mr-kerman": "#c8a052",
+  voevoda: "#548f74",
+  taran: "#6e77a8",
+  survivor: "#6290ad",
+  "radio-station": "#b86d7a",
+  story: "#c8ae74",
 };
 
 const MODDED_TRADER_PALETTE = [
-  "#38bdf8",
-  "#fb7185",
-  "#c084fc",
-  "#34d399",
-  "#fbbf24",
-  "#f472b6",
-  "#818cf8",
-  "#2dd4bf",
+  "#6290ad",
+  "#b86d7a",
+  "#8d74ad",
+  "#548f74",
+  "#c8a052",
+  "#b06a82",
+  "#6e77a8",
+  "#4e968c",
 ];
 
 const NON_RAID_MAP_IDS = new Set([
@@ -250,7 +250,7 @@ function resolveTraderColor(trader: RaidBoardMetaTraderDto): string {
     return bySlug;
   }
   const idx = hashString(trader.traderId) % MODDED_TRADER_PALETTE.length;
-  return MODDED_TRADER_PALETTE[idx] ?? "#64748b";
+  return MODDED_TRADER_PALETTE[idx] ?? "#7a828a";
 }
 
 function collectAncestorSet(

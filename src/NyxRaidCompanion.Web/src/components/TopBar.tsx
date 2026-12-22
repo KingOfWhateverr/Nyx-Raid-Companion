@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { normalizeMapBucketId } from "../domain/taskIndex";
 import { formatNumber, getBcp47LocaleTag, type TranslationKey, type Translator } from "../i18n";
-import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
+import { useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
 import { type AppStoreState, appStore } from "../state/store";
 import {
@@ -106,7 +106,6 @@ export function TopBar({
   const { route, profiles, selectedProfileId, activeProfile, syncHealth, rebuildState } = state;
   const isRebuilding = rebuildState?.state === "Building";
   const activityLabel = tr(t, "recap.triggerLabel", "Activity");
-  const languages = getAvailableLanguageOptions(state.localeSettings);
   const [localRecapOpen, setLocalRecapOpen] = useState(false);
   const recapOpen = controlledRecapOpen !== undefined ? controlledRecapOpen : localRecapOpen;
   const setRecapOpen = (next: boolean | ((prev: boolean) => boolean)) => {
@@ -256,7 +255,6 @@ export function TopBar({
                 ))
               )}
             </select>
-            <TarkovClockPill selectedMapId={route.map} meta={state.meta} />
             {state.inRaid && (
               <button
                 type="button"
@@ -268,56 +266,49 @@ export function TopBar({
                 {raidMapName && `: ${raidMapName}`}
               </button>
             )}
-            {activeProfile && (
-              <div class="nrc-profile-pill">
-                {crestUrl && !crestFailed && (
-                  <img
-                    class="nrc-profile-faction-crest"
-                    src={crestUrl}
-                    alt={activeProfile.side}
-                    onError={() => setCrestFailed(true)}
-                  />
-                )}
-                <span class="nrc-profile-side">{(activeProfile.side || "PMC").toUpperCase()}</span>
-                <span class="nrc-profile-lvl">
-                  {t("common.levelShort", { level: activeProfile.level })}
-                </span>
-                {(activeProfile.prestigeLevel ?? 0) > 0 && (
-                  <span class="nrc-tag nrc-gold-text">P{activeProfile.prestigeLevel}</span>
-                )}
-              </div>
-            )}
-            {state.cashBalances !== null && (
-              <div
-                class="nrc-profile-cash-strip nrc-mono"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
-                <span>${formatNumber(state.cashBalances.usd, locale)}</span>
-                <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
-              </div>
-            )}
+            <div class="nrc-topbar-telemetry">
+              {activeProfile && (
+                <div class="nrc-profile-pill">
+                  {crestUrl && !crestFailed && (
+                    <img
+                      class="nrc-profile-faction-crest"
+                      src={crestUrl}
+                      alt={activeProfile.side}
+                      onError={() => setCrestFailed(true)}
+                    />
+                  )}
+                  <span class="nrc-profile-side">
+                    {(activeProfile.side || "PMC").toUpperCase()}
+                  </span>
+                  <span class="nrc-profile-lvl">
+                    {t("common.levelShort", { level: activeProfile.level })}
+                  </span>
+                  {(activeProfile.prestigeLevel ?? 0) > 0 && (
+                    <span class="nrc-tag nrc-gold-text">P{activeProfile.prestigeLevel}</span>
+                  )}
+                </div>
+              )}
+              {activeProfile && state.cashBalances !== null && (
+                <span class="nrc-topbar-divider" aria-hidden="true" />
+              )}
+              {state.cashBalances !== null && (
+                <div
+                  class="nrc-profile-cash-strip nrc-mono"
+                  style={{ fontVariantNumeric: "tabular-nums" }}
+                >
+                  <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
+                  <span>${formatNumber(state.cashBalances.usd, locale)}</span>
+                  <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
+                </div>
+              )}
+              {(activeProfile || state.cashBalances !== null) && (
+                <span class="nrc-topbar-divider" aria-hidden="true" />
+              )}
+              <TarkovClockPill selectedMapId={route.map} meta={state.meta} />
+            </div>
           </div>
 
-          <select
-            class="nrc-select nrc-lang-select nrc-topbar-locale-select"
-            style={{ maxWidth: "76px" }}
-            aria-label={t("topbar.languageAria")}
-            title={t("topbar.languageAria")}
-            value={locale}
-            disabled={state.isUpdatingSettings || isRebuilding}
-            onChange={(e) => {
-              void appStore.selectLocale(e.currentTarget.value);
-            }}
-          >
-            {languages.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.code.toLowerCase() === locale.toLowerCase()
-                  ? lang.code.toUpperCase()
-                  : `${lang.code.toUpperCase()} · ${lang.name}`}
-              </option>
-            ))}
-          </select>
+          <span class="nrc-topbar-divider" aria-hidden="true" />
 
           <div class="nrc-recap-wrap" ref={recapRef}>
             <button

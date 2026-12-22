@@ -548,12 +548,12 @@ describe("Milestone 2B: EFT 1.0 progression systems", () => {
       meta
     );
 
-    expect(index.traderColorById.get("npc-kerman")).toBe("#f59e0b");
-    expect(index.traderColorById.get("npc-voevoda")).toBe("#10b981");
-    expect(index.traderColorById.get("npc-taran")).toBe("#6366f1");
-    expect(index.traderColorById.get("npc-survivor")).toBe("#38bdf8");
-    expect(index.traderColorById.get("npc-radio")).toBe("#fb7185");
-    expect(index.traderColorById.get("npc-story")).toBe("#d8b56c");
+    expect(index.traderColorById.get("npc-kerman")).toBe("#c8a052");
+    expect(index.traderColorById.get("npc-voevoda")).toBe("#548f74");
+    expect(index.traderColorById.get("npc-taran")).toBe("#6e77a8");
+    expect(index.traderColorById.get("npc-survivor")).toBe("#6290ad");
+    expect(index.traderColorById.get("npc-radio")).toBe("#b86d7a");
+    expect(index.traderColorById.get("npc-story")).toBe("#c8ae74");
 
     expect(index.lightkeeperUnlockTaskId).toBe("q-to-the-light");
     expect(Array.from(index.lightkeeperChainIds).sort()).toEqual([

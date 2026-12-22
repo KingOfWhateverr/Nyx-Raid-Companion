@@ -45,14 +45,12 @@
     padding: 0 6px;
     font-size: 12px;
   }
-  .nrc-lang-select,
-  .nrc-topbar-locale-select {
-    max-width: 100px;
-    padding: 0 6px;
-    font-size: 11px;
+  .nrc-topbar-telemetry {
+    gap: 6px;
+    padding: 0 2px;
   }
   .nrc-profile-cash-strip {
-    padding: 2px 6px;
+    padding: 1px 0;
     gap: 2px 6px;
   }
   .nrc-recap-trigger,
@@ -97,10 +95,6 @@
   }
   .nrc-search-trigger {
     max-width: 122px;
-  }
-  .nrc-lang-select,
-  .nrc-topbar-locale-select {
-    max-width: 88px;
   }
 }
 
@@ -204,6 +198,8 @@
   .nrc-maps-view,
   .nrc-catalog-view,
   .nrc-settings-view,
+  .nrc-raidprep-workspace,
+  .nrc-story-view,
   .nrc-detail-pane-scroll {
     padding: 12px;
   }
@@ -246,10 +242,12 @@
     min-width: 0;
     max-width: 135px;
   }
-  .nrc-lang-select,
-  .nrc-topbar-locale-select {
-    min-width: 0;
-    max-width: 112px;
+  .nrc-topbar-telemetry {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .nrc-topbar-divider {
+    display: none;
   }
   .nrc-subtabs {
     padding: 6px 10px;

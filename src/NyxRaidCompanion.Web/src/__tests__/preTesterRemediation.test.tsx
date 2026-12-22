@@ -1953,7 +1953,7 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
     expect(mountContainer!.querySelector(".nrc-shortcuts-modal")).toBeNull();
   });
 
-  it("C-06: evaluateTraderOffersForTpls assigns a deterministic non-#64748b palette color for a 0-task custom trader", () => {
+  it("C-06: evaluateTraderOffersForTpls assigns a deterministic non-fallback palette color for a 0-task custom trader", () => {
     const painterId = "668aaff35fd574b6dcc4a686";
     const camoTpl = "tpl-painter-camo";
     const traderOffers: Record<string, TraderItemOfferDto[]> = {
@@ -1991,7 +1991,7 @@ describe("Pre-Tester Remediation Regressions (Waves 1–4)", () => {
 
     expect(first).toHaveLength(1);
     expect(first[0].traderColor).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(first[0].traderColor.toLowerCase()).not.toBe("#64748b");
+    expect(first[0].traderColor.toLowerCase()).not.toBe("#7a828a");
     expect(second[0].traderColor).toBe(first[0].traderColor);
 
     const mixedCaseOffers: Record<string, TraderItemOfferDto[]> = {

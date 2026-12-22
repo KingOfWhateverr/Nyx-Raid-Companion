@@ -17,13 +17,20 @@
 }
 
 .nrc-story-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 14px 18px 28px;
-  max-width: 1640px;
+  padding: 16px 20px 32px;
+  max-width: 1760px;
   width: 100%;
   margin: 0 auto;
+}
+
+.nrc-story-view > * {
+  flex-shrink: 0;
 }
 
 .nrc-story-header-bar {

@@ -163,14 +163,14 @@ function resolveTraderStatus(
 }
 
 const CUSTOM_TRADER_PALETTE = [
-  "#38bdf8",
-  "#fb7185",
-  "#c084fc",
-  "#34d399",
-  "#fbbf24",
-  "#f472b6",
-  "#818cf8",
-  "#2dd4bf",
+  "#6290ad",
+  "#b86d7a",
+  "#8d74ad",
+  "#548f74",
+  "#c8a052",
+  "#b06a82",
+  "#6e77a8",
+  "#4e968c",
 ];
 
 function hashTraderId(value: string): number {
@@ -194,10 +194,10 @@ function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string
     }
   }
   if (!norm) {
-    return "#64748b";
+    return "#7a828a";
   }
   const idx = hashTraderId(norm) % CUSTOM_TRADER_PALETTE.length;
-  return CUSTOM_TRADER_PALETTE[idx] ?? "#64748b";
+  return CUSTOM_TRADER_PALETTE[idx] ?? "#7a828a";
 }
 
 function isTaskUnlockMet(
