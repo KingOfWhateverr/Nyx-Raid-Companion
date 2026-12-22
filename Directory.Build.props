@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
-    <NyxModVersion>2.0.0-pre.1</NyxModVersion>
+    <NyxModVersion>2.0.0-beta.1</NyxModVersion>
     <NyxSptVersion>5.0.0-pre.202612220019</NyxSptVersion>
     <NyxSptVersionRange>~5.0.0</NyxSptVersionRange>
 

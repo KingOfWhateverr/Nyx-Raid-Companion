@@ -5,7 +5,10 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0-pre.1] - Unreleased (Branch `development-5.0` / SPT `5.0.0-pre`)
+## [2.0.0-beta.1] - 2026-12-22 (Branch `development-5.0` / SPT `5.0.0-pre`)
+
+First public beta for SPT 5.0 (`5.0.0-pre.202612220019` / EFT 1.X). SPT 4.1.x users should continue using
+`1.0.0-beta.1` from branch `spt-4.1`.
 
 ### EFT 1.0 Main Storyline Support
 
@@ -44,6 +47,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Frontend Concurrency & Performance:** Rebuild polling auto-recovery, `refreshAllSeq` mutation race guards, rapid
   profile-switch rollback protection, case-insensitive Story/handbook/pin lookups, `storySpoilerMode` settings backup
   support, and mode-gated/single-source derived memoization.
+
+### UI Overhaul, Performance & Security Polish
+
+- **Tarkov Field Desk & Field Paper Themes:** Unified Dark and Light themes with desaturated trader colors, calmer
+  top bar, redesigned Story view and collision-free decision DAG flowchart, Progressive Safe Mode spoiler curtain,
+  Raid Prep Story briefing, and Locked Trader Briefing.
+- **SPT 5.0 Localization Fixes:** Reads SPT 5.0 `quest.Localization` so all side-task objective descriptions and
+  briefings resolve cleanly across all 17 locales, and localized all remaining `Settings` headings and labels
+  (`1,145` keys per locale).
+- **Algorithmic & Security Upgrades:** Single-solve `Ctrl+K` and `Required Items` keep verdicts, unified Edmonds-Karp
+  bottleneck bipartite item allocator, single-pass `O(N)` PMC inventory location index, `O(1)` case-insensitive maps,
+  full ancestor symlink/junction (`ReparsePoint`) checks on routed images, weak `ETag` caching on prestige icons, and
+  locale-independent `"GaveToPrapor"` Story DAG branch resolution.
+- **Documentation & Maintainer Walkthrough:** Streamlined [README.md](./README.md) and added
+  [docs/architecture.md](./docs/architecture.md).
 
 ## [1.0.0-beta.1] - 2026-12-20 (Branch `4.1` / SPT `4.1.6` — Beta 1)
 
