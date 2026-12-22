@@ -62,6 +62,7 @@ internal static class RaidBoardProgressEndpoints
                 return;
             }
 
+            var story = services.GetService<Story.ProfileStoryStatusSnapshotProvider>()?.Get(resolved);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,
@@ -71,7 +72,7 @@ internal static class RaidBoardProgressEndpoints
                 services.GetRequiredService<ProfileHideoutProgressSnapshotProvider>().BuildVersion(resolved, tree).HideoutVersion,
                 services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
                 services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion,
-                BuildSettingsVersion(services, resolved.ProfileId));
+                BuildSettingsVersion(services, resolved.ProfileId), StoryIndexVersion: story?.StoryIndexVersion, StoryStatusVersion: story?.StoryStatusVersion);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);

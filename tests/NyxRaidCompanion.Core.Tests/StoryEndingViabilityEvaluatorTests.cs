@@ -1,0 +1,113 @@
+using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Story;
+using Xunit;
+using static NyxRaidCompanion.Core.Story.StoryEndingViabilityEvaluator;
+
+namespace NyxRaidCompanion.Core.Tests;
+
+public sealed class StoryEndingViabilityEvaluatorTests
+{
+    private const string Arrs = "68588ee109509e9fa1045b38";
+    private const string Batya = "68caba4119f13a8d1b0ad3ac";
+    private readonly Dictionary<string, int> _steps = [];
+    private readonly Dictionary<string, int> _variables = [];
+    private readonly Dictionary<string, string> _items = [];
+    private readonly HashSet<string> _achieved = [];
+    private static StoryIndexResponseDto Index()
+    {
+        var major = Enumerable.Range(1, 9).Select(i => new StoryEvidenceItemDto($"var{i}", $"item{i}", "Evidence", "Major", i == 1, "chapter", "Chapter", i == 1 ? Arrs : i == 2 ? Batya : null, null)).ToArray();
+        var endings = new[] { Savior, Survivor, Debtor, Fallen }.Select(id => new StoryEndingDto(id, id, id, "", "final" + id, [], [])).ToArray();
+        return new("1", "v", "en", default, [new("chapter", 0, "Chapter", "", 0, 0, [], [])], endings, new("major", 8, "minor", major, []),
+        [new("item1", "Tape", null, null, [], true, "Major", null, null, [])], [], [], [], [],
+        [new("arrs","chapter",[Arrs],null,"Critical","TapeOrder","",""),new("skier","chapter",[],null,"Critical","SideTaskLockout","",""),
+ new("streak","chapter",["combat"],null,"Warning","NoDeathStreak","","")]);
+    }
+    private StoryEvaluation Run() => Evaluate(Index(), new(_steps, _steps, _variables, _items, _achieved, new HashSet<string>(), 0, 0, 0));
+    private StoryEndingLiveStatusDto Ending(string id) => Run().EndingStates.Single(e => e.EndingId == id);
+
+    [Theory]
+    [InlineData("68dc255a8d8c1b4d15d35d83", 3, Survivor)]
+    [InlineData("690e6ae5b52cfb6764b616eb", 1, Fallen)]
+    [InlineData("68e7e8eb34adb6ab4b111312", 4, Debtor)]
+    [InlineData("69202c395daf7b6fe481c559", 1, Debtor)]
+    public void DecisionsCommitToOneEnding(string variable, int value, string ending)
+    {
+        _variables[variable] = value;
+        Assert.All(Run().EndingStates, x => Assert.Equal(x.EndingId == ending ? "ActiveRoute" : "LockedOut", x.State));
+    }
+
+    [Theory]
+    [InlineData(Savior)]
+    [InlineData(Survivor)]
+    [InlineData(Debtor)]
+    [InlineData(Fallen)]
+    public void AchievementsAndFinalesTakePrecedence(string ending)
+    {
+        _variables["68dc255a8d8c1b4d15d35d83"] = 2;
+        Assert.Equal("ActiveRoute", Ending(Savior).State);
+        _steps["final" + ending] = 4;
+        Assert.Equal("Achieved", Ending(ending).State);
+        _steps.Clear();
+        _achieved.Add(ending);
+        Assert.Equal("Achieved", Ending(ending).State);
+    }
+
+    [Fact]
+    public void CaseSetsCost()
+    {
+        Assert.Equal("Undecided", Run().ArmoredCaseChoice);
+        _steps["68cd7d6d9510d63fdb05a76a"] = 4;
+        Assert.Equal(500_000_000, Ending(Survivor).EstimatedRoubleCost);
+        _steps.Clear();
+        _variables["68d82af444abe9f4e6f8fbaf"] = 1;
+        Assert.Equal("KeptForSelf", Run().ArmoredCaseChoice);
+        _steps["679cdee4ce3a208fee0ad657"] = 4;
+        Assert.Equal(300_000_000, Ending(Survivor).EstimatedRoubleCost);
+    }
+
+    [Fact]
+    public void TwoExclusiveLossesCloseSavior()
+    {
+        Assert.Equal(1, Ending(Savior).MajorEvidenceMargin);
+        _steps[Arrs] = 5;
+        Assert.Equal(0, Ending(Savior).MajorEvidenceMargin);
+        Assert.Equal("AtRisk", Ending(Savior).State);
+        _steps[Batya] = 5;
+        Assert.Equal(-1, Ending(Savior).MajorEvidenceMargin);
+        Assert.Equal("LockedOut", Ending(Savior).State);
+        _variables["var1"] = 1;
+        Assert.Equal(1, Run().MajorEvidenceLost);
+        _items["item2"] = "Completed";
+        Assert.Equal(0, Run().MajorEvidenceLost);
+    }
+
+    [Theory]
+    [InlineData(null, 0, "Missing", "Missing")]
+    [InlineData("InInventory", 0, "NeedsInteract", "InInventory")]
+    [InlineData("Completed", 0, "ReadyToDeliver", "Listened")]
+    [InlineData("Completed", 1, "Delivered", "Delivered")]
+    public void TapeEvidenceLifecycle(string? value, int delivered, string evidence, string tape)
+    {
+        if (value != null) _items["item1"] = value;
+        _variables["var1"] = delivered;
+        var result = Run();
+        Assert.Equal(evidence, result.EvidenceStates["var1"]);
+        Assert.Equal(tape, result.TapeStates["item1"]);
+        Assert.Equal(delivered, result.MajorEvidenceDelivered);
+    }
+
+    [Fact]
+    public void WarningsFollowCurrentProgress()
+    {
+        Assert.Equal("skier", Assert.Single(Run().ActiveHazards).HazardId);
+        _steps["chapter"] = 2;
+        _steps["combat"] = 2;
+        Assert.Equal(3, Run().ActiveHazards.Count);
+        _steps["6914d59b1bd36f988e0d95bc"] = 4;
+        _steps["combat"] = 4;
+        _steps[SkierTask] = 4;
+        Assert.Empty(Run().ActiveHazards);
+        Assert.Equal("LockedOut", Ending(Savior).State);
+        Assert.NotEmpty(Ending(Savior).Reasons);
+    }
+}

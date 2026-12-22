@@ -76,6 +76,7 @@ public sealed class RaidBoardProgressController : ControllerBase
                 "pmc" => "pmc",
                 _ => null,
             };
+            var story = services.GetService<Story.ProfileStoryStatusSnapshotProvider>()?.Get(resolved);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,
@@ -88,7 +89,7 @@ public sealed class RaidBoardProgressController : ControllerBase
                 BuildSettingsVersion(services, resolved.ProfileId),
                 inRaid,
                 inRaid ? location : null,
-                inRaidCharacter);
+                inRaidCharacter, StoryIndexVersion: story?.StoryIndexVersion, StoryStatusVersion: story?.StoryStatusVersion);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);

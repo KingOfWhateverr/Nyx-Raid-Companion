@@ -16,6 +16,7 @@ public sealed class TaskIndexTreeBuilder
 {
     private const string CurrentTreeApiVersion = RaidBoardVersions.ApiVersion;
 
+    private readonly Story.StoryIndexProvider? _story;
     private readonly TaskIndexRewardExtractor _rewardExtractor;
     private readonly TraderTaskAssortUnlockIndex _taskAssortUnlockIndex;
     private readonly TraderTaskServiceUnlockIndex _taskServiceUnlockIndex;
@@ -29,7 +30,7 @@ public sealed class TaskIndexTreeBuilder
         TraderTaskServiceUnlockIndex taskServiceUnlockIndex,
         HideoutTaskProductionUnlockIndex taskProductionUnlockIndex,
         TaskKeyCatalog? taskKeyCatalog = null,
-        SptDisplayNameResolver? displayNameResolver = null)
+        SptDisplayNameResolver? displayNameResolver = null, Story.StoryIndexProvider? story = null)
     {
         _rewardExtractor = rewardExtractor;
         _taskAssortUnlockIndex = taskAssortUnlockIndex;
@@ -37,12 +38,14 @@ public sealed class TaskIndexTreeBuilder
         _taskProductionUnlockIndex = taskProductionUnlockIndex;
         _taskKeyCatalog = taskKeyCatalog;
         _displayNameResolver = displayNameResolver;
+        _story = story;
     }
 
     public TaskTreeIndexResponseDto BuildTreeFromIndex(TaskIndexResponseDto index, long buildDurationMs)
     {
         _taskProductionUnlockIndex.Refresh();
         var tasks = index.Tasks;
+        var impacts = _story?.GetSideTaskImpactsByTaskId();
 
         var taskTraderById = tasks
             .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
@@ -438,7 +441,7 @@ public sealed class TaskIndexTreeBuilder
                         Description: q.Description,
                         TaskType: q.TaskType,
                         ChainId: q.ChainId,
-                        ChainName: q.ChainName);
+                        ChainName: q.ChainName, StoryImpacts: impacts?.GetValueOrDefault(q.TaskId));
                 }).ToList();
 
                 return new TaskTreeTraderDto(TraderId: traderId, Name: traderName, Tasks: branches);

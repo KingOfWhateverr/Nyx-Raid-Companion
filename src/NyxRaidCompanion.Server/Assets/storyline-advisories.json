@@ -1,0 +1,225 @@
+[
+  {
+    "advisoryId": "arrs",
+    "chapterId": "6903d779fdfc4078740a4bd0",
+    "stepIds": [
+      "68588edb1dbd9790be0f5ee9",
+      "68588ede90466842410d7bb8",
+      "68588edf975681ee130def28",
+      "6914d59b1bd36f988e0d95bc",
+      "68588ee109509e9fa1045b38"
+    ],
+    "mapId": "Interchange",
+    "severity": "Critical",
+    "category": "TapeOrder",
+    "title": "Stop before taking the ARRS Flash Drive",
+    "message": "Play the Mysterious Audio Tape and use the ARRS Backup Switch first. Taking the drive early can cost you the ARRS system specifications, a major piece of evidence."
+  },
+  {
+    "advisoryId": "batya",
+    "chapterId": "68da36cf7cff54fc6109874a",
+    "stepIds": [
+      "6915bb52dff93d50490eaf54",
+      "68f9ef8a1dbc7a9f81001a87",
+      "68caba4119f13a8d1b0ad3ac"
+    ],
+    "mapId": null,
+    "severity": "Warning",
+    "category": "TapeOrder",
+    "title": "Collect the Bogatyr clues first",
+    "message": "Finish both optional clue steps and play Voevoda's thoughts audio tape before reading the Agent network deployment report. Reading it closes the chapter."
+  },
+  {
+    "advisoryId": "streak",
+    "chapterId": "68da36cf7cff54fc6109874a",
+    "stepIds": [
+      "68d9b97c42007d9a0a0f901c",
+      "68d9b97ef19ccd1e51002c80"
+    ],
+    "mapId": null,
+    "severity": "Warning",
+    "category": "NoDeathStreak",
+    "title": "Stay alive for Voevoda",
+    "message": "Dying breaks your combat streak. Extract safely between fights."
+  },
+  {
+    "advisoryId": "loot",
+    "chapterId": "68da36cf7cff54fc6109874a",
+    "stepIds": [
+      "68d9b97c42007d9a0a0f901c",
+      "68d9b97ef19ccd1e51002c80"
+    ],
+    "mapId": null,
+    "severity": "Tip",
+    "category": "PrematureLoot",
+    "title": "Wait for the collection objective",
+    "message": "Leave the target's belongings in place until the combat objective registers."
+  },
+  {
+    "advisoryId": "skier",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "68e9156369a053d132045c56",
+      "67bdf2cecf0cc29475092199"
+    ],
+    "mapId": null,
+    "severity": "Critical",
+    "category": "SideTaskLockout",
+    "title": "Hold off on Choose Your Friends Wisely",
+    "message": "Completing Skier's task cuts off the BTR Driver and Fence route to Savior."
+  },
+  {
+    "advisoryId": "interchange",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "69247ccc803723e83c0439fd"
+    ],
+    "mapId": "Interchange",
+    "severity": "Critical",
+    "category": "NoScavKill",
+    "title": "Spare every Scav on Interchange",
+    "message": "Eliminate five PMCs in one raid. Killing any Scav immediately fails Fence's assignment."
+  },
+  {
+    "advisoryId": "shoreline",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "6924820dbf8cf5498b05dac0"
+    ],
+    "mapId": "Shoreline",
+    "severity": "Critical",
+    "category": "NoScavKill",
+    "title": "Spare every Scav on Shoreline",
+    "message": "Eliminate five PMCs in one raid. Killing any Scav immediately fails Fence's assignment."
+  },
+  {
+    "advisoryId": "rfid",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "67bc9d70adb794ecb40f5755",
+      "67bc9eda1d99d6ebe5014b65"
+    ],
+    "mapId": "Labs",
+    "severity": "Warning",
+    "category": "PointOfNoReturn",
+    "title": "Recover the RFID device",
+    "message": "Two failed or exited Labs runs without the device trigger Mechanic's penalty of 40 Physical Bitcoins."
+  },
+  {
+    "advisoryId": "trust",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "68f4d98bd2016ca1a60461a4",
+      "68f4d9a36fecaa2fae0019fb"
+    ],
+    "mapId": null,
+    "severity": "Critical",
+    "category": "SideTaskLockout",
+    "title": "Protect Lightkeeper's trust",
+    "message": "Failing Make Amends can close Lightkeeper's options in The Ticket and Batya."
+  },
+  {
+    "advisoryId": "batya-trust",
+    "chapterId": "68da36cf7cff54fc6109874a",
+    "stepIds": [
+      "6915bb52dff93d50490eaf54",
+      "68f9ef8a1dbc7a9f81001a87",
+      "68caba4119f13a8d1b0ad3ac"
+    ],
+    "mapId": null,
+    "severity": "Warning",
+    "category": "SideTaskLockout",
+    "title": "Keep Lightkeeper's trust",
+    "message": "Resolve Make Amends before continuing. Loss of trust can cut off Batya clues."
+  },
+  {
+    "advisoryId": "terminal",
+    "chapterId": "68da33fe00868edcb6025ac4",
+    "stepIds": [
+      "67bdf8c066ca1d79a202463a",
+      "67c08f0268e50a07b10d25a6",
+      "67c862bd9f9b7ef9090651d8",
+      "67c9877aff0329206209cb67"
+    ],
+    "mapId": "Terminal",
+    "severity": "Critical",
+    "category": "TerminalReset",
+    "title": "Survive Terminal",
+    "message": "Death, MIA, leaving early or a run-through resets this attempt."
+  },
+  {
+    "advisoryId": "case",
+    "chapterId": "68cbcdc4c964ab83cc0c928e",
+    "stepIds": [
+      "679cdee4ce3a208fee0ad657",
+      "68cd7d6d9510d63fdb05a76a"
+    ],
+    "mapId": null,
+    "severity": "Critical",
+    "category": "PointOfNoReturn",
+    "title": "Decide who keeps the armored case",
+    "message": "Giving Prapor the case sets the Survivor price at 300 million roubles. Keeping it sets the price at 500 million. This permanent choice also changes your options in Boreas."
+  },
+  {
+    "advisoryId": "labyrinth",
+    "chapterId": "68e3a35002661eb2d30ce387",
+    "stepIds": [
+      "68e3a3d2ff05916c250a898b",
+      "68e3a3e51edf1ca810009a99"
+    ],
+    "mapId": "Labyrinth",
+    "severity": "Critical",
+    "category": "InventorySpace",
+    "title": "Make room for the AXMC",
+    "message": "Before completing the scientist room, leave a horizontal 2x6 space and at least 20 free inventory slots. A failed AXMC reward can roll back progress."
+  },
+  {
+    "advisoryId": "hangover",
+    "chapterId": "69d38381cea4b428690ea1d9",
+    "stepIds": [
+      "6a05dfd31681410e9e0b9afc"
+    ],
+    "mapId": null,
+    "severity": "Warning",
+    "category": "SideTaskLockout",
+    "title": "Delay Hangover",
+    "message": "Finishing Hangover fails this Boreas step. Complete it first."
+  },
+  {
+    "advisoryId": "reserve",
+    "chapterId": "69d38381cea4b428690ea1d9",
+    "stepIds": [
+      "69b052349776545e5a02076a",
+      "69b1ba3074141c146c03f9af",
+      "69b2b0cc0a7db6b331031267"
+    ],
+    "mapId": "Reserve",
+    "severity": "Warning",
+    "category": "PointOfNoReturn",
+    "title": "Use Prapor's shortcuts first",
+    "message": "Finishing the Reserve combat assignment cancels both item handovers for Prapor."
+  },
+  {
+    "advisoryId": "blue",
+    "chapterId": "68e784b7fa3f1fa3770094ba",
+    "stepIds": [
+      "67b892b832f50fb7ec084426",
+      "67b892ba0e9aad30720bfc56"
+    ],
+    "mapId": null,
+    "severity": "Warning",
+    "category": "PointOfNoReturn",
+    "title": "Decide what to do with Item #1156",
+    "message": "Handing the fragment to Mechanic rules out keeping it. Plan for the Local Network Hacking Device shared with Boreas."
+  },
+  {
+    "advisoryId": "read",
+    "chapterId": "general",
+    "stepIds": [],
+    "mapId": null,
+    "severity": "Tip",
+    "category": "TapeOrder",
+    "title": "Play tapes and read documents",
+    "message": "Open recordings and lore documents in your stash or handbook to register completion."
+  }
+]

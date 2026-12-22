@@ -30,6 +30,7 @@ internal static class RaidBoardAdminEndpoints
             context.RequestServices.GetService<TraderTaskAssortUnlockIndex>()?.Invalidate();
             context.RequestServices.GetService<TraderTaskServiceUnlockIndex>()?.Invalidate();
             context.RequestServices.GetService<SptLocationMapSignalCatalog>()?.Invalidate();
+            context.RequestServices.GetService<Story.StoryIndexProvider>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             context.RequestServices.GetService<TaskSkillRequirementCatalog>()?.Invalidate();
             context.RequestServices.GetService<TaskKeyCatalog>()?.Invalidate();

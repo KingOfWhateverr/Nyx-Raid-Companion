@@ -220,6 +220,7 @@ internal static class RaidBoardSettingsEndpoints
             serviceUnlockIndex.Invalidate();
             hideoutProductionUnlockIndex.Invalidate();
             context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
+            context.RequestServices.GetService<Story.StoryIndexProvider>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             snapshotCache.Clear();
 

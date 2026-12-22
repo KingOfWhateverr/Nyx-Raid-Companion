@@ -14,5 +14,7 @@ public sealed record RaidBoardVersionsResponseDto(
     [property: JsonPropertyName("settingsVersion")] string SettingsVersion = "",
     [property: JsonPropertyName("inRaid")] bool InRaid = false,
     [property: JsonPropertyName("inRaidLocation")] string? InRaidLocation = null,
-    [property: JsonPropertyName("inRaidCharacter")] string? InRaidCharacter = null
+    [property: JsonPropertyName("inRaidCharacter")] string? InRaidCharacter = null,
+    [property: JsonPropertyName("storyIndexVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoryIndexVersion = null,
+    [property: JsonPropertyName("storyStatusVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoryStatusVersion = null
 );

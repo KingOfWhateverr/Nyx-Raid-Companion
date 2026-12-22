@@ -119,7 +119,7 @@ public sealed class EventTaskPipelineIntegrationTests
             FinishConditions: [],
             FailConditions: []);
 
-    private static TaskIndexTaskDto CreateIndexTask(TaskEventMetadataDto? eventMetadata)
+    internal static TaskIndexTaskDto CreateIndexTask(TaskEventMetadataDto? eventMetadata)
         => new(
             TaskId: "event-descendant",
             TaskName: "event-descendant",
@@ -146,7 +146,7 @@ public sealed class EventTaskPipelineIntegrationTests
             FailRules: [],
             Event: eventMetadata);
 
-    private static TaskIndexTreeBuilder CreateTreeBuilder()
+    internal static TaskIndexTreeBuilder CreateTreeBuilder(Story.StoryIndexProvider? story = null)
     {
         var traders = new TradersTable();
         var assortUnlocks = new TraderTaskAssortUnlockIndex(
@@ -206,6 +206,6 @@ public sealed class EventTaskPipelineIntegrationTests
             new TaskIndexRewardExtractor(null!, null!, null!, null!),
             assortUnlocks,
             serviceUnlocks,
-            productionUnlocks);
+            productionUnlocks, story: story);
     }
 }

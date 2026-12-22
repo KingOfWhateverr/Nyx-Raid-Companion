@@ -519,7 +519,7 @@ public sealed class Bc3FeaturesTests
             names, rewards, new MapLocaleResolver(locales));
     }
 
-    private static (SptLocaleCatalog, SptDisplayNameResolver) CreateNames(TemplateTable templates, GlobalLocaleDictionary? english)
+    internal static (SptLocaleCatalog, SptDisplayNameResolver) CreateNames(TemplateTable templates, GlobalLocaleDictionary? english)
     {
         var localeTable = new LocaleTable
         {
