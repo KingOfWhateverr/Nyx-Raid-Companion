@@ -5,6 +5,7 @@ using System.Text.Json;
 using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Models;
 using SPTarkov.Server.Core.Models.Spt.Config;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Indexing;
 
@@ -63,7 +64,7 @@ internal sealed class TaskConditionTreeScanner
             // Normalize status ordering for stable dedupe keys and stable client output.
             if (statuses is not null)
             {
-                statuses = statuses.OrderBy(s => s).ToArray();
+                statuses = statuses.Order().ToArray();
             }
 
             var key = statuses is null
@@ -90,9 +91,9 @@ internal sealed class TaskConditionTreeScanner
 
         // Stable ordering for client diffing.
         return links
-            .OrderBy(l => l.Kind, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(l => l.TargetTaskId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(l => l.TargetStatuses is null ? string.Empty : string.Join(',', l.TargetStatuses), StringComparer.Ordinal)
+            .OrderBy(link => link.Kind, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(link => link.TargetTaskId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(link => link.TargetStatuses is null ? string.Empty : string.Join(',', link.TargetStatuses), StringComparer.Ordinal)
             .ToList();
     }
 
@@ -121,7 +122,7 @@ internal sealed class TaskConditionTreeScanner
                 requirement.TargetId ?? string.Empty,
                 requirement.TaskId ?? string.Empty,
                 requirement.TraderId ?? string.Empty,
-                requirement.Statuses is null ? string.Empty : string.Join(',', requirement.Statuses.OrderBy(x => x)),
+                requirement.Statuses is null ? string.Empty : string.Join(',', requirement.Statuses.Order()),
                 requirement.AvailableAfterSecondsMin?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
                 requirement.AvailableAfterSecondsMax?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
 
@@ -380,7 +381,7 @@ internal sealed class TaskConditionTreeScanner
                 var statuses = ConditionFlattener.ReadTaskStatuses(element);
                 if (statuses is { Count: > 0 }
                     && !TaskExclusion.IsExclusion(statuses)
-                    && statuses.All(status => status is 2 or 3 or 4 or 5))
+                    && statuses.All(status => status is (int)TaskStatus.Started or (int)TaskStatus.AvailableForFinish or (int)TaskStatus.Success or (int)TaskStatus.Fail))
                 {
                     var targets = ReadTargetStrings(element)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -409,6 +410,7 @@ internal sealed class TaskConditionTreeScanner
         }
     }
 
+    // Project side-specific unlock rules that are absent from the quest condition tree.
     internal static IEnumerable<TaskStartRequirementDto> HiddenRequirements(
         HiddenVariableGate rule, string? side, Func<string, string> taskName, Func<string, string> traderName)
     {
@@ -435,13 +437,13 @@ internal sealed class TaskConditionTreeScanner
                 Label: $"Wait {TimeSpan.FromSeconds(rule.Delay.Value):c}");
 
         foreach (var id in rule.Quests ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [4], Label: $"Complete {taskName(id.ToString())}");
+            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Success], Label: $"Complete {taskName(id.ToString())}");
         foreach (var id in rule.Started ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [2, 3], Label: $"Start {taskName(id.ToString())}");
+            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Started, (int)TaskStatus.AvailableForFinish], Label: $"Start {taskName(id.ToString())}");
         foreach (var id in rule.Accepted ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [2, 3, 4], Label: $"Accept {taskName(id.ToString())}");
+            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Started, (int)TaskStatus.AvailableForFinish, (int)TaskStatus.Success], Label: $"Accept {taskName(id.ToString())}");
         foreach (var id in rule.Failed ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [5], Label: $"Fail {taskName(id.ToString())}");
+            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Fail], Label: $"Fail {taskName(id.ToString())}");
         foreach (var id in rule.NotFailed ?? [])
             yield return new("UnlockRequirement", Label: $"Do not fail {taskName(id.ToString())}");
         if (rule.AnyQuests is { Count: > 0 } tasks)
@@ -458,7 +460,7 @@ internal sealed class TaskConditionTreeScanner
         else if (choices is { Length: > 1 })
         {
             var labels = choices.Select(option => string.Join(" and ",
-                HiddenRequirements(option, side, taskName, traderName).Select(r => r.Label))).Distinct();
+                HiddenRequirements(option, side, taskName, traderName).Select(requirement => requirement.Label))).Distinct();
             yield return new("UnlockRequirement", Label: string.Join(" or ", labels));
         }
     }

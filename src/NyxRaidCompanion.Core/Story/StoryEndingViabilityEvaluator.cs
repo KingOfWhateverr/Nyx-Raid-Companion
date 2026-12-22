@@ -1,4 +1,5 @@
 using NyxRaidCompanion.Core.Models;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Core.Story;
 
@@ -15,52 +16,88 @@ public sealed record StoryEvaluation(string ArmoredCaseChoice, IReadOnlyList<Sto
     IReadOnlyDictionary<string, string> EvidenceStates, IReadOnlyDictionary<string, string> TapeStates,
     IReadOnlyList<StoryActiveHazardDto> ActiveHazards, int MajorEvidenceDelivered, int MajorEvidenceLost, int MinorEvidenceDelivered);
 
+/// <summary>
+/// Evaluates Savior, Survivor, Debtor and Fallen from recorded endings and Kerman decisions.
+/// Savior's margin is obtainable major evidence minus the required count. The Armored Case
+/// choice sets Survivor's buyout. Active steps and side-task conflicts select live advisories.
+/// </summary>
 public static class StoryEndingViabilityEvaluator
 {
-    public const string Savior = "68a6e8f1a7455e5e23099ad8";
-    public const string Survivor = "68a6e8c834a37e244710d516";
-    public const string Debtor = "68a6028ef4c23ebbbc49da4b";
-    public const string Fallen = "68a6e8e4a8d0bee0b5324d96";
-    public const string SkierTask = "67460662d0fbbc74ca0f7229";
+    private const int PursueSavior = 2;
+    private const int CommitToSurvivor = 3;
+    private const int CommitToDebtor = 4;
+    private const long PraporBuyout = 300_000_000;
+    private const long KeptCaseBuyout = 500_000_000;
 
-    private static readonly string[] TrustTasks = ["6391d90f4ed9512be67647df", "6391d912f8e5dd32bf4e3ab2"];
+    public const string Savior = StorylineIds.Savior;
+    public const string Survivor = StorylineIds.Survivor;
+    public const string Debtor = StorylineIds.Debtor;
+    public const string Fallen = StorylineIds.Fallen;
+    public const string SkierTask = StorylineIds.SkierTask;
+
+    private static readonly string[] TrustTasks = [StorylineIds.MakeAmends, StorylineIds.MakeAmendsAlternate];
 
     // These loose items are linked to nearby visits, not awarded by those steps.
     public static bool HasExclusiveSource(StoryEvidenceItemDto item) => item.SourceStepId != null &&
-        item.ItemTpl is not ("689b5072665c386d9c007a41" or "6888958794cca0a80b070ae9" or "69bb4673d6c67f6265004aca");
+        item.ItemTpl is not (StorylineIds.LabFolderTpl or StorylineIds.GnezdoTapeTpl or StorylineIds.BoreasTapeTpl);
 
     public static StoryEvaluation Evaluate(StoryIndexResponseDto index, StoryProfileSnapshot profile)
     {
-        int Status(string? id) => id is null ? 0 : profile.StepStatuses.GetValueOrDefault(id);
+        TaskStatus Status(string? id) => id is null ? TaskStatus.Locked : (TaskStatus)profile.StepStatuses.GetValueOrDefault(id);
         int Variable(string id) => profile.Variables.GetValueOrDefault(id);
         string Item(string id) => profile.CompletableItems.GetValueOrDefault(id) ??
             (profile.InventoryItemTpls.Contains(id) ? "InInventory" : "Missing");
-        var choice = Status("679cdee4ce3a208fee0ad657") == 4 ? "GaveToPrapor" :
-            Variable("68d82af444abe9f4e6f8fbaf") >= 1 || Status("68cd7d6d9510d63fdb05a76a") == 4 ? "KeptForSelf" : "Undecided";
+        var choice = "Undecided";
+        if (Status(StorylineIds.GiveCaseToPrapor) == TaskStatus.Success)
+        {
+            choice = "GaveToPrapor";
+        }
+        else if (Variable(StorylineIds.KeptCaseVariable) >= 1 || Status(StorylineIds.KeepCase) == TaskStatus.Success)
+        {
+            choice = "KeptForSelf";
+        }
+
         var catalog = index.EvidenceCatalog;
         var ids = StringComparer.OrdinalIgnoreCase;
         var seen = new HashSet<string>(ids);
-        var major = catalog.MajorItems.Where(x => seen.Add(x.VariableId)).ToArray();
-        var minor = catalog.MinorItems.Where(x => seen.Add(x.VariableId)).ToArray();
+        var major = catalog.MajorItems.Where(piece => seen.Add(piece.VariableId)).ToArray();
+        var minor = catalog.MinorItems.Where(piece => seen.Add(piece.VariableId)).ToArray();
         var items = major.Concat(minor).ToArray();
-        var evidence = items.ToDictionary(x => x.VariableId, x => Variable(x.VariableId) >= 1 ? "Delivered" :
-            Item(x.ItemTpl) == "Completed" ? "ReadyToDeliver" : HasExclusiveSource(x) && Status(x.SourceStepId) == 5 ? "Lost" :
-            Item(x.ItemTpl) == "InInventory" ? "NeedsInteract" : "Missing", ids);
-        var tapes = index.Tapes.DistinctBy(t => t.TapeId, ids).ToDictionary(t => t.TapeId, t => items.Any(x => ids.Equals(x.ItemTpl, t.TapeId) && Variable(x.VariableId) >= 1)
-            ? "Delivered" : Item(t.TapeId) == "Completed" ? "Listened" : Item(t.TapeId), ids);
-        int Delivered(StoryEvidenceItemDto x) => evidence[x.VariableId] == "Delivered" ? 1 : 0;
-        var lost = major.Count(x => evidence[x.VariableId] == "Lost");
+        string EvidenceState(StoryEvidenceItemDto piece)
+        {
+            if (Variable(piece.VariableId) >= 1) return "Delivered";
+            var state = Item(piece.ItemTpl);
+            if (state == "Completed") return "ReadyToDeliver";
+            if (HasExclusiveSource(piece) && Status(piece.SourceStepId) == TaskStatus.Fail) return "Lost";
+            return state == "InInventory" ? "NeedsInteract" : "Missing";
+        }
+
+        var evidence = items.ToDictionary(piece => piece.VariableId, EvidenceState, ids);
+        bool Delivered(StoryEvidenceItemDto piece) => evidence[piece.VariableId] == "Delivered";
+        var deliveredTemplates = items.Where(Delivered).Select(piece => piece.ItemTpl).ToHashSet(ids);
+        string TapeState(StoryTapeDto tape)
+        {
+            if (deliveredTemplates.Contains(tape.TapeId)) return "Delivered";
+            var state = Item(tape.TapeId);
+            return state == "Completed" ? "Listened" : state;
+        }
+
+        var tapes = index.Tapes.DistinctBy(tape => tape.TapeId, ids).ToDictionary(tape => tape.TapeId, TapeState, ids);
+        var lost = major.Count(piece => evidence[piece.VariableId] == "Lost");
         var margin = major.Length - lost - catalog.MajorRequiredCount;
-        var fork = Variable("68dc255a8d8c1b4d15d35d83");
-        var route = fork == 3 ? Survivor : Variable("690e6ae5b52cfb6764b616eb") >= 1 ? Fallen :
-            Variable("68e7e8eb34adb6ab4b111312") == 4 || Variable("69202c395daf7b6fe481c559") >= 1 ? Debtor : null;
-        var conflict = profile.SideTaskStatuses.GetValueOrDefault(SkierTask) == 4 ||
-            Status("68e9156369a053d132045c56") == 5 || Status("67bdf2cecf0cc29475092199") == 5;
+        var fork = Variable(StorylineIds.KermanChoice);
+        string? route = null;
+        if (fork == CommitToSurvivor) route = Survivor;
+        else if (Variable(StorylineIds.FallenVariable) >= 1) route = Fallen;
+        else if (Variable(StorylineIds.DebtorChoice) == CommitToDebtor || Variable(StorylineIds.DebtorVariable) >= 1) route = Debtor;
+
+        var conflict = (TaskStatus)profile.SideTaskStatuses.GetValueOrDefault(SkierTask) == TaskStatus.Success ||
+            Status(StorylineIds.DriverReputation) == TaskStatus.Fail || Status(StorylineIds.FenceReputation) == TaskStatus.Fail;
         StoryEndingLiveStatusDto EvaluateEnding(StoryEndingDto ending)
         {
             var id = ending.EndingId;
             var reasons = new List<string>();
-            var achieved = profile.AchievedEndingIds.Contains(id) || profile.AchievedEndingIds.Contains(ending.SystemName) || Status(ending.FinaleStepId) == 4;
+            var achieved = profile.AchievedEndingIds.Contains(id) || profile.AchievedEndingIds.Contains(ending.SystemName) || Status(ending.FinaleStepId) == TaskStatus.Success;
             var locked = route != null && route != id;
             if (locked) reasons.Add("Your decision with Mr. Kerman committed you to another ending.");
             if (id == Savior)
@@ -70,54 +107,91 @@ public static class StoryEndingViabilityEvaluator
                 if (margin < 0) reasons.Add("Too few major pieces of evidence remain.");
                 if (margin == 0) reasons.Add("No spare major evidence remains. Deliver every remaining piece.");
             }
-            var state = achieved ? "Achieved" : locked ? "LockedOut" : id == Savior && margin == 0 ? "AtRisk" :
-                route == id || Status(ending.FinaleStepId) is 2 or 3 || (id == Savior && fork == 2) ? "ActiveRoute" : "Achievable";
-            long? cost = id != Survivor || choice == "Undecided" ? null : choice == "GaveToPrapor" ? 300_000_000 : 500_000_000;
-            return new(id, ending.SystemName, state, achieved ? [] : reasons, cost, id == Savior ? margin : null);
+            var state = "Achievable";
+            if (achieved) state = "Achieved";
+            else if (locked) state = "LockedOut";
+            else if (id == Savior && margin == 0) state = "AtRisk";
+            else if (route == id || IsActive(Status(ending.FinaleStepId)) || (id == Savior && fork == PursueSavior))
+            {
+                state = "ActiveRoute";
+            }
+
+            long? cost = (id, choice) switch
+            {
+                (Survivor, "GaveToPrapor") => PraporBuyout,
+                (Survivor, "KeptForSelf") => KeptCaseBuyout,
+                _ => null
+            };
+            return new StoryEndingLiveStatusDto(
+                EndingId: id,
+                SystemName: ending.SystemName,
+                State: state,
+                Reasons: achieved ? [] : reasons,
+                EstimatedRoubleCost: cost,
+                MajorEvidenceMargin: id == Savior ? margin : null);
         }
+
         var endings = index.Endings.Select(EvaluateEnding).ToArray();
-        return new(choice, endings, evidence, tapes, Hazards(index, profile, endings, choice), major.Sum(Delivered), lost, minor.Sum(Delivered));
+        return new StoryEvaluation(
+            ArmoredCaseChoice: choice, EndingStates: endings, EvidenceStates: evidence, TapeStates: tapes,
+            ActiveHazards: Hazards(index, profile, endings, choice), MajorEvidenceDelivered: major.Count(Delivered),
+            MajorEvidenceLost: lost, MinorEvidenceDelivered: minor.Count(Delivered));
     }
+
+    private static bool IsActive(TaskStatus status) => status is TaskStatus.Started or TaskStatus.AvailableForFinish;
+    private static bool IsFinished(TaskStatus status) => status is TaskStatus.Success or TaskStatus.Fail;
 
     private static List<StoryActiveHazardDto> Hazards(StoryIndexResponseDto index, StoryProfileSnapshot profile,
         StoryEndingLiveStatusDto[] endings, string choice)
     {
-        int Status(string id) => profile.StepStatuses.GetValueOrDefault(id);
-        bool Active(string id) => Status(id) is 2 or 3;
-        var skierStatus = profile.SideTaskStatuses.GetValueOrDefault(SkierTask);
+        TaskStatus Status(string id) => (TaskStatus)profile.StepStatuses.GetValueOrDefault(id);
+        TaskStatus SideStatus(string id) => (TaskStatus)profile.SideTaskStatuses.GetValueOrDefault(id);
+        bool Active(string id) => IsActive(Status(id));
+        var skierStatus = SideStatus(SkierTask);
         var results = new List<StoryActiveHazardDto>();
-        foreach (var a in index.Advisories)
+        foreach (var advisory in index.Advisories)
         {
-            var chapter = index.Chapters.FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(x.ChapterId, a.ChapterId));
-            var open = chapter != null && Status(chapter.ChapterId) is not (4 or 5) &&
-                (Active(chapter.ChapterId) || chapter.Steps.Any(x => Active(x.StepId)));
-            var step = a.StepIds.FirstOrDefault(Active);
-            var side = a.AdvisoryId switch
+            var chapter = index.Chapters.FirstOrDefault(candidate => StringComparer.OrdinalIgnoreCase.Equals(candidate.ChapterId, advisory.ChapterId));
+            var open = chapter != null && !IsFinished(Status(chapter.ChapterId)) &&
+                (Active(chapter.ChapterId) || chapter.Steps.Any(candidate => Active(candidate.StepId)));
+            var step = advisory.StepIds.FirstOrDefault(Active);
+            var side = advisory.AdvisoryId switch
             {
                 "skier" => SkierTask,
-                "hangover" => "69c2a2d004de49c8f0055a3d",
+                "hangover" => StorylineIds.Hangover,
                 "trust" or "batya-trust" => TrustTasks
-                    .FirstOrDefault(id => profile.SideTaskStatuses.GetValueOrDefault(id) is 2 or 3),
+                    .FirstOrDefault(id => IsActive(SideStatus(id))),
                 _ => null
             };
-            var show = a.AdvisoryId switch
+            var show = advisory.AdvisoryId switch
             {
-                "arrs" => open && Status("6914d59b1bd36f988e0d95bc") != 4 && Status("68588ee109509e9fa1045b38") is not (4 or 5),
-                "batya" => open && Status("68caba4119f13a8d1b0ad3ac") != 4 && a.StepIds.Take(2).Any(x => Status(x) is not (4 or 5)),
-                "skier" => skierStatus is not (4 or 5) && (skierStatus is 1 or 2 or 3 || Active("68da33fe00868edcb6025ac4")) &&
-                    Status("68e9156369a053d132045c56") != 4 && endings.Any(x => x.EndingId == Savior && x.State is not ("LockedOut" or "Achieved")),
-                "labyrinth" => open && Status("68e3a3e51edf1ca810009a99") != 4,
+                "arrs" => open && Status(StorylineIds.ArrsFlashDrive) != TaskStatus.Success && !IsFinished(Status(StorylineIds.ArrsSpecifications)),
+                "batya" => open && Status(StorylineIds.BatyaReport) != TaskStatus.Success && advisory.StepIds.Take(2).Any(stepId => !IsFinished(Status(stepId))),
+                "skier" => !IsFinished(skierStatus) && (skierStatus == TaskStatus.AvailableForStart || IsActive(skierStatus) || Active(StorylineIds.TicketChapter)) &&
+                    Status(StorylineIds.DriverReputation) != TaskStatus.Success && endings.Any(ending => ending.EndingId == Savior && ending.State is not ("LockedOut" or "Achieved")),
+                "labyrinth" => open && Status(StorylineIds.LabyrinthReport) != TaskStatus.Success,
                 "read" => profile.CompletableItems.Values.Contains("InInventory"),
                 "case" => step != null && choice == "Undecided",
-                "rfid" => a.StepIds.Count > 0 && Active(a.StepIds[0]),
-                "hangover" => step != null && profile.SideTaskStatuses.GetValueOrDefault(side!) is not (4 or 5),
+                "rfid" => advisory.StepIds.Count > 0 && Active(advisory.StepIds[0]),
+                "hangover" => step != null && !IsFinished(SideStatus(side!)),
                 "trust" or "batya-trust" => open && side != null,
-                "blue" => step != null && !a.StepIds.Any(x => Status(x) == 4),
-                "reserve" => a.StepIds.Count > 0 && step != null && Status(a.StepIds[0]) != 4 && a.StepIds.Skip(1).Any(x => Status(x) is not (4 or 5)),
-                "streak" or "interchange" or "shoreline" or "loot" => step != null && Status(step) == 2,
+                "blue" => step != null && !advisory.StepIds.Any(stepId => Status(stepId) == TaskStatus.Success),
+                "reserve" => advisory.StepIds.Count > 0 && step != null && Status(advisory.StepIds[0]) != TaskStatus.Success && advisory.StepIds.Skip(1).Any(stepId => !IsFinished(Status(stepId))),
+                "streak" or "interchange" or "shoreline" or "loot" => step != null && Status(step) == TaskStatus.Started,
                 _ => step != null
             };
-            if (show) results.Add(new(a.AdvisoryId, a.Severity, a.Category, a.ChapterId, chapter?.Name ?? "General", step, a.MapId, side, a.Title, a.Message));
+            if (!show) continue;
+            results.Add(new StoryActiveHazardDto(
+                HazardId: advisory.AdvisoryId,
+                Severity: advisory.Severity,
+                Category: advisory.Category,
+                ChapterId: advisory.ChapterId,
+                ChapterName: chapter?.Name ?? "General",
+                StepId: step,
+                MapId: advisory.MapId,
+                RelatedSideTaskId: side,
+                Title: advisory.Title,
+                Message: advisory.Message));
         }
         return results;
     }

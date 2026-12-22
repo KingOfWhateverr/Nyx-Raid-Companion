@@ -13,6 +13,7 @@ internal sealed class TaskDefinitionProjector
         _owner = owner;
     }
 
+    // Hidden tasks still appear if named and assigned to a regular trader.
     internal static bool IsSideTask(bool story, bool hidden, string? traderId, string? englishName, bool withheld)
         => !story && !withheld && (!hidden || (!TraderIdentityRegistry.IsStoryOnlyNpc(traderId)
             && !string.IsNullOrWhiteSpace(englishName)));

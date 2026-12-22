@@ -730,23 +730,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         long eur = 0;
         foreach (var item in inventory.Items)
         {
-            if (inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
+            var isRub = string.Equals(item.TemplateId, RubTemplateId, StringComparison.OrdinalIgnoreCase);
+            var isUsd = string.Equals(item.TemplateId, UsdTemplateId, StringComparison.OrdinalIgnoreCase);
+            var isEur = string.Equals(item.TemplateId, EurTemplateId, StringComparison.OrdinalIgnoreCase);
+            if ((!isRub && !isUsd && !isEur) || inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
             {
                 continue;
             }
 
-            if (string.Equals(item.TemplateId, RubTemplateId, StringComparison.OrdinalIgnoreCase))
-            {
-                rub += item.StackCount;
-            }
-            else if (string.Equals(item.TemplateId, UsdTemplateId, StringComparison.OrdinalIgnoreCase))
-            {
-                usd += item.StackCount;
-            }
-            else if (string.Equals(item.TemplateId, EurTemplateId, StringComparison.OrdinalIgnoreCase))
-            {
-                eur += item.StackCount;
-            }
+            if (isRub) rub += item.StackCount;
+            else if (isUsd) usd += item.StackCount;
+            else eur += item.StackCount;
         }
 
         return new CashBalancesDto(rub, usd, eur);

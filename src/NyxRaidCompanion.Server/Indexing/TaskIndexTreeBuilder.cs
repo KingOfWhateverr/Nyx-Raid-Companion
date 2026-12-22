@@ -8,12 +8,14 @@ using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.DI.Annotations;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Indexing;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskIndexTreeBuilder
 {
+    private const int CyclicDepthSentinel = 9999;
     private const string CurrentTreeApiVersion = RaidBoardVersions.ApiVersion;
 
     private readonly Story.StoryIndexProvider? _story;
@@ -162,7 +164,7 @@ public sealed class TaskIndexTreeBuilder
 
             if (!visiting.Add(taskId))
             {
-                return depthByTaskId[taskId] = 9999;
+                return depthByTaskId[taskId] = CyclicDepthSentinel;
             }
 
             var prereqs = prereqIdsByTaskId.TryGetValue(taskId, out var list) ? list : null;
@@ -197,6 +199,7 @@ public sealed class TaskIndexTreeBuilder
                     .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
                     .ToDictionary(q => q.TaskId, q => q, StringComparer.OrdinalIgnoreCase);
 
+                // Kahn’s sort emits ready tasks in priority order. Append cyclic leftovers deterministically.
                 var indegree = traderTasks.ToDictionary(q => q.TaskId, _ => 0, StringComparer.OrdinalIgnoreCase);
                 var outgoing = traderTasks.ToDictionary(q => q.TaskId, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
 
@@ -220,7 +223,7 @@ public sealed class TaskIndexTreeBuilder
                     }
                 }
 
-                int GlobalDepth(TaskIndexTaskDto q) => depthByTaskId.TryGetValue(q.TaskId, out var d) ? d : 9999;
+                int GlobalDepth(TaskIndexTaskDto q) => depthByTaskId.TryGetValue(q.TaskId, out var d) ? d : CyclicDepthSentinel;
 
                 int CompareReady(TaskIndexTaskDto a, TaskIndexTaskDto b)
                 {
@@ -605,37 +608,37 @@ public sealed class TaskIndexTreeBuilder
             return "Unknown";
         }
 
-        var has2 = statuses.Contains(2);
-        var has3 = statuses.Contains(3);
-        var has4 = statuses.Contains(4);
-        var has5 = statuses.Contains(5);
+        var hasStarted = statuses.Contains((int)TaskStatus.Started);
+        var hasAvailableForFinish = statuses.Contains((int)TaskStatus.AvailableForFinish);
+        var hasSuccess = statuses.Contains((int)TaskStatus.Success);
+        var hasFail = statuses.Contains((int)TaskStatus.Fail);
 
-        if ((has2 || has3) && has4 && has5)
+        if ((hasStarted || hasAvailableForFinish) && hasSuccess && hasFail)
         {
             return "OnAcceptCompleteOrFail";
         }
 
-        if ((has2 || has3) && has4)
+        if ((hasStarted || hasAvailableForFinish) && hasSuccess)
         {
             return "OnAcceptOrComplete";
         }
 
-        if (has4 && has5)
+        if (hasSuccess && hasFail)
         {
             return "OnCompleteOrFail";
         }
 
-        if (has4)
+        if (hasSuccess)
         {
             return "OnComplete";
         }
 
-        if (has5)
+        if (hasFail)
         {
             return "OnFail";
         }
 
-        if (has2 || has3)
+        if (hasStarted || hasAvailableForFinish)
         {
             return "OnAccept";
         }

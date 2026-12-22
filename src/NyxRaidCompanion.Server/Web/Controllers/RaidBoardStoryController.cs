@@ -9,7 +9,7 @@ namespace NyxRaidCompanion.Server.Web.Controllers;
 public sealed class RaidBoardStoryController(ISptLogger<NyxRaidCompanionMod> logger) : ControllerBase
 {
     [HttpGet("api/story/index")]
-    public Task GetIndexAsync() => RaidBoardStoryEndpoints.HandleAsync(HttpContext, logger, false);
+    public Task GetIndexAsync() => RaidBoardStoryEndpoints.HandleIndexAsync(HttpContext, logger);
     [HttpGet("api/story/status")]
-    public Task GetStatusAsync() => RaidBoardStoryEndpoints.HandleAsync(HttpContext, logger, true);
+    public Task GetStatusAsync() => RaidBoardStoryEndpoints.HandleStatusAsync(HttpContext, logger);
 }

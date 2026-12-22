@@ -20,6 +20,7 @@ public sealed class StoryIndexProvider(TemplateTable templates, JsonUtil json, S
     {
         lock (_sync)
         {
+            // Table references and counts detect replacements and size changes without hashing every row.
             var signature = HashCode.Combine(
                 HashCode.Combine(templates.Quests, templates.Quests?.Count, templates.MainQuests, templates.MainQuests?.Chapters?.Count()),
                 HashCode.Combine(templates.Dialogue, templates.Dialogue?.Elements?.Count, templates.VariableGroups, templates.VariableGroups?.Count),
@@ -52,6 +53,8 @@ public sealed class StoryIndexProvider(TemplateTable templates, JsonUtil json, S
 internal sealed record StoryData(Dictionary<string, JsonElement> Tasks, JsonElement Main, JsonElement Dialogue, JsonElement[] Groups,
  JsonElement Variables, JsonElement[] Tapes, JsonElement Endings, JsonElement[] Notes)
 {
+    // Clone only chapters, referenced steps and prerequisites, plus LocationUnlock tasks
+    // so side-task map links survive without serializing the entire quest database.
     internal static StoryData Read(TemplateTable table, JsonUtil json)
     {
         JsonElement ConvertNode(object? node)

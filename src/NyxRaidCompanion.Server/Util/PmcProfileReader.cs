@@ -44,7 +44,102 @@ internal sealed record ParsedPmcInventory(
     internal string? SortingTableRootId { get; init; }
     internal IReadOnlySet<string>? HideoutStashRootIds { get; init; }
 
+    private const int SpendableAncestorLimit = 64;
+    private readonly Dictionary<ParsedInventoryItem, (InventoryLocation Location, bool Spendable)> _locations =
+        new(ReferenceEqualityComparer.Instance);
+
+    private bool HasStash => StashRootId != null || SortingTableRootId != null;
+    private bool IsStash(string id) => Matches(id, StashRootId) || Matches(id, SortingTableRootId);
+    private bool IsRoot(string id) => IsStash(id) || Matches(id, EquipmentRootId) || IsExcluded(id);
+
+    internal void IndexLocations()
+    {
+        _locations.EnsureCapacity(Items.Count);
+        var pending = new Queue<(string Id, InventoryLocation Location, int? Depth)>();
+        var disconnected = HasRootMetadata ? InventoryLocation.Excluded : InventoryLocation.Stash;
+
+        // Root IDs can exist without a corresponding container row. Nested roots restart classification.
+        foreach (var id in ChildrenByParentId.Keys)
+        {
+            if (IsRoot(id))
+            {
+                var location = InventoryLocation.Excluded;
+                if (!IsExcluded(id))
+                {
+                    location = Matches(id, EquipmentRootId) ? InventoryLocation.Carried : InventoryLocation.Stash;
+                }
+                pending.Enqueue((id, location, 0));
+            }
+            else if (!ItemsById.ContainsKey(id))
+            {
+                pending.Enqueue((id, disconnected, null));
+            }
+        }
+
+        foreach (var item in Items)
+        {
+            if (item.ParentId == null)
+            {
+                Record(item, disconnected, null);
+            }
+        }
+
+        while (pending.TryDequeue(out var parent))
+        {
+            foreach (var child in ChildrenByParentId[parent.Id])
+            {
+                var location = parent.Location;
+                if (location == InventoryLocation.Carried && Matches(parent.Id, EquipmentRootId)
+                    && Matches(child.SlotId, "SecuredContainer"))
+                {
+                    location = InventoryLocation.SecuredContainer;
+                }
+                Record(child, location, parent.Depth + 1);
+            }
+        }
+
+        // Only disconnected cycles and their descendants remain.
+        foreach (var item in Items)
+        {
+            _locations.TryAdd(item, (InventoryLocation.Excluded, !HasStash && !IsRoot(item.Id)));
+        }
+
+        void Record(ParsedInventoryItem item, InventoryLocation location, int? depth)
+        {
+            if (IsExcluded(item.Id)) location = InventoryLocation.Excluded;
+            // With no stash roots, only an excluded ancestor within the search limit blocks spending.
+            var nearRoot = depth is <= SpendableAncestorLimit;
+            var spendable = HasStash
+                ? nearRoot && location == InventoryLocation.Stash
+                : !nearRoot || location == InventoryLocation.Stash;
+            var root = IsRoot(item.Id);
+            _locations.Add(item, (location, !root && spendable));
+            if (!root && ChildrenByParentId.ContainsKey(item.Id)
+                && ReferenceEquals(ItemsById[item.Id], item))
+            {
+                pending.Enqueue((item.Id, location, depth));
+            }
+        }
+    }
+
+    internal bool IsWithinSpendableScope(ParsedInventoryItem item)
+    {
+        if (_locations.TryGetValue(item, out var result)) return result.Spendable;
+        if (IsRoot(item.Id)) return false;
+        var parent = item.ParentId;
+        for (var depth = 0; depth < SpendableAncestorLimit && parent != null; depth++)
+        {
+            if (IsExcluded(parent) || Matches(parent, EquipmentRootId)) return false;
+            if (IsStash(parent)) return true;
+            parent = ItemsById.GetValueOrDefault(parent)?.ParentId;
+        }
+        return !HasStash;
+    }
+
     internal InventoryLocation GetGeneralLocation(ParsedInventoryItem item)
+        => _locations.TryGetValue(item, out var result) ? result.Location : ResolveLocation(item);
+
+    private InventoryLocation ResolveLocation(ParsedInventoryItem item)
     {
         if (IsExcluded(item.Id) || (item.ParentId is { } directParent && IsExcluded(directParent)))
         {
@@ -220,7 +315,7 @@ internal static class PmcProfileReader
         var stashRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "Stash"));
         var sortingTableRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "SortingTable"));
 
-        return new ParsedPmcInventory(
+        var parsed = new ParsedPmcInventory(
             equipmentRootId,
             taskRaidRootId,
             taskStashRootId,
@@ -231,6 +326,8 @@ internal static class PmcProfileReader
             SortingTableRootId = sortingTableRootId,
             HideoutStashRootIds = hideoutStashRoots
         };
+        parsed.IndexLocations();
+        return parsed;
     }
 
     private static string? NormalizeToken(string? value)

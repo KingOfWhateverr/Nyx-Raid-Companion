@@ -5,20 +5,24 @@ namespace NyxRaidCompanion.Server.Web.Endpoints;
 
 internal static class RaidBoardStoryEndpoints
 {
-    internal static async Task HandleAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger, bool status)
+    internal static Task HandleIndexAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+        => WriteAsync(context, logger, () => context.RequestServices.GetRequiredService<StoryIndexProvider>().Get());
+
+    internal static Task HandleStatusAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+        => WriteAsync(context, logger, () =>
+        {
+            var services = context.RequestServices;
+            var selected = services.GetRequiredService<SelectedPmcProfileResolver>().Resolve(context.Request.Query["profileId"].FirstOrDefault());
+            var snapshot = services.GetRequiredService<ProfileStoryStatusSnapshotProvider>().Get(new(selected));
+            return ProfileStoryStatusSnapshotProvider.Response(snapshot, context.Request.Query["knownStoryStatusVersion"].FirstOrDefault());
+        });
+
+    private static async Task WriteAsync<T>(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger, Func<T> response)
     {
         context.Response.Headers.CacheControl = "no-store";
         try
         {
-            var services = context.RequestServices;
-            if (!status)
-            {
-                await context.Response.WriteAsJsonAsync(services.GetRequiredService<StoryIndexProvider>().Get());
-                return;
-            }
-            var selected = services.GetRequiredService<SelectedPmcProfileResolver>().Resolve(context.Request.Query["profileId"].FirstOrDefault());
-            var snapshot = services.GetRequiredService<ProfileStoryStatusSnapshotProvider>().Get(new(selected));
-            await context.Response.WriteAsJsonAsync(ProfileStoryStatusSnapshotProvider.Response(snapshot, context.Request.Query["knownStoryStatusVersion"].FirstOrDefault()));
+            await context.Response.WriteAsJsonAsync(response());
         }
         catch (Exception ex)
         {

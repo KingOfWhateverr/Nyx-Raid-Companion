@@ -135,7 +135,7 @@ public sealed class PmcLoadoutSnapshotExtractor
             .ToArray();
 
         var (taskRaidItems, taskStashItems) = ExtractTaskInventoryItems(
-            allItems,
+            childrenByParentId,
             itemsById,
             taskRaidRootId,
             taskStashRootId,
@@ -436,7 +436,8 @@ public sealed class PmcLoadoutSnapshotExtractor
         string rootId,
         Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
         Func<ParsedInventoryItem, bool> shouldVisitChild,
-        Action<ParsedInventoryItem> onDescendant)
+        Action<ParsedInventoryItem> onDescendant,
+        Dictionary<string, ParsedInventoryItem>? canonicalItems = null)
     {
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootId };
         var queue = new Queue<(string ItemId, int Depth)>();
@@ -457,6 +458,12 @@ public sealed class PmcLoadoutSnapshotExtractor
                     continue;
                 }
 
+                // Duplicate task rows still contribute, but only the first row owns descendants.
+                if (canonicalItems != null && child.Id.Length > 0 && !ReferenceEquals(canonicalItems.GetValueOrDefault(child.Id), child))
+                {
+                    onDescendant(child);
+                    continue;
+                }
                 if (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id))
                 {
                     continue;
@@ -503,7 +510,7 @@ public sealed class PmcLoadoutSnapshotExtractor
     private static (
         IReadOnlyList<TaskInventoryItemDto> TaskRaidItems,
         IReadOnlyList<TaskInventoryItemDto> TaskStashItems) ExtractTaskInventoryItems(
-        List<ParsedInventoryItem> allItems,
+        Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
         Dictionary<string, ParsedInventoryItem> itemsById,
         string? taskRaidRootId,
         string? taskStashRootId,
@@ -517,64 +524,27 @@ public sealed class PmcLoadoutSnapshotExtractor
         var taskRaidItems = new List<TaskInventoryItemDto>();
         var taskStashItems = new List<TaskInventoryItemDto>();
 
-        foreach (var entry in allItems)
+        Collect(taskRaidRootId, taskRaidItems);
+        if (!string.Equals(taskRaidRootId, taskStashRootId, StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrEmpty(entry.TemplateId))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(taskRaidRootId)
-                && string.Equals(entry.Id, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(taskStashRootId)
-                && string.Equals(entry.Id, taskStashRootId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!string.IsNullOrEmpty(entry.Id))
-            {
-                visited.Add(entry.Id);
-            }
-
-            var currentParentId = entry.ParentId;
-            for (var depth = 0; depth < MaxTraversalDepth && !string.IsNullOrEmpty(currentParentId); depth++)
-            {
-                if (!string.IsNullOrEmpty(taskRaidRootId)
-                    && string.Equals(currentParentId, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
-                {
-                    taskRaidItems.Add(new TaskInventoryItemDto(
-                        entry.Id,
-                        entry.TemplateId,
-                        ResolveLabel(entry.TemplateId, displayNameResolver)));
-                    break;
-                }
-
-                if (!string.IsNullOrEmpty(taskStashRootId)
-                    && string.Equals(currentParentId, taskStashRootId, StringComparison.OrdinalIgnoreCase))
-                {
-                    taskStashItems.Add(new TaskInventoryItemDto(
-                        entry.Id,
-                        entry.TemplateId,
-                        ResolveLabel(entry.TemplateId, displayNameResolver)));
-                    break;
-                }
-
-                if (!visited.Add(currentParentId) || !itemsById.TryGetValue(currentParentId, out var parentEntry))
-                {
-                    break;
-                }
-
-                currentParentId = parentEntry.ParentId;
-            }
+            Collect(taskStashRootId, taskStashItems);
         }
-
         return (SortTaskInventoryItems(taskRaidItems), SortTaskInventoryItems(taskStashItems));
+
+        void Collect(string? root, List<TaskInventoryItemDto> output)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            TraverseDescendants(root, childrenByParentId,
+                child => !string.Equals(child.Id, taskRaidRootId, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(child.Id, taskStashRootId, StringComparison.OrdinalIgnoreCase),
+                child =>
+                {
+                    if (child.TemplateId.Length > 0)
+                    {
+                        output.Add(new(child.Id, child.TemplateId, ResolveLabel(child.TemplateId, displayNameResolver)));
+                    }
+                }, itemsById);
+        }
     }
 
     private static IReadOnlyList<TaskInventoryItemDto> SortTaskInventoryItems(List<TaskInventoryItemDto> items)

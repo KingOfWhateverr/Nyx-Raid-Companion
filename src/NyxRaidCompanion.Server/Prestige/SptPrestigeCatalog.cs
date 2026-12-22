@@ -14,6 +14,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Prestige;
 
@@ -26,6 +27,8 @@ public sealed class SptPrestigeCatalog(
     SkillDisplayNameResolver? skillDisplayNames = null,
     TaskIndexRewardExtractor? rewardExtractor = null)
 {
+    private const string RoublesTemplateId = "5449016a4bdc2d6f028b456f";
+
     internal ProfilePrestigeSummaryDto? Build(
         SelectedPmcProfileResult profile, PmcLiveConditionState state, int level, SptDisplayNameResolver? names)
     {
@@ -35,19 +38,19 @@ public sealed class SptPrestigeCatalog(
         }
 
         // SPT stores tiers in unlock order with no explicit level field.
-        var summaries = tiers.Select((tier, i) => new PrestigeTierSummaryDto(
-            i + 1, tier.Id, $"Prestige {i + 1}", icons?.GetIconAssetUrl(tier.Id),
-            tier.Conditions?.Count(c => c is not null) ?? 0,
-            tier.Rewards?.Where(r => r?.Type is not (null or RewardType.Stub))
-                .Select(r => RewardSummary(r, names)).ToArray())).ToArray();
+        var summaries = tiers.Select((tier, index) => new PrestigeTierSummaryDto(
+            index + 1, tier.Id, $"Prestige {index + 1}", icons?.GetIconAssetUrl(tier.Id),
+            tier.Conditions?.Count(condition => condition is not null) ?? 0,
+            tier.Rewards?.Where(reward => reward?.Type is not (null or RewardType.Stub))
+                .Select(reward => RewardSummary(reward, names)).ToArray())).ToArray();
         var current = level > 0 && level <= tiers.Count ? summaries[level - 1] : null;
         PrestigeTierDto? next = null;
         if (level >= 0 && level < tiers.Count && tiers[level] is { Id: { } id } tier)
         {
-            var conditions = (tier.Conditions ?? []).Where(c => c is not null)
-                .Select(c => Evaluate(c, profile, state, names)).ToArray();
+            var conditions = (tier.Conditions ?? []).Where(condition => condition is not null)
+                .Select(condition => Evaluate(condition, profile, state, names)).ToArray();
             next = new PrestigeTierDto(level + 1, id, summaries[level].Title, summaries[level].IconUrl,
-                conditions, conditions.Count(c => c.IsMet), conditions.Length, summaries[level].Rewards);
+                conditions, conditions.Count(condition => condition.IsMet), conditions.Length, summaries[level].Rewards);
         }
 
         return new ProfilePrestigeSummaryDto(level, current?.IconUrl, next, tiers.Count, summaries);
@@ -134,10 +137,12 @@ public sealed class SptPrestigeCatalog(
                         count += metadata.PriceRub * entry.StackCount;
                     }
                 }
-                else if (kind == "Roubles" ? entry.TemplateId == "5449016a4bdc2d6f028b456f"
-                    : targets.Contains(entry.TemplateId, StringComparer.OrdinalIgnoreCase))
+                else
                 {
-                    count += entry.StackCount;
+                    var matches = kind == "Roubles"
+                        ? entry.TemplateId == RoublesTemplateId
+                        : targets.Contains(entry.TemplateId, StringComparer.OrdinalIgnoreCase);
+                    if (matches) count += entry.StackCount;
                 }
             }
 
@@ -146,7 +151,7 @@ public sealed class SptPrestigeCatalog(
         else
         {
             result = state.Evaluate(kind, new TaskLiveConditionDto(target, required, condition.CompareMethod,
-                condition.Status?.Select(status => (int)status).ToArray() ?? [4]));
+                condition.Status?.Select(status => (int)status).ToArray() ?? [(int)TaskStatus.Success]));
         }
 
         return new PrestigeConditionProgressDto(id, label, result?.Current ?? 0, result?.Target ?? required,

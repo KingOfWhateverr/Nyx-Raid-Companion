@@ -4,11 +4,14 @@ using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Story;
+using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Story;
 
@@ -18,65 +21,119 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
     internal StoryStatusResponseDto Get(SelectedPmcProfileResult selected)
     {
         var index = provider.Get();
-        return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected), x => x.StoryIndexVersion == index.StoryIndexVersion);
+        return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected), entry => entry.StoryIndexVersion == index.StoryIndexVersion);
     }
-    internal static object Response(StoryStatusResponseDto dto, string? known) =>
-    string.Equals(dto.StoryStatusVersion, known, StringComparison.OrdinalIgnoreCase) ?
-    new StoryStatusUnchangedResponseDto(dto.ApiVersion, dto.StoryIndexVersion, dto.StoryStatusVersion, dto.ProfileId, true) : dto;
+
+    internal static object Response(StoryStatusResponseDto dto, string? known)
+    {
+        if (!string.Equals(dto.StoryStatusVersion, known, StringComparison.OrdinalIgnoreCase)) return dto;
+        return new StoryStatusUnchangedResponseDto(
+            ApiVersion: dto.ApiVersion,
+            StoryIndexVersion: dto.StoryIndexVersion,
+            StoryStatusVersion: dto.StoryStatusVersion,
+            ProfileId: dto.ProfileId,
+            Unchanged: true);
+    }
 
     internal static StoryStatusResponseDto Build(StoryIndexResponseDto index, SelectedPmcProfileResult selected)
     {
         var ids = StringComparer.OrdinalIgnoreCase;
         var pmc = selected.PmcData as PmcData;
-        var tasks = (pmc?.Quests ?? []).GroupBy(t => t.QId.ToString(), ids).ToDictionary(g => g.Key, g => g.Last(), ids);
-        var status = tasks.ToDictionary(x => x.Key, x => (int)x.Value.Status, ids);
-        var variables = (pmc?.Variables ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value, ids);
+        var tasks = (pmc?.Quests ?? []).GroupBy(task => task.QId.ToString(), ids).ToDictionary(group => group.Key, group => group.Last(), ids);
+        var status = tasks.ToDictionary(entry => entry.Key, entry => (int)entry.Value.Status, ids);
+        var variables = (pmc?.Variables ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value, ids);
         var inventory = selected.GetInventory();
-        var owned = inventory.Items.Where(i => inventory.GetGeneralLocation(i) != InventoryLocation.Excluded).Select(i => i.TemplateId).ToHashSet(ids);
-        var steps = index.Chapters.SelectMany(c => c.Steps).DistinctBy(s => s.StepId, ids).ToArray();
-        var complete = (pmc?.CompletableItems ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value ? "Completed" : "InInventory", ids);
-        foreach (var id in steps.SelectMany(s => s.Objectives).Where(o => o.IsCompletableItem).Select(o => o.TargetId)
-        .Concat(index.Tapes.Select(t => t.TapeId)).Concat(index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems).Select(i => i.ItemTpl)))
-            if (!string.IsNullOrEmpty(id)) complete.TryAdd(id, owned.Contains(id) ? "InInventory" : "Missing");
-        double Standing(string id) => pmc?.TradersInfo?.FirstOrDefault(x => ids.Equals(x.Key.ToString(), id)).Value?.Standing ?? 0;
-        var level = pmc?.Hideout?.Areas?.FirstOrDefault(a => (int)a.Type == 11)?.Level ?? 0;
-        var profile = new StoryProfileSnapshot(status, status, variables, complete, (pmc?.Ending?.Achieved ?? []).ToHashSet(ids), owned, level,
-        Standing("579dc571d53a0658a154fbec"), Standing("656f0f98d80a697f855d34b1"));
-        var evaluation = StoryEndingViabilityEvaluator.Evaluate(index, profile);
-        var counters = (pmc?.TaskConditionCounters ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value?.Value ?? 0, ids);
-        var live = steps.ToDictionary(s => s.StepId, s =>
+        var owned = inventory.Items.Where(item => inventory.GetGeneralLocation(item) != InventoryLocation.Excluded).Select(item => item.TemplateId).ToHashSet(ids);
+        var steps = index.Chapters.SelectMany(chapter => chapter.Steps).DistinctBy(step => step.StepId, ids).ToArray();
+        var complete = (pmc?.CompletableItems ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value ? "Completed" : "InInventory", ids);
+        var evidence = index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems);
+        var tracked = steps.SelectMany(step => step.Objectives)
+            .Where(objective => objective.IsCompletableItem)
+            .Select(objective => objective.TargetId)
+            .Concat(index.Tapes.Select(tape => tape.TapeId))
+            .Concat(evidence.Select(item => item.ItemTpl));
+        foreach (var id in tracked)
         {
-            var done = (tasks.GetValueOrDefault(s.StepId)?.CompletedConditions ?? []).ToHashSet(ids);
-            var progress = s.Objectives.DistinctBy(o => o.ConditionId, ids).ToDictionary(o => o.ConditionId, o =>
+            if (!string.IsNullOrEmpty(id)) complete.TryAdd(id, owned.Contains(id) ? "InInventory" : "Missing");
+        }
+
+        double Standing(string id)
+        {
+            if (id.Length != 24 || !id.All(Uri.IsHexDigit)) return 0;
+            if (pmc?.TradersInfo?.TryGetValue(id, out var trader) != true) return 0;
+            return trader?.Standing ?? 0;
+        }
+        var level = pmc?.Hideout?.Areas?.FirstOrDefault(area => area.Type == HideoutAreas.IntelligenceCenter)?.Level ?? 0;
+        var profile = new StoryProfileSnapshot(
+            StepStatuses: status, SideTaskStatuses: status, Variables: variables, CompletableItems: complete,
+            AchievedEndingIds: (pmc?.Ending?.Achieved ?? []).ToHashSet(ids), InventoryItemTpls: owned,
+            IntelCenterLevel: level, FenceStanding: Standing(TraderIdentityRegistry.Fence),
+            BtrStanding: Standing(TraderIdentityRegistry.BtrDriver));
+        var evaluation = StoryEndingViabilityEvaluator.Evaluate(index, profile);
+        var counters = (pmc?.TaskConditionCounters ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value?.Value ?? 0, ids);
+        var live = steps.ToDictionary(step => step.StepId, step =>
+        {
+            var done = (tasks.GetValueOrDefault(step.StepId)?.CompletedConditions ?? []).ToHashSet(ids);
+            var progress = step.Objectives.DistinctBy(objective => objective.ConditionId, ids).ToDictionary(objective => objective.ConditionId, objective =>
             {
-                var current = done.Contains(o.ConditionId) ? o.RequiredCount : o.ConditionType switch
+                var current = done.Contains(objective.ConditionId) ? objective.RequiredCount : objective.ConditionType switch
                 {
-                    "GlobalVariableValue" when ids.Equals(o.VariableGroupId, index.EvidenceCatalog.MajorGroupId) => evaluation.MajorEvidenceDelivered,
-                    "GlobalVariableValue" when ids.Equals(o.VariableGroupId, index.EvidenceCatalog.MinorGroupId) => evaluation.MinorEvidenceDelivered,
-                    "GlobalVariableValue" when o.TargetId != null => variables.GetValueOrDefault(o.TargetId),
-                    "TraderStanding" when o.TargetId != null => Standing(o.TargetId),
-                    "CompletableItem" when o.TargetId != null && complete.GetValueOrDefault(o.TargetId) == "Completed" => 1,
-                    _ => counters.GetValueOrDefault(o.ConditionId)
+                    "GlobalVariableValue" when ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MajorGroupId) => evaluation.MajorEvidenceDelivered,
+                    "GlobalVariableValue" when ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MinorGroupId) => evaluation.MinorEvidenceDelivered,
+                    "GlobalVariableValue" when objective.TargetId != null => variables.GetValueOrDefault(objective.TargetId),
+                    "TraderStanding" when objective.TargetId != null => Standing(objective.TargetId),
+                    "CompletableItem" when objective.TargetId != null && complete.GetValueOrDefault(objective.TargetId) == "Completed" => 1,
+                    _ => counters.GetValueOrDefault(objective.ConditionId)
                 };
-                return new StoryConditionProgressDto(current, o.RequiredCount);
+                return new StoryConditionProgressDto(
+            Current: current,
+            Target: objective.RequiredCount);
             }, ids);
-            return new StoryStepLiveStatusDto(s.StepId, status.GetValueOrDefault(s.StepId), done.Order(ids).ToArray(), progress);
+            return new StoryStepLiveStatusDto(
+            StepId: step.StepId,
+            Status: status.GetValueOrDefault(step.StepId),
+            CompletedConditionIds: done.Order(ids).ToArray(),
+            ConditionProgress: progress);
         }, ids);
-        var chapters = index.Chapters.Select(c => new StoryChapterLiveStatusDto(c.ChapterId, status.GetValueOrDefault(c.ChapterId),
-        c.Steps.Count(s => live[s.StepId].Status == 4), c.Steps.Count(s => live[s.StepId].Status is 2 or 3),
-        c.Steps.Count(s => live[s.StepId].Status == 5), c.Steps.Count)).ToArray();
+        var chapters = index.Chapters.Select(chapter => new StoryChapterLiveStatusDto(
+            ChapterId: chapter.ChapterId,
+            Status: status.GetValueOrDefault(chapter.ChapterId),
+            CompletedSteps: chapter.Steps.Count(step => live[step.StepId].Status == (int)TaskStatus.Success),
+            ActiveSteps: chapter.Steps.Count(step => live[step.StepId].Status is (int)TaskStatus.Started or (int)TaskStatus.AvailableForFinish),
+            FailedSteps: chapter.Steps.Count(step => live[step.StepId].Status == (int)TaskStatus.Fail),
+            TotalSteps: chapter.Steps.Count)).ToArray();
         var unlockedLocations = (pmc?.UnlockedLocations ?? [])
             .Select(loc => RaidBoardUiMetadataHelper.NormalizeMapBucketId(MapIdentityRegistry.TryResolveCanonicalId(loc) ?? loc))
             .OfType<string>().Distinct(ids).Order(ids)
             .ToArray();
-        var result = new StoryStatusResponseDto(index.ApiVersion, index.StoryIndexVersion, "", selected.ProfileId, false, chapters, live, variables, complete,
-        (pmc?.QuestNotes ?? []).Where(x => x.Value).Select(x => x.Key.ToString()).Distinct(ids).Order(ids).ToArray(), unlockedLocations,
-        evaluation.EndingStates, evaluation.EvidenceStates, evaluation.TapeStates, evaluation.ActiveHazards, evaluation.MajorEvidenceDelivered,
-        evaluation.MajorEvidenceLost, index.EvidenceCatalog.MajorRequiredCount, evaluation.MinorEvidenceDelivered, evaluation.ArmoredCaseChoice,
-        level, profile.FenceStanding, profile.BtrStanding);
+        var result = new StoryStatusResponseDto(
+            ApiVersion: index.ApiVersion,
+            StoryIndexVersion: index.StoryIndexVersion,
+            StoryStatusVersion: "",
+            ProfileId: selected.ProfileId,
+            Unchanged: false,
+            Chapters: chapters,
+            StepStatuses: live,
+            Variables: variables,
+            CompletableItems: complete,
+            UnlockedNoteIds: (pmc?.QuestNotes ?? []).Where(entry => entry.Value).Select(entry => entry.Key.ToString()).Distinct(ids).Order(ids).ToArray(),
+            UnlockedLocations: unlockedLocations,
+            EndingStates: evaluation.EndingStates,
+            EvidenceStates: evaluation.EvidenceStates,
+            TapeStates: evaluation.TapeStates,
+            ActiveHazards: evaluation.ActiveHazards,
+            MajorEvidenceDelivered: evaluation.MajorEvidenceDelivered,
+            MajorEvidenceLost: evaluation.MajorEvidenceLost,
+            MajorEvidenceRequired: index.EvidenceCatalog.MajorRequiredCount,
+            MinorEvidenceDelivered: evaluation.MinorEvidenceDelivered,
+            ArmoredCaseChoice: evaluation.ArmoredCaseChoice,
+            IntelCenterLevel: level,
+            FenceStanding: profile.FenceStanding,
+            BtrStanding: profile.BtrStanding);
         return result with { StoryStatusVersion = Version(result) };
     }
 
+    // Hash ordered, length-prefixed fields with SHA-256 so embedded separators and nulls stay distinct.
     private static string Version(StoryStatusResponseDto status)
     {
         var buffer = new StringBuilder();
@@ -88,13 +145,13 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         Add(status.ProfileId);
         // The index fixes chapter order, objective targets and advisory text.
         foreach (var chapter in status.Chapters) Number(chapter.Status);
-        foreach (var step in status.StepStatuses.Values.OrderBy(s => s.StepId, ids))
+        foreach (var step in status.StepStatuses.Values.OrderBy(step => step.StepId, ids))
         {
             Add(step.StepId);
             Number(step.Status);
             foreach (var id in step.CompletedConditionIds) Add(id);
             buffer.Append('|');
-            foreach (var (id, progress) in step.ConditionProgress.OrderBy(p => p.Key, ids))
+            foreach (var (id, progress) in step.ConditionProgress.OrderBy(pair => pair.Key, ids))
             {
                 Add(id);
                 Number(progress.Current);
@@ -102,11 +159,11 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
             buffer.Append('|');
         }
         buffer.Append('|');
-        foreach (var (id, value) in status.Variables.OrderBy(p => p.Key, ids)) { Add(id); Number(value); }
+        foreach (var (id, value) in status.Variables.OrderBy(pair => pair.Key, ids)) { Add(id); Number(value); }
         foreach (var states in new[] { status.CompletableItems, status.EvidenceStates, status.TapeStates })
         {
             buffer.Append('|');
-            foreach (var (id, state) in states.OrderBy(p => p.Key, ids)) { Add(id); Add(state); }
+            foreach (var (id, state) in states.OrderBy(pair => pair.Key, ids)) { Add(id); Add(state); }
         }
         buffer.Append('|');
         foreach (var id in status.UnlockedNoteIds) Add(id);

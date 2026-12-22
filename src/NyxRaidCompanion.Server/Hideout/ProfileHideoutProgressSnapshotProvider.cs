@@ -171,8 +171,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             : null;
         var (relevantIds, functionalIds) = GetRelevantTemplateIds(definitions, catalogVersion, recipes, productionCatalogVersion);
         var inventory = resolved.GetInventory();
-        var (allowedRoots, excludedRoots) = ExtractSpendableInventoryScope(inventory);
-        var (totalByTpl, firByTpl) = _fir.CountStacksByTpl(inventory, relevantIds, allowedRoots, excludedRoots);
+        var (totalByTpl, firByTpl) = _fir.CountStacksByTpl(inventory, relevantIds);
         IReadOnlyDictionary<string, int>? functionalTotalByTpl = null;
         IReadOnlyDictionary<string, int>? functionalFirByTpl = null;
         if (functionalIds.Count > 0)
@@ -180,8 +179,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             (functionalTotalByTpl, functionalFirByTpl) = CountFunctionalStacksByTpl(
                 inventory,
                 functionalIds,
-                allowedRoots,
-                excludedRoots,
                 _itemTemplateCatalog);
         }
 
@@ -1563,8 +1560,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private static (IReadOnlyDictionary<string, int> TotalByTpl, IReadOnlyDictionary<string, int> FirByTpl) CountFunctionalStacksByTpl(
         ParsedPmcInventory inventory,
         FrozenSet<string> functionalTemplateIds,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds,
         SptItemTemplateCatalog? itemTemplateCatalog)
     {
         var totalByTpl = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1577,7 +1572,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 continue;
             }
 
-            if (!IsWithinSpendableScope(item, inventory, allowedRootIds, excludedRootIds))
+            if (!inventory.IsWithinSpendableScope(item))
             {
                 continue;
             }
@@ -1598,54 +1593,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return (totalByTpl, firByTpl);
-    }
-
-    private static bool IsWithinSpendableScope(
-        ParsedInventoryItem item,
-        ParsedPmcInventory inventory,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds)
-    {
-        if (item.Id.Length > 0
-            && ((allowedRootIds is not null && allowedRootIds.Contains(item.Id))
-                || (excludedRootIds is not null && excludedRootIds.Contains(item.Id))))
-        {
-            return false;
-        }
-
-        var hasAllowedRoots = allowedRootIds is { Count: > 0 };
-        var currentParentId = item.ParentId;
-        HashSet<string>? visited = null;
-        for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(currentParentId); depth++)
-        {
-            if (excludedRootIds is not null && excludedRootIds.Contains(currentParentId))
-            {
-                return false;
-            }
-
-            if (hasAllowedRoots && allowedRootIds!.Contains(currentParentId))
-            {
-                return true;
-            }
-
-            if (!inventory.ItemsById.TryGetValue(currentParentId, out var parent))
-            {
-                break;
-            }
-
-            if (depth >= 8)
-            {
-                visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                if (!visited.Add(currentParentId))
-                {
-                    break;
-                }
-            }
-
-            currentParentId = parent.ParentId;
-        }
-
-        return !hasAllowedRoots;
     }
 
     private string ResolveTaskDisplayName(string taskId, string activeLocale, TaskTreeIndexResponseDto? tree)
@@ -1778,39 +1725,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return active ?? true;
-    }
-
-    private static (IReadOnlySet<string>? AllowedRoots, IReadOnlySet<string>? ExcludedRoots) ExtractSpendableInventoryScope(
-        ParsedPmcInventory inventory)
-    {
-        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (inventory.StashRootId is { } stashId)
-        {
-            allowed.Add(stashId);
-        }
-
-        if (inventory.SortingTableRootId is { } sortingTableId)
-        {
-            allowed.Add(sortingTableId);
-        }
-
-        var excluded = new HashSet<string>(inventory.HideoutStashRootIds ?? (IEnumerable<string>)[], StringComparer.OrdinalIgnoreCase);
-        if (inventory.EquipmentRootId is { } equipmentId)
-        {
-            excluded.Add(equipmentId);
-        }
-
-        if (inventory.TaskRaidRootId is { } taskRaidId)
-        {
-            excluded.Add(taskRaidId);
-        }
-
-        if (inventory.TaskStashRootId is { } taskStashId)
-        {
-            excluded.Add(taskStashId);
-        }
-
-        return (allowed.Count > 0 ? allowed : null, excluded.Count > 0 ? excluded : null);
     }
 
     private static IReadOnlyDictionary<string, int> ExtractActiveCraftToolsByTpl(

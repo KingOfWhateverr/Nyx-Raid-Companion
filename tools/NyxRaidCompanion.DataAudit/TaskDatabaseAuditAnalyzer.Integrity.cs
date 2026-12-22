@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using NyxRaidCompanion.Core.Story;
 
 namespace NyxRaidCompanion.DataAudit;
 
@@ -34,6 +35,14 @@ public static partial class TaskDatabaseAuditAnalyzer
         return root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : [];
     }
 
+    private const int Spt50Chapters = 10;
+    private const int Spt50Endings = 4;
+    private const int Spt50Tapes = 18;
+    private const int Spt50PrestigeTiers = 6;
+    private const int Spt50Forks = 4;
+    private const int Spt50MajorEvidence = 9;
+    private const int Spt50MinorEvidence = 36;
+
     private static HashSet<string> InspectStory(string db, Dictionary<string, int> counts, List<string> issues)
     {
         JsonElement Template(string file, string label) =>
@@ -62,9 +71,9 @@ public static partial class TaskDatabaseAuditAnalyzer
             return ids;
         }
 
-        var chapters = CheckIds("Chapters", Rows(Template("mainQuests", "chapter index"), "chapters"), 10, "ChapterId");
-        CheckIds("Endings", Rows(Template("endings", "endings"), "elements"), 4);
-        CheckIds("Tapes", Rows(Template("tapes", "tapes")), 18);
+        var chapters = CheckIds("Chapters", Rows(Template("mainQuests", "chapter index"), "chapters"), Spt50Chapters, "ChapterId");
+        CheckIds("Endings", Rows(Template("endings", "endings"), "elements"), Spt50Endings);
+        CheckIds("Tapes", Rows(Template("tapes", "tapes")), Spt50Tapes);
         var notes = Rows(Template("mainQuestNotes", "story notes")).ToArray();
         CheckIds("Story notes", notes, null);
         foreach (var note in notes)
@@ -73,7 +82,7 @@ public static partial class TaskDatabaseAuditAnalyzer
             if (chapter == null || !chapters.Contains(chapter))
                 issues.Add($"Note '{TryGetString(note, "id")}' references unknown chapter '{chapter}'.");
         }
-        CheckIds("Prestige tiers", Rows(Template("prestige", "prestige"), "elements"), 6);
+        CheckIds("Prestige tiers", Rows(Template("prestige", "prestige"), "elements"), Spt50PrestigeTiers);
 
         var keys = Rows(Template("dialogue", "dialogue"), "elements")
             .SelectMany(dialog => Rows(dialog, "Lines"))
@@ -82,7 +91,7 @@ public static partial class TaskDatabaseAuditAnalyzer
         counts["Confirmation keys"] = keys.Length;
         var forks = keys.Where(key => key.LastIndexOf('_') > 0 && !key.EndsWith('_'))
             .GroupBy(key => key[..key.LastIndexOf('_')]).ToArray();
-        Check("ConfirmationKey forks", forks.Count(group => group.Count() >= 2), 4);
+        Check("ConfirmationKey forks", forks.Count(group => group.Count() >= 2), Spt50Forks);
         foreach (var fork in forks.Where(group => group.Count() < 2))
             issues.Add($"Incomplete dialogue fork '{fork.Key}'.");
 
@@ -99,8 +108,8 @@ public static partial class TaskDatabaseAuditAnalyzer
             }
             Check(label, members.Length, expected);
         }
-        Evidence("Kerman major evidence", "68e7f5b31005ee5e080a9809", 9);
-        Evidence("Kerman minor evidence", "68f0179b10c4d133d6e4b439", 36);
+        Evidence("Kerman major evidence", StorylineIds.MajorEvidence, Spt50MajorEvidence);
+        Evidence("Kerman minor evidence", StorylineIds.MinorEvidence, Spt50MinorEvidence);
         return chapters;
     }
 
