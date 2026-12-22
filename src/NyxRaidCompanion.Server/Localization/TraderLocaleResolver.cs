@@ -27,6 +27,7 @@ public sealed class TraderLocaleResolver
             return ServerPhraseCatalog.Get(activeLocale, "trader.unknown");
         }
 
+        if (TraderIdentityRegistry.IsPlayerSelfTrader(traderIdOrAlias)) return "PMC";
         var token = traderIdOrAlias.Trim();
         var traderId = TraderIdentityRegistry.TryResolveTraderId(token) ?? token;
 

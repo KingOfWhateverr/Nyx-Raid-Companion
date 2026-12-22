@@ -1,3 +1,4 @@
+using NyxRaidCompanion.Core.Traders;
 using SPTarkov.DI.Annotations;
 
 namespace NyxRaidCompanion.Server.Localization;
@@ -19,6 +20,7 @@ public sealed class TraderDisplayNameResolver
             return traderId;
         }
 
+        if (TraderIdentityRegistry.IsPlayerSelfTrader(traderId)) return "PMC";
         var id = traderId.Trim();
         return _traderCatalog.TryGetName(id, out var name) && !string.IsNullOrWhiteSpace(name)
             ? name

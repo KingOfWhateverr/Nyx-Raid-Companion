@@ -48,6 +48,11 @@ public sealed class StorylineEngineTests
         }
         var english = _json.Deserialize<GlobalLocaleDictionary>(File.ReadAllText(Path.Combine(root, "locales", "global", "en.json")));
         var (locales, names) = Bc3FeaturesTests.CreateNames(_table, english);
+        var text = new TaskLocaleTextResolver(locales, _table);
+        const string debut = "5936d90786f7742b1420ba5b";
+        Assert.Equal("Eliminate Scavs on Woods, Ground Zero, Interchange, or Customs",
+            text.ObjectiveTextOrNull(debut, "5967379186f77463860dadd6"));
+        Assert.False(string.IsNullOrWhiteSpace(text.TaskDescriptionOrNull(debut)));
         var rewards = new TaskIndexRewardExtractor(names, new TraderLocaleResolver(locales), new HideoutLocaleResolver(locales), new SkillDisplayNameResolver(names));
         var locale = new StoryLocalizationResolver(locales);
         var provider = new StoryIndexProvider(_table, _json, locale, new(locale, new(locale), _catalog, rewards));
@@ -214,8 +219,9 @@ public sealed class StorylineEngineTests
             ["counter_step"] = Node("""
         {
           "location":"any",
+          "traderId":"67f7af56c117b6140af2a607",
           "conditions":{"AvailableForFinish":[
-            {"id":"b","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"Location","target":["5b0fc42d86f7744a585f9105"]}]}},
+            {"id":"b","value":0,"conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"Location","target":["5b0fc42d86f7744a585f9105"]}]}},
             {"id":"c","conditionType":"HandoverItem","target":["item_a","item_b"],"value":2}
           ]},
           "localization":{"en":{"b":"Inspect Labs","c":"Deliver parts"}}
@@ -238,6 +244,8 @@ public sealed class StorylineEngineTests
         Assert.Equal("Exact", Assert.Single(Assert.Single(step.Objectives).RequiredItems).TargetMatch);
         Assert.Equal("New clue", Assert.Single(step.Notes).Text);
         var counterStep = steps[1];
+        Assert.Equal("", counterStep.TraderName);
+        Assert.Equal(1, counterStep.Objectives[0].RequiredCount);
         Assert.Equal("laboratory", counterStep.Map?.Id);
         Assert.Equal("laboratory", counterStep.Objectives[0].Map?.Id);
         Assert.Equal("AnyOf", Assert.Single(counterStep.Objectives[1].RequiredItems).TargetMatch);

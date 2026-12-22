@@ -4,6 +4,7 @@ using NyxRaidCompanion.Core.Localization;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Story;
+using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
@@ -27,7 +28,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var chapters = data.Main.Rows("chapters").Select(c => c.Str("ChapterId")).Where(tasks.ContainsKey).ToArray();
         var story = chapters.SelectMany(id => tasks[id].Field("conditions").Rows("AvailableForFinish")).Select(x => x.FirstTarget()).Concat(chapters).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string Name(string id) => locale.Text(id + " name", tasks.GetValueOrDefault(id), locale.Text(id + " Name", fallback: id));
-        string Trader(string id) => locale.Text(id + " Nickname", fallback: id);
+        string Trader(string id) => TraderIdentityRegistry.IsPlayerSelfTrader(id) ? "" : locale.Text(id + " Nickname", fallback: id);
         MapRefDto? ResolveMap(string? raw, MapSource source = MapSource.LocationId)
         {
             if (string.IsNullOrWhiteSpace(raw)) return null;
@@ -109,7 +110,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                     var type = c.Str("conditionType");
                     var targets = c.Targets().Select(t => t.ToString()).Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
                     var target = Empty(c.FirstTarget());
-                    var count = c.Number("value", 1);
+                    var count = Math.Max(1, c.Number("value", 1));
                     var note = c.Str("questNoteId");
                     Note(note, "Condition", cid);
                     var items = type is "HandoverItem" or "FindItem" or "LeaveItemAtLocation" or "PlaceBeacon" or "CompletableItem";

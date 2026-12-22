@@ -84,6 +84,7 @@ public static class StoryEndingViabilityEvaluator
     {
         int Status(string id) => profile.StepStatuses.GetValueOrDefault(id);
         bool Active(string id) => Status(id) is 2 or 3;
+        var skierStatus = profile.SideTaskStatuses.GetValueOrDefault(SkierTask);
         var results = new List<StoryActiveHazardDto>();
         foreach (var a in index.Advisories)
         {
@@ -103,7 +104,7 @@ public static class StoryEndingViabilityEvaluator
             {
                 "arrs" => open && Status("6914d59b1bd36f988e0d95bc") != 4 && Status("68588ee109509e9fa1045b38") is not (4 or 5),
                 "batya" => open && Status("68caba4119f13a8d1b0ad3ac") != 4 && a.StepIds.Take(2).Any(x => Status(x) is not (4 or 5)),
-                "skier" => profile.SideTaskStatuses.GetValueOrDefault(SkierTask) is not (4 or 5) &&
+                "skier" => skierStatus is not (4 or 5) && (skierStatus is 1 or 2 or 3 || Active("68da33fe00868edcb6025ac4")) &&
                     Status("68e9156369a053d132045c56") != 4 && endings.Any(x => x.EndingId == Savior && x.State is not ("LockedOut" or "Achieved")),
                 "labyrinth" => open && Status("68e3a3e51edf1ca810009a99") != 4,
                 "read" => profile.CompletableItems.Values.Contains("InInventory"),

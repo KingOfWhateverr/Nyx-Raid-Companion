@@ -40,6 +40,57 @@ public sealed class MultiLocaleLocalizationTests
     private const string AssortId = "222222222222222222222222";
     private const string ItemTpl = "333333333333333333333333";
 
+    [Fact]
+    public void QuestTextPrefersActiveLocaleThenEnglishThenGlobalAndRefreshes()
+    {
+        var directory = CreateTempDirectory("nrc-quest-text");
+        try
+        {
+            var stack = CreateLocaleStack(new()
+            {
+                ["en"] = new() { ["other description"] = "Global" },
+                ["fr"] = new() { ["objective"] = "Global objective" }
+            }, new() { ["en"] = "English", ["fr"] = "French" }, "fr", directory);
+            var french = new Dictionary<string, string>
+            {
+                [$"{TaskId} name"] = "Titre",
+                [$"{TaskId} description"] = "Description FR",
+                ["objective"] = "Objectif",
+                ["extra"] = " "
+            };
+            stack.Templates.Quests[TaskId] = Activator.CreateInstance<Quest>() with
+            {
+                Localization = new()
+                {
+                    ["fr"] = french,
+                    ["en"] = new()
+                    {
+                        [$"{TaskId} description"] = "Description EN",
+                        ["objective"] = "Objective",
+                        ["extra"] = "Extra"
+                    }
+                }
+            };
+            var resolver = new TaskLocaleTextResolver(stack.LocaleCatalog, stack.Templates);
+            Assert.Equal("Titre", resolver.TaskNameOrId(TaskId, null));
+            Assert.Equal("Objectif", resolver.ObjectiveTextOrNull(TaskId, "objective"));
+            Assert.Equal("Objectif", resolver.ResolveObjectiveLocale(TaskId, "objective").Text);
+            Assert.Equal("Extra", resolver.ResolveObjectiveLocaleBestEffort("extra").Text);
+            Assert.Equal("Description FR", resolver.TaskDescriptionOrNull(TaskId));
+            Assert.Equal("Global", resolver.TaskDescriptionOrNull("other"));
+
+            french[$"{TaskId} description"] = " ";
+            stack.LocaleCatalog.Refresh();
+            Assert.Equal("Description EN", resolver.TaskDescriptionOrNull(TaskId));
+            stack.SettingsStore.Save(new("en"));
+            Assert.Equal("Objective", resolver.ObjectiveTextOrNull(TaskId, "objective"));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
     [Theory]
     [InlineData("en", "Task", "Do not complete the task Alpha", "Do not complete the linked task")]
     [InlineData("ge", "Aufgabe", "Schließe die Aufgabe Alpha nicht ab", "Schließe die verknüpfte Aufgabe nicht ab")]

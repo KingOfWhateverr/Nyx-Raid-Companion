@@ -160,8 +160,8 @@ public sealed partial class TaskIndexBuilder
                 {
                     foreach (var member in members)
                     {
-                        if (_displayNameResolver.TryGetGlobalLocaleValue($"{member} name", out var name)
-                            && !string.IsNullOrWhiteSpace(name))
+                        var name = _displayNameResolver.TaskNameOrId(member.ToString(), null);
+                        if (name != member.ToString())
                         {
                             title = name.Split(" - ", 2, StringSplitOptions.TrimEntries)[0];
                             break;
@@ -276,8 +276,11 @@ public sealed partial class TaskIndexBuilder
                     if (taskConfig.HiddenVariableGates.TryGetValue(definition.TaskId, out var hidden))
                     {
                         var extra = TaskConditionTreeScanner.HiddenRequirements(hidden, profileSide,
-                            id => _displayNameResolver.TryGetGlobalLocaleValue($"{id} name", out var name)
-                                && !string.IsNullOrWhiteSpace(name) ? name : "the required task",
+                            id =>
+                            {
+                                var name = _displayNameResolver.TaskNameOrId(id, null);
+                                return name == id ? "the required task" : name;
+                            },
                             _traderLocale.GetNickname);
                         prerequisites = prerequisites with
                         {
@@ -297,8 +300,7 @@ public sealed partial class TaskIndexBuilder
                     {
                         ChainId = chainInfo.Id,
                         ChainName = chainInfo.Name,
-                        Description = _displayNameResolver.TryGetGlobalLocaleValue($"{definition.TaskId} description", out var description)
-                            && !string.IsNullOrWhiteSpace(description) ? description.Trim() : null,
+                        Description = _displayNameResolver.TaskDescriptionOrNull(definition.TaskId),
                     };
 
                     mapResolutionCounters.MergeFrom(taskMapCounters);

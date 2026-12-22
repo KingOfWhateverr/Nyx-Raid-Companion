@@ -17,6 +17,11 @@ public static class TraderIdentityRegistry
     public const string Jaeger = "5c0647fdd443bc2504c2d371";
     public const string Lightkeeper = "638f541a29ffd1183d187f57";
 
+    public const string PlayerSelfTraderId = "67f7af56c117b6140af2a607";
+
+    public static bool IsPlayerSelfTrader(string? traderId)
+        => string.Equals(traderId?.Trim(), PlayerSelfTraderId, StringComparison.OrdinalIgnoreCase);
+
     // In-raid / special traders.
     public const string BtrDriver = "656f0f98d80a697f855d34b1";
     public const string Ref = "6617beeaa9cfa777ca915b7c";

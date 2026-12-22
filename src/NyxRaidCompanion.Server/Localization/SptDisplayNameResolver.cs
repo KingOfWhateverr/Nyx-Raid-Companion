@@ -71,6 +71,9 @@ public sealed class SptDisplayNameResolver
     public string TaskNameOrId(string taskId, string? nameOrLocaleKey)
         => _taskLocale.TaskNameOrId(taskId, nameOrLocaleKey);
 
+    public string? TaskDescriptionOrNull(string taskId)
+        => _taskLocale.TaskDescriptionOrNull(taskId);
+
     public string? ObjectiveTextOrNull(string taskId, string? conditionId)
         => _taskLocale.ObjectiveTextOrNull(taskId, conditionId);
 

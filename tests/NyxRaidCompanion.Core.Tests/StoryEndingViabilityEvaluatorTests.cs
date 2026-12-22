@@ -124,9 +124,29 @@ public sealed class StoryEndingViabilityEvaluatorTests
         Assert.Equal(delivered, result.MajorEvidenceDelivered);
     }
 
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 0, true)]
+    [InlineData(2, 0, true)]
+    [InlineData(3, 0, true)]
+    [InlineData(0, 2, true)]
+    [InlineData(0, 3, true)]
+    [InlineData(4, 2, false)]
+    [InlineData(5, 2, false)]
+    public void SkierWarningRequiresAnOpenChoice(int skier, int ticket, bool expected)
+    {
+        _steps[SkierTask] = skier;
+        _steps["68da33fe00868edcb6025ac4"] = ticket;
+        Assert.Equal(expected, Run().ActiveHazards.Any(h => h.HazardId == "skier"));
+        _steps["68e9156369a053d132045c56"] = 4;
+        Assert.DoesNotContain(Run().ActiveHazards, h => h.HazardId == "skier");
+    }
+
     [Fact]
     public void WarningsFollowCurrentProgress()
     {
+        Assert.Empty(Run().ActiveHazards);
+        _steps[SkierTask] = 1;
         Assert.Equal("skier", Assert.Single(Run().ActiveHazards).HazardId);
         _steps["chapter"] = 2;
         _steps["combat"] = 2;
