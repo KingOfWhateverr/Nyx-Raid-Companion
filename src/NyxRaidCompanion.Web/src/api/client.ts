@@ -200,10 +200,7 @@ export async function fetchStoryIndex(profileId?: string): Promise<StoryIndexRes
       withProfileQuery("/api/story/index", { profileId })
     );
   } catch (err) {
-    if (
-      err instanceof ApiError &&
-      (err.status === 404 || err.status === 501 || err.status === 503)
-    ) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
       return null;
     }
     throw err;
@@ -219,10 +216,7 @@ export async function fetchStoryStatus(
       withProfileQuery("/api/story/status", { profileId, knownStoryStatusVersion })
     );
   } catch (err) {
-    if (
-      err instanceof ApiError &&
-      (err.status === 404 || err.status === 501 || err.status === 503)
-    ) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
       return null;
     }
     throw err;

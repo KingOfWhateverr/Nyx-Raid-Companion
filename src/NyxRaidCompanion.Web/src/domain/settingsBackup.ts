@@ -21,6 +21,7 @@ export interface RaidBoardBackupPayload {
     allocationPriority: "tasks_first" | "hideout_first";
     includeRepeatablesInItems: boolean;
     autoFocusRaidMap?: boolean;
+    storySpoilerMode?: "progressive" | "full";
   };
   taskVisibility?: UpdateTaskVisibilityRequestDto | null;
   notes?: Record<string, string>;
@@ -36,6 +37,12 @@ export type SettingsBackupParseResult =
   | { ok: true; data: RaidBoardBackupPayload }
   | { ok: false; error: SettingsBackupParseError };
 
+export type SettingsBackupImportError = SettingsBackupParseError | "save_failed";
+
+export type SettingsBackupImportResult =
+  | { ok: true; data: RaidBoardBackupPayload }
+  | { ok: false; error: SettingsBackupImportError };
+
 export interface BuildSettingsBackupInput {
   selectedProfileId?: string;
   activeProfile?: { profileId?: string | null; nickname?: string | null } | null;
@@ -46,6 +53,7 @@ export interface BuildSettingsBackupInput {
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
+  storySpoilerMode?: "progressive" | "full";
   taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
   taskNotes?: Record<string, string>;
   exportedAtUtc?: string;
@@ -188,6 +196,9 @@ export function buildSettingsBackupPayload(
         state.allocationPriority === "hideout_first" ? "hideout_first" : "tasks_first",
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
       ...(state.autoFocusRaidMap !== undefined && { autoFocusRaidMap: state.autoFocusRaidMap }),
+      ...(state.storySpoilerMode !== undefined && {
+        storySpoilerMode: state.storySpoilerMode === "full" ? "full" : "progressive",
+      }),
     },
     taskVisibility: extractVisibilityDto(state.taskVisibility),
     notes: normalizedNotes,
@@ -265,8 +276,15 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const { autoFocusRaidMap } = parsed.preferences;
+  const { autoFocusRaidMap, storySpoilerMode } = parsed.preferences;
   if (autoFocusRaidMap !== undefined && typeof autoFocusRaidMap !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (
+    storySpoilerMode !== undefined &&
+    storySpoilerMode !== "progressive" &&
+    storySpoilerMode !== "full"
+  ) {
     return { ok: false, error: "invalid_payload" };
   }
 
@@ -321,6 +339,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         allocationPriority: normalizedPriority,
         includeRepeatablesInItems: rawIncludeRepeatables,
         ...(autoFocusRaidMap !== undefined && { autoFocusRaidMap }),
+        ...(storySpoilerMode !== undefined && { storySpoilerMode }),
       },
       ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),
       ...(parsedNotes !== undefined ? { notes: parsedNotes } : {}),
