@@ -14,7 +14,7 @@ public sealed class StoryDialogueAndEvidenceAnalyzer(StoryLocalizationResolver l
     internal (StoryEvidenceCatalogDto Catalog, StoryTapeDto[] Tapes, StoryDecisionForkDto[] Forks) Analyze(
         StoryData data, StoryChapterDto[] chapters, IReadOnlyList<StoryFieldAdvisoryDto> advisories)
     {
-        var steps = chapters.SelectMany(condition => condition.Steps).ToArray();
+        var steps = chapters.SelectMany(chapter => chapter.Steps).ToArray();
         var lines = data.Dialogue.Rows("elements").SelectMany(dialog => dialog.Rows("Lines").Select(line => (Dialog: dialog, Line: line))).ToArray();
         var sources = steps.SelectMany(candidate => candidate.Objectives.Select(objective => (objective.TargetId, Step: candidate))).ToLookup(row => row.TargetId, row => row.Step);
         var catalog = BuildCatalog(data, chapters, steps, lines, sources);

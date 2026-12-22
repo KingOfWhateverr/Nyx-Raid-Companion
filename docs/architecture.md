@@ -9,18 +9,18 @@ any part of the codebase works without reading every file first.
 ```text
 SPT Server Startup
   │
-  ├─► NyxRaidCompanionMod (IOnLoad @ PostLoad + 100_000)
+  ├─► TaskIndexProvider (IOnLoad @ PostLoad + 100_000) & NyxRaidCompanionMod (metadata)
   │     └─► Starts TaskIndexWarmupService on a background thread
   │           ├─► TaskIndexBuildPipeline  ──► Tasks, Traders, Maps, Bosses, Keys, Achievements, Prestige
   │           └─► StoryIndexProvider      ──► EFT 1.0 Main Storyline, Chapters, Endings, Evidence, Tapes
   │
   ├─► ASP.NET Controllers (src/NyxRaidCompanion.Server/Web/Controllers/)
-  │     ├─► GET  /raidboard              ──► EmbeddedWebAssets (app.js + app.css from DLL resources)
-  │     ├─► GET  /raidboard/api/index    ──► Cached locale index (LRU)
-  │     ├─► GET  /raidboard/api/story    ──► Cached storyline index & per-profile status
-  │     ├─► GET  /raidboard/api/versions ──► Lightweight SHA-256 / epoch version summary
-  │     ├─► GET  /raidboard/api/status*  ──► RaidBoardSnapshotCache (2s coalescing) ──► Profile Providers
-  │     └─► POST /raidboard/api/*        ──► Atomic JSON writes under data/ (pins, notes, settings)
+  │     ├─► GET  /raidboard               ──► EmbeddedWebAssets (app.js + app.css from DLL resources)
+  │     ├─► GET  /raidboard/api/index     ──► Cached locale index (LRU)
+  │     ├─► GET  /raidboard/api/story/*   ──► Cached storyline index & per-profile status
+  │     ├─► GET  /raidboard/api/versions  ──► Lightweight SHA-256 / epoch version summary
+  │     ├─► GET  /raidboard/api/status*   ──► RaidBoardSnapshotCache (2s coalescing) ──► Profile Providers
+  │     └─► POST /raidboard/api/*         ──► Atomic JSON writes under data/ (pins, notes, settings)
   │
   └─► Preact SPA (src/NyxRaidCompanion.Web/)
         └─► AppStore (store.ts) polls /api/versions every few seconds and fetches only changed slices
@@ -55,7 +55,7 @@ SPT Server Startup
 1. **Single Top-Down `O(N)` Inventory Location Pass (`PmcProfileReader.cs`, `PmcLoadoutSnapshotExtractor.cs`)**
    - `MaterializeInventoryItems` already builds `ItemsById` and `ChildrenByParentId` in `O(N)`. A single top-down
      traversal from known container roots (`Equipment`, `Stash`, `SortingTable`, `QuestRaidItems`, `QuestStashItems`,
-     `Hideout`, `Mail`) precomputes each item's `PmcItemLocation` and spendable scope once.
+     `Hideout`, `Mail`) precomputes each item's `InventoryLocation` and spendable scope once.
    - `GetGeneralLocation` and `IsWithinSpendableScope` become zero-allocation `O(1)` lookups (shared by
      `FirInventoryCounter` and `ProfileHideoutProgressSnapshotProvider`). `ExtractTaskInventoryItems` walks only the
      `QuestRaidItems` and `QuestStashItems` subtrees (`O(|TaskItems|)` instead of scanning the full stash).
@@ -88,7 +88,7 @@ SPT Server Startup
 
 ### Patterns Intentionally Kept Simple (And Why)
 
-- **Exact mutual-clique check for choice forks (`buildChoiceForkMap` in `taskIndex.ts`):** Union-Find would merge
+- **Exact mutual-clique check for choice forks (`buildChoiceForkMap` in `progressionIntel.ts`):** Union-Find would merge
   asymmetric one-way failure cascades that are not true mutual-choice forks.
 - **Disjoint-Set Union (`EventTaskChainClassifier.cs`):** Already uses textbook path compression + union by rank for
   grouping related seasonal event chains.
@@ -100,8 +100,8 @@ SPT Server Startup
   memoized walk is faster and safer against modded parent cycles than an Euler tour.
 - **Hash bucketing + small pairwise checks (`detectMapSynergies`):** Time-window and weapon conflict groups have
   `W <= 6` tasks, so an interval tree would add complexity with no speed win.
-- **Bounded DNF Cartesian slot factoring (`tryFactorCartesianSlots` in `itemAllocation.ts`):** Kept bounded (`<= 256`
-  clauses) for predictable gear-constraint matching.
+- **Bounded DNF Cartesian slot factoring (`tryFactorCartesianSlots` in `itemAllocation.ts`):** Guards against product
+  blowup (`expectedProduct > clauses.length`) for predictable gear-constraint matching.
 
 ## 4. Subsystem File Map
 
@@ -126,5 +126,5 @@ SPT Server Startup
 | **Item Allocation & Keep Verdicts** | `domain/bipartiteFlow.ts`, `domain/itemAllocation.ts`, `domain/hideoutIntel.ts` |
 | **Raid Prep, Loadout & Progression** | `domain/raidPrep.ts`, `domain/liveLoadout.ts`, `domain/progressionIntel.ts`, `domain/traderOffers.ts` |
 | **DAG Layouts (Task Tree & Story)** | `domain/dagLayout.ts`, `domain/storyDagLayout.ts` |
-| **i18n (17 Locales)** | `i18n/index.ts`, `i18n/locales/*.ts` |
-| **Primary Views** | `views/RaidPrepView.tsx`, `views/story/StoryView.tsx`, `views/ByTraderView.tsx`, `views/ByMapView.tsx`, `views/TaskTreeView.tsx`, `views/DashboardView.tsx`, `views/SettingsView.tsx` |
+| **i18n (17 Locales)** | `i18n/index.ts`, `i18n/translations/*.ts` |
+| **Primary Views** | `views/DashboardView.tsx` (+ `components/RaidPrepPanel.tsx`), `views/StoryView.tsx` (+ `views/story/Story*Tab.tsx`), `views/TasksView.tsx`, `views/ByTraderView.tsx`, `views/ByMapView.tsx`, `views/UnlocksView.tsx`, `views/TaskTreeView.tsx`, `views/SettingsView.tsx` |

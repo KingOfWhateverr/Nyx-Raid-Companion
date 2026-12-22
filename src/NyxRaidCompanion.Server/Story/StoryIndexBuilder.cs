@@ -284,7 +284,7 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
                         ChapterId = batya.ChapterId,
                         ChapterName = batya.Name,
                         AffectedStepId = target.StepId,
-                        Summary = "Losing Lightkeeper'step trust can close Batya before you collect the report."
+                        Summary = "Losing Lightkeeper's trust can close Batya before you collect the report."
                     });
             }
         }
