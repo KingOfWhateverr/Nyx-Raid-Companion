@@ -1242,6 +1242,17 @@ const ru: TranslationDictionary = {
   "story.evidenceMissableStep": "Выполните до закрытия ветки: {step}",
   "story.armoredCaseKept": "Бронированный кейс: Оставлен себе",
   "story.armoredCasePrapor": "Бронированный кейс: Прапор",
+  "settings.appearanceTitle": "Внешний вид и общие",
+  "settings.themeLabel": "Тема",
+  "settings.themeDark": "Тёмная",
+  "settings.themeLight": "Светлая",
+  "settings.themeSystem": "Системная",
+  "settings.showInternalIds": "Показывать внутренние ID",
+  "settings.autoFocusRaidMap": "Автопереход к карте текущего рейда",
+  "settings.viewKeyboardShortcuts": "Показать горячие клавиши (?)",
+  "settings.backupProfileFallback": "Профиль из копии",
+  "settings.activePmcFallback": "Активный ЧВК",
+  "settings.advancedDiagnosticsTitle": "Дополнительно и диагностика",
 };
 
 export default ru;

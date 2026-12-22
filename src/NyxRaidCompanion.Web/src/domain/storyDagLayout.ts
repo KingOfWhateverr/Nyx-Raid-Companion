@@ -223,66 +223,128 @@ function mapEndingLiveStateToVisual(liveState: StoryEndingLiveState | null): Sto
   }
 }
 
+function matchesStoryVariable(
+  option: StoryDecisionOptionDto,
+  variables: Record<string, number>
+): boolean {
+  if (!option.variableId || option.variableValue === null) return false;
+  const direct = variables[option.variableId];
+  if (typeof direct === "number" && direct === option.variableValue) {
+    return true;
+  }
+  const targetVarNorm = normalizeId(option.variableId);
+  for (const [key, val] of Object.entries(variables)) {
+    if (normalizeId(key) === targetVarNorm && val === option.variableValue) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveArmoredCaseFallbackOptionId(
+  fork: StoryDecisionForkDto,
+  choice: StoryStatusResponseDto["armoredCaseChoice"]
+): string | null {
+  if (choice !== "KeptForSelf" && choice !== "GaveToPrapor") {
+    return null;
+  }
+
+  const hasKeptVarOption = fork.options.some(
+    (opt) => normalizeId(opt.variableId) === ARMORED_CASE_KEPT_VAR_ID
+  );
+  const isArmoredCaseFork =
+    normalizeId(fork.stepId) === ARMORED_CASE_STEP_ID ||
+    normalizeId(fork.forkId).endsWith("_sky_05") ||
+    hasKeptVarOption;
+  if (!isArmoredCaseFork) {
+    return null;
+  }
+
+  // Primary locale-independent check via canonical Armored Case kept-variable ID.
+  if (hasKeptVarOption) {
+    const keptByVar = fork.options.find(
+      (opt) => normalizeId(opt.variableId) === ARMORED_CASE_KEPT_VAR_ID && opt.variableValue !== 0
+    );
+    const praporByVar = fork.options.find(
+      (opt) => normalizeId(opt.variableId) === ARMORED_CASE_KEPT_VAR_ID && opt.variableValue === 0
+    );
+
+    if (choice === "KeptForSelf") {
+      if (keptByVar) return keptByVar.optionId;
+      if (praporByVar) {
+        return fork.options.find((opt) => opt.optionId !== praporByVar.optionId)?.optionId ?? null;
+      }
+      return null;
+    }
+
+    // GaveToPrapor: match only the non-kept option, never the kept option.
+    if (praporByVar) return praporByVar.optionId;
+    if (keptByVar) {
+      const nonKept = fork.options.filter((opt) => opt.optionId !== keptByVar.optionId);
+      if (nonKept.length === 1) return nonKept[0].optionId;
+      if (nonKept.length > 1) {
+        return (
+          nonKept.find((opt) => opt.locksOutEndingIds.length > 0)?.optionId ?? nonKept[0].optionId
+        );
+      }
+    }
+    return null;
+  }
+
+  // Fallback when no option carries ARMORED_CASE_KEPT_VAR_ID: use locale-independent
+  // option metadata (ending lockouts or internal optionId) without inverting options.
+  const locksOutAny = fork.options.filter((opt) => opt.locksOutEndingIds.length > 0);
+  const locksOutNone = fork.options.filter((opt) => opt.locksOutEndingIds.length === 0);
+  if (locksOutAny.length === 1 && locksOutNone.length === 1) {
+    return choice === "GaveToPrapor" ? locksOutAny[0].optionId : locksOutNone[0].optionId;
+  }
+
+  const keptById = fork.options.find((opt) => {
+    const id = normalizeId(opt.optionId);
+    return id.includes("keep") || id.includes("self") || id.includes("kerman");
+  });
+  const praporById = fork.options.find((opt) => {
+    const id = normalizeId(opt.optionId);
+    return id.includes("prapor") || id.includes("give") || id.includes("hand");
+  });
+  if (keptById || praporById) {
+    if (choice === "KeptForSelf") {
+      if (keptById) return keptById.optionId;
+      if (praporById) {
+        return fork.options.find((opt) => opt.optionId !== praporById.optionId)?.optionId ?? null;
+      }
+      return null;
+    }
+    if (praporById) return praporById.optionId;
+    if (keptById) {
+      return fork.options.find((opt) => opt.optionId !== keptById.optionId)?.optionId ?? null;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Determines whether the player has taken a given story fork option.
  * Primary check matches the backend story variable ID/value directly; falls back
- * to `storyStatus.armoredCaseChoice` for Falling Skies' Armored Case fork where
- * older/localized profiles may omit or rename the raw variable key.
+ * to `storyStatus.armoredCaseChoice` strictly on the Falling Skies Armored Case
+ * fork when raw story variables do not resolve the fork.
  */
-function isDecisionOptionTaken(
+export function isDecisionOptionTaken(
   option: StoryDecisionOptionDto,
   fork: StoryDecisionForkDto,
   storyStatus: StoryStatusResponseDto | null
 ): boolean {
   if (!storyStatus) return false;
-  if (option.variableId && option.variableValue !== null) {
-    const direct = storyStatus.variables[option.variableId];
-    if (typeof direct === "number" && direct === option.variableValue) {
-      return true;
-    }
-    const targetVarNorm = normalizeId(option.variableId);
-    for (const [key, val] of Object.entries(storyStatus.variables)) {
-      if (normalizeId(key) === targetVarNorm && val === option.variableValue) {
-        return true;
-      }
-    }
+  if (matchesStoryVariable(option, storyStatus.variables)) {
+    return true;
+  }
+  if (fork.options.some((opt) => matchesStoryVariable(opt, storyStatus.variables))) {
+    return false;
   }
 
-  // Locale-independent fallback for Armored Case choice (Falling Skies step)
-  const forkSig = `${fork.forkId} ${fork.title}`.toLowerCase();
-  const optSig = `${option.optionId} ${option.label}`.toLowerCase();
-  const isArmoredCaseFork =
-    normalizeId(fork.stepId) === ARMORED_CASE_STEP_ID ||
-    fork.forkId.endsWith("_Sky_05") ||
-    forkSig.includes("armored") ||
-    forkSig.includes("case");
-  if (isArmoredCaseFork) {
-    const isKeptVar =
-      option.variableId !== null && normalizeId(option.variableId) === ARMORED_CASE_KEPT_VAR_ID;
-    if (storyStatus.armoredCaseChoice === "GaveToPrapor") {
-      if (
-        (isKeptVar && option.variableValue === 0) ||
-        (!isKeptVar && option.variableId !== null) ||
-        optSig.includes("prapor") ||
-        optSig.includes("give") ||
-        optSig.includes("hand")
-      ) {
-        return true;
-      }
-    }
-    if (storyStatus.armoredCaseChoice === "KeptForSelf") {
-      if (
-        (isKeptVar && option.variableValue !== 0) ||
-        optSig.includes("keep") ||
-        optSig.includes("self") ||
-        optSig.includes("kerman")
-      ) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  const fallbackOptionId = resolveArmoredCaseFallbackOptionId(fork, storyStatus.armoredCaseChoice);
+  return fallbackOptionId !== null && fallbackOptionId === option.optionId;
 }
 
 function getForkLeadingEndings(fork: StoryDecisionForkDto): Set<string> {

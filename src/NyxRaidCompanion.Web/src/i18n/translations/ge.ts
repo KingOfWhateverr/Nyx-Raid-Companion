@@ -1251,6 +1251,17 @@ const ge: TranslationDictionary = {
   "story.evidenceMissableStep": "Vor Schließung des Zweigs abschließen: {step}",
   "story.armoredCaseKept": "Panzerkoffer: Behalten",
   "story.armoredCasePrapor": "Panzerkoffer: Prapor",
+  "settings.appearanceTitle": "Darstellung & Allgemein",
+  "settings.themeLabel": "Design",
+  "settings.themeDark": "Dunkel",
+  "settings.themeLight": "Hell",
+  "settings.themeSystem": "Systemstandard",
+  "settings.showInternalIds": "Interne IDs anzeigen",
+  "settings.autoFocusRaidMap": "Automatisch zur aktiven Raid-Karte wechseln",
+  "settings.viewKeyboardShortcuts": "Tastenkürzel anzeigen (?)",
+  "settings.backupProfileFallback": "Sicherungsprofil",
+  "settings.activePmcFallback": "Aktiver PMC",
+  "settings.advancedDiagnosticsTitle": "Erweitert & Diagnose",
 };
 
 export default ge;

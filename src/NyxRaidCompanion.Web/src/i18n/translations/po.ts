@@ -1243,6 +1243,17 @@ const po: TranslationDictionary = {
   "story.evidenceMissableStep": "Conclua antes que o ramo feche: {step}",
   "story.armoredCaseKept": "Maleta blindada: Mantida",
   "story.armoredCasePrapor": "Maleta blindada: Prapor",
+  "settings.appearanceTitle": "Aparência e geral",
+  "settings.themeLabel": "Tema",
+  "settings.themeDark": "Escuro",
+  "settings.themeLight": "Claro",
+  "settings.themeSystem": "Sistema",
+  "settings.showInternalIds": "Mostrar IDs internos",
+  "settings.autoFocusRaidMap": "Alternar automaticamente para o mapa da incursão ativa",
+  "settings.viewKeyboardShortcuts": "Ver atalhos de teclado (?)",
+  "settings.backupProfileFallback": "Perfil de backup",
+  "settings.activePmcFallback": "PMC ativo",
+  "settings.advancedDiagnosticsTitle": "Avançado e diagnóstico",
 };
 
 export default po;

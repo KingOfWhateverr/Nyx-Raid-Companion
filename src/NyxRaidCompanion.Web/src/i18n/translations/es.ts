@@ -1249,6 +1249,17 @@ const es: TranslationDictionary = {
   "story.evidenceMissableStep": "Completa antes de que cierre la rama: {step}",
   "story.armoredCaseKept": "Maletín blindado: Conservado",
   "story.armoredCasePrapor": "Maletín blindado: Prapor",
+  "settings.appearanceTitle": "Apariencia y general",
+  "settings.themeLabel": "Tema",
+  "settings.themeDark": "Oscuro",
+  "settings.themeLight": "Claro",
+  "settings.themeSystem": "Sistema",
+  "settings.showInternalIds": "Mostrar IDs internos",
+  "settings.autoFocusRaidMap": "Cambiar automáticamente al mapa de incursión activo",
+  "settings.viewKeyboardShortcuts": "Ver atajos de teclado (?)",
+  "settings.backupProfileFallback": "Perfil de copia de seguridad",
+  "settings.activePmcFallback": "PMC activo",
+  "settings.advancedDiagnosticsTitle": "Avanzado y diagnóstico",
 };
 
 export default es;

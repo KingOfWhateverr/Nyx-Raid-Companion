@@ -332,10 +332,10 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         }}
       >
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Appearance &amp; General</h2>
+          <h2 class="nrc-settings-title">{t("settings.appearanceTitle")}</h2>
           <div class="nrc-form-row">
             <span class="nrc-label" id="nrc-theme-label">
-              Theme
+              {t("settings.themeLabel")}
             </span>
             <div class="nrc-segmented" role="group" aria-labelledby="nrc-theme-label">
               {(["dark", "light", "system"] as const).map((theme) => (
@@ -346,7 +346,13 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                   aria-pressed={state.theme === theme}
                   onClick={() => appStore.setTheme(theme)}
                 >
-                  {{ dark: "Dark", light: "Light", system: "System" }[theme]}
+                  {t(
+                    {
+                      dark: "settings.themeDark",
+                      light: "settings.themeLight",
+                      system: "settings.themeSystem",
+                    }[theme] as TranslationKey
+                  )}
                 </button>
               ))}
             </div>
@@ -398,7 +404,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               checked={state.showInternalIds}
               onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
             />
-            <span>Show internal IDs</span>
+            <span>{t("settings.showInternalIds")}</span>
           </label>
           <label class="nrc-checkbox-row">
             <input
@@ -406,12 +412,12 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               checked={state.autoFocusRaidMap}
               onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
             />
-            <span>Auto-switch to active raid map</span>
+            <span>{t("settings.autoFocusRaidMap")}</span>
           </label>
         </section>
 
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Task Visibility</h2>
+          <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
           <div class="nrc-visibility-stack">
             {eventControls.map((ctrl) => (
               <div key={ctrl.modeKey} class="nrc-visibility-row">
@@ -463,7 +469,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         </section>
 
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Backup &amp; Pins</h2>
+          <h2 class="nrc-settings-title">{t("settings.backupTitle")}</h2>
 
           <div class="nrc-backup-pin-summary nrc-mono">
             {t("settings.pinCounts", {
@@ -531,7 +537,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               class="nrc-btn nrc-btn-xs"
               onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
             >
-              View Keyboard Shortcuts (?)
+              {t("settings.viewKeyboardShortcuts")}
             </button>
           </div>
 
@@ -547,12 +553,12 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                       pendingCrossProfileBackup.payload.profileNickname ||
                       (state.showInternalIds
                         ? pendingCrossProfileBackup.payload.profileId
-                        : "Backup profile"),
+                        : t("settings.backupProfileFallback")),
                     target:
                       state.activeProfile?.nickname ||
                       (state.showInternalIds
                         ? pendingCrossProfileBackup.targetProfileId
-                        : "Active PMC"),
+                        : t("settings.activePmcFallback")),
                   }
                 )}
               </div>
@@ -607,7 +613,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
         <details class="nrc-settings-advanced nrc-settings-card" style={{ display: "block" }}>
           <summary class="nrc-settings-title" style={{ cursor: "pointer" }}>
-            Advanced &amp; Diagnostics
+            {t("settings.advancedDiagnosticsTitle")}
           </summary>
           <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
             <div class="nrc-settings-kv">

@@ -1250,6 +1250,17 @@ const it: TranslationDictionary = {
   "story.evidenceMissableStep": "Completa prima della chiusura del ramo: {step}",
   "story.armoredCaseKept": "Valigetta blindata: Tenuta",
   "story.armoredCasePrapor": "Valigetta blindata: Prapor",
+  "settings.appearanceTitle": "Aspetto e generali",
+  "settings.themeLabel": "Tema",
+  "settings.themeDark": "Scuro",
+  "settings.themeLight": "Chiaro",
+  "settings.themeSystem": "Sistema",
+  "settings.showInternalIds": "Mostra ID interni",
+  "settings.autoFocusRaidMap": "Passa automaticamente alla mappa del raid attivo",
+  "settings.viewKeyboardShortcuts": "Visualizza scorciatoie da tastiera (?)",
+  "settings.backupProfileFallback": "Profilo di backup",
+  "settings.activePmcFallback": "PMC attivo",
+  "settings.advancedDiagnosticsTitle": "Avanzate e diagnostica",
 };
 
 export default it;

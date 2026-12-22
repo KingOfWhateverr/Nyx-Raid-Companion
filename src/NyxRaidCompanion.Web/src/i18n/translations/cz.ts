@@ -1242,6 +1242,17 @@ const cz: TranslationDictionary = {
   "story.evidenceMissableStep": "Dokonči před uzavřením větve: {step}",
   "story.armoredCaseKept": "Pancéřový kufr: Ponechán",
   "story.armoredCasePrapor": "Pancéřový kufr: Prapor",
+  "settings.appearanceTitle": "Vzhled a obecné",
+  "settings.themeLabel": "Motiv",
+  "settings.themeDark": "Tmavý",
+  "settings.themeLight": "Světlý",
+  "settings.themeSystem": "Systémový",
+  "settings.showInternalIds": "Zobrazit interní ID",
+  "settings.autoFocusRaidMap": "Automaticky přepnout na mapu aktivního raidu",
+  "settings.viewKeyboardShortcuts": "Zobrazit klávesové zkratky (?)",
+  "settings.backupProfileFallback": "Záložní profil",
+  "settings.activePmcFallback": "Aktivní PMC",
+  "settings.advancedDiagnosticsTitle": "Pokročilé a diagnostika",
 };
 
 export default cz;

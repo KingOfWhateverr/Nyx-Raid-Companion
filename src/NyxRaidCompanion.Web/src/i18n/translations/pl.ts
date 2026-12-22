@@ -1247,6 +1247,17 @@ const pl: TranslationDictionary = {
   "story.evidenceMissableStep": "Ukończ przed zamknięciem ścieżki: {step}",
   "story.armoredCaseKept": "Opancerzona walizka: Zachowana",
   "story.armoredCasePrapor": "Opancerzona walizka: Prapor",
+  "settings.appearanceTitle": "Wygląd i ogólne",
+  "settings.themeLabel": "Motyw",
+  "settings.themeDark": "Ciemny",
+  "settings.themeLight": "Jasny",
+  "settings.themeSystem": "Systemowy",
+  "settings.showInternalIds": "Pokaż wewnętrzne identyfikatory",
+  "settings.autoFocusRaidMap": "Automatycznie przełączaj na mapę aktywnego rajdu",
+  "settings.viewKeyboardShortcuts": "Pokaż skróty klawiszowe (?)",
+  "settings.backupProfileFallback": "Profil kopii zapasowej",
+  "settings.activePmcFallback": "Aktywny PMC",
+  "settings.advancedDiagnosticsTitle": "Zaawansowane i diagnostyka",
 };
 
 export default pl;

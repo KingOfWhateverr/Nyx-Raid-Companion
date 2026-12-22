@@ -1232,6 +1232,17 @@ const kr: TranslationDictionary = {
   "story.evidenceMissableStep": "분기 종료 전 완료: {step}",
   "story.armoredCaseKept": "장갑 케이스: 직접 보관",
   "story.armoredCasePrapor": "장갑 케이스: 프라퍼에게 전달",
+  "settings.appearanceTitle": "외관 및 일반",
+  "settings.themeLabel": "테마",
+  "settings.themeDark": "다크",
+  "settings.themeLight": "라이트",
+  "settings.themeSystem": "시스템",
+  "settings.showInternalIds": "내부 ID 표시",
+  "settings.autoFocusRaidMap": "진행 중인 레이드 맵으로 자동 전환",
+  "settings.viewKeyboardShortcuts": "키보드 단축키 보기 (?)",
+  "settings.backupProfileFallback": "백업 프로필",
+  "settings.activePmcFallback": "활성 PMC",
+  "settings.advancedDiagnosticsTitle": "고급 및 진단",
 };
 
 export default kr;

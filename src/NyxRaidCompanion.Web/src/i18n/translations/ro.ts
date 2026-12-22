@@ -1250,6 +1250,17 @@ const ro: TranslationDictionary = {
   "story.evidenceMissableStep": "Finalizează înainte de închiderea ramurii: {step}",
   "story.armoredCaseKept": "Valiză blindată: Păstrată",
   "story.armoredCasePrapor": "Valiză blindată: Prapor",
+  "settings.appearanceTitle": "Aspect și general",
+  "settings.themeLabel": "Temă",
+  "settings.themeDark": "Întunecat",
+  "settings.themeLight": "Luminos",
+  "settings.themeSystem": "Sistem",
+  "settings.showInternalIds": "Afișează ID-uri interne",
+  "settings.autoFocusRaidMap": "Comută automat la harta raidului activ",
+  "settings.viewKeyboardShortcuts": "Vezi scurtăturile de tastatură (?)",
+  "settings.backupProfileFallback": "Profil de backup",
+  "settings.activePmcFallback": "PMC activ",
+  "settings.advancedDiagnosticsTitle": "Avansat și diagnosticare",
 };
 
 export default ro;

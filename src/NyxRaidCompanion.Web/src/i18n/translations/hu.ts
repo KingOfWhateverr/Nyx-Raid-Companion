@@ -1249,6 +1249,17 @@ const hu: TranslationDictionary = {
   "story.evidenceMissableStep": "Teljesítsd az ág lezárása előtt: {step}",
   "story.armoredCaseKept": "Páncélozott táska: Megtartva",
   "story.armoredCasePrapor": "Páncélozott táska: Prapor",
+  "settings.appearanceTitle": "Megjelenés és általános",
+  "settings.themeLabel": "Téma",
+  "settings.themeDark": "Sötét",
+  "settings.themeLight": "Világos",
+  "settings.themeSystem": "Rendszer",
+  "settings.showInternalIds": "Belső azonosítók megjelenítése",
+  "settings.autoFocusRaidMap": "Automatikus váltás az aktív rajtaütés térképére",
+  "settings.viewKeyboardShortcuts": "Billentyűparancsok megtekintése (?)",
+  "settings.backupProfileFallback": "Biztonsági mentés profilja",
+  "settings.activePmcFallback": "Aktív PMC",
+  "settings.advancedDiagnosticsTitle": "Speciális és diagnosztika",
 };
 
 export default hu;

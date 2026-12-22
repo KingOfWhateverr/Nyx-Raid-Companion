@@ -1250,6 +1250,17 @@ const fr: TranslationDictionary = {
   "story.evidenceMissableStep": "À terminer avant fermeture de la branche : {step}",
   "story.armoredCaseKept": "Valise blindée : Conservée",
   "story.armoredCasePrapor": "Valise blindée : Prapor",
+  "settings.appearanceTitle": "Apparence et général",
+  "settings.themeLabel": "Thème",
+  "settings.themeDark": "Sombre",
+  "settings.themeLight": "Clair",
+  "settings.themeSystem": "Système",
+  "settings.showInternalIds": "Afficher les identifiants internes",
+  "settings.autoFocusRaidMap": "Basculer automatiquement vers la carte du raid actif",
+  "settings.viewKeyboardShortcuts": "Afficher les raccourcis clavier (?)",
+  "settings.backupProfileFallback": "Profil de sauvegarde",
+  "settings.activePmcFallback": "PMC actif",
+  "settings.advancedDiagnosticsTitle": "Avancé et diagnostics",
 };
 
 export default fr;

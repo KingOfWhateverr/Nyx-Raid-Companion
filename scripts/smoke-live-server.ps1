@@ -7,7 +7,7 @@
   /raidboard/api/meta (traders, Ground Zero exfils including Sandbox_VExit, traderOffers,
   pmcLevelCumulativeXp, collectorTaskId), /raidboard/api/index (apiVersion "1.1.0", Burning Rubber Sandbox_VExit),
   task, handbook, faction, and Hideout images, the canonical and legacy task visibility endpoints,
-  unified /raidboard/api/versions and all five conditional versioned endpoints (status, items,
+  unified /raidboard/api/versions and full and conditional responses (story/status, status, items,
   hideout, skills, achievements), the /raidboard/api/settings/pins and /raidboard/api/settings/notes
   round-trips with profile-scoped cleanup, and an optional /raidboard/api/admin/rebuild completion check.
 
@@ -278,10 +278,9 @@ Assert-Condition -Condition ($traderOfferKeysCount -gt 0) -Message '/raidboard/a
 
 $xpThresholdsCount = @($meta.pmcLevelCumulativeXp).Count
 Assert-Condition -Condition ($xpThresholdsCount -gt 0) -Message '/raidboard/api/meta pmcLevelCumulativeXp is empty.'
-if ($null -ne $meta.PSObject.Properties['mapBossSpawns'] -and $null -ne $meta.mapBossSpawns.PSObject.Properties['lighthouse']) {
-  $lhBosses = @($meta.mapBossSpawns.lighthouse | ForEach-Object { [string]$_.displayName })
-  Assert-Condition -Condition ($lhBosses -contains 'Rogues') -Message "Lighthouse boss spawns missing Rogues (got: $($lhBosses -join ', '))."
-}
+$lhBosses = $meta.mapBossSpawns.lighthouse
+Assert-Condition -Condition ($lhBosses -is [array] -and $lhBosses.Count -gt 0) -Message 'Lighthouse boss spawns are empty.'
+Assert-Condition -Condition ($lhBosses.bossId -contains 'exUsec' -or $lhBosses.bossId -contains 'exUsecFree') -Message "Missing Lighthouse Rogue boss ID (got: $($lhBosses.bossId -join ', '))."
 Write-CheckPass -Label 'GET /raidboard/api/meta' -Detail "traders=$tradersCount, maps=$mapsCount, sandboxExfils=$($sandboxExfils.Count), traderOffers=$traderOfferKeysCount, xpLevels=$xpThresholdsCount"
 
 # 4b. GET /raidboard/api/story/index
@@ -314,10 +313,7 @@ $indexTradersCount = @($index.traders).Count
 Assert-Condition -Condition ($indexTradersCount -gt 0) -Message '/raidboard/api/index traders array is empty.'
 
 $allIndexedTasks = @($index.traders | ForEach-Object { @($_.tasks) })
-$burningRubber = @($allIndexedTasks | Where-Object {
-    ($null -ne $_.PSObject.Properties['taskName'] -and $_.taskName -eq 'Burning Rubber') -or
-    ($null -ne $_.PSObject.Properties['title'] -and $_.title -eq 'Burning Rubber')
-  }) | Select-Object -First 1
+$burningRubber = $allIndexedTasks | Where-Object { $_.taskId -eq '657315df034d76585f032e01' } | Select-Object -First 1
 Assert-Condition -Condition ($null -ne $burningRubber) -Message 'Could not find Burning Rubber task in /raidboard/api/index.'
 
 $burningNodes = Get-ObjectiveNodesRecursive -Nodes $burningRubber.objectives
@@ -335,9 +331,13 @@ $handbookIcon = $meta.itemHandbook.PSObject.Properties |
   Where-Object { $null -ne $_.PSObject.Properties['iconUrl'] -and $_.iconUrl -like '/raidboard/assets/handbook/*' } |
   Select-Object -First 1
 Assert-Condition -Condition ($null -ne $handbookIcon) -Message 'Metadata did not supply a handbook asset URL.'
+$trader = $meta.traders | Where-Object {
+  $null -ne $_.PSObject.Properties['avatarUrl'] -and $_.avatarUrl -like '/raidboard/assets/traders/?*'
+} | Select-Object -First 1
+Assert-Condition -Condition ($null -ne $trader) -Message 'Metadata did not supply a trader avatar URL.'
 $imagePaths = @(
   "/raidboard/assets/tasks/$([Uri]::EscapeDataString($taskId))"
-  '/raidboard/assets/traders/688246518448b05efd61d461'
+  [string]$trader.avatarUrl
   [string]$handbookIcon.iconUrl
   '/raidboard/assets/factions/usec'
   '/raidboard/assets/factions/bear'
@@ -360,7 +360,18 @@ $legacyVisibility = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/quest-
 Assert-Condition -Condition ($legacyVisibility.showArenaTasks -eq $visibility.showArenaTasks) -Message 'Legacy visibility route returned a different showArenaTasks value.'
 Write-CheckPass -Label 'GET /raidboard/api/settings/task-visibility' -Detail 'Canonical and legacy routes return the same arena visibility'
 
-# 6. Unified /raidboard/api/versions + conditional known*Version checks across all 5 endpoints
+$profiles = Invoke-JsonGet -PathAndQuery '/raidboard/api/profiles'
+Assert-Condition -Condition ($profiles.profiles -is [array]) -Message 'Missing profiles array.'
+if ($profiles.selectedProfileId) {
+  Assert-Condition -Condition ($profiles.selectedProfileId -in $profiles.profiles.profileId) -Message 'Selected profile missing from profiles.'
+}
+Write-CheckPass -Label 'GET /raidboard/api/profiles' -Detail "profiles=$($profiles.profiles.Count)"
+
+$locale = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/locale'
+Assert-Condition -Condition ($locale.ok -eq $true -and $locale.currentLocaleCode -and $locale.currentLocaleCode -in $locale.availableLocaleCodes) -Message 'Invalid current locale or available locale list.'
+Write-CheckPass -Label 'GET /raidboard/api/settings/locale' -Detail "locale=$($locale.currentLocaleCode)"
+
+# 6. Unified /raidboard/api/versions and full and conditional checks across all 6 endpoints
 $versionsDto = Invoke-JsonGet -PathAndQuery '/raidboard/api/versions'
 Assert-Condition -Condition ([string]$versionsDto.apiVersion -eq '1.1.0') -Message "/raidboard/api/versions apiVersion was '$($versionsDto.apiVersion)', expected '1.1.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.indexVersion)) -Message 'indexVersion is missing from /raidboard/api/versions.'
@@ -376,12 +387,37 @@ Write-CheckPass -Label 'GET /raidboard/api/versions' -Detail "apiVersion=1.1.0, 
 
 $storyStatusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/story/status?knownStoryStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.storyStatusVersion))
 Assert-Condition -Condition ($null -ne $storyStatusCond.PSObject.Properties['unchanged'] -and $storyStatusCond.unchanged -eq $true) -Message '/raidboard/api/story/status did not return unchanged=true.'
-Write-CheckPass -Label 'GET /raidboard/api/story/status conditional' -Detail 'unchanged=true'
+$storyStatusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/story/status'
+Assert-Condition -Condition ($storyStatusFull.apiVersion -eq '1.1.0' -and $storyStatusFull.chapters -is [array] -and $storyStatusFull.chapters.Count -gt 0) -Message '/raidboard/api/story/status expected apiVersion 1.1.0 and non-empty chapters.'
+Write-CheckPass -Label 'GET /raidboard/api/story/status conditional + full' -Detail "unchanged=true, chapters=$($storyStatusFull.chapters.Count)"
 
 $statusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.statusVersion))
 Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.1.0'."
 Assert-Condition -Condition ($null -ne $statusCond.PSObject.Properties['unchanged'] -and $statusCond.unchanged -eq $true) -Message '/raidboard/api/status did not return unchanged=true.'
-Write-CheckPass -Label 'GET /raidboard/api/status conditional' -Detail 'apiVersion=1.1.0, unchanged=true'
+$statusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/status'
+Assert-Condition -Condition ($statusFull.apiVersion -eq '1.1.0' -and $statusFull.tasks -is [array] -and $statusFull.tasks.Count -gt 0) -Message '/raidboard/api/status expected apiVersion 1.1.0 and non-empty tasks.'
+Write-CheckPass -Label 'GET /raidboard/api/status conditional + full' -Detail "unchanged=true, tasks=$($statusFull.tasks.Count)"
+
+# Prestige icons are physical files without the weak ETag contract of the other images.
+$profilePrestige = $statusFull.profile.PSObject.Properties['prestige']
+if ($profilePrestige -and $profilePrestige.Value) {
+  $prestige = $profilePrestige.Value
+  $icons = @(
+    if ($prestige.PSObject.Properties['currentIconUrl']) { $prestige.currentIconUrl }
+    if ($prestige.PSObject.Properties['nextTier'] -and $prestige.nextTier) { $prestige.nextTier }
+    if ($prestige.PSObject.Properties['allTiers']) { $prestige.allTiers }
+  ) | ForEach-Object {
+    if ($_ -is [string]) { $_ }
+    elseif ($null -ne $_ -and $_.PSObject.Properties['iconUrl']) { $_.iconUrl }
+  } | Where-Object { $_ } | Sort-Object -Unique
+  foreach ($icon in $icons) {
+    Assert-Condition -Condition ($icon -like '/raidboard/assets/prestige/?*') -Message "Unexpected prestige URL '$icon'."
+    $response = Invoke-WebRequest -Uri "$trimmedBase$icon" -Method Get -Headers $defaultHeaders -TimeoutSec $TimeoutSec -SkipCertificateCheck -SkipHttpErrorCheck
+    $type = Get-ResponseHeaderValue -Response $response -HeaderName 'Content-Type'
+    Assert-Condition -Condition ($response.StatusCode -eq 200 -and $type -like 'image/*' -and $response.RawContentLength -gt 0) -Message "GET $icon did not return an image."
+    Write-CheckPass -Label "GET $icon" -Detail $type
+  }
+}
 
 $itemsCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/items?knownItemsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.itemsVersion))
 Assert-Condition -Condition ([string]$itemsCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/items?knownItemsVersion apiVersion was '$($itemsCond.apiVersion)', expected '1.1.0'."
@@ -394,12 +430,16 @@ Write-CheckPass -Label 'GET /raidboard/api/items conditional + full' -Detail "ap
 $hideoutCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/hideout?knownHideoutVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.hideoutVersion))
 Assert-Condition -Condition ([string]$hideoutCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/hideout apiVersion was '$($hideoutCond.apiVersion)', expected '1.1.0'."
 Assert-Condition -Condition ($null -ne $hideoutCond.PSObject.Properties['unchanged'] -and $hideoutCond.unchanged -eq $true) -Message '/raidboard/api/hideout did not return unchanged=true.'
-Write-CheckPass -Label 'GET /raidboard/api/hideout conditional' -Detail 'apiVersion=1.1.0, unchanged=true'
+$hideoutFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/hideout'
+Assert-Condition -Condition ($hideoutFull.apiVersion -eq '1.1.0' -and $hideoutFull.areas -is [array] -and $hideoutFull.areas.Count -gt 0) -Message '/raidboard/api/hideout expected apiVersion 1.1.0 and non-empty areas.'
+Write-CheckPass -Label 'GET /raidboard/api/hideout conditional + full' -Detail "unchanged=true, areas=$($hideoutFull.areas.Count)"
 
 $skillsCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/skills?knownSkillsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.skillsVersion))
 Assert-Condition -Condition ([string]$skillsCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/skills apiVersion was '$($skillsCond.apiVersion)', expected '1.1.0'."
 Assert-Condition -Condition ($null -ne $skillsCond.PSObject.Properties['unchanged'] -and $skillsCond.unchanged -eq $true) -Message '/raidboard/api/skills did not return unchanged=true.'
-Write-CheckPass -Label 'GET /raidboard/api/skills conditional' -Detail 'apiVersion=1.1.0, unchanged=true'
+$skillsFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/skills'
+Assert-Condition -Condition ($skillsFull.apiVersion -eq '1.1.0' -and $skillsFull.groups -is [array] -and $skillsFull.groups.Count -gt 0) -Message '/raidboard/api/skills expected apiVersion 1.1.0 and non-empty groups.'
+Write-CheckPass -Label 'GET /raidboard/api/skills conditional + full' -Detail "unchanged=true, groups=$($skillsFull.groups.Count)"
 
 $achCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/achievements?knownAchievementsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.achievementsVersion))
 Assert-Condition -Condition ([string]$achCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/achievements?knownAchievementsVersion apiVersion was '$($achCond.apiVersion)', expected '1.1.0'."
@@ -419,37 +459,47 @@ else {
   $pinsQuery = "/raidboard/api/settings/pins?profileId=$encodedProfileId"
   $origPins = Invoke-JsonGet -PathAndQuery $pinsQuery
   Assert-Condition -Condition ($origPins.ok -eq $true -and $origPins.profileId -ceq $profileId) -Message 'Could not capture pins for the test profile.'
-  $origTaskIds = ConvertTo-StringArray -Value $origPins.pinnedTaskIds
-  $origHideoutTargets = ConvertTo-StringArray -Value $origPins.pinnedHideoutTargets
-  $origCraftIds = ConvertTo-StringArray -Value $origPins.pinnedCraftIds
-
-  try {
-    $testPayload = @{
-      profileId            = $profileId
-      pinnedTaskIds        = @('smoke_q')
-      pinnedHideoutTargets = @('1:1')
-      pinnedCraftIds       = @('smoke_c')
-    }
-    $postPinsResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $testPayload
-    Assert-Condition -Condition ($null -ne $postPinsResp.PSObject.Properties['ok'] -and $postPinsResp.ok -eq $true) -Message 'POST /raidboard/api/settings/pins did not return ok=true.'
-
-    $roundTripPins = Invoke-JsonGet -PathAndQuery $pinsQuery
-    Assert-Condition -Condition ('smoke_q' -in @($roundTripPins.pinnedTaskIds)) -Message 'pinnedTaskIds round-trip did not contain smoke_q.'
-    Assert-Condition -Condition ('1:1' -in @($roundTripPins.pinnedHideoutTargets)) -Message 'pinnedHideoutTargets round-trip did not contain 1:1.'
-    Assert-Condition -Condition ('smoke_c' -in @($roundTripPins.pinnedCraftIds)) -Message 'pinnedCraftIds round-trip did not contain smoke_c.'
-    Write-CheckPass -Label 'GET/POST /raidboard/api/settings/pins round-trip' -Detail "profileId=$profileId"
+  # Posting even empty lists creates a profile entry that the API cannot remove.
+  if ($origPins.initialized -eq $false) {
+    Write-Host '[SKIP] Pins round-trip to preserve uninitialized pins' -ForegroundColor Yellow
   }
-  finally {
-    $restorePayload = @{
-      profileId            = $profileId
-      pinnedTaskIds        = @($origTaskIds)
-      pinnedHideoutTargets = @($origHideoutTargets)
-      pinnedCraftIds       = @($origCraftIds)
+  else {
+    $origTaskIds = ConvertTo-StringArray -Value $origPins.pinnedTaskIds
+    $origHideoutTargets = ConvertTo-StringArray -Value $origPins.pinnedHideoutTargets
+    $origCraftIds = ConvertTo-StringArray -Value $origPins.pinnedCraftIds
+    $origItemTpls = ConvertTo-StringArray -Value $origPins.pinnedItemTpls
+
+    try {
+      $testPayload = @{
+        profileId            = $profileId
+        pinnedTaskIds        = @('smoke_q')
+        pinnedHideoutTargets = @('1:1')
+        pinnedCraftIds       = @('smoke_c')
+        pinnedItemTpls       = @('smoke_item')
+      }
+      $postPinsResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $testPayload
+      Assert-Condition -Condition ($null -ne $postPinsResp.PSObject.Properties['ok'] -and $postPinsResp.ok -eq $true) -Message 'POST /raidboard/api/settings/pins did not return ok=true.'
+
+      $roundTripPins = Invoke-JsonGet -PathAndQuery $pinsQuery
+      Assert-Condition -Condition ('smoke_q' -in @($roundTripPins.pinnedTaskIds)) -Message 'pinnedTaskIds round-trip did not contain smoke_q.'
+      Assert-Condition -Condition ('1:1' -in @($roundTripPins.pinnedHideoutTargets)) -Message 'pinnedHideoutTargets round-trip did not contain 1:1.'
+      Assert-Condition -Condition ('smoke_c' -in @($roundTripPins.pinnedCraftIds)) -Message 'pinnedCraftIds round-trip did not contain smoke_c.'
+      Assert-Condition -Condition ('smoke_item' -in @($roundTripPins.pinnedItemTpls)) -Message 'pinnedItemTpls round-trip did not contain smoke_item.'
+      Write-CheckPass -Label 'GET/POST /raidboard/api/settings/pins round-trip' -Detail "profileId=$profileId"
     }
-    $restoreResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $restorePayload
-    Assert-Condition -Condition ($restoreResp.ok -eq $true -and $restoreResp.profileId -ceq $profileId) -Message 'Failed to restore original pins for the test profile.'
+    finally {
+      $restorePayload = @{
+        profileId            = $profileId
+        pinnedTaskIds        = @($origTaskIds)
+        pinnedHideoutTargets = @($origHideoutTargets)
+        pinnedCraftIds       = @($origCraftIds)
+        pinnedItemTpls       = @($origItemTpls)
+      }
+      $restoreResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $restorePayload
+      Assert-Condition -Condition ($restoreResp.ok -eq $true -and $restoreResp.profileId -ceq $profileId) -Message 'Failed to restore original pins for the test profile.'
+    }
+    Write-CheckPass -Label 'POST /raidboard/api/settings/pins restore' -Detail 'original pins restored'
   }
-  Write-CheckPass -Label 'POST /raidboard/api/settings/pins restore' -Detail 'original pins restored'
 
   # 7b. /raidboard/api/settings/notes round-trip with single-note cleanup
   $notesQuery = "/raidboard/api/settings/notes?profileId=$encodedProfileId"

@@ -107,11 +107,10 @@ internal sealed record ParsedPmcInventory(
         void Record(ParsedInventoryItem item, InventoryLocation location, int? depth)
         {
             if (IsExcluded(item.Id)) location = InventoryLocation.Excluded;
-            // With no stash roots, only an excluded ancestor within the search limit blocks spending.
-            var nearRoot = depth is <= SpendableAncestorLimit;
+            // Only disconnected items have null depth and qualify for the no-stash fallback.
             var spendable = HasStash
-                ? nearRoot && location == InventoryLocation.Stash
-                : !nearRoot || location == InventoryLocation.Stash;
+                ? depth is <= SpendableAncestorLimit && location == InventoryLocation.Stash
+                : depth is null;
             var root = IsRoot(item.Id);
             _locations.Add(item, (location, !root && spendable));
             if (!root && ChildrenByParentId.ContainsKey(item.Id)
@@ -127,7 +126,9 @@ internal sealed record ParsedPmcInventory(
         if (_locations.TryGetValue(item, out var result)) return result.Spendable;
         if (IsRoot(item.Id)) return false;
         var parent = item.ParentId;
-        for (var depth = 0; depth < SpendableAncestorLimit && parent != null; depth++)
+        // Without a stash, allow every indexed parent plus a root without a row. Bound cycles.
+        var limit = HasStash ? SpendableAncestorLimit : ItemsById.Count + 1;
+        for (var depth = 0; depth < limit && parent != null; depth++)
         {
             if (IsExcluded(parent) || Matches(parent, EquipmentRootId)) return false;
             if (IsStash(parent)) return true;

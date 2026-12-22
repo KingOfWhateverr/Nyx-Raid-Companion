@@ -1219,6 +1219,17 @@ const ch: TranslationDictionary = {
   "story.evidenceMissableStep": "分支关闭前完成：{step}",
   "story.armoredCaseKept": "装甲箱：自行保留",
   "story.armoredCasePrapor": "装甲箱：交给普拉波尔",
+  "settings.appearanceTitle": "外观与常规",
+  "settings.themeLabel": "主题",
+  "settings.themeDark": "深色",
+  "settings.themeLight": "浅色",
+  "settings.themeSystem": "跟随系统",
+  "settings.showInternalIds": "显示内部 ID",
+  "settings.autoFocusRaidMap": "自动切换至当前战局地图",
+  "settings.viewKeyboardShortcuts": "查看键盘快捷键 (?)",
+  "settings.backupProfileFallback": "备份档案",
+  "settings.activePmcFallback": "当前 PMC",
+  "settings.advancedDiagnosticsTitle": "高级与诊断",
 };
 
 export default ch;

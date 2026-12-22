@@ -1240,6 +1240,17 @@ const jp: TranslationDictionary = {
   "story.evidenceMissableStep": "分岐終了前に完了: {step}",
   "story.armoredCaseKept": "装甲ケース: 自分で保管",
   "story.armoredCasePrapor": "装甲ケース: Prapor に引渡し",
+  "settings.appearanceTitle": "外観と一般",
+  "settings.themeLabel": "テーマ",
+  "settings.themeDark": "ダーク",
+  "settings.themeLight": "ライト",
+  "settings.themeSystem": "システム",
+  "settings.showInternalIds": "内部 ID を表示",
+  "settings.autoFocusRaidMap": "現在のレイドマップへ自動切替",
+  "settings.viewKeyboardShortcuts": "キーボードショートカットを表示 (?)",
+  "settings.backupProfileFallback": "バックアッププロフィール",
+  "settings.activePmcFallback": "アクティブ PMC",
+  "settings.advancedDiagnosticsTitle": "詳細と診断情報",
 };
 
 export default jp;

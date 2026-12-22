@@ -1233,6 +1233,17 @@ const en = {
   "story.evidenceMissableStep": "Complete before branch closes: {step}",
   "story.armoredCaseKept": "Armored Case: Kept",
   "story.armoredCasePrapor": "Armored Case: Prapor",
+  "settings.appearanceTitle": "Appearance & General",
+  "settings.themeLabel": "Theme",
+  "settings.themeDark": "Dark",
+  "settings.themeLight": "Light",
+  "settings.themeSystem": "System",
+  "settings.showInternalIds": "Show internal IDs",
+  "settings.autoFocusRaidMap": "Auto-switch to active raid map",
+  "settings.viewKeyboardShortcuts": "View Keyboard Shortcuts (?)",
+  "settings.backupProfileFallback": "Backup profile",
+  "settings.activePmcFallback": "Active PMC",
+  "settings.advancedDiagnosticsTitle": "Advanced & Diagnostics",
 } as const;
 
 export default en;

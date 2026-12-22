@@ -1240,6 +1240,17 @@ const sk: TranslationDictionary = {
   "story.evidenceMissableStep": "Dokonči pred uzavretím vetvy: {step}",
   "story.armoredCaseKept": "Pancierový kufor: Ponechaný",
   "story.armoredCasePrapor": "Pancierový kufor: Prapor",
+  "settings.appearanceTitle": "Vzhľad a všeobecné",
+  "settings.themeLabel": "Motív",
+  "settings.themeDark": "Tmavý",
+  "settings.themeLight": "Svetlý",
+  "settings.themeSystem": "Systémový",
+  "settings.showInternalIds": "Zobraziť interné ID",
+  "settings.autoFocusRaidMap": "Automaticky prepnúť na mapu aktívneho raidu",
+  "settings.viewKeyboardShortcuts": "Zobraziť klávesové skratky (?)",
+  "settings.backupProfileFallback": "Záložný profil",
+  "settings.activePmcFallback": "Aktívny PMC",
+  "settings.advancedDiagnosticsTitle": "Pokročilé a diagnostika",
 };
 
 export default sk;

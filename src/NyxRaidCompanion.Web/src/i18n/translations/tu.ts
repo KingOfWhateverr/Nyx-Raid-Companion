@@ -1241,6 +1241,17 @@ const tu: TranslationDictionary = {
   "story.evidenceMissableStep": "Dal kapanmadan önce tamamla: {step}",
   "story.armoredCaseKept": "Zırhlı Çanta: Saklandı",
   "story.armoredCasePrapor": "Zırhlı Çanta: Prapor",
+  "settings.appearanceTitle": "Görünüm ve Genel",
+  "settings.themeLabel": "Tema",
+  "settings.themeDark": "Koyu",
+  "settings.themeLight": "Açık",
+  "settings.themeSystem": "Sistem",
+  "settings.showInternalIds": "Dahili kimlikleri göster",
+  "settings.autoFocusRaidMap": "Aktif baskın haritasına otomatik geç",
+  "settings.viewKeyboardShortcuts": "Klavye Kısayollarını Görüntüle (?)",
+  "settings.backupProfileFallback": "Yedek profili",
+  "settings.activePmcFallback": "Aktif PMC",
+  "settings.advancedDiagnosticsTitle": "Gelişmiş ve Tanılama",
 };
 
 export default tu;

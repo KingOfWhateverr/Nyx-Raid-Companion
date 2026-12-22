@@ -156,15 +156,15 @@ internal static class ImageAssetPathResolver
                 return null;
             }
 
-            if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            var current = fullPath;
+            while (Path.GetDirectoryName(current) is { } parent)
             {
-                return null;
-            }
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return null;
+                }
 
-            if (Path.GetDirectoryName(fullPath) is { Length: > 0 } parentDir
-                && (File.GetAttributes(parentDir) & FileAttributes.ReparsePoint) != 0)
-            {
-                return null;
+                current = parent;
             }
 
             return fullPath;
