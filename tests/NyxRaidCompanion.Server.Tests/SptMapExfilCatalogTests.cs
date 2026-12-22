@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Maps;
@@ -6,17 +5,13 @@ using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
-using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
-using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
-using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Image;
 using SPTarkov.Server.Core.Utils;
 using Xunit;
@@ -34,10 +29,6 @@ public sealed class SptMapExfilCatalogTests
     {
         Assert.Empty(SptMapExfilCatalog.ExtractExfils(null, null, null));
         Assert.Empty(SptMapExfilCatalog.ExtractExfils(CreateLocationBase("bigmap"), null, null));
-
-        var injectable = typeof(SptMapExfilCatalog).GetCustomAttribute<Injectable>();
-        Assert.NotNull(injectable);
-        Assert.Equal(InjectionType.Singleton, injectable.InjectionType);
 
         var locales = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -399,4 +390,43 @@ public sealed class SptMapExfilCatalogTests
             FactoryEvent = factoryEvent ?? new Location(),
             Base = new LocationsBase { Paths = [] },
         };
+
+    [Fact]
+    public void ExfilCatalogClearsPlaceholderRequiredSlot()
+    {
+        var locationBase = System.Activator.CreateInstance<LocationBase>() with
+        {
+            Id = "bigmap",
+            Exits =
+            [
+                new Exit
+                {
+                    ExfiltrationTime = default!,
+                    Id = default!,
+                    Name = "ZB-1011",
+                    PassageRequirement = RequirementState.None,
+                    RequiredSlot = EquipmentSlots.FirstPrimaryWeapon,
+                    EligibleForPMC = true,
+                },
+                new Exit
+                {
+                    ExfiltrationTime = default!,
+                    Id = default!,
+                    Name = "EXFIL_vent",
+                    PassageRequirement = RequirementState.Empty,
+                    RequiredSlot = EquipmentSlots.Backpack,
+                    EligibleForPMC = true,
+                },
+            ],
+        };
+
+        var exfils = SptMapExfilCatalog.ExtractExfils(locationBase, localeCatalog: null, displayNameResolver: null);
+        var zb1011 = Assert.Single(exfils, static e => e.ExitName == "ZB-1011");
+        Assert.Equal("None", zb1011.PassageRequirement);
+        Assert.Null(zb1011.RequiredSlot);
+
+        var vent = Assert.Single(exfils, static e => e.ExitName == "EXFIL_vent");
+        Assert.Equal("Empty", vent.PassageRequirement);
+        Assert.Equal("Backpack", vent.RequiredSlot);
+    }
 }

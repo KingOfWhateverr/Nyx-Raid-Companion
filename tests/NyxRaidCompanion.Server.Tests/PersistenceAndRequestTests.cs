@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.IO;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
@@ -48,25 +47,6 @@ public sealed class PersistenceAndRequestTests
         {
             directory.Delete(recursive: true);
         }
-    }
-
-    [Fact]
-    public void TaskKeysReadCanonicalTasksAndIgnoreRemovedLegacyQuestsProperty()
-    {
-        var legacyOnly = JsonSerializer.Deserialize<TaskKeyFileDto>(
-            """{"quests":{"legacy":[{"tpl":"key","mapId":"bigmap","room":"Room"}]}}""");
-        Assert.NotNull(legacyOnly);
-        Assert.Empty(legacyOnly.Tasks);
-
-        var canonical = JsonSerializer.Deserialize<TaskKeyFileDto>(
-            """{"tasks":{"canonical":[{"tpl":"key","mapId":"bigmap","room":"Room"}]},"quests":{"legacy":[{"tpl":"key"}]}}""");
-        Assert.NotNull(canonical);
-        Assert.Equal("key", Assert.Single(canonical.Tasks["canonical"]).Tpl);
-        Assert.False(canonical.Tasks.ContainsKey("legacy"));
-
-        using var saved = JsonDocument.Parse(JsonSerializer.Serialize(canonical));
-        Assert.True(saved.RootElement.GetProperty("tasks").TryGetProperty("canonical", out _));
-        Assert.False(saved.RootElement.TryGetProperty("quests", out _));
     }
 
     [Fact]

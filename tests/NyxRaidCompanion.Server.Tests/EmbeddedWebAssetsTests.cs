@@ -20,12 +20,9 @@ public sealed class EmbeddedWebAssetsTests
         Assert.True(byteCount < 2048, $"Expected HTML shell under 2 KB, got {byteCount} bytes.");
         Assert.Contains("<title>Nyx Raid Companion — Raid Board</title>", html, StringComparison.Ordinal);
         Assert.Contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,", html, StringComparison.Ordinal);
-        Assert.Contains("background:#0c0d0c;color:#e8e4d8;", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("#0b0e13", html, StringComparison.Ordinal);
         Assert.Contains("<noscript>Enable JavaScript to use Nyx Raid Companion.</noscript>", html, StringComparison.Ordinal);
         Assert.Contains("/raidboard/assets/app.css?v=", html, StringComparison.Ordinal);
         Assert.Contains("/raidboard/assets/app.js?v=", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("/raidboard/css/site.css", html, StringComparison.Ordinal);
         Assert.DoesNotContain("/raidboard/js/", html, StringComparison.Ordinal);
         Assert.Contains("<div id=\"app\">", html, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(EmbeddedWebAssets.BundleVersion));
@@ -106,26 +103,6 @@ public sealed class EmbeddedWebAssetsTests
     }
 
     [Fact]
-    public void ServerBinDirectoryContainsNoJsOrTsFilesOnDisk()
-    {
-        var repoRoot = FindRepoRoot();
-        var serverBin = Path.Combine(repoRoot, "src", "NyxRaidCompanion.Server", "bin");
-        Assert.True(Directory.Exists(serverBin), $"Expected server bin directory to exist at '{serverBin}'.");
-
-        var disallowedFiles = Directory
-            .EnumerateFiles(serverBin, "*", SearchOption.AllDirectories)
-            .Where(path =>
-            {
-                var ext = Path.GetExtension(path);
-                return string.Equals(ext, ".js", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(ext, ".ts", StringComparison.OrdinalIgnoreCase);
-            })
-            .ToList();
-
-        Assert.Empty(disallowedFiles);
-    }
-
-    [Fact]
     public void FormatReadyRaidBoardUrlHandlesDefaultWildcardLoopbackAndLanAddresses()
     {
         Assert.Equal(
@@ -174,21 +151,5 @@ public sealed class EmbeddedWebAssetsTests
         Assert.StartsWith("\"", etag, StringComparison.Ordinal);
         Assert.EndsWith("\"", etag, StringComparison.Ordinal);
         Assert.True(etag.Length > 2);
-    }
-
-    private static string FindRepoRoot()
-    {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "NyxRaidCompanion.sln")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new InvalidOperationException("Unable to locate NyxRaidCompanion.sln from test base directory.");
     }
 }

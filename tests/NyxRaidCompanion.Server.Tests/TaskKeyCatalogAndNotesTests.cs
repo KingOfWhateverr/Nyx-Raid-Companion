@@ -467,4 +467,27 @@ public sealed class TaskKeyCatalogAndNotesTests
     {
         public int NumberOfUsages { get; init; }
     }
+
+    private static readonly string[] s_pureHandInTaskIds =
+    [
+        "5d25e4b786f77408251c4bfc", // Fishing Place
+        "5edac34d0bb72a50635c2bfa", // Colleagues - Part 3
+        "5c51aac186f77432ea65c552", // Collector
+        "6672ec2a2b6f3b71be794cc5", // A Key to Salvation
+    ];
+
+    [Fact]
+    public void ShippedTaskKeysExcludePureHandInTasks()
+    {
+        var path = IOPath.Combine(AppContext.BaseDirectory, "Assets", "task-keys.json");
+        var dto = JsonSerializer.Deserialize<TaskKeyFileDto>(File.ReadAllText(path));
+        Assert.NotNull(dto);
+
+        var catalog = new TaskKeyCatalog(TestLoggerFactory.Create<NyxRaidCompanionMod>());
+        foreach (var taskId in s_pureHandInTaskIds)
+        {
+            Assert.False(dto.Tasks.ContainsKey(taskId), $"task-keys.json must not include pure hand-in task {taskId}");
+            Assert.Empty(catalog.GetEntriesForTask(taskId));
+        }
+    }
 }

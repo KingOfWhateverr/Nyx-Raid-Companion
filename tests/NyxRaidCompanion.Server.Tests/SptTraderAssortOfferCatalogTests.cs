@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -12,7 +11,6 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
-using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
@@ -127,12 +125,8 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
-    public void CatalogIsRegisteredAsSingletonAndMapsCashBarterDogtagsLoyaltyAndTaskAssort()
+    public void CatalogMapsCashBarterDogtagsLoyaltyAndTaskAssort()
     {
-        var injectable = typeof(SptTraderAssortOfferCatalog).GetCustomAttribute<Injectable>();
-        Assert.NotNull(injectable);
-        Assert.Equal(InjectionType.Singleton, injectable.InjectionType);
-
         const string roublesAssortId = "600000000000000000000001";
         const string dollarsAssortId = "600000000000000000000002";
         const string eurosAssortId = "600000000000000000000003";

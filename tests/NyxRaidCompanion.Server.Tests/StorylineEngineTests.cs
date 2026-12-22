@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Core.Maps;
@@ -20,10 +19,9 @@ using NyxRaidCompanion.Server.Web.Controllers;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Profile;
+using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
 using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
 using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
@@ -38,18 +36,27 @@ public sealed class StorylineEngineTests
     private readonly StoryAdvisoriesCatalog _catalog = new();
     private StoryIndexProvider Provider() => new(_table, _json, _locale, new(_locale, new(_locale), _catalog));
 
-    [Fact]
+    private sealed class LocalDatabaseFactAttribute : FactAttribute
+    {
+        public LocalDatabaseFactAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NYX_STORY_DATABASE"))) Skip = "Set NYX_STORY_DATABASE to run the local SPT contract.";
+        }
+    }
+
+    [LocalDatabaseFact]
+    [Trait("Category", "LocalSptDb")]
     public void LocalDatabaseContract()
     {
         var root = Environment.GetEnvironmentVariable("NYX_STORY_DATABASE");
-        if (string.IsNullOrEmpty(root)) return;
+        Assert.False(string.IsNullOrEmpty(root));
         foreach (var key in new[] { "Quests", "MainQuests", "MainQuestNotes", "Dialogue", "VariableGroups", "QuestVariables", "Tapes", "Endings" })
         {
             var field = typeof(TemplateTable).GetProperty(key)!;
             field.SetValue(_table, _json.Deserialize(File.ReadAllText(Path.Combine(root, "templates", char.ToLowerInvariant(key[0]) + key[1..] + ".json")), field.PropertyType));
         }
         var english = _json.Deserialize<GlobalLocaleDictionary>(File.ReadAllText(Path.Combine(root, "locales", "global", "en.json")));
-        var (locales, names) = Bc3FeaturesTests.CreateNames(_table, english);
+        var (locales, names) = CatalogFixtures.CreateNames(_table, english);
         var text = new TaskLocaleTextResolver(locales, _table);
         const string debut = "5936d90786f7742b1420ba5b";
         Assert.Equal("Eliminate Scavs on Woods, Ground Zero, Interchange, or Customs",
@@ -131,7 +138,7 @@ public sealed class StorylineEngineTests
             ]},"localization":{"en":{"g":"Explore Shoreline"}}}
             """)
         }, Node("""{"chapters":[{"ChapterId":"ch"}]}"""), default, [], default, [], default, []);
-        var maps = new MapLocaleResolver(Bc3FeaturesTests.CreateNames(_table, null).Item1);
+        var maps = new MapLocaleResolver(CatalogFixtures.CreateNames(_table, null).Item1);
         var overrides = TaskMapOverrideCatalog.CreateForTests(new()
         {
             Version = 1,
@@ -183,23 +190,6 @@ public sealed class StorylineEngineTests
         Assert.Equal(first.StoryStatusVersion, Build().StoryStatusVersion);
         pmc.UnlockedLocations = ["woods"];
         Assert.NotEqual(first.StoryStatusVersion, Build().StoryStatusVersion);
-    }
-
-    [Fact]
-    public void SkillCatalogReadsListTargets()
-    {
-        const string id = "68d82af444abe9f4e6f8fbaf";
-        var task = TaskSkillRequirementCatalogTests.CreateTask(id, new SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition
-        {
-            Id = new("111111111111111111111111"),
-            DynamicLocale = false,
-            ConditionType = "Skill",
-            Target = new(["", "Strength"], null!),
-            Value = 5d
-        });
-        var templates = CreateEmptyTemplateTable();
-        templates.Quests[new(id)] = task;
-        Assert.Equal("Strength", Assert.Single(new TaskSkillRequirementCatalog(templates, _json).LoadAll()).SkillId);
     }
 
     [Fact]
@@ -258,6 +248,9 @@ public sealed class StorylineEngineTests
         Assert.Contains("item_b", tracked);
         Assert.Equal("Side task", Assert.Single(index.SideTaskImpacts).SideTaskTitle);
         Assert.Equal("step", Assert.Single(index.EvidenceCatalog.MajorItems).SourceStepId);
+        var failure = Assert.Single(step.FailTriggers);
+        Assert.Equal("EvidenceLoss", failure.Severity);
+        Assert.Equal("v", Assert.Single(failure.AffectedEvidenceIds));
         Assert.True(Assert.Single(index.Tapes).IsKermanEvidence);
         Assert.Equal(2.5, Assert.Single(index.Tapes[0].Subtitles).End);
         Assert.Equal(index.StoryIndexVersion, builder.Build(data).StoryIndexVersion);
@@ -308,5 +301,145 @@ public sealed class StorylineEngineTests
         var ending = new StoryEndingDto(StoryEndingViabilityEvaluator.Savior, "Savior", "", "", "", [], []);
         var result = ProfileStoryStatusSnapshotProvider.Build(index.Get() with { Endings = [ending] }, new((id, pmc)));
         Assert.Equal("Achieved", Assert.Single(result.EndingStates).State);
+    }
+
+    [Fact]
+    public void InvalidationRefreshesIndexAndSideTaskLookup()
+    {
+        var provider = Provider();
+        var first = provider.Get();
+        var impacts = provider.GetSideTaskImpactsByTaskId();
+        Assert.Same(first, provider.Get());
+        Assert.Same(impacts, provider.GetSideTaskImpactsByTaskId());
+        provider.Invalidate();
+        var updated = provider.Get();
+        Assert.NotSame(first, updated);
+        Assert.Equal(first.StoryIndexVersion, updated.StoryIndexVersion);
+        Assert.NotSame(impacts, provider.GetSideTaskImpactsByTaskId());
+    }
+
+    private const string Tape = "68d82af444abe9f4e6f8fbaf";
+    private const string FenceId = "579dc571d53a0658a154fbec";
+
+    private StoryIndexResponseDto BuildCaseChapter(string decision = "Open_case_03")
+    {
+        static JsonElement Node(object value) => JsonSerializer.SerializeToElement(value);
+        var unlock = new { Success = new[] { new { type = "LocationUnlock", target = "woods" } } };
+        var chapterSteps = new[] { new { target = StorylineIds.GiveCaseToPrapor }, new { target = StorylineIds.BatyaReport } };
+        var caseConditions = new
+        {
+            AvailableForFinish = new[] { new { id = "case", conditionType = "CompletableItem", target = Tape } },
+            Fail = new[] { new { conditionType = "Quest", target = StorylineIds.MakeAmends, status = new List<int> { 4 } } }
+        };
+        var reportConditions = new
+        {
+            AvailableForFinish = new[]
+            {
+                new { id = "choice", conditionType = "GlobalVariableValue", target = StorylineIds.KermanChoice, value = 3 },
+                new { id = "standing", conditionType = "TraderStanding", target = FenceId, value = 1 }
+            }
+        };
+        var tasks = new Dictionary<string, JsonElement>
+        {
+            [StorylineIds.BatyaChapter] = Node(new { conditions = new { AvailableForFinish = chapterSteps } }),
+            [StorylineIds.GiveCaseToPrapor] = Node(new { conditions = caseConditions, rewards = unlock }),
+            [StorylineIds.BatyaReport] = Node(new { conditions = reportConditions }),
+            [StorylineIds.MakeAmends] = Node(new { rewards = unlock })
+        };
+        var main = Node(new { chapters = new[] { new { ChapterId = StorylineIds.BatyaChapter } } });
+        var choice = new { type = "SetVariable", saveScope = "Profile", variableId = StorylineIds.KermanChoice, value = 3 };
+        object[] lines =
+        [
+            new { Id = "sky", ConfirmationKey = "Warning_Sky_05_accept" },
+            new { Id = "refuse", ConfirmationKey = $"PopUpWarningconsequences_{decision}_refuse", Actions = new[] { choice } },
+            new { Id = "accept", ConfirmationKey = $"PopUpWarningconsequences_{decision}_accept" }
+        ];
+        var dialogue = Node(new { elements = new[] { new { Trader = "Kerman", Lines = lines } } });
+        var finale = new { id = StorylineIds.Savior, systemName = "rescue", conditions = new[] { new { target = StorylineIds.BatyaReport } } };
+        var endings = Node(new { elements = new[] { finale } });
+        var data = new StoryData(tasks, main, dialogue, [], default, [], endings, []);
+        return new StoryIndexBuilder(_locale, new(_locale), _catalog).Build(data);
+    }
+
+    [Fact]
+    public void CaseAndKermanForksLinkToStepsAndMutuallyExclusiveEndings()
+    {
+        var index = BuildCaseChapter();
+        var sky = Assert.Single(index.DecisionForks, f => f.ForkId == "Warning_Sky_05");
+        Assert.Equal(StorylineIds.GiveCaseToPrapor, sky.StepId);
+        var kerman = Assert.Single(index.DecisionForks, f => f.StepId == StorylineIds.BatyaReport);
+        Assert.Equal(kerman.ForkId, index.Chapters[0].Steps[1].DecisionForkId);
+        var refuse = Assert.Single(kerman.Options, o => o.OptionId == "refuse");
+        Assert.Equal(StorylineIds.KermanChoice, refuse.VariableId);
+        Assert.Equal(3, refuse.VariableValue);
+        Assert.Equal(StorylineIds.Survivor, Assert.Single(refuse.LeadsToEndingIds));
+        Assert.Equal([StorylineIds.Savior, StorylineIds.Fallen, StorylineIds.Debtor], refuse.LocksOutEndingIds);
+        var accept = Assert.Single(kerman.Options, o => o.OptionId == "accept");
+        Assert.Equal(refuse.LocksOutEndingIds, accept.LeadsToEndingIds);
+        Assert.Equal(refuse.LeadsToEndingIds, accept.LocksOutEndingIds);
+    }
+
+    [Fact]
+    public void EndingLinksSystemNameToFinale()
+    {
+        var index = BuildCaseChapter();
+        var ending = Assert.Single(index.Endings);
+        Assert.Equal("Savior", ending.Title);
+        Assert.Equal("rescue", ending.SystemName);
+        Assert.Equal(StorylineIds.BatyaReport, ending.FinaleStepId);
+    }
+
+    [Fact]
+    public void SideTaskLinksTrustConflictAndSharedLocationUnlock()
+    {
+        var index = BuildCaseChapter();
+        Assert.Contains(index.SideTaskImpacts, i => i.SideTaskId == StorylineIds.MakeAmends && i.ImpactKind == "FailsStoryStep" && i.AffectedStepId == StorylineIds.BatyaReport);
+        Assert.Contains(index.SideTaskImpacts, i => i.ImpactKind == "UnlocksStoryLocation" && i.AffectedStepId == StorylineIds.GiveCaseToPrapor);
+        Assert.Contains(index.LocationUnlocks, u => u.SourceKind == "SideTask" && u.MapId == "woods" && u.ChapterId == StorylineIds.BatyaChapter);
+    }
+
+    [Fact]
+    public void PopulatedProfileProjectsChapterProgressInventoryAndStanding()
+    {
+        var index = BuildCaseChapter();
+        var pmc = new PmcData
+        {
+            Quests =
+            [
+                new() { StartTime = 0, StatusTimers = [], QId = new(StorylineIds.BatyaReport), Status = QuestStatusEnum.Started },
+                new() { StartTime = 0, StatusTimers = [], QId = new(StorylineIds.GiveCaseToPrapor), Status = QuestStatusEnum.Success }
+            ],
+            Variables = new() { [new(StorylineIds.KermanChoice)] = 2 },
+            TradersInfo = new() { [new(FenceId)] = new() { Standing = 0.75 } },
+            Inventory = new()
+            {
+                Stash = "aaaaaaaaaaaaaaaaaaaaaaaa",
+                Items = [new() { Id = new("bbbbbbbbbbbbbbbbbbbbbbbb"), Template = new(Tape), ParentId = "aaaaaaaaaaaaaaaaaaaaaaaa", SlotId = "hideout" }]
+            }
+        };
+        var status = ProfileStoryStatusSnapshotProvider.Build(index, new((Tape, pmc)));
+        var chapter = Assert.Single(status.Chapters);
+        Assert.Equal(1, chapter.ActiveSteps);
+        Assert.Equal(1, chapter.CompletedSteps);
+        Assert.Equal("InInventory", status.CompletableItems[Tape]);
+        Assert.Equal(0.75, status.FenceStanding);
+        var progress = status.StepStatuses[StorylineIds.BatyaReport].ConditionProgress;
+        Assert.Equal(2, progress["choice"].Current);
+        Assert.Equal(3, progress["choice"].Target);
+        Assert.Equal(0.75, progress["standing"].Current);
+    }
+
+    [Theory]
+    [InlineData("For_hum_01", StorylineIds.Fallen, StorylineIds.Savior, StorylineIds.Debtor)]
+    [InlineData("For_hum_01_continue", StorylineIds.Debtor, StorylineIds.Savior)]
+    public void LaterKermanChoicesNarrowRemainingRoutes(string decision, string refused, params string[] accepted)
+    {
+        var fork = Assert.Single(BuildCaseChapter(decision).DecisionForks, f => f.StepId == StorylineIds.BatyaReport);
+        var refuse = Assert.Single(fork.Options, o => o.OptionId == "refuse");
+        var accept = Assert.Single(fork.Options, o => o.OptionId == "accept");
+        Assert.Equal(refused, Assert.Single(refuse.LeadsToEndingIds));
+        Assert.Equal(refused, Assert.Single(accept.LocksOutEndingIds));
+        Assert.Equal(accepted, accept.LeadsToEndingIds);
+        Assert.All(accepted, id => Assert.Contains(id, refuse.LocksOutEndingIds));
     }
 }

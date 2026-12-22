@@ -158,4 +158,76 @@ public sealed class StoryEndingViabilityEvaluatorTests
         Assert.Equal("LockedOut", Ending(Savior).State);
         Assert.NotEmpty(Ending(Savior).Reasons);
     }
+
+    private StoryProfileSnapshot Profile(params string[] inventory) => new(_steps, _steps, _variables, _items, _achieved, inventory.ToHashSet(), 0, 0, 0);
+
+    [Theory]
+    [InlineData(StorylineIds.LabFolderTpl)]
+    [InlineData(StorylineIds.GnezdoTapeTpl)]
+    [InlineData(StorylineIds.BoreasTapeTpl)]
+    public void FailingVisitDoesNotLoseLooseMinorEvidence(string tpl)
+    {
+        var index = Index();
+        var item = new StoryEvidenceItemDto("loose", tpl, "Clue", "Minor", false, "chapter", "Chapter", "visit", null);
+        index = index with { EvidenceCatalog = index.EvidenceCatalog with { MinorItems = [item] } };
+        _steps["visit"] = 5;
+        Assert.False(HasExclusiveSource(item));
+        Assert.Equal("Missing", Evaluate(index, Profile()).EvidenceStates["loose"]);
+        Assert.Equal("NeedsInteract", Evaluate(index, Profile(tpl)).EvidenceStates["loose"]);
+        _variables["loose"] = 1;
+        var delivered = Evaluate(index, Profile());
+        Assert.Equal("Delivered", delivered.EvidenceStates["loose"]);
+        Assert.Equal(1, delivered.MinorEvidenceDelivered);
+        Assert.Equal(0, delivered.MajorEvidenceDelivered);
+    }
+
+    [Theory]
+    [InlineData(StorylineIds.DriverReputation)]
+    [InlineData(StorylineIds.FenceReputation)]
+    public void FailedReputationClosesSavior(string step)
+    {
+        _steps[step] = 5;
+        Assert.Equal("LockedOut", Ending(Savior).State);
+        Assert.Equal("Achievable", Ending(Survivor).State);
+    }
+
+    [Fact]
+    public void SystemNameIdentifiesAchievedEndingAfterFinaleStarts()
+    {
+        var index = Index();
+        index = index with { Endings = [index.Endings[0] with { SystemName = "rescue" }] };
+        _steps["final" + Savior] = 2;
+        Assert.Equal("ActiveRoute", Assert.Single(Evaluate(index, Profile()).EndingStates).State);
+        _achieved.Add("rescue");
+        Assert.Equal("Achieved", Assert.Single(Evaluate(index, Profile()).EndingStates).State);
+    }
+
+    [Theory]
+    [InlineData("labyrinth", StorylineIds.LabyrinthReport)]
+    [InlineData("read", "item")]
+    [InlineData("case", StorylineIds.GiveCaseToPrapor)]
+    [InlineData("rfid", "first")]
+    [InlineData("hangover", StorylineIds.Hangover)]
+    [InlineData("trust", StorylineIds.MakeAmends)]
+    [InlineData("batya-trust", StorylineIds.MakeAmendsAlternate)]
+    [InlineData("blue", "second")]
+    [InlineData("reserve", "second")]
+    [InlineData("interchange", "first")]
+    [InlineData("shoreline", "first")]
+    [InlineData("loot", "first")]
+    public void AdvisoryClearsWhenItsSpecificRiskEnds(string id, string resolution)
+    {
+        var index = Index() with { Advisories = [new(id, "chapter", ["first", "second"], null, "Warning", "Risk", "", "")] };
+        _steps["chapter"] = 2;
+        _steps["first"] = 2;
+        if (id == "rfid") _steps["second"] = 2;
+        if (id == "read") _items["item"] = "InInventory";
+        if (id is "trust" or "batya-trust") _steps[resolution] = 2;
+        var hazard = Assert.Single(Evaluate(index, Profile()).ActiveHazards);
+        Assert.Equal(id, hazard.HazardId);
+        if (id is "trust" or "batya-trust" or "hangover") Assert.Equal(resolution, hazard.RelatedSideTaskId);
+        if (id == "read") _items["item"] = "Completed";
+        else _steps[resolution] = id is "interchange" or "shoreline" or "loot" ? 3 : 4;
+        Assert.Empty(Evaluate(index, Profile()).ActiveHazards);
+    }
 }

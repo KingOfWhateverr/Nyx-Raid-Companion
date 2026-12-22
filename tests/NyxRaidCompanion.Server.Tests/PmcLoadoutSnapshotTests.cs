@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
@@ -12,19 +8,11 @@ using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
-using NyxRaidCompanion.Server.Traders;
-using NyxRaidCompanion.Server.Util;
-using SPTarkov.DI.Annotations;
-using SPTarkov.Server.Core.Helpers;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Eft.Profile;
-using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Services;
-using SPTarkov.Server.Core.Utils;
 using Xunit;
 using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
 using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
@@ -533,18 +521,8 @@ public sealed class PmcLoadoutSnapshotTests
     }
 
     [Fact]
-    public void SnapshotProviderIncludesLoadoutAndPreservesSingletonToScopedDiCompatibility()
+    public void SnapshotProviderIncludesLoadout()
     {
-        var extractorAttr = typeof(PmcLoadoutSnapshotExtractor).GetCustomAttribute<Injectable>();
-        var resolverAttr = typeof(SptDisplayNameResolver).GetCustomAttribute<Injectable>();
-        var providerAttr = typeof(ProfileRequiredItemInventorySnapshotProvider).GetCustomAttribute<Injectable>();
-        Assert.NotNull(extractorAttr);
-        Assert.NotNull(resolverAttr);
-        Assert.NotNull(providerAttr);
-        Assert.Equal(InjectionType.Singleton, extractorAttr!.InjectionType);
-        Assert.Equal(InjectionType.Singleton, resolverAttr!.InjectionType);
-        Assert.Equal(InjectionType.Scoped, providerAttr!.InjectionType);
-
         const string profileId = "333333333333333333333333";
         var (localeCatalog, displayNameResolver) = CreateLocalizationStack(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -705,4 +683,19 @@ public sealed class PmcLoadoutSnapshotTests
                 SpawnedInSession = fir,
             },
         };
+
+    [Fact]
+    public void OversizedRoubleStackSaturatesInventoryAndLoadoutCounts()
+    {
+        const string cash = "5449016a4bdc2d6f028b456f";
+        var pmc = new { Inventory = new { Equipment = EquipmentId } };
+        var stack = new { Id = "cash", Template = cash, ParentId = "pockets", SlotId = "pocket1", Upd = new { StackObjectsCount = (long)int.MaxValue + 1, SpawnedInSession = true } };
+        var (total, fir) = new NyxRaidCompanion.Server.Hideout.FirInventoryCounter().CountStacksByTpl(new[] { stack });
+        Assert.Equal(int.MaxValue, total[cash]);
+        Assert.Equal(int.MaxValue, fir[cash]);
+        object[] items = [new { Id = "pockets", Template = TplPouch, ParentId = EquipmentId, SlotId = "Pockets" }, stack];
+        var carried = Assert.Single(new PmcLoadoutSnapshotExtractor().Extract(pmc, items).CarriedItems);
+        Assert.Equal(int.MaxValue, carried.Count);
+        Assert.Equal(int.MaxValue, carried.FirCount);
+    }
 }

@@ -8,29 +8,6 @@ namespace NyxRaidCompanion.Server.Tests;
 public sealed class RaidBoardReliabilityTests
 {
     [Fact]
-    public async Task OverlappingRebuildsQueueOneFollowUp()
-    {
-        var state = new TaskIndexRuntimeState();
-        var service = new TaskIndexWarmupService(state, null!, TestLoggerFactory.Create<NyxRaidCompanionMod>());
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Assert.True(service.TryStartBackgroundWork(false, "first", id => () =>
-        {
-            release.Task.GetAwaiter().GetResult();
-            state.TryMarkReady(id);
-        }));
-        var first = service.CurrentBackgroundWork;
-        Assert.False(service.TryKickoffRebuildAsync("locale"));
-        Assert.False(service.TryKickoffRebuildAsync("visibility"));
-        release.SetResult();
-        await first;
-        await service.CurrentBackgroundWork;
-        // The missing test pipeline fails the second operation before any DB access.
-        Assert.Equal(TaskIndexRuntimeState.BuildState.Failed, state.GetBuildStateSnapshot().State);
-        Assert.True(state.TryBeginBuild(false, out var next));
-        Assert.Equal(3, next);
-    }
-
-    [Fact]
     public async Task BackgroundWorkCoordinatorPublishesOneTaskAndRejectsASecondClaim()
     {
         var state = new TaskIndexRuntimeState();

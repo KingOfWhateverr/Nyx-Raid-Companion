@@ -1,5 +1,4 @@
 using System.Text.Json;
-using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
@@ -10,13 +9,11 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Utils;
 using Xunit;
 using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.RewardFixtures;
 using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -184,7 +181,7 @@ public sealed class TaskRewardAndTreeEdgeTests
     [Fact]
     public void StartedUnlockRewardsAreExtractedWithOnAcceptSuffixAndDeduplicatedAgainstDerivedUnlocks()
     {
-        var extractor = CreateRewardExtractor();
+        var extractor = CreateDefaultRewardExtractor();
         using var doc = JsonDocument.Parse($$"""
             {
               "rewards": {
@@ -299,7 +296,7 @@ public sealed class TaskRewardAndTreeEdgeTests
     [Fact]
     public void AssortmentStagesRemainDistinctWhenRewardsAreMergedAgain()
     {
-        var extractor = CreateRewardExtractor();
+        var extractor = CreateDefaultRewardExtractor();
         var assortId = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa");
         var taskId = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb");
         var traders = new TradersTable
@@ -403,13 +400,13 @@ public sealed class TaskRewardAndTreeEdgeTests
                 {"type":"GlobalVariable","target":"internal"},
                 {"type":"TraderDialogueUnlock","target":"54cb50c76803fa8b248b4571"}]}}
             """);
-        var rewards = CreateRewardExtractor().ExtractTaskSuccessRewards(doc.RootElement, PraporId);
+        var rewards = CreateDefaultRewardExtractor().ExtractTaskSuccessRewards(doc.RootElement, PraporId);
         Assert.Equal(["LocationUnlock", "TraderDialogueUnlock"], rewards.Select(r => r.Type));
         Assert.Contains("Icebreaker", rewards[0].Label);
         Assert.Contains("Prapor", rewards[1].Label);
     }
 
-    private static TaskIndexRewardExtractor CreateRewardExtractor()
+    private static TaskIndexRewardExtractor CreateDefaultRewardExtractor()
     {
         var (localeCatalog, displayNameResolver) = CreateDisplayResolvers();
         return new TaskIndexRewardExtractor(
@@ -435,7 +432,7 @@ public sealed class TaskRewardAndTreeEdgeTests
             displayNameResolver);
 
         return new TaskIndexTreeBuilder(
-            CreateRewardExtractor(),
+            CreateDefaultRewardExtractor(),
             assortUnlocks,
             serviceUnlocks,
             prodUnlocks);
@@ -469,4 +466,129 @@ public sealed class TaskRewardAndTreeEdgeTests
             Objectives: [],
             FailObjectives: [],
             FailRules: []);
+    private const string TherapistId = "54cb57776803fa99248b456e";
+    private const string ItemTplA = "54527ac44bdc2d36668b4567";
+    private const string CustomizationId = "64ef3fa81a5f313cb144bf89";
+
+    [Fact]
+    public void TraderUnlockRewardHandlerPopulatesTargetTraderId()
+    {
+        var (localeCatalog, displayNames) = CreateLocalizationStack(CreateTradersTable());
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+
+        using var doc = JsonDocument.Parse($$"""
+            {
+              "rewards": {
+                "Success": [
+                  { "type": "TraderUnlock", "target": "{{TherapistId}}" },
+                  { "type": "TraderUnlock", "traderId": "{{PraporId}}" },
+                  { "type": "TraderUnlock" }
+                ]
+              }
+            }
+            """);
+
+        var rewards = extractor.ExtractTaskSuccessRewards(doc.RootElement, PraporId);
+
+        Assert.Equal(3, rewards.Count);
+        Assert.Equal("TraderUnlock", rewards[0].Type);
+        Assert.Equal(TherapistId, rewards[0].TargetTraderId);
+        Assert.Contains("Therapist", rewards[0].Label, StringComparison.Ordinal);
+
+        Assert.Equal("TraderUnlock", rewards[1].Type);
+        Assert.Equal(PraporId, rewards[1].TargetTraderId);
+        Assert.Contains("Prapor", rewards[1].Label, StringComparison.Ordinal);
+
+        Assert.Equal("TraderUnlock", rewards[2].Type);
+        Assert.Equal(PraporId, rewards[2].TargetTraderId);
+    }
+
+    [Fact]
+    public void ExtendedRewardsPreserveTargetsStackCountAndRaidFlag()
+    {
+        var (localeCatalog, displayNames) = CreateLocalizationStack(
+            CreateTradersTable(),
+            new Dictionary<string, Dictionary<string, string>>
+            {
+                ["en"] = new() { [$"{CustomizationId} Name"] = "Predator", [$"{ItemTplA} name"] = "The Next Task" },
+            });
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+        using var doc = JsonDocument.Parse($$"""
+            [
+                {"type":"Stub"},
+                {"type":"CustomizationOffer","target":"{{CustomizationId}}"},
+                {"type":"StashRows","value":2},
+                {"type":"TraderStandingReset","target":"{{PraporId}}","value":0.15},
+                {"type":"Quest","target":"{{ItemTplA}}"},
+                {"type":"Item","value":4,"findInRaid":true,"items":[{"_tpl":"{{ItemTplA}}","upd":{"StackObjectsCount":1} }]}
+            ]
+            """);
+
+        var rewards = extractor.ExtractRewardArray(doc.RootElement);
+        Assert.Equal(5, rewards.Count);
+        Assert.Contains("Predator", Assert.Single(rewards, static reward => reward.Type == "CustomizationOffer").Label, StringComparison.Ordinal);
+        Assert.Equal(2, Assert.Single(rewards, static reward => reward.Type == "StashRows").Amount);
+        var reset = Assert.Single(rewards, static reward => reward.Type == "TraderStandingReset");
+        Assert.Equal(PraporId, reset.TargetTraderId);
+        Assert.Equal(0.15, reset.StandingValue);
+        Assert.Equal(ItemTplA, Assert.Single(rewards, static reward => reward.Type == "Task").TargetTaskId);
+        var item = Assert.Single(rewards, static reward => reward.Type == "Item");
+        Assert.Equal(4, item.Amount);
+        Assert.True(item.FindInRaid);
+    }
+
+    [Fact]
+    public void ExtractRewardArrayHandlesAssortmentUnlockCustomizationDirectAndItemRewards()
+    {
+        var (localeCatalog, displayNames) = CreateLocalizationStack(
+            CreateTradersTable(),
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{ItemTplA} Name"] = "M855A1",
+                    [$"{CustomizationId} Name"] = "USEC Predator",
+                },
+            });
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+
+        using var doc = JsonDocument.Parse($$"""
+            [
+              {
+                "type": "AssortmentUnlock",
+                "traderId": "{{PraporId}}",
+                "loyaltyLevel": 3,
+                "items": [ { "_id": "r1", "_tpl": "{{ItemTplA}}" } ]
+              },
+              {
+                "type": "CustomizationDirect",
+                "target": "{{CustomizationId}}"
+              },
+              {
+                "type": "Item",
+                "items": [ { "_id": "r2", "_tpl": "{{ItemTplA}}", "upd": { "StackObjectsCount": 30 } } ]
+              }
+            ]
+            """);
+
+        var rewards = extractor.ExtractRewardArray(doc.RootElement);
+
+        Assert.Equal(3, rewards.Count);
+
+        Assert.Equal("AssortmentUnlock", rewards[0].Type);
+        Assert.Equal(ItemTplA, rewards[0].SourceItemTpl);
+        Assert.Contains("M855A1", rewards[0].Label, StringComparison.Ordinal);
+        Assert.Contains("Prapor", rewards[0].Label, StringComparison.Ordinal);
+
+        Assert.Equal("CustomizationDirect", rewards[1].Type);
+        Assert.Contains("USEC Predator", rewards[1].Label, StringComparison.Ordinal);
+
+        Assert.Equal("Item", rewards[2].Type);
+        Assert.Equal(ItemTplA, rewards[2].SourceItemTpl);
+        Assert.Equal(30, rewards[2].Amount);
+        Assert.Equal("M855A1", rewards[2].Label);
+
+        using var nonArray = JsonDocument.Parse("{}");
+        Assert.Empty(extractor.ExtractRewardArray(nonArray.RootElement));
+    }
 }

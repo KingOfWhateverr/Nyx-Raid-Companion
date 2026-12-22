@@ -45,4 +45,29 @@ public sealed class RaidBoardSnapshotCacheTests
         Assert.NotSame(status, hideout);
         Assert.NotSame(expired, replacement);
     }
+
+    [Fact]
+    public void ReuseVetoReplacesFreshSnapshot()
+    {
+        var cache = new RaidBoardSnapshotCache();
+        object Read(Func<object, bool>? canReuse = null) => cache.GetOrCreate("items", "a", TimeSpan.FromMinutes(1), () => new object(), canReuse);
+        var first = Read();
+        var second = Read(_ => false);
+        Assert.NotSame(first, second);
+        Assert.Same(second, Read());
+    }
+
+    [Fact]
+    public void PruningDuringFactoryKeepsActiveSlot()
+    {
+        var cache = new RaidBoardSnapshotCache();
+        var lifetime = TimeSpan.FromMinutes(1);
+        var snapshot = cache.GetOrCreate("items", "a", lifetime, () =>
+        {
+            // Force a pruning pass before the outer factory has published its value.
+            typeof(RaidBoardSnapshotCache).GetField("_nextPruneTimestamp", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(cache, 0L);
+            return cache.GetOrCreate("skills", "a", lifetime, () => new object());
+        });
+        Assert.Same(snapshot, cache.GetOrCreate("items", "a", lifetime, () => new object()));
+    }
 }

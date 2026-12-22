@@ -59,11 +59,15 @@ public sealed class TaskIndexBuildPipeline
     internal TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
         => GetOrBuildWithOutcome(forceRebuild, trigger, selected).Dto;
 
+    internal Func<bool, string?, (TaskIndexResponseDto, ColdIndexOutcome)>? BuildOverride { get; init; }
+
     internal (TaskIndexResponseDto Dto, ColdIndexOutcome Outcome) GetOrBuildWithOutcome(
         bool forceRebuild,
         string? trigger,
         SelectedPmcProfileResult? selected)
     {
+        if (BuildOverride is { } build) return build(forceRebuild, trigger);
+
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
         var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
 

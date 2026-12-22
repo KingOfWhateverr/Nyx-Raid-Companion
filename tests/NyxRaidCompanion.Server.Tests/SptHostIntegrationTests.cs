@@ -10,7 +10,7 @@ using Xunit;
 
 namespace NyxRaidCompanion.Server.Tests;
 
-public sealed class Spt41HostIntegrationTests
+public sealed class SptHostIntegrationTests
 {
     private const string FirstProfileId = "111111111111111111111111";
     private const string SecondProfileId = "222222222222222222222222";

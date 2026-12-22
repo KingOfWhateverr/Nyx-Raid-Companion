@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using NyxRaidCompanion.Core;
@@ -15,15 +12,8 @@ using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
-using NyxRaidCompanion.Server.Util;
 using SPTarkov.Common.Models.Logging;
-using SPTarkov.Server.Core.Helpers;
-using SPTarkov.Server.Core.Models.Eft.Common;
-using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Eft.Hideout;
-using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Image;
 using SPTarkov.Server.Core.Utils;
 using Xunit;
@@ -130,7 +120,7 @@ public sealed class InternalVersioningAndSchemasTests
     }
 
     [Fact]
-    public void AllSnapshotProvidersAndIndexBuildersEmitUnifiedApiVersion100()
+    public void AllSnapshotProvidersAndIndexBuildersEmitCurrentApiVersion()
     {
         var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-unified-api-ver-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);

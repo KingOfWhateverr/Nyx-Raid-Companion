@@ -2,8 +2,6 @@ using System.Text.Json;
 using NyxRaidCompanion.Server.Skills;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
 using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
@@ -168,5 +166,21 @@ public sealed class TaskSkillRequirementCatalogTests
     {
         using var document = JsonDocument.Parse(json);
         return document.RootElement.Clone();
+    }
+    [Fact]
+    public void SkillCatalogReadsListTargets()
+    {
+        const string id = "68d82af444abe9f4e6f8fbaf";
+        var task = TaskSkillRequirementCatalogTests.CreateTask(id, new SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition
+        {
+            Id = new("111111111111111111111111"),
+            DynamicLocale = false,
+            ConditionType = "Skill",
+            Target = new(["", "Strength"], null!),
+            Value = 5d
+        });
+        var templates = CreateEmptyTemplateTable();
+        templates.Quests[new(id)] = task;
+        Assert.Equal("Strength", Assert.Single(new TaskSkillRequirementCatalog(templates, CreateJsonUtil()).LoadAll()).SkillId);
     }
 }
