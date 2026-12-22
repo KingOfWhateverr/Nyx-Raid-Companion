@@ -57,6 +57,7 @@ import {
   TaskStatusBadge,
   TimeGateBadge,
 } from "./StatusViews";
+import { StoryImpactBadge, StoryImpactBanner } from "./StoryImpactBadge";
 import { TraderAvatar } from "./TraderBadge";
 import { TraderOffersBadge } from "./TraderOffersBadge";
 
@@ -1038,6 +1039,7 @@ export function TaskDetailContent({
           )}
           <TimeGateBadge unlockUnix={unlockUnix} />
           <DerankRiskBadge risks={derankRisks} />
+          <StoryImpactBadge impacts={task.storyImpacts} />
           {task.minLevel !== null && (
             <span class="nrc-tag">{t("common.levelPlus", { level: task.minLevel })}</span>
           )}
@@ -1052,6 +1054,15 @@ export function TaskDetailContent({
           ) : isKappa ? (
             <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
           ) : null}
+          {task.chainName?.trim() && (
+            <span
+              class="nrc-tag nrc-tag-chain"
+              title={t("detail.chainBadgeTitle", { chain: task.chainName.trim() })}
+              data-testid="task-detail-chain-badge"
+            >
+              {t("detail.chainBadge", { chain: task.chainName.trim() })}
+            </span>
+          )}
           {task.isModded && <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>}
           <EventCategoryBadge event={task.event} />
           {Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
@@ -1299,6 +1310,9 @@ export function TaskDetailContent({
           </div>
         </section>
       )}
+
+      {/* Storyline Impact Warning Banner */}
+      <StoryImpactBanner impacts={task.storyImpacts} />
 
       {/* LL Drop Risk Warning Panel */}
       {derankRisks.length > 0 && (

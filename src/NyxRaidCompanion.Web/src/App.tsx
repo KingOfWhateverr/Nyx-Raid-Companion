@@ -13,16 +13,18 @@ import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
 import { DashboardView } from "./views/DashboardView";
 import { SettingsView } from "./views/SettingsView";
+import { StoryView } from "./views/StoryView";
 import { TasksView } from "./views/TasksView";
 import { TaskTreeView } from "./views/TaskTreeView";
 
 const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
   "1": "raid-prep",
-  "2": "tasks",
-  "3": "tree",
-  "4": "stash",
-  "5": "dossier",
-  "6": "settings",
+  "2": "story",
+  "3": "tasks",
+  "4": "tree",
+  "5": "stash",
+  "6": "dossier",
+  "7": "settings",
 };
 
 function tr(
@@ -223,6 +225,14 @@ export function App(): JSX.Element {
             inventoryStacks={state.inventoryStacks}
             hideoutProgress={state.hideoutProgress}
             skillGroups={state.skillGroups}
+          />
+        )}
+
+        {route.view === "story" && (
+          <StoryView
+            storyTab={route.storyTab}
+            selectedChapterId={route.chapter}
+            taskIndex={taskIndex}
           />
         )}
 

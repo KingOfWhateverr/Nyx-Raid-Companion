@@ -4,6 +4,9 @@ import type {
   RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
+  StoryStepLiveStatusDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskItemRequirementDto,
@@ -41,7 +44,7 @@ export interface ItemQualifierInfo {
 export interface ItemAllocationCommitment {
   id: string;
   groupKey: string;
-  source: "task" | "hideout";
+  source: "task" | "hideout" | "story";
   tier: AllocationSourceTier;
   taskId: string | null;
   taskTitle: string;
@@ -53,6 +56,8 @@ export interface ItemAllocationCommitment {
   isNextHideoutStage: boolean;
   hideoutAreaType?: number | null;
   hideoutStageLevel?: number | null;
+  storyChapterId?: string | null;
+  storyChapterName?: string | null;
   isRepeatable?: boolean;
   foundInRaid: boolean;
   totalRequired: number;
@@ -75,11 +80,13 @@ export interface ItemAllocationGroup {
   hasActiveRequirement: boolean;
   hasTaskSource: boolean;
   hasHideoutSource: boolean;
+  hasStorySource?: boolean;
   totalNeeded: number;
   firNeeded: number;
   nonFirNeeded: number;
   taskNeeded: number;
   hideoutNeeded: number;
+  storyNeeded?: number;
   isContended: boolean;
   inStashTotal: number;
   inStashFir: number;
@@ -95,10 +102,13 @@ export interface ItemAllocationGroup {
 
 export interface ItemAllocationOptions {
   priorityMode?: AllocationPriorityMode;
-  sourceFilter?: "all" | "tasks" | "hideout";
+  sourceFilter?: "all" | "tasks" | "hideout" | "story";
   nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
   repeatableTasks?: readonly RepeatableTaskDto[];
+  includeStory?: boolean;
+  storyIndex?: StoryIndexResponseDto | null;
+  storyStatus?: StoryStatusResponseDto | null;
   currentTasksOnly?: boolean;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
@@ -743,6 +753,100 @@ export function collectDedupedTaskRequirements(
   return results;
 }
 
+export interface PairedStoryRequirement extends PairedTaskRequirement {
+  chapterId: string;
+  chapterName: string;
+}
+
+/**
+ * Extracts active storyline step item requirements (Started / AvailableForFinish steps,
+ * incomplete objectives with `requiredItems`) and pairs FindItem + HandoverItem entries.
+ */
+export function collectActiveStoryItemRequirements(
+  storyIndex: StoryIndexResponseDto | null | undefined,
+  storyStatus: StoryStatusResponseDto | null | undefined
+): PairedStoryRequirement[] {
+  if (!storyIndex || !storyStatus || !Array.isArray(storyIndex.chapters)) {
+    return [];
+  }
+
+  const lowerStepStatuses = new Map<string, StoryStepLiveStatusDto>();
+  if (storyStatus.stepStatuses && typeof storyStatus.stepStatuses === "object") {
+    for (const [key, val] of Object.entries(storyStatus.stepStatuses)) {
+      if (val) {
+        lowerStepStatuses.set(key.trim().toLowerCase(), val);
+      }
+    }
+  }
+
+  const results: PairedStoryRequirement[] = [];
+  const orderedChapters = [...storyIndex.chapters].sort((a, b) => a.order - b.order);
+
+  for (const chapter of orderedChapters) {
+    const orderedSteps = [...(chapter.steps ?? [])].sort((a, b) => a.order - b.order);
+    for (const step of orderedSteps) {
+      const live =
+        storyStatus.stepStatuses?.[step.stepId] ??
+        lowerStepStatuses.get(step.stepId.trim().toLowerCase());
+      if (!live) continue;
+      if (live.status !== TaskStatus.Started && live.status !== TaskStatus.AvailableForFinish) {
+        continue;
+      }
+
+      const completedSet = new Set(
+        (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
+      );
+      const rawItems: RawObjectiveItemInput[] = [];
+
+      for (const obj of step.objectives ?? []) {
+        if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
+        const isComplete = completedSet.has(obj.conditionId.trim().toLowerCase());
+        const currentProgress = live.conditionProgress?.[obj.conditionId]?.current ?? 0;
+        const mapId =
+          extractMapIdsFromRef(obj.map ?? step.map).find((id) => !isNonRaidMapId(id)) ?? null;
+
+        for (const req of obj.requiredItems) {
+          rawItems.push({
+            objectiveId: obj.conditionId,
+            objectiveType: obj.conditionType || "",
+            conditionText: obj.text || "",
+            requirement: req,
+            isHandIn: isHandInObjectiveType(obj.conditionType),
+            isComplete,
+            currentProgress,
+            mapId,
+          });
+        }
+      }
+
+      if (rawItems.length === 0) continue;
+
+      const paired = pairObjectiveItemsForTask(
+        step.stepId,
+        step.title,
+        step.traderId,
+        step.traderName || chapter.name,
+        live.status as TaskStatus,
+        false,
+        false,
+        rawItems
+      );
+
+      for (const item of paired) {
+        if (item.remainingNeeded > 0) {
+          results.push({
+            ...item,
+            chapterId: chapter.chapterId,
+            chapterName: chapter.name,
+          });
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
 function tierForTaskStatus(status: TaskStatus): AllocationSourceTier {
   if (isTaskActiveStatus(status)) return "active";
   if (isTaskAvailableStatus(status)) return "available";
@@ -1078,7 +1182,7 @@ export function collectProtectedRaidConstraintDemands(
   options: ItemAllocationOptions = {},
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null
 ): ProtectedRaidConstraintDemand[] {
-  if (options.sourceFilter === "hideout") {
+  if (options.sourceFilter === "hideout" || options.sourceFilter === "story") {
     return [];
   }
 
@@ -1398,7 +1502,7 @@ export function buildItemAllocations(
   };
 
   // 1. Collect deduplicated task + optional repeatable task item commitments
-  if (sourceFilter !== "hideout") {
+  if (sourceFilter !== "hideout" && sourceFilter !== "story") {
     const taskReqs = collectDedupedTaskRequirements(index, statusMaps, options);
     for (const req of taskReqs) {
       const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
@@ -1587,7 +1691,7 @@ export function buildItemAllocations(
   }
 
   // 2. Collect upcoming hideout item requirements & pinned craft commitments
-  if (sourceFilter !== "tasks") {
+  if (sourceFilter !== "tasks" && sourceFilter !== "story") {
     const emptyHideoutQualifiers: ItemQualifierInfo = {
       dogtagLevel: null,
       minDurability: null,
@@ -1856,6 +1960,55 @@ export function buildItemAllocations(
           });
         }
       }
+    }
+  }
+
+  // 2c. Active storyline step hand-in / find item requirements
+  if (
+    sourceFilter !== "tasks" &&
+    sourceFilter !== "hideout" &&
+    options.includeStory !== false &&
+    !pinnedOnly &&
+    options.storyIndex &&
+    options.storyStatus
+  ) {
+    const storyReqs = collectActiveStoryItemRequirements(options.storyIndex, options.storyStatus);
+    for (const req of storyReqs) {
+      const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
+      const labels = (req.requirement.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+      const qualifiers: ItemQualifierInfo = {
+        dogtagLevel: req.requirement.dogtagLevel ?? null,
+        minDurability: req.requirement.minDurability ?? null,
+        maxDurability: req.requirement.maxDurability ?? null,
+        isEncoded: req.requirement.isEncoded === true,
+      };
+
+      const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
+
+      group.commitments.push({
+        id: `story|${req.chapterId}|${req.taskId}|${req.objectiveId}|${req.foundInRaid ? "fir" : "any"}|${req.signature}`,
+        groupKey: req.signature,
+        source: "story",
+        tier: "active",
+        taskId: req.taskId,
+        taskTitle: req.taskTitle,
+        traderId: req.traderId || null,
+        traderName: req.traderName,
+        objectiveId: req.objectiveId,
+        objectiveType: req.objectiveType,
+        isKappaRequired: false,
+        isNextHideoutStage: false,
+        storyChapterId: req.chapterId,
+        storyChapterName: req.chapterName,
+        isRepeatable: false,
+        foundInRaid: req.foundInRaid,
+        totalRequired: req.totalRequired,
+        alreadyHandedOver: req.alreadyHandedOver,
+        remainingNeeded: req.remainingNeeded,
+        allocatedFromStash: 0,
+        shortage: req.remainingNeeded,
+        taskStatus: req.taskStatus,
+      });
     }
   }
 
@@ -2170,6 +2323,7 @@ export function buildItemAllocations(
     let nonFirNeeded = 0;
     let taskNeeded = 0;
     let hideoutNeeded = 0;
+    let storyNeeded = 0;
     let allocatedTotal = 0;
     let shortageTotal = 0;
     let activeNeeded = 0;
@@ -2182,6 +2336,7 @@ export function buildItemAllocations(
       else nonFirNeeded += c.remainingNeeded;
       if (c.source === "task") taskNeeded += c.remainingNeeded;
       else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
+      else if (c.source === "story") storyNeeded += c.remainingNeeded;
       allocatedTotal += c.allocatedFromStash;
       shortageTotal += c.shortage;
       if (c.tier === "active") {
@@ -2193,6 +2348,7 @@ export function buildItemAllocations(
 
     const isCurrency = meta.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase()));
     const isContended = taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0;
+    const hasStorySource = sortedCommitments.some((c) => c.source === "story");
 
     groups.push({
       key: meta.key,
@@ -2208,11 +2364,13 @@ export function buildItemAllocations(
       ),
       hasTaskSource: sortedCommitments.some((c) => c.source === "task"),
       hasHideoutSource: sortedCommitments.some((c) => c.source === "hideout"),
+      hasStorySource,
       totalNeeded,
       firNeeded,
       nonFirNeeded,
       taskNeeded,
       hideoutNeeded,
+      storyNeeded,
       isContended,
       inStashTotal,
       inStashFir,

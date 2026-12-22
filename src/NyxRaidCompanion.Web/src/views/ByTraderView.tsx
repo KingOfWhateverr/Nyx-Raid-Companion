@@ -11,6 +11,7 @@ import {
   TaskStatusBadge,
   TimeGateBadge,
 } from "../components/StatusViews";
+import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
@@ -123,7 +124,8 @@ export function ByTraderView({
         taskIndex,
         statusMaps,
         traderStatusById,
-        playerLevel
+        playerLevel,
+        state.storyIndex
       );
       map.set(trader.traderId, {
         access,
@@ -131,7 +133,15 @@ export function ByTraderView({
       });
     }
     return map;
-  }, [taskIndex, traderCountsAndTasks.tasksMap, statusMaps, traderStatusById, playerLevel, t]);
+  }, [
+    taskIndex,
+    traderCountsAndTasks.tasksMap,
+    statusMaps,
+    traderStatusById,
+    playerLevel,
+    state.storyIndex,
+    t,
+  ]);
 
   const traderRepeatables = useMemo(() => {
     return repeatableTasks.filter((rq) => rq.traderId === activeTraderId);
@@ -264,7 +274,12 @@ export function ByTraderView({
       if (hasNoteOnly && !taskNotes[task.taskId]) return false;
       if (qLower) {
         const title = getTaskDisplayTitle(task).toLowerCase();
-        if (!title.includes(qLower) && !task.taskId.toLowerCase().includes(qLower)) {
+        const chain = (task.chainName ?? "").toLowerCase();
+        if (
+          !title.includes(qLower) &&
+          !task.taskId.toLowerCase().includes(qLower) &&
+          !chain.includes(qLower)
+        ) {
           return false;
         }
       }
@@ -419,8 +434,10 @@ export function ByTraderView({
     if (hasNoteOnly && !taskNotes[taskId]) setHasNoteOnly(false);
     const query = search.trim().toLowerCase();
     if (
+      query &&
       !getTaskDisplayTitle(target).toLowerCase().includes(query) &&
-      !taskId.toLowerCase().includes(query)
+      !taskId.toLowerCase().includes(query) &&
+      !(target.chainName ?? "").toLowerCase().includes(query)
     ) {
       setSearch("");
     }
@@ -580,6 +597,21 @@ export function ByTraderView({
                   onClick={() => appStore.focusTaskPath(activeUnlockTaskId)}
                 >
                   {t("detail.focusPath")}
+                </button>
+              </div>
+            ) : activeAccess.storyUnlock ? (
+              <div class="nrc-trader-locked-banner-actions">
+                <button
+                  type="button"
+                  class="nrc-link-btn"
+                  onClick={() =>
+                    appStore.openStoryChapter(activeAccess.storyUnlock?.chapterId ?? "", "chapters")
+                  }
+                >
+                  {t("story.traderUnlockViaStory", {
+                    chapter: activeAccess.storyUnlock.chapterName,
+                    step: activeAccess.storyUnlock.stepTitle,
+                  })}
                 </button>
               </div>
             ) : activeDisplay.detailText ? (
@@ -813,7 +845,7 @@ export function ByTraderView({
                       : t("traders.tasksLockedGeneric", { count: totalLockedForTrader })}
                 </p>
                 <div class="nrc-trader-locked-card-actions">
-                  {activeUnlockTaskId && (
+                  {activeUnlockTaskId ? (
                     <button
                       type="button"
                       class="nrc-btn nrc-btn-xs"
@@ -821,7 +853,20 @@ export function ByTraderView({
                     >
                       {activeAccess.unlockTaskTitle ?? activeUnlockTaskId}
                     </button>
-                  )}
+                  ) : activeAccess.storyUnlock ? (
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() =>
+                        appStore.openStoryChapter(
+                          activeAccess.storyUnlock?.chapterId ?? "",
+                          "chapters"
+                        )
+                      }
+                    >
+                      {t("story.openInStory")}
+                    </button>
+                  ) : null}
                   {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
                     <button
                       type="button"
@@ -949,6 +994,7 @@ export function ByTraderView({
                     <EventCategoryBadge event={task.event} compact />
                     <ChoiceForkBadge taskId={task.taskId} fork={fork} compact />
                     <DerankRiskBadge risks={derankRisks} compact />
+                    <StoryImpactBadge impacts={task.storyImpacts} compact />
                   </div>
                   {progress.total > 0 && (
                     <div class="nrc-task-row-progress">

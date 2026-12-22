@@ -2455,6 +2455,7 @@ describe("uiComponents happy-dom integration", () => {
     );
     expect(navLabels).toEqual([
       "Raid Prep",
+      "Story",
       "Tasks",
       "Task Tree",
       "Stash & Hideout",

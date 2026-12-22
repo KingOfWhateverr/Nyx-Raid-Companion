@@ -7,6 +7,7 @@ import {
   TaskStatusBadge,
   TimeGateBadge,
 } from "../components/StatusViews";
+import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import {
   type CrossTraderPortalChip,
@@ -914,6 +915,7 @@ export function TaskTreeView({
           )}
           <TimeGateBadge unlockUnix={unlockUnix} compact />
           <DerankRiskBadge risks={derankRisks} compact />
+          <StoryImpactBadge impacts={node.task.storyImpacts} compact />
           {eventBadge && (
             <span
               class={`nrc-mini-tag nrc-tag-event ${eventBadge.cssClass}`}
@@ -1089,7 +1091,8 @@ export function TaskTreeView({
             taskIndex,
             statusMaps,
             traderStatusById,
-            playerLevel
+            playerLevel,
+            state.storyIndex
           );
           const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
 

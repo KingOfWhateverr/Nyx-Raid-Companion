@@ -9,6 +9,10 @@ import type {
   PmcLoadoutSnapshotDto,
   RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  StoryActiveHazardDto,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
+  StoryStepLiveStatusDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskItemRequirementDto,
@@ -2810,4 +2814,158 @@ export function rankRecommendedRaidMaps(
   );
 
   return results;
+}
+
+export interface RaidPrepStoryObjectiveItem {
+  conditionId: string;
+  conditionType: string;
+  text: string;
+  hintText: string | null;
+  current: number;
+  target: number;
+  isCompletableItem: boolean;
+  isTape: boolean;
+}
+
+export interface RaidPrepStoryStepItem {
+  stepId: string;
+  chapterId: string;
+  chapterName: string;
+  chapterOrder: number;
+  stepOrder: number;
+  stepTitle: string;
+  traderId: string;
+  traderName: string;
+  status: TaskStatus;
+  objectives: RaidPrepStoryObjectiveItem[];
+}
+
+export interface RaidPrepStoryMapItems {
+  mapId: string;
+  steps: RaidPrepStoryStepItem[];
+  hazards: StoryActiveHazardDto[];
+}
+
+const STORY_HAZARD_SEVERITY_ORDER: Record<string, number> = {
+  Critical: 0,
+  Warning: 1,
+  Tip: 2,
+};
+
+function resolveStoryStepStatus(
+  stepId: string,
+  stepStatuses: Record<string, StoryStepLiveStatusDto> | undefined,
+  lowerLookup: ReadonlyMap<string, StoryStepLiveStatusDto>
+): StoryStepLiveStatusDto | undefined {
+  if (!stepStatuses) return undefined;
+  return stepStatuses[stepId] ?? lowerLookup.get(stepId.trim().toLowerCase());
+}
+
+/**
+ * Extracts active storyline steps (Started / AvailableForFinish) and active pre-raid hazards
+ * relevant to the specified raid map.
+ */
+export function extractActiveStoryMapItems(
+  storyIndex: StoryIndexResponseDto | null | undefined,
+  storyStatus: StoryStatusResponseDto | null | undefined,
+  mapId: string | null | undefined
+): RaidPrepStoryMapItems {
+  const normalizedTarget = normalizeMapBucketId(mapId);
+  if (!normalizedTarget || !storyIndex || !storyStatus || !Array.isArray(storyIndex.chapters)) {
+    return { mapId: normalizedTarget ?? "", steps: [], hazards: [] };
+  }
+
+  const targetLower = normalizedTarget.toLowerCase();
+  const lowerStepStatusLookup = new Map<string, StoryStepLiveStatusDto>();
+  if (storyStatus.stepStatuses && typeof storyStatus.stepStatuses === "object") {
+    for (const [key, val] of Object.entries(storyStatus.stepStatuses)) {
+      if (val) {
+        lowerStepStatusLookup.set(key.trim().toLowerCase(), val);
+      }
+    }
+  }
+
+  const steps: RaidPrepStoryStepItem[] = [];
+  const orderedChapters = [...storyIndex.chapters].sort((a, b) => a.order - b.order);
+
+  for (const chapter of orderedChapters) {
+    const orderedSteps = [...(chapter.steps ?? [])].sort((a, b) => a.order - b.order);
+    for (const step of orderedSteps) {
+      const live = resolveStoryStepStatus(
+        step.stepId,
+        storyStatus.stepStatuses,
+        lowerStepStatusLookup
+      );
+      if (!live) continue;
+      if (live.status !== TaskStatus.Started && live.status !== TaskStatus.AvailableForFinish) {
+        continue;
+      }
+
+      const completedIds = new Set(
+        (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
+      );
+      const stepMatchesMap = objectiveMatchesMap(step.map, normalizedTarget);
+      const matchedObjectives: RaidPrepStoryObjectiveItem[] = [];
+      let hasDirectObjectiveMapMatch = false;
+
+      for (const obj of step.objectives ?? []) {
+        const condKey = obj.conditionId.trim().toLowerCase();
+        if (condKey && completedIds.has(condKey)) {
+          continue;
+        }
+        const objMapIds = extractMapIdsFromRef(obj.map);
+        const objMatchesMap = objectiveMatchesMap(obj.map, normalizedTarget);
+        if (objMatchesMap) {
+          hasDirectObjectiveMapMatch = true;
+        }
+        if (objMatchesMap || (stepMatchesMap && objMapIds.length === 0)) {
+          const prog = live.conditionProgress?.[obj.conditionId];
+          const target = prog?.target ?? obj.requiredCount ?? 1;
+          const current = prog?.current ?? 0;
+          matchedObjectives.push({
+            conditionId: obj.conditionId,
+            conditionType: obj.conditionType,
+            text: obj.text,
+            hintText: obj.hintText ?? null,
+            current,
+            target,
+            isCompletableItem: obj.isCompletableItem,
+            isTape: obj.isTape,
+          });
+        }
+      }
+
+      if (stepMatchesMap || hasDirectObjectiveMapMatch) {
+        steps.push({
+          stepId: step.stepId,
+          chapterId: chapter.chapterId,
+          chapterName: chapter.name,
+          chapterOrder: chapter.order,
+          stepOrder: step.order,
+          stepTitle: step.title,
+          traderId: step.traderId,
+          traderName: step.traderName,
+          status: live.status as TaskStatus,
+          objectives: matchedObjectives,
+        });
+      }
+    }
+  }
+
+  const hazards = (Array.isArray(storyStatus.activeHazards) ? storyStatus.activeHazards : [])
+    .filter((hazard) => {
+      const normalizedHazardMap = normalizeMapBucketId(hazard.mapId);
+      return Boolean(normalizedHazardMap && normalizedHazardMap.toLowerCase() === targetLower);
+    })
+    .sort(
+      (a, b) =>
+        (STORY_HAZARD_SEVERITY_ORDER[a.severity] ?? 9) -
+          (STORY_HAZARD_SEVERITY_ORDER[b.severity] ?? 9) || a.title.localeCompare(b.title)
+    );
+
+  return {
+    mapId: normalizedTarget,
+    steps,
+    hazards,
+  };
 }

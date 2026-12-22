@@ -16,6 +16,7 @@ import {
   type AllocationSourceTier,
   buildItemAllocations,
   buildKeepVerdictContext,
+  collectActiveStoryItemRequirements,
   getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
@@ -66,7 +67,7 @@ export interface RequiredItemsTabProps {
 }
 
 type ItemsScope = "now" | "all" | "pinned";
-type ItemsSource = "all" | "tasks" | "hideout";
+type ItemsSource = "all" | "tasks" | "hideout" | "story";
 type ItemsTypeFilter = "all" | "items" | "currency";
 type ItemsSortMode = "default" | "rub_value";
 
@@ -159,6 +160,7 @@ function recomputeGroupFromCommitments(
   let nonFirNeeded = 0;
   let taskNeeded = 0;
   let hideoutNeeded = 0;
+  let storyNeeded = 0;
   let allocatedTotal = 0;
   let shortageTotal = 0;
   let activeNeeded = 0;
@@ -171,6 +173,7 @@ function recomputeGroupFromCommitments(
     else nonFirNeeded += c.remainingNeeded;
     if (c.source === "task") taskNeeded += c.remainingNeeded;
     else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
+    else if (c.source === "story") storyNeeded += c.remainingNeeded;
     allocatedTotal += c.allocatedFromStash;
     shortageTotal += c.shortage;
     if (c.tier === "active") {
@@ -192,11 +195,13 @@ function recomputeGroupFromCommitments(
     hasActiveRequirement: commitments.some((c) => c.tier === "active" && c.remainingNeeded > 0),
     hasTaskSource: commitments.some((c) => c.source === "task"),
     hasHideoutSource: commitments.some((c) => c.source === "hideout"),
+    hasStorySource: commitments.some((c) => c.source === "story"),
     totalNeeded,
     firNeeded,
     nonFirNeeded,
     taskNeeded,
     hideoutNeeded,
+    storyNeeded,
     isContended: taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
     inStashTotal: base.inStashTotal,
     inStashFir: base.inStashFir,
@@ -221,10 +226,12 @@ function formatItemGroupTitle(group: ItemAllocationGroup, locale: string): strin
 
 const isHandInReadyGroup = (group: ItemAllocationGroup): boolean =>
   group.inStashTotal > 0 &&
-  !group.commitments.some((c) => c.source === "task" && c.tier === "active" && c.shortage > 0) &&
+  !group.commitments.some(
+    (c) => (c.source === "task" || c.source === "story") && c.tier === "active" && c.shortage > 0
+  ) &&
   group.commitments.some(
     (c) =>
-      c.source === "task" &&
+      (c.source === "task" || c.source === "story") &&
       c.tier === "active" &&
       isHandInObjectiveType(c.objectiveType) &&
       c.remainingNeeded > 0
@@ -271,6 +278,11 @@ const ItemRow = memo(function ItemRow({
           </span>
         </span>
         <div class="nrc-tag-row">
+          {group.hasStorySource && (
+            <span class="nrc-tag nrc-story-source-badge is-compact">
+              {t("dashboard.sourceStoryShort")}
+            </span>
+          )}
           {isHandInReadyGroup(group) && (
             <span class="nrc-tag nrc-tag-handin is-compact">{t("handIn.readyLabel")}</span>
           )}
@@ -352,6 +364,13 @@ export function RequiredItemsTab({
   const pinnedTaskIds = state.pinnedTaskIds;
   const pinnedHideoutTargets = state.pinnedHideoutTargets;
   const pinnedCraftIds = state.pinnedCraftIds;
+  const storyIndex = state.storyIndex;
+  const storyStatus = state.storyStatus;
+
+  const hasActiveStoryItems = useMemo(
+    () => collectActiveStoryItemRequirements(storyIndex, storyStatus).length > 0,
+    [storyIndex, storyStatus]
+  );
 
   const [search, setSearch] = useState("");
   const [watchQuery, setWatchQuery] = useState<string | null>(null);
@@ -450,6 +469,9 @@ export function RequiredItemsTab({
         nextHideoutStageOnly: false,
         includeRepeatables,
         repeatableTasks,
+        includeStory: true,
+        storyIndex,
+        storyStatus,
         pinnedOnly: false,
         pinnedTaskIds,
         pinnedCraftIds,
@@ -462,6 +484,8 @@ export function RequiredItemsTab({
       allocationPriority,
       includeRepeatables,
       repeatableTasks,
+      storyIndex,
+      storyStatus,
       pinnedTaskIds,
       pinnedCraftIds,
     ]
@@ -471,12 +495,15 @@ export function RequiredItemsTab({
 
   // Source modes allocate independently so a hidden source never consumes stock.
   const scopedAllocations = useMemo(() => {
-    const allocate = (sourceFilter: ItemsSource) =>
+    const allocate = (srcFilter: ItemsSource) =>
       buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
         priorityMode: allocationPriority,
-        sourceFilter,
+        sourceFilter: srcFilter,
         includeRepeatables,
         repeatableTasks,
+        includeStory: true,
+        storyIndex,
+        storyStatus,
         currentTasksOnly: scope === "now",
         pinnedOnly: scope === "pinned",
         pinnedTaskIds,
@@ -487,6 +514,7 @@ export function RequiredItemsTab({
       all: scope === "all" ? fullAllocation : allocate("all"),
       tasks: allocate("tasks"),
       hideout: allocate("hideout"),
+      story: allocate("story"),
     };
   }, [
     taskIndex,
@@ -496,6 +524,8 @@ export function RequiredItemsTab({
     allocationPriority,
     includeRepeatables,
     repeatableTasks,
+    storyIndex,
+    storyStatus,
     scope,
     pinnedTaskIds,
     pinnedHideoutTargets,
@@ -575,7 +605,11 @@ export function RequiredItemsTab({
         !query ||
         group.title.toLowerCase().includes(query) ||
         group.targetItemLabels.some((label) => label.toLowerCase().includes(query)) ||
-        group.commitments.some((c) => c.taskTitle.toLowerCase().includes(query))
+        group.commitments.some(
+          (c) =>
+            c.taskTitle.toLowerCase().includes(query) ||
+            (c.storyChapterName ?? "").toLowerCase().includes(query)
+        )
       );
     },
     [typeFilter, firOnly, shortageOnly, surplusOnly, sharedOnly, sourceFilter, query]
@@ -612,6 +646,9 @@ export function RequiredItemsTab({
             nextHideoutStageOnly: false,
             includeRepeatables,
             repeatableTasks,
+            includeStory: true,
+            storyIndex,
+            storyStatus,
             pinnedTaskIds,
             pinnedCraftIds,
           });
@@ -635,6 +672,8 @@ export function RequiredItemsTab({
     verdictByKey,
     allocationPriority,
     repeatableTasks,
+    storyIndex,
+    storyStatus,
     pinnedTaskIds,
     pinnedCraftIds,
     matchesGroupFilters,
@@ -1105,6 +1144,17 @@ export function RequiredItemsTab({
             >
               {t("dashboard.sourceHideoutShort")}
             </button>
+            {(hasActiveStoryItems || sourceFilter === "story") && (
+              <button
+                type="button"
+                class={`nrc-seg-btn ${sourceFilter === "story" ? "is-active" : ""}`}
+                aria-pressed={sourceFilter === "story"}
+                onClick={() => handleSourceChange("story")}
+                data-testid="items-source-story"
+              >
+                {t("dashboard.sourceStoryShort")}
+              </button>
+            )}
           </div>
 
           <div class="nrc-segmented" role="group" aria-label={t("dashboard.priorityQuestsFirst")}>
@@ -1217,11 +1267,13 @@ export function RequiredItemsTab({
               />
               <span>{t("dashboard.sharedOnly")}</span>
             </label>
-            <label class={`nrc-toggle-chip ${sourceFilter === "hideout" ? "is-disabled" : ""}`}>
+            <label
+              class={`nrc-toggle-chip ${sourceFilter === "hideout" || sourceFilter === "story" ? "is-disabled" : ""}`}
+            >
               <input
                 type="checkbox"
                 checked={includeRepeatables}
-                disabled={sourceFilter === "hideout"}
+                disabled={sourceFilter === "hideout" || sourceFilter === "story"}
                 onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
               />
               <span>{t("dashboard.includeRepeatables")}</span>
@@ -1577,6 +1629,26 @@ export function RequiredItemsTab({
                   {craftSuggestions.length > 0 && (
                     <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
                   )}
+                  {(() => {
+                    const storyCommitment = activeGroup.commitments.find(
+                      (c) => c.source === "story" && c.storyChapterId
+                    );
+                    if (!storyCommitment?.storyChapterId) return null;
+                    const chapterId = storyCommitment.storyChapterId;
+                    const chapterName =
+                      storyCommitment.storyChapterName || t("dashboard.sourceStoryShort");
+                    return (
+                      <button
+                        type="button"
+                        class="nrc-tag nrc-story-source-badge is-interactive"
+                        title={t("dashboard.storyChapterTooltip", { chapter: chapterName })}
+                        onClick={() => appStore.openStoryChapter(chapterId, "chapters")}
+                        data-testid="item-detail-story-badge"
+                      >
+                        {t("dashboard.sourceStoryShort")}
+                      </button>
+                    );
+                  })()}
                   {isHandInReadyGroup(activeGroup) && (
                     <span class="nrc-tag nrc-tag-handin">{t("handIn.readyLabel")}</span>
                   )}
@@ -1842,15 +1914,28 @@ export function RequiredItemsTab({
                   <tbody>
                     {activeGroup.commitments.map((c) => {
                       const commitmentTaskId = c.taskId;
+                      const isStory = c.source === "story";
                       const isCraft = commitmentTaskId?.startsWith("craft:");
                       const title = isCraft ? `${c.traderName}: ${c.taskTitle}` : c.taskTitle;
                       return (
                         <tr key={c.id}>
                           <td>
-                            <span class={`nrc-tier-pill is-${c.tier}`}>{tierLabel(c.tier)}</span>
+                            <span class={`nrc-tier-pill ${isStory ? "is-story" : `is-${c.tier}`}`}>
+                              {isStory ? t("dashboard.sourceStoryShort") : tierLabel(c.tier)}
+                            </span>
                           </td>
                           <td>
-                            {commitmentTaskId && !c.isRepeatable && !isCraft ? (
+                            {isStory && c.storyChapterId ? (
+                              <button
+                                type="button"
+                                class="nrc-link-btn"
+                                onClick={() =>
+                                  appStore.openStoryChapter(c.storyChapterId ?? "", "chapters")
+                                }
+                              >
+                                {title}
+                              </button>
+                            ) : commitmentTaskId && !c.isRepeatable && !isCraft ? (
                               <button
                                 type="button"
                                 class="nrc-link-btn"
@@ -1862,7 +1947,15 @@ export function RequiredItemsTab({
                               <span>{title}</span>
                             )}
                           </td>
-                          <td>{isCraft ? t("dashboard.craftSourceTag") : c.traderName}</td>
+                          <td>
+                            {isStory
+                              ? c.storyChapterName && c.storyChapterName !== c.traderName
+                                ? `${c.traderName} · ${c.storyChapterName}`
+                                : c.storyChapterName || c.traderName
+                              : isCraft
+                                ? t("dashboard.craftSourceTag")
+                                : c.traderName}
+                          </td>
                           <td>
                             {c.foundInRaid ? (
                               <span class="nrc-fir-badge" title={t("tooltip.fir")}>

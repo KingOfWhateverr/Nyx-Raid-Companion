@@ -120,6 +120,7 @@ export interface TaskBranchDto {
   taskType?: string | null;
   chainId?: string | null;
   chainName?: string | null;
+  storyImpacts?: StorySideTaskImpactDto[] | null;
 }
 
 export interface TaskKeyRequirementDto {
@@ -462,6 +463,8 @@ export interface RaidBoardVersionsResponseDto {
   skillsVersion: string;
   achievementsVersion: string;
   settingsVersion?: string;
+  storyIndexVersion?: string | null;
+  storyStatusVersion?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1040,3 +1043,329 @@ export interface ManualRebuildResponseDto {
   started: boolean;
   state: IndexBuildStateSnapshotDto;
 }
+
+// ---------------------------------------------------------------------------
+// Storyline (/raidboard/api/story/index & /raidboard/api/story/status)
+// ---------------------------------------------------------------------------
+
+export type StoryFailTriggerKind =
+  | "QuestCompleted"
+  | "QuestFailed"
+  | "VariableChoice"
+  | "RaidExitFail"
+  | "KillForbiddenTarget"
+  | "SideTaskConflict"
+  | "LightkeeperTrust"
+  | "Other";
+
+export type StoryFailTriggerSeverity =
+  | "EndingLockout"
+  | "EvidenceLoss"
+  | "BranchCancel"
+  | "Penalty"
+  | "ResetAttempt";
+
+export type StoryNoteStage = "Started" | "Success" | "Fail" | "Condition";
+
+export type StoryEvidenceTier = "Major" | "Minor";
+
+export type StoryAdvisorySeverity = "Critical" | "Warning" | "Tip";
+
+export type StoryAdvisoryCategory =
+  | "TapeOrder"
+  | "InventorySpace"
+  | "SideTaskLockout"
+  | "NoDeathStreak"
+  | "NoScavKill"
+  | "PointOfNoReturn"
+  | "PrematureLoot"
+  | "TerminalReset";
+
+export type StoryCompletableItemState = "Missing" | "InInventory" | "Completed";
+
+export type StoryEvidenceLiveState =
+  | "Missing"
+  | "NeedsInteract"
+  | "ReadyToDeliver"
+  | "Delivered"
+  | "Lost";
+
+export type StoryTapeLiveState = "Missing" | "InInventory" | "Listened" | "Delivered";
+
+export type StoryEndingLiveState =
+  | "Achieved"
+  | "ActiveRoute"
+  | "Achievable"
+  | "AtRisk"
+  | "LockedOut";
+
+export type StoryArmoredCaseChoice = "Undecided" | "GaveToPrapor" | "KeptForSelf";
+
+export interface StoryIndexResponseDto {
+  apiVersion: string;
+  storyIndexVersion: string;
+  locale: string;
+  generatedAtUtc: string;
+  chapters: StoryChapterDto[];
+  endings: StoryEndingDto[];
+  evidenceCatalog: StoryEvidenceCatalogDto;
+  tapes: StoryTapeDto[];
+  decisionForks: StoryDecisionForkDto[];
+  sideTaskImpacts: StorySideTaskImpactDto[];
+  traderUnlocks: StoryTraderUnlockDto[];
+  locationUnlocks: StoryLocationUnlockDto[];
+  advisories: StoryFieldAdvisoryDto[];
+}
+
+export interface StoryChapterDto {
+  chapterId: string;
+  order: number;
+  name: string;
+  description: string | null;
+  noteCount: number;
+  failPointCount: number;
+  majorEvidenceIds: string[];
+  steps: StoryStepDto[];
+}
+
+export interface StoryStepDto {
+  stepId: string;
+  order: number;
+  chapterId: string;
+  traderId: string;
+  traderName: string;
+  map: MapRefDto | null;
+  isFinisher: boolean;
+  isHidden: boolean;
+  isOptional: boolean;
+  title: string;
+  objectives: StoryObjectiveDto[];
+  startRequirements: TaskStartRequirementDto[];
+  failTriggers: StoryFailTriggerDto[];
+  notes: StoryNoteDto[];
+  decisionForkId: string | null;
+  advisoryIds: string[];
+}
+
+export interface StoryObjectiveDto {
+  conditionId: string;
+  conditionType: string;
+  text: string;
+  hintText: string | null;
+  targetId: string | null;
+  targetName: string | null;
+  requiredCount: number | null;
+  isCompletableItem: boolean;
+  isTape: boolean;
+  variableGroupId: string | null;
+  noteId: string | null;
+  parentId: string | null;
+  map: MapRefDto | null;
+  requiredItems?: TaskItemRequirementDto[] | null;
+}
+
+export interface StoryFailTriggerDto {
+  conditionId: string;
+  triggerKind: StoryFailTriggerKind;
+  severity: StoryFailTriggerSeverity;
+  sourceStepId: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  summary: string;
+  affectedEndingIds: string[];
+  affectedEvidenceIds: string[];
+}
+
+export interface StoryNoteDto {
+  noteId: string;
+  stage: StoryNoteStage;
+  conditionId: string | null;
+  text: string;
+}
+
+export interface StoryEndingDto {
+  endingId: string;
+  systemName: string;
+  title: string;
+  subtitle: string;
+  finaleStepId: string;
+  consequences: string[];
+  rewards: TaskRewardDto[];
+}
+
+export interface StoryEvidenceCatalogDto {
+  majorGroupId: string;
+  majorRequiredCount: number;
+  minorGroupId: string;
+  majorItems: StoryEvidenceItemDto[];
+  minorItems: StoryEvidenceItemDto[];
+}
+
+export interface StoryEvidenceItemDto {
+  variableId: string;
+  itemTpl: string;
+  name: string;
+  tier: StoryEvidenceTier;
+  isTape: boolean;
+  chapterId: string | null;
+  chapterName: string | null;
+  sourceStepId: string | null;
+  missableWarning: string | null;
+}
+
+export interface StoryTapeDto {
+  tapeId: string;
+  name: string;
+  chapterId: string | null;
+  chapterName: string | null;
+  stepIds: string[];
+  isKermanEvidence: boolean;
+  evidenceTier: StoryEvidenceTier | null;
+  hazardSeverity: "Critical" | "Warning" | null;
+  hazardNote: string | null;
+  subtitles: StoryTapeSubtitleDto[];
+}
+
+export interface StoryTapeSubtitleDto {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface StoryDecisionForkDto {
+  forkId: string;
+  chapterId: string;
+  stepId: string | null;
+  traderId: string;
+  traderName: string;
+  title: string;
+  isPointOfNoReturn: boolean;
+  options: StoryDecisionOptionDto[];
+}
+
+export interface StoryDecisionOptionDto {
+  optionId: string;
+  label: string;
+  confirmationText: string | null;
+  variableId: string | null;
+  variableValue: number | null;
+  outcomeSummary: string;
+  leadsToEndingIds: string[];
+  locksOutEndingIds: string[];
+}
+
+export interface StorySideTaskImpactDto {
+  sideTaskId: string;
+  sideTaskTitle: string;
+  impactKind: "FailsStoryStep" | "RequiredForStory" | "UnlocksStoryLocation";
+  severity: "Critical" | "Warning" | "Info";
+  chapterId: string;
+  chapterName: string;
+  affectedStepId: string | null;
+  affectedEndingIds: string[];
+  summary: string;
+}
+
+export interface StoryTraderUnlockDto {
+  traderId: string;
+  traderName: string;
+  chapterId: string;
+  chapterName: string;
+  stepId: string;
+  stepTitle: string;
+}
+
+export interface StoryLocationUnlockDto {
+  mapId: string;
+  mapName: string;
+  sourceKind: "StoryStep" | "SideTask";
+  chapterId: string | null;
+  sourceId: string;
+  sourceTitle: string;
+}
+
+export interface StoryFieldAdvisoryDto {
+  advisoryId: string;
+  chapterId: string;
+  stepIds: string[];
+  mapId: string | null;
+  severity: StoryAdvisorySeverity;
+  category: StoryAdvisoryCategory;
+  title: string;
+  message: string;
+}
+
+export interface StoryChapterLiveStatusDto {
+  chapterId: string;
+  status: number;
+  completedSteps: number;
+  activeSteps: number;
+  failedSteps: number;
+  totalSteps: number;
+}
+
+export interface StoryStepLiveStatusDto {
+  stepId: string;
+  status: number;
+  completedConditionIds: string[];
+  conditionProgress: Record<string, { current: number; target: number }>;
+}
+
+export interface StoryEndingLiveStatusDto {
+  endingId: string;
+  systemName: string;
+  state: StoryEndingLiveState;
+  reasons: string[];
+  estimatedRoubleCost: number | null;
+  majorEvidenceMargin: number | null;
+}
+
+export interface StoryActiveHazardDto {
+  hazardId: string;
+  severity: StoryAdvisorySeverity;
+  category: string;
+  chapterId: string;
+  chapterName: string;
+  stepId: string | null;
+  mapId: string | null;
+  relatedSideTaskId: string | null;
+  title: string;
+  message: string;
+}
+
+export interface StoryStatusResponseDto {
+  apiVersion: string;
+  storyIndexVersion: string;
+  storyStatusVersion: string;
+  profileId: string;
+  unchanged: boolean;
+  chapters: StoryChapterLiveStatusDto[];
+  stepStatuses: Record<string, StoryStepLiveStatusDto>;
+  variables: Record<string, number>;
+  completableItems: Record<string, StoryCompletableItemState>;
+  unlockedNoteIds: string[];
+  unlockedLocations: string[];
+  endingStates: StoryEndingLiveStatusDto[];
+  evidenceStates: Record<string, StoryEvidenceLiveState>;
+  tapeStates: Record<string, StoryTapeLiveState>;
+  activeHazards: StoryActiveHazardDto[];
+  majorEvidenceDelivered: number;
+  majorEvidenceLost: number;
+  majorEvidenceRequired: number;
+  minorEvidenceDelivered: number;
+  armoredCaseChoice: StoryArmoredCaseChoice;
+  intelCenterLevel: number;
+  fenceStanding: number;
+  btrStanding: number;
+}
+
+export interface StoryStatusUnchangedResponseDto {
+  apiVersion: string;
+  storyIndexVersion: string;
+  storyStatusVersion: string;
+  profileId: string;
+  unchanged: true;
+}
+
+export type StoryStatusApiResponse = StoryStatusResponseDto | StoryStatusUnchangedResponseDto;

@@ -18,6 +18,8 @@ import {
   fetchRebuildStatus,
   fetchSkills,
   fetchStatus,
+  fetchStoryIndex,
+  fetchStoryStatus,
   fetchTaskNotes,
   fetchTaskVisibility,
   fetchVersions,
@@ -65,6 +67,8 @@ import type {
   ScavInventoryItemDto,
   SkillProgressGroupDto,
   StashWeaponDurabilityDto,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
   TaskNotesResponseDto,
   TaskStatus,
   TaskStatusProfileDto,
@@ -81,6 +85,7 @@ import {
   parseRouteFromLocation,
   pushRoute,
   type RouteState,
+  type StoryTab,
   type TasksMode,
 } from "./router";
 import {
@@ -91,6 +96,8 @@ import {
   RECAP_BASELINE_PREFIX,
   RECAP_FEED_PREFIX,
   SHOW_INTERNAL_IDS_KEY,
+  STORY_INDEX_CACHE_PREFIX,
+  STORY_SPOILER_MODE_KEY,
   THEME_STORAGE_KEY,
 } from "./storageVersions";
 
@@ -105,6 +112,8 @@ export type BootPhase =
 export type SyncHealth = "live" | "syncing" | "paused" | "retrying";
 
 export type AllocationPriorityMode = "tasks_first" | "hideout_first";
+
+export type StorySpoilerMode = "progressive" | "full";
 
 export type Theme = "dark" | "light" | "system";
 
@@ -158,6 +167,12 @@ export interface AppStoreState {
   skillsVersion: string;
   achievementsVersion: string;
   settingsVersion: string;
+  storyIndexVersion: string;
+  storyStatusVersion: string;
+
+  storyIndex: StoryIndexResponseDto | null;
+  storyStatus: StoryStatusResponseDto | null;
+  storySpoilerMode: StorySpoilerMode;
 
   traderStatusById: Map<string, TaskStatusTraderInfoDto>;
   statusMaps: LiveStatusMaps;
@@ -621,6 +636,56 @@ function writeCachedIndex(indexVersion: string, tree: TaskTreeIndexResponseDto):
   }
 }
 
+function readStoredStorySpoilerMode(): StorySpoilerMode {
+  return readPreference(STORY_SPOILER_MODE_KEY) === "full" ? "full" : "progressive";
+}
+
+function readCachedStoryIndex(storyIndexVersion: string): StoryIndexResponseDto | null {
+  if (!storyIndexVersion || typeof window === "undefined") return null;
+  const key = `${STORY_INDEX_CACHE_PREFIX}${storyIndexVersion}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      isPlainRecord(parsed) &&
+      parsed.storyIndexVersion === storyIndexVersion &&
+      Array.isArray(parsed.chapters) &&
+      Array.isArray(parsed.endings)
+    ) {
+      return parsed as unknown as StoryIndexResponseDto;
+    }
+    window.localStorage.removeItem(key);
+  } catch {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Ignore storage removal errors
+    }
+  }
+  return null;
+}
+
+function writeCachedStoryIndex(storyIndexVersion: string, index: StoryIndexResponseDto): void {
+  if (!storyIndexVersion || typeof window === "undefined") return;
+  const targetKey = `${STORY_INDEX_CACHE_PREFIX}${storyIndexVersion}`;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k?.startsWith(STORY_INDEX_CACHE_PREFIX) && k !== targetKey) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+    window.localStorage.setItem(targetKey, JSON.stringify(index));
+  } catch {
+    // Graceful fallback if localStorage quota is exceeded
+  }
+}
+
 class AppStore {
   private state: AppStoreState;
   private listeners = new Set<() => void>();
@@ -783,6 +848,8 @@ class AppStore {
               focus: null,
               tab: "overview",
               mode: "trader",
+              storyTab: "endings",
+              chapter: null,
             },
       meta: null,
       tree: null,
@@ -797,6 +864,11 @@ class AppStore {
       skillsVersion: "",
       achievementsVersion: "",
       settingsVersion: "",
+      storyIndexVersion: "",
+      storyStatusVersion: "",
+      storyIndex: null,
+      storyStatus: null,
+      storySpoilerMode: readStoredStorySpoilerMode(),
       traderStatusById: new Map(),
       statusMaps: buildLiveStatusMaps([]),
       repeatableTasks: [],
@@ -1156,6 +1228,23 @@ class AppStore {
     }
   }
 
+  private async loadStoryIndexWithCache(
+    knownVersion?: string | null,
+    profileId?: string
+  ): Promise<StoryIndexResponseDto | null> {
+    if (knownVersion) {
+      const cached = readCachedStoryIndex(knownVersion);
+      if (cached) {
+        return cached;
+      }
+    }
+    const fresh = await fetchStoryIndex(profileId || undefined).catch(() => null);
+    if (fresh?.storyIndexVersion) {
+      writeCachedStoryIndex(fresh.storyIndexVersion, fresh);
+    }
+    return fresh;
+  }
+
   private async fetchAllLiveData(
     profileId: string,
     includeSettings: boolean,
@@ -1171,6 +1260,8 @@ class AppStore {
       hideoutRes,
       skillsRes,
       achievementsRes,
+      storyIndexRes,
+      storyStatusRes,
       visibilityRes,
       localeRes,
       pinsRes,
@@ -1181,6 +1272,8 @@ class AppStore {
       fetchHideout(pid).catch(() => null),
       fetchSkills(pid).catch(() => null),
       fetchAchievements(pid).catch(() => null),
+      this.loadStoryIndexWithCache(this.state.storyIndexVersion || null, pid),
+      fetchStoryStatus(pid).catch(() => null),
       includeSettings ? fetchTaskVisibility().catch(() => null) : Promise.resolve(null),
       includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
       fetchPinnedTasks(pid).catch(() => null),
@@ -1244,6 +1337,17 @@ class AppStore {
       >;
       patch.achievementsVersion = fullAchievements.achievementsVersion;
       patch.achievementsProgress = fullAchievements;
+    }
+
+    if (storyIndexRes) {
+      patch.storyIndex = storyIndexRes;
+      patch.storyIndexVersion = storyIndexRes.storyIndexVersion;
+    }
+
+    if (storyStatusRes && !("unchanged" in storyStatusRes && storyStatusRes.unchanged)) {
+      const fullStoryStatus = storyStatusRes as StoryStatusResponseDto;
+      patch.storyStatus = fullStoryStatus;
+      patch.storyStatusVersion = fullStoryStatus.storyStatusVersion;
     }
 
     if (visibilityRes) {
@@ -1596,6 +1700,8 @@ class AppStore {
         patch.skillsVersion = "";
         patch.achievementsVersion = "";
         patch.settingsVersion = "";
+        patch.storyStatusVersion = "";
+        patch.storyStatus = null;
         patch.traderStatusById = new Map();
         patch.statusMaps = buildLiveStatusMaps([]);
         patch.repeatableTasks = [];
@@ -1820,6 +1926,47 @@ class AppStore {
             .catch(() => {
               domainFetchFailed = true;
             })
+        );
+      }
+
+      // 7. Fetch Storyline index & live status when their versions change
+      if (
+        versions.storyIndexVersion &&
+        (versions.storyIndexVersion !== this.state.storyIndexVersion || forceCatalogResync)
+      ) {
+        const targetStoryIdxVersion = versions.storyIndexVersion;
+        fetches.push(
+          this.loadStoryIndexWithCache(
+            forceCatalogResync ? null : targetStoryIdxVersion,
+            effectivePid
+          )
+            .then((res) => {
+              if (!res) return;
+              patch.storyIndex = res;
+              patch.storyIndexVersion = res.storyIndexVersion || targetStoryIdxVersion;
+            })
+            .catch(() => {})
+        );
+      }
+
+      if (
+        versions.storyStatusVersion &&
+        (versions.storyStatusVersion !== this.state.storyStatusVersion ||
+          profileChanged ||
+          forceProgressSync)
+      ) {
+        fetches.push(
+          fetchStoryStatus(
+            effectivePid,
+            profileChanged || forceProgressSync ? undefined : this.state.storyStatusVersion
+          )
+            .then((res) => {
+              if (!res || ("unchanged" in res && res.unchanged)) return;
+              const full = res as StoryStatusResponseDto;
+              patch.storyStatus = full;
+              patch.storyStatusVersion = full.storyStatusVersion;
+            })
+            .catch(() => {})
         );
       }
 
@@ -2112,6 +2259,33 @@ class AppStore {
         ? { trader: this.state.taskIndex.traders[0].traderId }
         : {};
     this.navigate({ view: "tasks", mode, task: null, focus: null, ...traderPatch });
+  }
+
+  setStorySpoilerMode(mode: StorySpoilerMode): void {
+    const next: StorySpoilerMode = mode === "full" ? "full" : "progressive";
+    writePreference(STORY_SPOILER_MODE_KEY, next);
+    this.setState({ storySpoilerMode: next });
+  }
+
+  setStoryTab(storyTab: StoryTab, chapter?: string | null): void {
+    this.navigate({
+      view: "story",
+      storyTab,
+      ...(chapter !== undefined ? { chapter } : {}),
+      task: null,
+      focus: null,
+    });
+  }
+
+  openStoryChapter(chapterId: string, storyTab: StoryTab = "chapters"): void {
+    const trimmed = chapterId.trim();
+    this.navigate({
+      view: "story",
+      storyTab,
+      chapter: trimmed || null,
+      task: null,
+      focus: null,
+    });
   }
 
   setAutoFocusRaidMap(enabled: boolean): void {
@@ -2761,6 +2935,8 @@ class AppStore {
       skillsVersion: this.state.skillsVersion,
       achievementsVersion: this.state.achievementsVersion,
       settingsVersion: this.state.settingsVersion,
+      storyStatusVersion: this.state.storyStatusVersion,
+      storyStatus: this.state.storyStatus,
       traderStatusById: this.state.traderStatusById,
       statusMaps: this.state.statusMaps,
       repeatableTasks: this.state.repeatableTasks,
@@ -2800,6 +2976,8 @@ class AppStore {
       skillsVersion: "",
       achievementsVersion: "",
       settingsVersion: "",
+      storyStatusVersion: "",
+      storyStatus: null,
       traderStatusById: new Map(),
       statusMaps: buildLiveStatusMaps([]),
       repeatableTasks: [],
@@ -2904,6 +3082,8 @@ class AppStore {
       hideoutVersion: "",
       skillsVersion: "",
       achievementsVersion: "",
+      storyIndexVersion: "",
+      storyStatusVersion: "",
     });
     await this.refreshIndexOnly(pid, true);
     if (this.refreshAllSeq !== refreshSeq || this.profileSelectionSeq !== expectedProfileSeq) {
@@ -2944,6 +3124,8 @@ class AppStore {
       hideoutVersion: "",
       skillsVersion: "",
       achievementsVersion: "",
+      storyIndexVersion: "",
+      storyStatusVersion: "",
       localeSettings: prevLocaleSettings
         ? { ...prevLocaleSettings, currentLocaleCode: normalized }
         : {

@@ -13,6 +13,8 @@ import type {
   SetLocaleResponseDto,
   SetProfileResponseDto,
   SkillProgressApiResponse,
+  StoryIndexResponseDto,
+  StoryStatusApiResponse,
   TaskNotesResponseDto,
   TaskStatusApiResponse,
   TaskTreeIndexResponseDto,
@@ -190,6 +192,41 @@ export function fetchAchievements(
   return requestJson<AchievementProgressApiResponse>(
     withProfileQuery("/api/achievements", { profileId, knownAchievementsVersion })
   );
+}
+
+export async function fetchStoryIndex(profileId?: string): Promise<StoryIndexResponseDto | null> {
+  try {
+    return await requestJson<StoryIndexResponseDto>(
+      withProfileQuery("/api/story/index", { profileId })
+    );
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 404 || err.status === 501 || err.status === 503)
+    ) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function fetchStoryStatus(
+  profileId?: string,
+  knownStoryStatusVersion?: string
+): Promise<StoryStatusApiResponse | null> {
+  try {
+    return await requestJson<StoryStatusApiResponse>(
+      withProfileQuery("/api/story/status", { profileId, knownStoryStatusVersion })
+    );
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 404 || err.status === 501 || err.status === 503)
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export function fetchTaskVisibility(): Promise<TaskVisibilitySettingsDto> {

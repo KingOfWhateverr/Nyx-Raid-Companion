@@ -38,11 +38,12 @@ export function buildKeyboardShortcutGroups(t: Translator): ShortcutGroupSpec[] 
       heading: t("topbar.navLabel"),
       rows: [
         { id: "view-raid-prep", keys: ["1"], label: t("topbar.navRaidPrep") },
-        { id: "view-tasks", keys: ["2"], label: t("topbar.navTasks") },
-        { id: "view-tree", keys: ["3"], label: t("topbar.navTree") },
-        { id: "view-stash", keys: ["4"], label: t("topbar.navStashHideout") },
-        { id: "view-dossier", keys: ["5"], label: t("topbar.navDossier") },
-        { id: "view-settings", keys: ["6"], label: t("topbar.navSettings") },
+        { id: "view-story", keys: ["2"], label: t("topbar.navStory") },
+        { id: "view-tasks", keys: ["3"], label: t("topbar.navTasks") },
+        { id: "view-tree", keys: ["4"], label: t("topbar.navTree") },
+        { id: "view-stash", keys: ["5"], label: t("topbar.navStashHideout") },
+        { id: "view-dossier", keys: ["6"], label: t("topbar.navDossier") },
+        { id: "view-settings", keys: ["7"], label: t("topbar.navSettings") },
       ],
     },
     {

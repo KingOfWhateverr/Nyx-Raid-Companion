@@ -105,11 +105,17 @@ export function describeTraderAccess(
       isTasksLocked: false,
       isPureLevelGate: false,
       badgeText: t("status.locked"),
-      detailText: access.unlockTaskTitle
-        ? t("traders.unlockViaQuest", { quest: access.unlockTaskTitle })
-        : access.unlockLevel !== null
-          ? t("common.levelPlus", { level: access.unlockLevel })
-          : t("status.locked"),
+      detailText:
+        !access.unlockTaskId && access.storyUnlock
+          ? t("story.traderUnlockViaStory", {
+              chapter: access.storyUnlock.chapterName,
+              step: access.storyUnlock.stepTitle,
+            })
+          : access.unlockTaskTitle
+            ? t("traders.unlockViaQuest", { quest: access.unlockTaskTitle })
+            : access.unlockLevel !== null
+              ? t("common.levelPlus", { level: access.unlockLevel })
+              : t("status.locked"),
     };
   }
 

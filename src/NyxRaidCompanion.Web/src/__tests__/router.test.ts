@@ -15,10 +15,12 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
   });
 
-  it("parses all 6 top-level workspace routes", () => {
+  it("parses all 7 top-level workspace routes", () => {
     expect(parseRouteFromLocation("?view=raid-prep&map=bigmap")).toEqual({
       view: "raid-prep",
       trader: null,
@@ -27,6 +29,20 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
+    });
+
+    expect(parseRouteFromLocation("?view=story&storyTab=chapters&chapter=tour")).toEqual({
+      view: "story",
+      trader: null,
+      map: null,
+      task: null,
+      focus: null,
+      tab: "overview",
+      mode: "trader",
+      storyTab: "chapters",
+      chapter: "tour",
     });
 
     expect(parseRouteFromLocation("?view=stash&tab=hideout")).toEqual({
@@ -37,6 +53,8 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=dossier&tab=achievements")).toEqual({
@@ -47,6 +65,8 @@ describe("router", () => {
       focus: null,
       tab: "achievements",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=dossier&tab=kappa")).toEqual({
@@ -57,6 +77,8 @@ describe("router", () => {
       focus: null,
       tab: "kappa",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=tasks&mode=trader&trader=prapor")).toEqual({
@@ -67,6 +89,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=tasks&mode=unlocks")).toEqual({
@@ -77,6 +101,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "unlocks",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=tree&trader=skier&focus=q1&task=q2")).toEqual({
@@ -87,6 +113,8 @@ describe("router", () => {
       focus: "q1",
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=settings")).toMatchObject({
@@ -107,6 +135,8 @@ describe("router", () => {
       focus: null,
       tab: "achievements",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=dashboard&tab=hideout")).toEqual({
@@ -117,6 +147,8 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=progress&tab=hideout")).toEqual({
@@ -127,6 +159,8 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=progress&progress=skills")).toMatchObject({
@@ -142,6 +176,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=traders&trader=54cb50c76803fa8b248b4571")).toEqual({
@@ -152,6 +188,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=catalog")).toEqual({
@@ -162,6 +200,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "unlocks",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=graph")).toEqual({
@@ -172,6 +212,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
   });
 
@@ -184,6 +226,8 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
+      storyTab: "endings",
+      chapter: null,
     });
 
     expect(parseRouteFromLocation("?view=tree&task=q-canonical&quest=q-legacy")).toMatchObject({
@@ -218,6 +262,19 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
+      },
+      {
+        view: "story",
+        trader: null,
+        map: null,
+        task: null,
+        focus: null,
+        tab: "overview",
+        mode: "trader",
+        storyTab: "chapters",
+        chapter: "batya",
       },
       {
         view: "stash",
@@ -227,6 +284,8 @@ describe("router", () => {
         focus: null,
         tab: "hideout",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "dossier",
@@ -236,6 +295,8 @@ describe("router", () => {
         focus: null,
         tab: "achievements",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "dossier",
@@ -245,6 +306,8 @@ describe("router", () => {
         focus: null,
         tab: "kappa",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "tasks",
@@ -254,6 +317,8 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "tasks",
@@ -263,6 +328,8 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "unlocks",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "tree",
@@ -272,6 +339,8 @@ describe("router", () => {
         focus: "q-collector",
         tab: "overview",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
       {
         view: "settings",
@@ -281,11 +350,14 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
+        storyTab: "endings",
+        chapter: null,
       },
     ];
 
     expect(buildSearchFromRoute(routes[0])).toBe("?view=raid-prep");
-    expect(buildSearchFromRoute(routes[4])).toBe(
+    expect(buildSearchFromRoute(routes[1])).toBe("?view=story&storyTab=chapters&chapter=batya");
+    expect(buildSearchFromRoute(routes[5])).toBe(
       "?view=tasks&trader=54cb50c76803fa8b248b4571&task=q-debut"
     );
 

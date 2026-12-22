@@ -40,6 +40,7 @@ import type {
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
 import { clampPercent } from "./dashboardUtils";
+import { StorylineSummaryCard } from "./StorylineSummaryCard";
 
 function translateWithFallback(
   t: Translator,
@@ -557,6 +558,15 @@ export function OverviewTab({
           </div>
         </div>
       </div>
+
+      {/* 1b. 1.0 Storyline Summary Card */}
+      <StorylineSummaryCard
+        storyIndex={state.storyIndex}
+        storyStatus={state.storyStatus}
+        spoilerMode={state.storySpoilerMode}
+        locale={locale}
+        t={t}
+      />
 
       {/* 2. XP & Milestone Forecast */}
       <section class="nrc-forecast-card nrc-forecast-compact">

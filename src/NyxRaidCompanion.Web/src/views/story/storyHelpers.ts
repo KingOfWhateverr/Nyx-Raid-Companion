@@ -1,0 +1,160 @@
+import { formatNumber, type Translator } from "../../i18n";
+import type {
+  StoryAdvisorySeverity,
+  StoryChapterDto,
+  StoryEndingLiveState,
+  StoryEvidenceLiveState,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
+  StoryTapeLiveState,
+} from "../../types/api";
+import { TaskStatus } from "../../types/api";
+
+export function formatTapeTimestamp(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function formatRubCost(amount: number, locale: string): string {
+  return `₽${formatNumber(amount, locale)}`;
+}
+
+export function getEndingStateLabel(state: StoryEndingLiveState, t: Translator): string {
+  switch (state) {
+    case "Achieved":
+      return t("story.endingStateAchieved");
+    case "ActiveRoute":
+      return t("story.endingStateActiveRoute");
+    case "Achievable":
+      return t("story.endingStateAchievable");
+    case "AtRisk":
+      return t("story.endingStateAtRisk");
+    case "LockedOut":
+      return t("story.endingStateLockedOut");
+  }
+}
+
+export function getEndingStateCssClass(state: StoryEndingLiveState): string {
+  switch (state) {
+    case "Achieved":
+      return "is-achieved";
+    case "ActiveRoute":
+      return "is-active-route";
+    case "Achievable":
+      return "is-achievable";
+    case "AtRisk":
+      return "is-at-risk";
+    case "LockedOut":
+      return "is-locked-out";
+  }
+}
+
+export function getEvidenceStateLabel(state: StoryEvidenceLiveState, t: Translator): string {
+  switch (state) {
+    case "Missing":
+      return t("story.evidenceStateMissing");
+    case "NeedsInteract":
+      return t("story.evidenceStateNeedsInteract");
+    case "ReadyToDeliver":
+      return t("story.evidenceStateReadyToDeliver");
+    case "Delivered":
+      return t("story.evidenceStateDelivered");
+    case "Lost":
+      return t("story.evidenceStateLost");
+  }
+}
+
+export function getEvidenceStateCssClass(state: StoryEvidenceLiveState): string {
+  switch (state) {
+    case "Delivered":
+      return "is-delivered";
+    case "ReadyToDeliver":
+      return "is-ready";
+    case "NeedsInteract":
+      return "is-needs-interact";
+    case "Lost":
+      return "is-lost";
+    default:
+      return "is-missing";
+  }
+}
+
+export function getTapeStateLabel(state: StoryTapeLiveState, t: Translator): string {
+  switch (state) {
+    case "Missing":
+      return t("story.tapeStateMissing");
+    case "InInventory":
+      return t("story.tapeStateInInventory");
+    case "Listened":
+      return t("story.tapeStateListened");
+    case "Delivered":
+      return t("story.tapeStateDelivered");
+  }
+}
+
+export function getTapeStateCssClass(state: StoryTapeLiveState): string {
+  switch (state) {
+    case "Delivered":
+      return "is-delivered";
+    case "Listened":
+      return "is-listened";
+    case "InInventory":
+      return "is-in-inventory";
+    default:
+      return "is-missing";
+  }
+}
+
+export function getSeverityLabel(severity: StoryAdvisorySeverity | "Info", t: Translator): string {
+  switch (severity) {
+    case "Critical":
+      return t("story.severityCritical");
+    case "Warning":
+      return t("story.severityWarning");
+    case "Tip":
+      return t("story.severityTip");
+    default:
+      return t("story.severityInfo");
+  }
+}
+
+export function getSeverityCssClass(severity: StoryAdvisorySeverity | "Info"): string {
+  switch (severity) {
+    case "Critical":
+      return "is-critical";
+    case "Warning":
+      return "is-warning";
+    default:
+      return "is-tip";
+  }
+}
+
+export function resolveActiveStoryChapter(
+  storyIndex: StoryIndexResponseDto,
+  storyStatus: StoryStatusResponseDto | null
+): StoryChapterDto | null {
+  const ordered = [...storyIndex.chapters].sort((a, b) => a.order - b.order);
+  if (ordered.length === 0) return null;
+  if (!storyStatus) return ordered[0];
+
+  const liveById = new Map(storyStatus.chapters.map((c) => [c.chapterId, c]));
+  const active = ordered.find((ch) => {
+    const live = liveById.get(ch.chapterId);
+    return (
+      (live && live.activeSteps > 0) ||
+      live?.status === TaskStatus.Started ||
+      live?.status === TaskStatus.AvailableForFinish
+    );
+  });
+  if (active) return active;
+
+  const available = ordered.find(
+    (ch) => liveById.get(ch.chapterId)?.status === TaskStatus.AvailableForStart
+  );
+  if (available) return available;
+
+  return ordered[0];
+}

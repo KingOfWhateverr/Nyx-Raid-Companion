@@ -1,0 +1,330 @@
+import type { JSX } from "preact";
+import { useMemo, useState } from "preact/hooks";
+import { IconAlert } from "../../components/Icons";
+import { buildStoryFlowchartLayout } from "../../domain/storyDagLayout";
+import { formatRewardAmount } from "../../domain/taskIndex";
+import { formatRewardDisplay } from "../../i18n/labels";
+import { useTranslation } from "../../i18n/useTranslation";
+import type { StorySpoilerMode } from "../../state/store";
+import { appStore } from "../../state/store";
+import type { StoryIndexResponseDto, StoryStatusResponseDto } from "../../types/api";
+import { formatRubCost, getEndingStateCssClass, getEndingStateLabel } from "./storyHelpers";
+
+interface StoryEndingsTabProps {
+  storyIndex: StoryIndexResponseDto;
+  storyStatus: StoryStatusResponseDto | null;
+  spoilerMode: StorySpoilerMode;
+}
+
+export function StoryEndingsTab({
+  storyIndex,
+  storyStatus,
+  spoilerMode,
+}: StoryEndingsTabProps): JSX.Element {
+  const { locale, t } = useTranslation();
+  const [revealedEndingIds, setRevealedEndingIds] = useState<Set<string>>(() => new Set());
+
+  const endingLiveById = useMemo(() => {
+    const map = new Map<string, NonNullable<StoryStatusResponseDto["endingStates"]>[number]>();
+    for (const live of storyStatus?.endingStates ?? []) {
+      map.set(live.endingId.toLowerCase(), live);
+      if (live.systemName) {
+        map.set(live.systemName.toLowerCase(), live);
+      }
+    }
+    return map;
+  }, [storyStatus]);
+
+  const flowchart = useMemo(
+    () => buildStoryFlowchartLayout(storyIndex, storyStatus),
+    [storyIndex, storyStatus]
+  );
+
+  const toggleRevealEnding = (endingId: string) => {
+    setRevealedEndingIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(endingId)) {
+        next.delete(endingId);
+      } else {
+        next.add(endingId);
+      }
+      return next;
+    });
+  };
+
+  return (
+    <div class="nrc-story-endings-tab">
+      <section class="nrc-story-section">
+        <div class="nrc-story-section-head">
+          <h2 class="nrc-section-heading">{t("story.endingsHeading")}</h2>
+        </div>
+
+        <div class="nrc-story-endings-grid">
+          {storyIndex.endings.map((ending) => {
+            const live =
+              endingLiveById.get(ending.endingId.toLowerCase()) ??
+              endingLiveById.get(ending.systemName.toLowerCase()) ??
+              null;
+            const liveState = live?.state ?? "Achievable";
+            const isSpoilerGuarded =
+              spoilerMode === "progressive" &&
+              liveState !== "Achieved" &&
+              !revealedEndingIds.has(ending.endingId);
+
+            const margin = live?.majorEvidenceMargin ?? null;
+            const marginText =
+              margin === null
+                ? null
+                : margin < 0
+                  ? t("story.evidenceMarginDeficit", { count: Math.abs(margin) })
+                  : margin === 0
+                    ? t("story.evidenceMarginZero")
+                    : t("story.evidenceMarginSpare", { count: margin });
+
+            return (
+              <article
+                key={ending.endingId}
+                class={`nrc-story-ending-card ${getEndingStateCssClass(liveState)}`}
+                data-ending-id={ending.endingId}
+              >
+                <div class="nrc-story-ending-card-head">
+                  <div>
+                    <h3 class="nrc-story-ending-title">{ending.title}</h3>
+                    {ending.subtitle && (
+                      <p class="nrc-text-xs nrc-text-secondary">{ending.subtitle}</p>
+                    )}
+                  </div>
+                  <span class={`nrc-story-state-badge ${getEndingStateCssClass(liveState)}`}>
+                    {getEndingStateLabel(liveState, t)}
+                  </span>
+                </div>
+
+                {(live?.estimatedRoubleCost !== null && live?.estimatedRoubleCost !== undefined) ||
+                marginText ? (
+                  <div class="nrc-story-ending-metrics nrc-mono">
+                    {live?.estimatedRoubleCost !== null &&
+                      live?.estimatedRoubleCost !== undefined && (
+                        <span class="nrc-tag">
+                          {t("story.estimatedCost", {
+                            cost: formatRubCost(live.estimatedRoubleCost, locale),
+                          })}
+                        </span>
+                      )}
+                    {marginText && (
+                      <span
+                        class={`nrc-tag ${margin !== null && margin < 0 ? "is-danger" : margin === 0 ? "is-warning" : "is-ok"}`}
+                      >
+                        {t("story.evidenceMargin", { margin: marginText })}
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+
+                {live && live.reasons.length > 0 && (
+                  <div class="nrc-story-ending-block">
+                    <div class="nrc-story-subhead">{t("story.reasonsHeading")}</div>
+                    <ul class="nrc-story-bullet-list">
+                      {live.reasons.map((reason, idx) => (
+                        <li key={idx}>{reason}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {ending.rewards.length > 0 && (
+                  <div class="nrc-story-ending-block">
+                    <div class="nrc-story-subhead">{t("story.rewardsHeading")}</div>
+                    <div class="nrc-tag-row">
+                      {ending.rewards.map((reward, idx) => {
+                        const display = formatRewardDisplay(reward, locale);
+                        const amt = formatRewardAmount(reward, locale);
+                        return (
+                          <span key={`${reward.type}-${idx}`} class="nrc-tag">
+                            {amt ? `${amt} ` : ""}
+                            {display.label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {ending.consequences.length > 0 && (
+                  <div class="nrc-story-ending-block">
+                    <div class="nrc-story-subhead-row">
+                      <span class="nrc-story-subhead">{t("story.consequencesHeading")}</span>
+                      {spoilerMode === "progressive" && liveState !== "Achieved" && (
+                        <button
+                          type="button"
+                          class="nrc-btn nrc-btn-xs"
+                          onClick={() => toggleRevealEnding(ending.endingId)}
+                        >
+                          {isSpoilerGuarded ? t("story.spoilerReveal") : t("story.spoilerHide")}
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      class={`nrc-story-consequences ${isSpoilerGuarded ? "is-spoiler-blurred" : ""}`}
+                    >
+                      <ul class="nrc-story-bullet-list">
+                        {ending.consequences.map((line, idx) => (
+                          <li key={idx}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {flowchart.nodes.length > 0 && (
+        <section class="nrc-story-section nrc-story-flowchart-section">
+          <div class="nrc-story-section-head">
+            <h2 class="nrc-section-heading">{t("story.flowchartHeading")}</h2>
+            <div class="nrc-story-flowchart-legend">
+              <span class="nrc-story-legend-chip is-taken">{t("story.legendTaken")}</span>
+              <span class="nrc-story-legend-chip is-active">{t("story.legendActive")}</span>
+              <span class="nrc-story-legend-chip is-available">{t("story.legendAvailable")}</span>
+              <span class="nrc-story-legend-chip is-locked-out">{t("story.legendLockedOut")}</span>
+            </div>
+          </div>
+
+          <div
+            class="nrc-story-flowchart-viewport"
+            role="region"
+            aria-label={t("story.flowchartAria")}
+          >
+            <div
+              class="nrc-story-flowchart-stage"
+              style={{
+                width: `${flowchart.width}px`,
+                height: `${flowchart.height}px`,
+              }}
+            >
+              <svg
+                class="nrc-story-flowchart-svg"
+                width={flowchart.width}
+                height={flowchart.height}
+                viewBox={`0 0 ${flowchart.width} ${flowchart.height}`}
+                aria-hidden="true"
+              >
+                <defs>
+                  <marker
+                    id="nrc-story-arrow-taken"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                  <marker
+                    id="nrc-story-arrow-active"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="6.5"
+                    markerHeight="6.5"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                  <marker
+                    id="nrc-story-arrow-default"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                </defs>
+
+                {flowchart.edges.map((edge) => {
+                  const marker =
+                    edge.state === "taken"
+                      ? "url(#nrc-story-arrow-taken)"
+                      : edge.state === "active"
+                        ? "url(#nrc-story-arrow-active)"
+                        : "url(#nrc-story-arrow-default)";
+                  return (
+                    <g key={edge.id} class={`nrc-story-dag-edge is-${edge.state}`}>
+                      <path d={edge.pathD} class="nrc-story-dag-edge-path" marker-end={marker} />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {flowchart.edges.map((edge) => (
+                <div
+                  key={`lbl-${edge.id}`}
+                  class={`nrc-story-dag-edge-label is-${edge.state}`}
+                  style={{
+                    left: `${edge.labelPoint.x}px`,
+                    top: `${edge.labelPoint.y}px`,
+                  }}
+                  title={edge.outcomeSummary || edge.label}
+                >
+                  {edge.label}
+                </div>
+              ))}
+
+              {flowchart.nodes.map((node) => {
+                const clickableChapter = node.chapterId;
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    class={`nrc-story-dag-node is-${node.kind} is-${node.state}`}
+                    style={{
+                      left: `${node.x}px`,
+                      top: `${node.y}px`,
+                      width: `${node.width}px`,
+                      height: `${node.height}px`,
+                    }}
+                    disabled={!clickableChapter}
+                    onClick={() => {
+                      if (clickableChapter) {
+                        appStore.openStoryChapter(clickableChapter, "chapters");
+                      }
+                    }}
+                    title={
+                      clickableChapter ? `${node.title} — ${t("story.jumpToChapter")}` : node.title
+                    }
+                  >
+                    <div class="nrc-story-dag-node-top">
+                      <strong class="nrc-story-dag-node-title">{node.title}</strong>
+                      {node.isPointOfNoReturn && (
+                        <span class="nrc-story-ponr-badge" title={t("story.pointOfNoReturn")}>
+                          <IconAlert size={11} />
+                          <span>{t("story.pointOfNoReturn")}</span>
+                        </span>
+                      )}
+                      {node.kind === "ending" && node.endingLiveState && (
+                        <span
+                          class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(node.endingLiveState)}`}
+                        >
+                          {getEndingStateLabel(node.endingLiveState, t)}
+                        </span>
+                      )}
+                    </div>
+                    {node.subtitle && (
+                      <div class="nrc-story-dag-node-sub nrc-text-xs">{node.subtitle}</div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -11,6 +11,7 @@ import {
   IconDashboard,
   IconSearch,
   IconSettings,
+  IconStory,
   IconTasks,
   IconTree,
   IconTrophy,
@@ -37,6 +38,11 @@ const NAV_ITEMS: Array<{
     view: "raid-prep",
     labelKey: "topbar.navRaidPrep",
     renderIcon: () => <IconCrosshair size={15} />,
+  },
+  {
+    view: "story",
+    labelKey: "topbar.navStory",
+    renderIcon: () => <IconStory size={15} />,
   },
   { view: "tasks", labelKey: "topbar.navTasks", renderIcon: () => <IconTasks size={15} /> },
   { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
@@ -161,6 +167,10 @@ export function TopBar({
     setCrestFailed(false);
   }, [crestUrl]);
 
+  const hasCriticalStoryHazard = Boolean(
+    state.storyStatus?.activeHazards?.some((h) => h.severity === "Critical")
+  );
+
   return (
     <header class="nrc-topbar">
       <div class="nrc-topbar-inner">
@@ -188,6 +198,9 @@ export function TopBar({
                 >
                   {item.renderIcon()}
                   <span>{t(item.labelKey)}</span>
+                  {item.view === "story" && hasCriticalStoryHazard && (
+                    <span class="nrc-nav-hazard-dot" aria-hidden="true" />
+                  )}
                 </button>
               );
             })}

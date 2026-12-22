@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import {
   isAcquisitionObjectiveType,
   isHandInObjectiveType,
@@ -20,6 +20,7 @@ import {
 } from "../domain/progressionIntel";
 import {
   buildRaidPrepSummary,
+  extractActiveStoryMapItems,
   objectiveMatchesMap,
   type RaidPrepConstraintKind,
   type RaidPrepExfilReadinessCheck,
@@ -54,6 +55,8 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { getSeverityCssClass, getSeverityLabel } from "../views/story/storyHelpers";
+import { IconAlert } from "./Icons";
 import { ScavRunPanel } from "./ScavRunPanel";
 import {
   ChoiceForkBadge,
@@ -600,6 +603,7 @@ export function RaidPrepPanel({
   const mode = state.raidPrepMode;
   const pinnedTaskIds = state.pinnedTaskIds;
   const repeatableTasks = state.repeatableTasks;
+  const [showStory, setShowStory] = useState(true);
 
   const repeatableById = useMemo(() => {
     const map = new Map<string, (typeof repeatableTasks)[number]>();
@@ -629,6 +633,12 @@ export function RaidPrepPanel({
 
   const normalizedSelected = activeRaidMap?.mapId ?? "";
 
+  const storyMapItems = useMemo(
+    () => extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedSelected),
+    [state.storyIndex, state.storyStatus, normalizedSelected]
+  );
+  const hasStoryForMap = storyMapItems.steps.length > 0 || storyMapItems.hazards.length > 0;
+
   const mapObjectiveCounts = useMemo(() => {
     const counts = new Map<
       string,
@@ -637,6 +647,7 @@ export function RaidPrepPanel({
         availableObj: number;
         pinnedTasks: Set<string>;
         repeatableTasks: Set<string>;
+        storyCount: number;
       }
     >();
     const ensureBucket = (mid: string) => {
@@ -647,6 +658,7 @@ export function RaidPrepPanel({
           availableObj: 0,
           pinnedTasks: new Set(),
           repeatableTasks: new Set(),
+          storyCount: 0,
         };
         counts.set(mid, bucket);
       }
@@ -654,7 +666,15 @@ export function RaidPrepPanel({
     };
 
     for (const m of raidMaps) {
-      ensureBucket(m.mapId);
+      const bucket = ensureBucket(m.mapId);
+      if (state.storyIndex && state.storyStatus) {
+        const storyForMap = extractActiveStoryMapItems(
+          state.storyIndex,
+          state.storyStatus,
+          m.mapId
+        );
+        bucket.storyCount = storyForMap.steps.length + storyForMap.hazards.length;
+      }
     }
 
     for (const task of taskIndex.allTasks) {
@@ -715,7 +735,15 @@ export function RaidPrepPanel({
     }
 
     return counts;
-  }, [raidMaps, taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]);
+  }, [
+    raidMaps,
+    taskIndex,
+    statusMaps,
+    pinnedTaskIds,
+    repeatableTasks,
+    state.storyIndex,
+    state.storyStatus,
+  ]);
 
   const { raidPrep, availableCount } = useMemo(() => {
     if (!normalizedSelected) return { raidPrep: null, availableCount: 0 };
@@ -1408,9 +1436,10 @@ export function RaidPrepPanel({
               availableObj: 0,
               pinnedTasks: new Set<string>(),
               repeatableTasks: new Set<string>(),
+              storyCount: 0,
             };
             const isActive = m.mapId === normalizedSelected;
-            const isDimmed = c.activeObj === 0 && c.availableObj === 0;
+            const isDimmed = c.activeObj === 0 && c.availableObj === 0 && c.storyCount === 0;
             const pinnedCount = c.pinnedTasks.size;
             const repCount = c.repeatableTasks.size;
 
@@ -1508,6 +1537,16 @@ export function RaidPrepPanel({
                   <span>{t("maps.includeAvailable")}</span>
                 </label>
               ) : null}
+              {state.storyIndex && state.storyStatus && hasStoryForMap && (
+                <label class="nrc-toggle-chip" data-testid="raidprep-story-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showStory}
+                    onChange={(e) => setShowStory(e.currentTarget.checked)}
+                  />
+                  <span>{t("topbar.navStory")}</span>
+                </label>
+              )}
             </>
           )}
         </div>
@@ -1529,6 +1568,129 @@ export function RaidPrepPanel({
         </div>
       </details>
       <div class="nrc-raidprep-body">
+        {mode === "pmc" && showStory && hasStoryForMap && (
+          <section
+            class="nrc-prep-card nrc-story-briefing-card"
+            data-testid="raidprep-story-briefing"
+          >
+            <div class="nrc-story-briefing-head">
+              <h3 class="nrc-prep-card-title">
+                {t("raidPrep.storyBriefingHeading", {
+                  count: formatNumber(
+                    storyMapItems.steps.length + storyMapItems.hazards.length,
+                    locale
+                  ),
+                })}
+              </h3>
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => appStore.setView("story")}
+              >
+                {t("story.openInStory")}
+              </button>
+            </div>
+
+            {storyMapItems.hazards.length > 0 && (
+              <div class="nrc-story-briefing-hazards">
+                <div class="nrc-story-subhead">
+                  {t("raidPrep.storyHazardsHeading", {
+                    count: formatNumber(storyMapItems.hazards.length, locale),
+                  })}
+                </div>
+                {storyMapItems.hazards.map((hazard) => (
+                  <div
+                    key={hazard.hazardId}
+                    class={`nrc-story-warning-banner ${getSeverityCssClass(hazard.severity)}`}
+                    role={hazard.severity === "Critical" ? "alert" : "note"}
+                    data-hazard-id={hazard.hazardId}
+                  >
+                    <div class="nrc-story-warning-head">
+                      <IconAlert size={14} />
+                      <strong>{hazard.title}</strong>
+                      <span class="nrc-story-severity-pill is-compact">
+                        {getSeverityLabel(hazard.severity, t)}
+                      </span>
+                      {hazard.chapterId && (
+                        <button
+                          type="button"
+                          class="nrc-btn nrc-btn-xs"
+                          onClick={() => appStore.openStoryChapter(hazard.chapterId, "chapters")}
+                        >
+                          {hazard.chapterName || t("story.jumpToChapter")}
+                        </button>
+                      )}
+                    </div>
+                    <p class="nrc-story-warning-body">{hazard.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {storyMapItems.steps.length > 0 && (
+              <div class="nrc-story-briefing-steps">
+                <div class="nrc-story-subhead">
+                  {t("raidPrep.storyStepsHeading", {
+                    count: formatNumber(storyMapItems.steps.length, locale),
+                  })}
+                </div>
+                <div class="nrc-checklist-groups">
+                  {storyMapItems.steps.map((step) => (
+                    <div
+                      key={step.stepId}
+                      class="nrc-checklist-task nrc-story-briefing-step"
+                      data-story-step-id={step.stepId}
+                    >
+                      <div class="nrc-checklist-task-head">
+                        <button
+                          type="button"
+                          class="nrc-link-btn"
+                          onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                        >
+                          <strong>{step.stepTitle}</strong>
+                        </button>
+                        <button
+                          type="button"
+                          class="nrc-tag nrc-story-source-badge is-interactive"
+                          onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                        >
+                          {step.chapterName}
+                        </button>
+                        {step.traderName && (
+                          <span class="nrc-text-muted nrc-text-xs">{step.traderName}</span>
+                        )}
+                        <TaskStatusBadge status={step.status} compact />
+                      </div>
+                      {step.objectives.length > 0 && (
+                        <ul class="nrc-checklist-objs">
+                          {step.objectives.map((obj) => (
+                            <li key={obj.conditionId} class="nrc-checklist-obj">
+                              <span class="nrc-tag">
+                                {formatObjectiveTypeLabel(obj.conditionType, locale)}
+                              </span>
+                              <div class="nrc-checklist-obj-body">
+                                <span class="nrc-checklist-obj-text">{obj.text}</span>
+                                {obj.hintText && (
+                                  <div class="nrc-story-obj-hint">{obj.hintText}</div>
+                                )}
+                              </div>
+                              {obj.target > 1 && (
+                                <span class="nrc-mono nrc-text-muted">
+                                  {formatNumber(obj.current, locale)}/
+                                  {formatNumber(obj.target, locale)}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
         {mode === "scav" ? (
           <ScavRunPanel
             taskIndex={taskIndex}

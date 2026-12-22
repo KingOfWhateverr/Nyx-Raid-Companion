@@ -5,6 +5,8 @@ import type {
   RaidBoardMetaMapDto,
   RaidBoardMetaTraderDto,
   RepeatableTaskDto,
+  StoryIndexResponseDto,
+  StoryTraderUnlockDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskLinkDtoV2,
@@ -1231,11 +1233,23 @@ export function isTraderLocked(
   return !info.unlocked || info.disabled;
 }
 
+export function findStoryTraderUnlock(
+  traderId: string,
+  storyIndex?: StoryIndexResponseDto | null
+): StoryTraderUnlockDto | null {
+  const targetId = traderId.trim().toLowerCase();
+  if (!targetId || !storyIndex?.traderUnlocks?.length) {
+    return null;
+  }
+  return storyIndex.traderUnlocks.find((u) => u.traderId.trim().toLowerCase() === targetId) ?? null;
+}
+
 export function findTraderUnlockTask(
   traderId: string,
   taskIndex: BuiltTaskIndex,
   _traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null,
-  statusMaps?: LiveStatusMaps | null
+  statusMaps?: LiveStatusMaps | null,
+  storyIndex?: StoryIndexResponseDto | null
 ): TaskBranchDto | null {
   const targetId = traderId.trim().toLowerCase();
   if (!targetId) {
@@ -1278,7 +1292,16 @@ export function findTraderUnlockTask(
     }
   }
 
-  return fallbackFailed;
+  if (fallbackFailed) {
+    return fallbackFailed;
+  }
+
+  const storyUnlock = findStoryTraderUnlock(traderId, storyIndex);
+  if (storyUnlock?.stepId) {
+    return taskIndex.taskById.get(storyUnlock.stepId) ?? null;
+  }
+
+  return null;
 }
 
 export type TraderAccessKind = "unlocked" | "trader_locked" | "tasks_locked";
@@ -1288,6 +1311,7 @@ export interface TraderAccessInfo {
   unlockLevel: number | null;
   unlockTaskId: string | null;
   unlockTaskTitle: string | null;
+  storyUnlock?: StoryTraderUnlockDto | null;
   activeOrAvailableCount: number;
   completedCount: number;
   lockedTaskCount: number;
@@ -1425,7 +1449,8 @@ export function getTraderAccessState(
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps,
   traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
-  playerLevel: number
+  playerLevel: number,
+  storyIndex?: StoryIndexResponseDto | null
 ): TraderAccessInfo {
   let activeOrAvailableCount = 0;
   let completedCount = 0;
@@ -1451,7 +1476,14 @@ export function getTraderAccessState(
   const traderLocked = traderStatus ? !traderStatus.unlocked || traderStatus.disabled : false;
 
   if (traderLocked) {
-    let unlockTask = findTraderUnlockTask(traderId, taskIndex, traderStatusById, statusMaps);
+    const storyUnlock = findStoryTraderUnlock(traderId, storyIndex);
+    let unlockTask = findTraderUnlockTask(
+      traderId,
+      taskIndex,
+      traderStatusById,
+      statusMaps,
+      storyIndex
+    );
     if (!unlockTask) {
       for (const fallbackId of KNOWN_TRADER_UNLOCK_TASK_FALLBACKS[normTraderId] ?? []) {
         const candidate = taskIndex.taskById.get(fallbackId);
@@ -1482,7 +1514,12 @@ export function getTraderAccessState(
       kind: "trader_locked",
       unlockLevel,
       unlockTaskId: unlockTask?.taskId ?? null,
-      unlockTaskTitle: unlockTask ? getTaskDisplayTitle(unlockTask) : null,
+      unlockTaskTitle: unlockTask
+        ? getTaskDisplayTitle(unlockTask)
+        : storyUnlock
+          ? `${storyUnlock.chapterName}: ${storyUnlock.stepTitle}`
+          : null,
+      ...(storyUnlock ? { storyUnlock } : {}),
       activeOrAvailableCount,
       completedCount,
       lockedTaskCount,
