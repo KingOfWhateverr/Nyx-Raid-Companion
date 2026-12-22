@@ -15,6 +15,9 @@ internal enum ColdIndexOutcome
     BuildFailed = 2,
 }
 
+// Check the profile's filter signature, build the index on a miss, then reuse matching
+// content or cache the new index. Tree requests build from that index only on a tree cache miss
+// unless the caller forces a rebuild.
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskIndexBuildPipeline
 {

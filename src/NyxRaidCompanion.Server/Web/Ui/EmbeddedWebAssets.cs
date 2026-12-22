@@ -7,6 +7,8 @@ using NyxRaidCompanion.Server.Web.Endpoints;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
 
+// SPT's ModValidator rejects loose .js and .ts files in mod folders.
+// Serve the SPA bundles from EmbeddedResource entries in the server DLL.
 internal static class EmbeddedWebAssets
 {
     private const string CssResourceName = "NyxRaidCompanion.Web.app.css";

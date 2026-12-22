@@ -16,6 +16,7 @@ public sealed class TaskIndexWarmupService
     private readonly HttpConfig? _httpConfig;
     private readonly object _queueGate = new();
     private Task? _backgroundWork;
+    // Keep only the latest trigger during a build so a burst queues at most one follow-up build.
     private string? _rebuildPending;
     private readonly Status.RaidBoardSnapshotCache? _snapshotCache;
 

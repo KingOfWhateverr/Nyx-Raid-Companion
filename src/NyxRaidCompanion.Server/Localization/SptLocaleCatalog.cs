@@ -9,6 +9,8 @@ using SPTarkov.Server.Core.Services.Locales;
 
 namespace NyxRaidCompanion.Server.Localization;
 
+// Publish the active locale and English fallback together so lookups see one generation.
+// Throttle retries while SPT's locale data is unavailable at startup.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 {

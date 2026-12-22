@@ -27,6 +27,8 @@ using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Status;
 
+// Combine saved quest states with live condition progress for the selected PMC.
+// Keep both tied to the same tree version so status and objective data agree after a rebuild.
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileTaskStatusSnapshotProvider
 {

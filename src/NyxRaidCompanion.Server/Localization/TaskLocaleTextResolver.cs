@@ -6,6 +6,8 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Localization;
 
+// Quest-specific text takes precedence over global strings, with English filling missing keys.
+// Rebuild the merged lookup when the locale changes or the catalog reloads.
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskLocaleTextResolver
 {

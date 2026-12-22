@@ -25,6 +25,8 @@ using SPTarkov.Server.Core.Utils.Json;
 
 namespace NyxRaidCompanion.Server.Items;
 
+// Combine the selected PMC's inventory with task and hideout requirements.
+// Even within the polling window, a side or tree change can alter which items count.
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileRequiredItemInventorySnapshotProvider
 {

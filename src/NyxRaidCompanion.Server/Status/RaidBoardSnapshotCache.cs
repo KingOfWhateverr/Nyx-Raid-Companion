@@ -6,6 +6,8 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxRaidCompanion.Server.Status;
 
+// Each slot runs one factory at a time so parallel polls share a profile scan.
+// Snapshot providers allow two seconds of reuse unless their version checks fail sooner.
 [Injectable(InjectionType.Singleton)]
 public sealed class RaidBoardSnapshotCache
 {

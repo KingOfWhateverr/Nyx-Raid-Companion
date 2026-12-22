@@ -31,18 +31,18 @@ internal sealed class TaskObjectiveMapFinalizer
         // Preserve DB objective order across passes.
         var provisionalObjectives = BuildInitialProvisionalObjectives(taskId, dbLocation, objectives);
 
-        // Step 6: Parent / sibling / ExitStatus inference.
+        // Resolve parents first so their maps inform the allowlist for ExitStatus and sibling inference.
         RunParentIdPass(provisionalObjectives);
         var eligibleMapRef = CollectEligibleMapAllowList(provisionalObjectives);
         RunExitStatusAndSiblingPass(taskId, provisionalObjectives, eligibleMapRef);
 
-        // Step 7: Guarded unambiguous English objective-text fallback.
+        // An unambiguous English text hint can unlock ExitStatus or sibling matches on a second pass.
         if (RunLocaleHintPass(provisionalObjectives))
         {
             RunExitStatusAndSiblingPass(taskId, provisionalObjectives, eligibleMapRef);
         }
 
-        // Step 8: Fallback open objectives to AnyLocation while keeping unresolved spatial/task-item tokens visible.
+        // Apply AnyLocation last so unresolved spatial and task-item tokens remain visible.
         RunAnyLocationFallbackAndObserve(provisionalObjectives, counters, _owner.NormalizeMapRef);
 
         var finalized = new List<TaskIndexObjectiveDto>(provisionalObjectives.Count);

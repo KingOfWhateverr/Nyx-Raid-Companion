@@ -4,6 +4,8 @@ using NyxRaidCompanion.Server.Web.Endpoints;
 
 namespace NyxRaidCompanion.Server.Web.Controllers;
 
+// Browsers opening /raidboard lack the Tarkov client's encrypted session headers.
+// Allow anonymous access on SPT's host, which binds to localhost by default.
 [AllowAnonymous]
 [Route(RaidBoardRoutes.ControllerRoot)]
 public sealed class RaidBoardAdminController : ControllerBase

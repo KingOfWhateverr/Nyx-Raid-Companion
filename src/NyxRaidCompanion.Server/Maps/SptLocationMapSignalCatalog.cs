@@ -219,6 +219,9 @@ public sealed class SptLocationMapSignalCatalog
             FreezeSets(zoneSets));
     }
 
+    // Read optional WTTServerCommonLib zones by reflection to avoid a compile-time dependency.
+    // Prefer the public GetZones() API. The legacy _zones fallback covers older versions
+    // when the method is absent or returns null. Only our own signal sets are modified.
     private static void CollectWttCustomQuestZoneSignals(
         IServiceProvider? serviceProvider,
         Dictionary<string, HashSet<string>> zoneSets)

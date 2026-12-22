@@ -20,6 +20,8 @@ using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
 
+// Share map, trader and item metadata across Raid Board requests. The cache key tracks
+// locale, side and catalog revisions because these can change independently of the task tree.
 internal static class RaidBoardUiMetadataHelper
 {
     internal const string CollectorTaskId = "5c51aac186f77432ea65c552";

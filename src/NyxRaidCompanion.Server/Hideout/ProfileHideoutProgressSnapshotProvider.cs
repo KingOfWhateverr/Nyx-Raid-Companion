@@ -24,6 +24,8 @@ using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Hideout;
 
+// Match the PMC's hideout progress to area and production requirements. Edition and side
+// can change the result, so check both before reusing a snapshot even without a cached tree.
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {

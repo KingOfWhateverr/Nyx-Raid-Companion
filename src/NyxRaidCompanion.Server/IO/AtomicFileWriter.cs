@@ -4,6 +4,8 @@ using System.Text;
 
 namespace NyxRaidCompanion.Server.IO;
 
+// Flush a sibling temp file before the atomic rename so a crash during the write
+// leaves the previous file intact. Keeping both paths on one volume avoids a copy.
 internal static class AtomicFileWriter
 {
     private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);

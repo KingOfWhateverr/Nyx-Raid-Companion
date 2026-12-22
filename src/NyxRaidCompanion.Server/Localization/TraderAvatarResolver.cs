@@ -78,6 +78,9 @@ public sealed class TraderAvatarResolver
     }
 }
 
+// Only ImageRouterService registrations can supply paths outside SPT's images tree.
+// An explicit images root also constrains routed files. Disk fallbacks always check the
+// relative path and reject reparse points up to the root so junctions and symlinks cannot escape it.
 internal static class ImageAssetPathResolver
 {
     internal static string? ResolveRoute(

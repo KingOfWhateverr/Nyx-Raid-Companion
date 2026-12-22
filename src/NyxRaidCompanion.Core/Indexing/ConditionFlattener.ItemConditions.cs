@@ -113,7 +113,7 @@ public static partial class ConditionFlattener
         var rawMaxDurability = TryGetDouble(node, "maxDurability");
         var maxDurability = rawMaxDurability is >= 0 and < 100 ? rawMaxDurability : null;
         // SPT serializes false for ordinary item conditions. Only true is a meaningful
-        // recodable-component constraint in the 4.1 task catalog.
+        // recodable-component constraint in the current task schema.
         bool? isEncoded = TryGetBool(node, "isEncoded") == true ? true : null;
 
         var match = targetTpls.Count == 1 ? "Exact" : "AnyOf";
@@ -154,7 +154,7 @@ public static partial class ConditionFlattener
                 return true;
             }
 
-            // Paschal-case fallbacks for mixed-schema inputs.
+            // PascalCase fallbacks for mixed-schema inputs.
             var alt = key.Length > 0 ? char.ToUpperInvariant(key[0]) + key[1..] : key;
             if (!string.Equals(alt, key, StringComparison.Ordinal) && obj.TryGetProperty(alt, out v))
             {

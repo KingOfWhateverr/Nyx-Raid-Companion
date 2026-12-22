@@ -8,6 +8,8 @@ using System.Text.Json;
 
 namespace NyxRaidCompanion.Server.Util;
 
+// SPT model versions can differ in property names and casing. Cache hits and misses
+// for public instance properties only, without probing private state.
 internal static class ProfileValueReader
 {
     private static readonly ConcurrentDictionary<(Type Type, string PropertyName), PropertyLookup> PropertyCache = new();

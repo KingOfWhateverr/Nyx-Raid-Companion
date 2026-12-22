@@ -8,6 +8,8 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Maps;
 
+// Merge map variants into one list per Raid Board map. Keep the highest chance per boss
+// because alternative spawn rows do not represent cumulative odds.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptMapBossCatalog(LocationTable locationTable)
 {
@@ -82,6 +84,7 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
                 var zone = string.IsNullOrWhiteSpace(spawn.BossZone) ? null : spawn.BossZone.Trim();
                 if (bosses.TryGetValue(name, out var previous))
                 {
+                    // Any daytime spawn rules out night-only status, even if its chance is lower.
                     nightOnly &= previous.IsNightOnly;
                     if (previous.SpawnChance >= chance)
                     {

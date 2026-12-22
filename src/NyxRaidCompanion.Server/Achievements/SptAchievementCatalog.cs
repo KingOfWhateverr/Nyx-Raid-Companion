@@ -20,6 +20,8 @@ using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Achievements;
 
+// Build the localized achievement catalog from SPT templates. Some vanilla achievements
+// use custom server triggers, so the trigger source alone cannot identify modded entries.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptAchievementCatalog
 {

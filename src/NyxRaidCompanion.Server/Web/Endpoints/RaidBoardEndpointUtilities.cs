@@ -14,6 +14,7 @@ namespace NyxRaidCompanion.Server.Web.Endpoints;
 
 internal static class RaidBoardEndpointUtilities
 {
+    // Cap notes, pins and settings writes at 4 MiB to limit memory exhaustion from oversized JSON bodies.
     internal const int MaxJsonRequestBodyBytes = 4 * 1024 * 1024;
     private const long FailureLogIntervalMilliseconds = 30_000;
     private static readonly object FailureLogGate = new();
