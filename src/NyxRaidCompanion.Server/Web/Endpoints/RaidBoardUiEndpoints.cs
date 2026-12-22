@@ -12,6 +12,7 @@ using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Prestige;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Story;
 using NyxRaidCompanion.Server.Traders;
@@ -123,6 +124,19 @@ internal static class RaidBoardUiEndpoints
         }
 
         await WriteCachedImageAssetAsync(context, asset);
+    }
+
+    internal static Task WritePrestigeIconAsync(HttpContext context)
+    {
+        var prestigeId = context.Request.RouteValues["prestigeId"]?.ToString();
+        var prestigeIcons = context.RequestServices.GetService<PrestigeIconResolver>();
+        string? filePath = null;
+        if (prestigeIcons is not null)
+        {
+            prestigeIcons.TryGetIconFilePath(prestigeId, out filePath);
+        }
+
+        return WriteResolvedImageAssetAsync(context, filePath);
     }
 
     internal static Task WriteTaskImageAsync(HttpContext context)

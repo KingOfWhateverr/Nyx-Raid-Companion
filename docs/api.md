@@ -34,6 +34,7 @@ https://127.0.0.1:6969/raidboard
 | GET | `/raidboard/assets/maps/{bannerFile}` | Read a configured map banner asset. |
 | GET | `/raidboard/assets/traders/{traderId}` | Read a configured trader avatar asset. |
 | GET | `/raidboard/assets/achievements/{iconFile}` | Read a configured achievement icon asset. |
+| GET | `/raidboard/assets/prestige/{prestigeId}` | Read a configured Prestige tier icon asset. |
 | GET | `/raidboard/assets/tasks/{taskId}` | Read a task image asset resolved by `TaskImageResolver`. |
 | GET | `/raidboard/assets/handbook/{iconFile}` | Read a handbook category icon. |
 | GET | `/raidboard/assets/factions/{side}` | Read the `usec` or `bear` faction crest. |

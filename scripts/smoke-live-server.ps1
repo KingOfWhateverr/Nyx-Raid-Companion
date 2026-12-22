@@ -398,7 +398,7 @@ $statusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/status'
 Assert-Condition -Condition ($statusFull.apiVersion -eq '1.1.0' -and $statusFull.tasks -is [array] -and $statusFull.tasks.Count -gt 0) -Message '/raidboard/api/status expected apiVersion 1.1.0 and non-empty tasks.'
 Write-CheckPass -Label 'GET /raidboard/api/status conditional + full' -Detail "unchanged=true, tasks=$($statusFull.tasks.Count)"
 
-# Prestige icons are physical files without the weak ETag contract of the other images.
+# Prestige icons share the same cached image ETag contract as the other assets.
 $profilePrestige = $statusFull.profile.PSObject.Properties['prestige']
 if ($profilePrestige -and $profilePrestige.Value) {
   $prestige = $profilePrestige.Value
@@ -415,7 +415,9 @@ if ($profilePrestige -and $profilePrestige.Value) {
     $response = Invoke-WebRequest -Uri "$trimmedBase$icon" -Method Get -Headers $defaultHeaders -TimeoutSec $TimeoutSec -SkipCertificateCheck -SkipHttpErrorCheck
     $type = Get-ResponseHeaderValue -Response $response -HeaderName 'Content-Type'
     Assert-Condition -Condition ($response.StatusCode -eq 200 -and $type -like 'image/*' -and $response.RawContentLength -gt 0) -Message "GET $icon did not return an image."
-    Write-CheckPass -Label "GET $icon" -Detail $type
+    $prestigeEtag = Get-ResponseHeaderValue -Response $response -HeaderName 'ETag'
+    Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace($prestigeEtag) -and $prestigeEtag.StartsWith('W/"')) -Message "GET $icon did not emit a weak W/ ETag (got '$prestigeEtag')."
+    Write-CheckPass -Label "GET $icon" -Detail "$type, ETag=$prestigeEtag"
   }
 }
 

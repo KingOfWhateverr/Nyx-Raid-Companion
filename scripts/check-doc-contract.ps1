@@ -99,7 +99,7 @@ function Resolve-BaseRef {
     $candidates.Add($upstream.Trim())
   }
 
-  foreach ($candidate in @('origin/4.1', 'origin/main', 'HEAD~1')) {
+  foreach ($candidate in @('origin/spt-4.1', 'origin/main', 'HEAD~1')) {
     if (-not $candidates.Contains($candidate)) {
       $candidates.Add($candidate)
     }

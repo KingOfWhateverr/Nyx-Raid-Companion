@@ -35,7 +35,7 @@ public sealed record NyxRaidCompanionMetadata : IModMetadata, IModBlazorMetadata
 
     public string? HomePage { get; init; } = "/raidboard";
 
-    public string? HomePageDescription { get; init; } = "Task, progression, hideout, skill, and unlock tracking.";
+    public string? HomePageDescription { get; init; } = "EFT 1.0 storyline, raid prep, task, stash, hideout, and progression tracking.";
 }
 
 internal static class NyxRaidCompanionBuildInfo
