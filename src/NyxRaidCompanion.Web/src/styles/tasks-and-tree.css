@@ -485,7 +485,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 .nrc-detail-section {
   min-width: 0;
@@ -495,7 +495,7 @@
   flex-direction: column;
   gap: 10px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-detail-trader-row {
   display: flex;
@@ -514,8 +514,30 @@
 .nrc-detail-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 11px;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  font-size: 12px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-detail-meta-chain {
+  color: var(--nrc-text-secondary);
+}
+.nrc-meta-sep {
+  color: var(--nrc-text-muted);
+  user-select: none;
+}
+.nrc-inline-meta-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--nrc-text-primary);
+}
+.nrc-inline-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .nrc-detail-badges,
 .nrc-detail-actions,
@@ -527,31 +549,36 @@
 }
 .nrc-section-heading {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--nrc-text-secondary);
+  letter-spacing: 0.06em;
+  color: var(--nrc-text-muted-raised);
 }
 
 .nrc-obj-list {
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 .nrc-obj-card {
-  padding: 10px 12px;
-  border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
-  background: var(--nrc-bg-surface);
+  padding: 10px 6px;
+  border: none;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   display: grid;
   gap: 8px;
 }
+.nrc-obj-card:last-child {
+  border-bottom: none;
+}
 .nrc-obj-card.is-complete {
-  border-color: var(--nrc-status-complete-border);
-  background: color-mix(in srgb, var(--nrc-status-complete-fg) 6%, transparent);
+  border-left-color: var(--nrc-status-complete-fg);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 4%, transparent);
 }
 .nrc-obj-card.is-active {
-  border-color: var(--nrc-status-active-border);
+  border-left-color: var(--nrc-status-active-fg);
 }
 .nrc-obj-top {
   display: flex;
@@ -566,7 +593,7 @@
   align-items: center;
   justify-content: center;
   background: var(--nrc-bg-elevated);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   font-weight: 700;
   flex: 0 0 auto;
 }
@@ -581,25 +608,31 @@
 .nrc-obj-body {
   flex: 1 1 auto;
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 .nrc-obj-tags {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 5px 6px;
   flex-wrap: wrap;
 }
+.nrc-obj-meta-type,
+.nrc-obj-meta-label {
+  font-size: 11px;
+  color: var(--nrc-text-muted-raised);
+}
 .nrc-map-chip {
-  padding: 1px 7px;
+  padding: 0 6px;
   border-radius: var(--nrc-radius-xs);
-  border: 1px solid var(--nrc-status-available-border);
-  background: var(--nrc-status-available-bg);
+  border: 1px solid var(--nrc-border-subtle);
+  background: color-mix(in srgb, var(--nrc-status-available-fg) 8%, transparent);
   color: var(--nrc-status-available-fg);
   font-size: 11px;
   cursor: pointer;
 }
 .nrc-map-chip:hover {
-  background: color-mix(in srgb, var(--nrc-status-available-fg) 24%, transparent);
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
 }
 .nrc-obj-count {
   font-size: 12px;
@@ -650,7 +683,7 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 6px;
+  gap: 0;
 }
 .nrc-fail-item,
 .nrc-reward-item {
@@ -658,10 +691,15 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 10px;
-  border-radius: var(--nrc-radius-sm);
-  background: var(--nrc-bg-surface);
-  border: 1px solid var(--nrc-border-subtle);
+  padding: 7px 2px;
+  border: none;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+.nrc-fail-item:last-child,
+.nrc-reward-item:last-child {
+  border-bottom: none;
 }
 .nrc-fail-badge {
   padding: 1px 6px;
@@ -703,6 +741,15 @@
   grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   gap: 14px;
 }
+.nrc-detail-content > :where(.nrc-detail-section, .nrc-detail-links-grid) + .nrc-detail-links-grid,
+.nrc-detail-content
+  > :where(.nrc-detail-section, .nrc-detail-links-grid)
+  + .nrc-detail-section:where(
+    :not(.nrc-derank-panel):not(.nrc-story-impact-panel):not(.nrc-note-panel)
+  ) {
+  padding-top: 14px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
 .nrc-task-link-list {
   display: grid;
   gap: 6px;
@@ -714,7 +761,7 @@
   flex-wrap: wrap;
   padding: 7px 9px;
   border-radius: var(--nrc-radius-sm);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   text-align: left;
   cursor: pointer;
@@ -766,38 +813,53 @@
 .nrc-map-task-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 12px;
+  gap: 8px;
+  padding: 12px 14px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
-  border-left-width: 4px;
+  border: 1px solid var(--nrc-border-subtle);
+  border-left-width: 2px;
   background: var(--nrc-bg-surface);
   text-align: left;
   cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
 }
 .nrc-map-task-card:hover {
   background: var(--nrc-bg-elevated);
-  border-color: var(--nrc-border-strong);
+  border-color: var(--nrc-border-default);
+}
+.nrc-map-task-inline-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .nrc-map-task-objs {
-  margin: 0;
+  margin: 2px 0;
   padding-left: 16px;
+  display: grid;
+  gap: 3px;
   font-size: 12px;
+  line-height: 1.45;
   color: var(--nrc-text-secondary);
+}
+.nrc-map-task-card .nrc-task-row-progress {
+  margin-top: auto;
+  padding-top: 4px;
 }
 .nrc-map-ops-section {
   display: grid;
   gap: 8px;
   margin-bottom: 14px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-map-ops-heading {
   margin: 0;
   color: var(--nrc-gold);
 }
 .nrc-map-op-card {
-  border-color: var(--nrc-gold-border);
+  border-color: color-mix(in srgb, var(--nrc-gold-border) 50%, var(--nrc-border-subtle));
   cursor: default;
 }
 .nrc-map-op-footer {
@@ -1001,10 +1063,11 @@
 
 /* Task Detail Path Costs, Risks and Stash Readiness */
 .nrc-path-cost-strip {
-  padding: 10px 12px;
-  border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
-  background: var(--nrc-bg-surface);
+  padding: 12px 0 0;
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid var(--nrc-border-subtle);
+  background: transparent;
 }
 .nrc-derank-panel {
   padding: 12px;
@@ -1468,20 +1531,77 @@
 .nrc-tasks-locked-foot {
   color: var(--nrc-status-active-fg);
 }
+.nrc-trader-locked-list-note {
+  margin: 12px;
+  padding: 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-trader-locked-list-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-locked-trader-briefing-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 24px;
+  height: 100%;
+  overflow-y: auto;
+}
 .nrc-trader-tasks-locked-card {
   margin: 12px;
   padding: 16px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-status-active-border);
-  background: color-mix(in srgb, var(--nrc-status-active-fg) 7%, transparent);
+  border: 1px solid var(--nrc-border-subtle);
+  border-left: 2px solid var(--nrc-status-active-fg);
+  background: var(--nrc-bg-surface);
   display: grid;
   gap: 10px;
 }
-.nrc-trader-tasks-locked-card .nrc-trader-locked-banner-title {
+.nrc-trader-tasks-locked-card.nrc-locked-trader-briefing {
+  width: min(560px, 100%);
+  margin: 0;
+  padding: 20px 22px;
+  gap: 14px;
+}
+.nrc-trader-tasks-locked-card.is-hard-locked {
+  border-left-color: var(--nrc-status-failed-accent);
+}
+.nrc-trader-tasks-locked-card.is-tasks-locked {
+  border-left-color: var(--nrc-status-active-fg);
+}
+.nrc-locked-trader-briefing-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.nrc-locked-trader-briefing-title-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.nrc-locked-trader-briefing-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-trader-tasks-locked-card.is-tasks-locked .nrc-trader-locked-banner-title {
   color: var(--nrc-status-active-fg);
 }
 .nrc-trader-tasks-locked-desc {
   margin: 0;
+  line-height: 1.5;
 }
 .nrc-trader-locked-card-actions {
   display: flex;
@@ -1594,17 +1714,22 @@
 .nrc-detail-keys-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .nrc-detail-key-row {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px 10px;
-  background: var(--nrc-bg-base);
-  border: 1px solid var(--nrc-border-default);
-  border-radius: var(--nrc-radius-md);
+  padding: 8px 2px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+}
+
+.nrc-detail-key-row:last-child {
+  border-bottom: none;
 }
 
 .nrc-detail-key-main {

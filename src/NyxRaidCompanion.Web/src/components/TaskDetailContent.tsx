@@ -800,7 +800,14 @@ export function TaskDetailContent({
             </div>
             <div class="nrc-obj-tags">
               {obj.taskType && (
-                <span class="nrc-tag">{formatObjectiveTypeLabel(obj.taskType, locale)}</span>
+                <span class="nrc-obj-meta-type">
+                  {formatObjectiveTypeLabel(obj.taskType, locale)}
+                </span>
+              )}
+              {obj.taskType && (visibleMapIds.length > 0 || showMapLabel) && (
+                <span class="nrc-meta-sep" aria-hidden="true">
+                  ·
+                </span>
               )}
               {visibleMapIds.length > 0 ? (
                 visibleMapIds.map((mid) => (
@@ -823,7 +830,7 @@ export function TaskDetailContent({
                   </button>
                 ))
               ) : showMapLabel ? (
-                <span class="nrc-tag">{mapLabel}</span>
+                <span class="nrc-obj-meta-label">{mapLabel}</span>
               ) : null}
               <RaidConstraintsPills constraints={obj.raidConstraints} />
               {handInObjectiveIds.has(obj.objectiveId) && (
@@ -1025,8 +1032,56 @@ export function TaskDetailContent({
               <span style={{ color: traderColor, fontWeight: 600 }}>
                 {trader?.name ?? task.traderId}
               </span>
+              {task.minLevel !== null && (
+                <>
+                  <span class="nrc-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span class="nrc-mono nrc-text-secondary">
+                    {t("common.levelPlus", { level: task.minLevel })}
+                  </span>
+                </>
+              )}
+              {(() => {
+                const reqSide = (task.requiredSide ?? "").trim().toLowerCase();
+                return reqSide === "usec" || reqSide === "bear" ? (
+                  <>
+                    <span class="nrc-meta-sep" aria-hidden="true">
+                      ·
+                    </span>
+                    <span class="nrc-mono nrc-text-secondary">{reqSide.toUpperCase()}</span>
+                  </>
+                ) : null;
+              })()}
+              {task.chainName?.trim() && (
+                <>
+                  <span class="nrc-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    class="nrc-detail-meta-chain"
+                    title={t("detail.chainBadgeTitle", { chain: task.chainName.trim() })}
+                    data-testid="task-detail-chain-badge"
+                  >
+                    {t("detail.chainBadge", { chain: task.chainName.trim() })}
+                  </span>
+                </>
+              )}
+              {task.isModded && (
+                <>
+                  <span class="nrc-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span class="nrc-text-muted">{t("common.modded")}</span>
+                </>
+              )}
               {Boolean((state as { showInternalIds?: boolean }).showInternalIds) && (
-                <span class="nrc-mono nrc-text-muted">{task.taskId}</span>
+                <>
+                  <span class="nrc-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span class="nrc-mono nrc-text-muted">{task.taskId}</span>
+                </>
               )}
             </div>
           </div>
@@ -1040,30 +1095,11 @@ export function TaskDetailContent({
           <TimeGateBadge unlockUnix={unlockUnix} />
           <DerankRiskBadge risks={derankRisks} />
           <StoryImpactBadge impacts={task.storyImpacts} />
-          {task.minLevel !== null && (
-            <span class="nrc-tag">{t("common.levelPlus", { level: task.minLevel })}</span>
-          )}
-          {(() => {
-            const reqSide = (task.requiredSide ?? "").trim().toLowerCase();
-            return reqSide === "usec" || reqSide === "bear" ? (
-              <span class="nrc-tag">{reqSide.toUpperCase()}</span>
-            ) : null;
-          })()}
           {isCollector ? (
             <span class="nrc-tag nrc-tag-kappa">{t("common.collector")}</span>
           ) : isKappa ? (
             <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
           ) : null}
-          {task.chainName?.trim() && (
-            <span
-              class="nrc-tag nrc-tag-chain"
-              title={t("detail.chainBadgeTitle", { chain: task.chainName.trim() })}
-              data-testid="task-detail-chain-badge"
-            >
-              {t("detail.chainBadge", { chain: task.chainName.trim() })}
-            </span>
-          )}
-          {task.isModded && <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>}
           <EventCategoryBadge event={task.event} />
           {Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
             <span
@@ -1418,8 +1454,15 @@ export function TaskDetailContent({
       {nonTaskStartReqs.length > 0 && (
         <section class="nrc-detail-section">
           <h3 class="nrc-section-heading">{t("detail.startRequirements")}</h3>
-          <div class="nrc-chip-wrap">
+          <div class="nrc-inline-meta-list">
             {nonTaskStartReqs.map((req, idx) => {
+              const trimmedLabel = req.label?.trim() ?? "";
+              const reqDelay =
+                req.kind === "UnlockRequirement"
+                  ? formatDurationSeconds(
+                      req.availableAfterSecondsMin ?? req.availableAfterSecondsMax
+                    )
+                  : null;
               const label =
                 req.kind === "Level"
                   ? t("detail.playerLevelReq", {
@@ -1442,10 +1485,23 @@ export function TaskDetailContent({
                           op: req.compareMethod ?? ">=",
                           value: req.value ?? "",
                         })
-                      : `${req.kind} ${req.value ?? ""}`;
+                      : trimmedLabel
+                        ? reqDelay
+                          ? `${trimmedLabel} · ${t("detail.delay", { duration: reqDelay })}`
+                          : trimmedLabel
+                        : req.kind === "UnlockRequirement"
+                          ? reqDelay
+                            ? t("tree.availableAfter", { duration: reqDelay })
+                            : t("status.locked")
+                          : `${req.kind} ${req.value ?? ""}`.trim();
               return (
-                <span key={idx} class="nrc-tag">
-                  {label}
+                <span key={idx} class="nrc-inline-meta-item">
+                  {idx > 0 && (
+                    <span class="nrc-meta-sep" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <span>{label}</span>
                 </span>
               );
             })}

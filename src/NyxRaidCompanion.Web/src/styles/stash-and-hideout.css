@@ -289,7 +289,8 @@
   min-width: 0;
   max-width: 100%;
   border-radius: var(--nrc-radius-lg);
-  border: 1px solid var(--nrc-gold-border);
+  border: 1px solid var(--nrc-border-subtle);
+  border-top: 2px solid var(--nrc-gold-border);
   background: var(--nrc-bg-surface);
   overflow: hidden;
 }
@@ -300,7 +301,7 @@
   gap: 10px;
   padding: 10px 14px;
   background: var(--nrc-bg-elevated);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
   flex-wrap: wrap;
 }
 .nrc-global-loot-body {
@@ -410,7 +411,7 @@
   gap: 8px;
   padding: 10px 14px;
   background: var(--nrc-bg-base);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-policy-pill {
   display: inline-flex;
@@ -482,7 +483,7 @@
   gap: 5px;
   padding: 8px 10px;
   background: var(--nrc-bg-surface);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-filter-btn {
   padding: 3px 8px;
@@ -541,7 +542,7 @@
   min-width: 0;
   margin-top: 4px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   overflow: hidden;
 }
@@ -563,7 +564,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-chain-body > div {
   min-width: 0;
@@ -593,7 +594,7 @@
   gap: 4px;
   padding: 10px 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-verdict-banner.is-keep {
@@ -808,7 +809,7 @@
   display: grid;
   gap: 6px;
   padding: 10px;
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   background: var(--nrc-bg-surface);
 }
@@ -846,7 +847,7 @@
   padding: 10px 12px;
   margin-bottom: 14px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-accepted-items-head {
@@ -911,7 +912,7 @@
   gap: 10px;
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-station-crafts-toolbar {
   display: flex;
@@ -933,7 +934,7 @@
   gap: 7px;
   padding: 10px 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-station-craft-card.is-ready {
@@ -977,7 +978,7 @@
 /* Gunsmith 2-Section Build Sheet */
 .nrc-gunsmith-list-footer {
   padding: 7px 10px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   text-align: center;
 }
@@ -1002,7 +1003,7 @@
   gap: 8px;
   padding: 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-gunsmith-checklist {
@@ -1075,7 +1076,7 @@
   gap: 5px;
   padding: 7px 9px;
   border-radius: var(--nrc-radius-sm);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-elevated);
   min-width: 0;
   max-width: 100%;

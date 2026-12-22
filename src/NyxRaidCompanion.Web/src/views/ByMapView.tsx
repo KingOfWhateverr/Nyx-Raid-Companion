@@ -711,12 +711,21 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                     </div>
                   </div>
                   <div class="nrc-task-row-meta">
-                    <span style={{ color }}>{trader?.name ?? task.traderId}</span>
-                    {task.minLevel !== null && (
-                      <span class="nrc-mono nrc-text-muted">
-                        {t("common.levelPlus", { level: task.minLevel })}
+                    <span class="nrc-map-task-inline-meta">
+                      <span style={{ color, fontWeight: 600 }}>
+                        {trader?.name ?? task.traderId}
                       </span>
-                    )}
+                      {task.minLevel !== null && (
+                        <>
+                          <span class="nrc-meta-sep" aria-hidden="true">
+                            ·
+                          </span>
+                          <span class="nrc-mono nrc-text-muted">
+                            {t("common.levelPlus", { level: task.minLevel })}
+                          </span>
+                        </>
+                      )}
+                    </span>
                     {taskIndex.kappaRequiredIds.has(task.taskId) && (
                       <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
                     )}

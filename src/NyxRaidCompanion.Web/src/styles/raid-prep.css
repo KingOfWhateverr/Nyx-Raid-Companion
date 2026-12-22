@@ -85,7 +85,7 @@
 .nrc-raidprep-panel {
   flex: 0 0 auto;
   border-radius: var(--nrc-radius-lg);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   overflow: hidden;
 }
@@ -96,7 +96,7 @@
   gap: 12px;
   padding: 10px 14px;
   background: var(--nrc-bg-elevated);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
   flex-wrap: wrap;
 }
 .nrc-raidprep-toggle {
@@ -111,20 +111,25 @@
   color: var(--nrc-text-heading);
 }
 .nrc-map-info-dropdown {
-  margin: 0 14px;
-  border: 1px solid var(--nrc-border-default);
-  border-radius: var(--nrc-radius-md);
-  background: var(--nrc-bg-elevated);
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: var(--nrc-bg-base);
 }
 .nrc-map-info-dropdown > summary {
-  border-radius: inherit;
-  color: var(--nrc-text-heading);
+  padding: 8px 14px;
+  border-radius: 0;
+  color: var(--nrc-text-secondary);
+  font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
 }
 .nrc-map-info-dropdown > summary::marker {
   color: var(--nrc-gold);
 }
 .nrc-map-info-dropdown > summary:hover {
+  color: var(--nrc-text-heading);
   background: var(--nrc-bg-hover);
 }
 .nrc-map-info-dropdown > summary:focus-visible {
@@ -161,8 +166,27 @@
 }
 .nrc-map-info-dropdown > .nrc-prep-card {
   border: 0;
-  border-top: 1px solid var(--nrc-border-default);
-  border-radius: 0 0 var(--nrc-radius-md) var(--nrc-radius-md);
+  border-top: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 14px 12px;
+  gap: 0;
+}
+.nrc-map-info-dropdown .nrc-map-info-time-row {
+  padding-bottom: 10px;
+}
+.nrc-map-info-dropdown .nrc-exfil-readiness-card {
+  border: 0;
+  border-top: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0 0;
+  gap: 8px;
+}
+.nrc-prep-available-hint {
+  align-items: flex-start;
+  padding: 8px 12px;
+  background: transparent;
 }
 .nrc-prep-card-wide {
   grid-column: 1 / -1;
@@ -213,6 +237,9 @@
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 10px;
 }
+.nrc-story-briefing-card .nrc-checklist-groups {
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+}
 .nrc-checklist-task {
   padding: 10px;
   border-radius: var(--nrc-radius-sm);
@@ -260,6 +287,10 @@
 }
 .nrc-badge-rep {
   color: var(--nrc-gold);
+}
+.nrc-badge-story {
+  color: var(--nrc-gold);
+  font-weight: 600;
 }
 
 .nrc-synergy-card {
@@ -860,7 +891,7 @@
   gap: 6px;
   padding: 9px 14px;
   background: var(--nrc-bg-base);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
   overflow-x: auto;
   flex-wrap: wrap;
 }
@@ -1067,13 +1098,17 @@
   flex-wrap: wrap;
   gap: 6px 12px;
   padding: 7px 12px;
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   background: var(--nrc-bg-base);
   font-size: 11px;
 }
 .nrc-dossier-strip {
-  border-inline-start: 3px solid var(--nrc-gold);
+  padding: 4px 2px 10px;
+  border: none;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: transparent;
 }
 .nrc-dossier-strip-item,
 .nrc-dossier-strip-xp,
@@ -1086,13 +1121,15 @@
   color: var(--nrc-text-secondary);
 }
 .nrc-dossier-xp-track {
-  width: 54px;
+  width: 64px;
   flex: 0 0 auto;
 }
 .nrc-dossier-stat-btn {
-  min-height: 26px;
+  min-height: 24px;
   padding-block: 2px;
   font-size: 11px;
+  background: transparent;
+  border-color: var(--nrc-border-subtle);
 }
 .nrc-between-raid-strip {
   background: var(--nrc-bg-surface);
@@ -1210,6 +1247,14 @@
   border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   background: var(--nrc-bg-surface);
+}
+.nrc-map-info-dropdown .nrc-boss-strip,
+.nrc-map-info-dropdown .nrc-tag-row.nrc-prep-card-wide {
+  border: 0;
+  border-top: 1px solid var(--nrc-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0;
 }
 :is(.nrc-boss-strip, .nrc-raidprep-body .nrc-tag-row.nrc-prep-card-wide) .nrc-tag {
   white-space: normal;

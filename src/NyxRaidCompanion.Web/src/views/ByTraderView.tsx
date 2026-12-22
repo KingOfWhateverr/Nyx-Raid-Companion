@@ -444,7 +444,9 @@ export function ByTraderView({
     setSelectedTaskId(taskId);
   };
 
-  const activeTraderName = taskIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
+  const activeTrader = taskIndex.traderById.get(activeTraderId);
+  const activeTraderName = activeTrader?.name ?? activeTraderId;
+  const activeTraderColor = taskIndex.traderColorById.get(activeTraderId) ?? "#64748b";
   const activeAccessEntry = traderAccessById.get(activeTraderId);
   const activeAccess = activeAccessEntry?.access ?? {
     kind: "unlocked" as const,
@@ -461,6 +463,27 @@ export function ByTraderView({
     activeAccess.unlockTaskId && taskIndex.taskById.has(activeAccess.unlockTaskId)
       ? activeAccess.unlockTaskId
       : null;
+  const isActiveTraderLocked = activeDisplay.isHardLocked || activeDisplay.isTasksLocked;
+  const showLockedBriefingInDetail = !selectedTask && isActiveTraderLocked;
+  const showLockedListBanner = isActiveTraderLocked && !showLockedBriefingInDetail;
+
+  const activeLockedRequirementText =
+    activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
+      ? t("traders.tasksLevelRequirement", {
+          quest: activeAccess.unlockTaskTitle ?? "",
+          level: activeAccess.unlockLevel,
+        })
+      : activeUnlockTaskId
+        ? t("traders.unlockedByQuest", {
+            quest: activeAccess.unlockTaskTitle ?? activeUnlockTaskId,
+          })
+        : activeAccess.storyUnlock
+          ? t("story.traderUnlockViaStory", {
+              chapter: activeAccess.storyUnlock.chapterName,
+              step: activeAccess.storyUnlock.stepTitle,
+            })
+          : activeDisplay.detailText ||
+            t("traders.tasksLockedGeneric", { count: totalLockedForTrader });
 
   return (
     <div class="nrc-split-shell nrc-bytrader-layout">
@@ -563,7 +586,7 @@ export function ByTraderView({
 
       {/* Center Task List */}
       <section class="nrc-list-pane" aria-label={t("traders.listAria")}>
-        {(activeDisplay.isHardLocked || activeDisplay.isTasksLocked) && (
+        {showLockedListBanner && (
           <div
             class={`nrc-trader-locked-banner ${activeDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
           >
@@ -825,63 +848,29 @@ export function ByTraderView({
 
           {filteredTasks.length === 0 ? (
             activeAccess.kind !== "unlocked" || (hideLocked && totalLockedForTrader > 0) ? (
-              <div class="nrc-trader-tasks-locked-card">
-                <div class="nrc-trader-locked-banner-title">
-                  <IconLock size={15} />
-                  <strong>
-                    {activeDisplay.isHardLocked
-                      ? t("traders.lockedBannerTitle", { trader: activeTraderName })
-                      : t("traders.tasksLockedTitle", { trader: activeTraderName })}
-                  </strong>
+              <div class="nrc-trader-locked-list-note">
+                <div class="nrc-trader-locked-list-summary">
+                  <IconLock size={13} />
+                  <span>
+                    {t("traders.tasksLockedGeneric", {
+                      count: formatNumber(totalLockedForTrader, locale),
+                    })}
+                  </span>
                 </div>
-                <p class="nrc-text-secondary nrc-text-sm nrc-trader-tasks-locked-desc">
-                  {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
-                    ? t("traders.tasksLevelRequirement", {
-                        quest: activeAccess.unlockTaskTitle ?? "",
-                        level: activeAccess.unlockLevel,
-                      })
-                    : activeAccess.unlockTaskTitle
-                      ? t("traders.unlockViaQuest", { quest: activeAccess.unlockTaskTitle })
-                      : t("traders.tasksLockedGeneric", { count: totalLockedForTrader })}
-                </p>
-                <div class="nrc-trader-locked-card-actions">
-                  {activeUnlockTaskId ? (
-                    <button
-                      type="button"
-                      class="nrc-btn nrc-btn-xs"
-                      onClick={() => appStore.openTaskDrawer(activeUnlockTaskId)}
-                    >
-                      {activeAccess.unlockTaskTitle ?? activeUnlockTaskId}
-                    </button>
-                  ) : activeAccess.storyUnlock ? (
-                    <button
-                      type="button"
-                      class="nrc-btn nrc-btn-xs"
-                      onClick={() =>
-                        appStore.openStoryChapter(
-                          activeAccess.storyUnlock?.chapterId ?? "",
-                          "chapters"
-                        )
-                      }
-                    >
-                      {t("story.openInStory")}
-                    </button>
-                  ) : null}
-                  {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
-                    <button
-                      type="button"
-                      class="nrc-btn nrc-btn-primary nrc-btn-xs"
-                      onClick={() => {
-                        setHideLocked(false);
-                        setStatusFilter("all");
-                      }}
-                    >
-                      {t("traders.showAllLocked", {
-                        count: formatNumber(totalLockedForTrader, locale),
-                      })}
-                    </button>
-                  )}
-                </div>
+                {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => {
+                      setHideLocked(false);
+                      setStatusFilter("all");
+                    }}
+                  >
+                    {t("traders.showAllLocked", {
+                      count: formatNumber(totalLockedForTrader, locale),
+                    })}
+                  </button>
+                )}
               </div>
             ) : (
               <div class="nrc-empty-state">
@@ -1026,6 +1015,101 @@ export function ByTraderView({
               statusMaps={statusMaps}
               onSelectTask={selectPrerequisite}
             />
+          </div>
+        ) : showLockedBriefingInDetail ? (
+          <div class="nrc-locked-trader-briefing-wrap">
+            <div
+              class={`nrc-trader-tasks-locked-card nrc-locked-trader-briefing ${activeDisplay.isTasksLocked ? "is-tasks-locked" : "is-hard-locked"}`}
+              data-testid="locked-trader-briefing"
+            >
+              <div class="nrc-locked-trader-briefing-head">
+                <TraderAvatar
+                  traderId={activeTraderId}
+                  name={activeTraderName}
+                  avatarUrl={activeTrader?.avatarUrl}
+                  color={activeTraderColor}
+                  size={52}
+                  locked={activeDisplay.isHardLocked}
+                />
+                <div class="nrc-locked-trader-briefing-title-col">
+                  <div class="nrc-locked-trader-briefing-top">
+                    <h2 class="nrc-detail-title">{activeTraderName}</h2>
+                    <span
+                      class={
+                        activeDisplay.isTasksLocked
+                          ? "nrc-tasks-locked-pill is-tasks-locked"
+                          : "nrc-ll-badge is-locked"
+                      }
+                    >
+                      <IconLock size={11} /> {activeDisplay.badgeText || t("status.locked")}
+                    </span>
+                  </div>
+                  <div class="nrc-trader-locked-banner-title">
+                    <strong>
+                      {activeDisplay.isHardLocked
+                        ? t("traders.lockedBannerTitle", { trader: activeTraderName })
+                        : t("traders.tasksLockedTitle", { trader: activeTraderName })}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              <p class="nrc-text-secondary nrc-text-sm nrc-trader-tasks-locked-desc">
+                {activeLockedRequirementText}
+              </p>
+
+              <div class="nrc-trader-locked-card-actions">
+                {activeUnlockTaskId ? (
+                  <>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-primary nrc-btn-xs"
+                      onClick={() => appStore.openTaskDrawer(activeUnlockTaskId)}
+                    >
+                      {activeAccess.unlockTaskTitle ?? activeUnlockTaskId}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => appStore.focusTaskPath(activeUnlockTaskId)}
+                    >
+                      {t("detail.focusPath")}
+                    </button>
+                  </>
+                ) : activeAccess.storyUnlock ? (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-primary nrc-btn-xs"
+                    onClick={() =>
+                      appStore.openStoryChapter(
+                        activeAccess.storyUnlock?.chapterId ?? "",
+                        "chapters"
+                      )
+                    }
+                  >
+                    {t("story.openInStory")}
+                  </button>
+                ) : null}
+                {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
+                  <button
+                    type="button"
+                    class={
+                      activeUnlockTaskId || activeAccess.storyUnlock
+                        ? "nrc-btn nrc-btn-xs"
+                        : "nrc-btn nrc-btn-primary nrc-btn-xs"
+                    }
+                    onClick={() => {
+                      setHideLocked(false);
+                      setStatusFilter("all");
+                    }}
+                  >
+                    {t("traders.showAllLocked", {
+                      count: formatNumber(totalLockedForTrader, locale),
+                    })}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         ) : (
           <div class="nrc-empty-state">

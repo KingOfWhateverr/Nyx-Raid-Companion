@@ -202,14 +202,16 @@ export function DashboardView({
     selectedMapRanked &&
       selectedMapRanked.activeTaskCount +
         selectedMapRanked.availableTaskCount +
-        selectedMapRanked.repeatableTaskCount >
+        selectedMapRanked.repeatableTaskCount +
+        (selectedMapRanked.storyCount ?? 0) >
         0
   );
   const topRankedHasMatchedTasks = Boolean(
     topRankedMap &&
       topRankedMap.activeTaskCount +
         topRankedMap.availableTaskCount +
-        topRankedMap.repeatableTaskCount >
+        topRankedMap.repeatableTaskCount +
+        (topRankedMap.storyCount ?? 0) >
         0
   );
   const effectiveRaidPrepMapId =
@@ -298,9 +300,6 @@ export function DashboardView({
         {/* 1. Slim 1-line Dossier Strip */}
         <div class="nrc-dossier-strip">
           <div class="nrc-dossier-strip-xp">
-            <strong class="nrc-mono">
-              {t("common.levelShort", { level: xpForecast.currentLevel })}
-            </strong>
             <div
               class="nrc-progress-track nrc-dossier-xp-track"
               title={
@@ -542,6 +541,11 @@ export function DashboardView({
                   {rec.repeatableTaskCount > 0 && (
                     <span class="nrc-badge-rep">
                       {t("repeatable.countBadge", { count: rec.repeatableTaskCount })}
+                    </span>
+                  )}
+                  {(rec.storyCount ?? 0) > 0 && (
+                    <span class="nrc-badge-story" data-testid="map-pill-story-badge">
+                      {t("dashboard.sourceStoryShort")} {formatNumber(rec.storyCount ?? 0, locale)}
                     </span>
                   )}
                 </span>

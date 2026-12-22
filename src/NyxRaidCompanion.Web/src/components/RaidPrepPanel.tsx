@@ -650,6 +650,8 @@ export function RaidPrepPanel({
     [mode, state.storyIndex, state.storyStatus, normalizedSelected]
   );
   const hasStoryForMap = storyMapItems.steps.length > 0 || storyMapItems.hazards.length > 0;
+  const activeStoryCount = showStory ? storyMapItems.steps.length : 0;
+  const hasVisibleStoryForMap = showStory && hasStoryForMap;
 
   const mapObjectiveCounts = useMemo(() => {
     if (hideMapStrip) {
@@ -1252,7 +1254,7 @@ export function RaidPrepPanel({
   };
   const bosses = state.meta?.mapBossSpawns?.[normalizedSelected] ?? [];
   const bossStrip = (
-    <div class="nrc-tag-row nrc-prep-card-wide">
+    <div class="nrc-boss-strip nrc-tag-row nrc-prep-card-wide">
       <strong class="nrc-text-xs">Map Bosses</strong>
       {!bosses.length && <span>No bosses listed</span>}
       {bosses.map((b) => (
@@ -1501,6 +1503,11 @@ export function RaidPrepPanel({
                       {t("repeatable.countBadge", { count: repCount })}
                     </span>
                   )}
+                  {c.storyCount > 0 && (
+                    <span class="nrc-badge-story">
+                      {t("dashboard.sourceStoryShort")} {formatNumber(c.storyCount, locale)}
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -1514,11 +1521,21 @@ export function RaidPrepPanel({
           <strong>{activeMapName}</strong>
 
           {mode === "pmc" && raidPrep && (
-            <span class="nrc-tag nrc-mono nrc-text-muted">
-              {includeAvailable
-                ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
-                : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })}
-            </span>
+            <>
+              {(raidPrep.taskCount > 0 || activeStoryCount === 0) && (
+                <span class="nrc-tag nrc-mono nrc-text-muted">
+                  {includeAvailable
+                    ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
+                    : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })}
+                </span>
+              )}
+              {activeStoryCount > 0 && (
+                <span class="nrc-tag nrc-story-source-badge nrc-mono">
+                  {t("dashboard.sourceStoryShort")} ·{" "}
+                  {t("maps.activeBadge", { count: activeStoryCount })}
+                </span>
+              )}
+            </>
           )}
         </div>
 
@@ -1581,9 +1598,9 @@ export function RaidPrepPanel({
       </div>
 
       <details key={normalizedSelected} class="nrc-map-info-dropdown">
-        <summary style={{ cursor: "pointer", padding: "0.5rem 1rem" }}>Map Info</summary>
+        <summary>Map Info</summary>
         <div class="nrc-prep-card">
-          <div class="nrc-tag-row">
+          <div class="nrc-tag-row nrc-map-info-time-row">
             <strong class="nrc-text-xs">Map Time</strong>
             <TarkovClockPill
               meta={state.meta}
@@ -1663,57 +1680,72 @@ export function RaidPrepPanel({
                   })}
                 </div>
                 <div class="nrc-checklist-groups">
-                  {storyMapItems.steps.map((step) => (
-                    <div
-                      key={step.stepId}
-                      class="nrc-checklist-task nrc-story-briefing-step"
-                      data-story-step-id={step.stepId}
-                    >
-                      <div class="nrc-checklist-task-head">
-                        <button
-                          type="button"
-                          class="nrc-link-btn"
-                          onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
-                        >
-                          <strong>{step.stepTitle}</strong>
-                        </button>
-                        <button
-                          type="button"
-                          class="nrc-tag nrc-story-source-badge is-interactive"
-                          onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
-                        >
-                          {step.chapterName}
-                        </button>
-                        {step.traderName && (
-                          <span class="nrc-text-muted nrc-text-xs">{step.traderName}</span>
+                  {storyMapItems.steps.map((step) => {
+                    const visibleTraderName =
+                      step.traderName?.trim() &&
+                      step.traderId !== "67f7af56c117b6140af2a607" &&
+                      step.traderName.trim().toLowerCase() !== "trader_player"
+                        ? step.traderName.trim()
+                        : "";
+                    return (
+                      <div
+                        key={step.stepId}
+                        class="nrc-checklist-task nrc-story-briefing-step"
+                        data-story-step-id={step.stepId}
+                      >
+                        <div class="nrc-checklist-task-head">
+                          <button
+                            type="button"
+                            class="nrc-link-btn"
+                            onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                          >
+                            <strong>{step.stepTitle}</strong>
+                          </button>
+                          <button
+                            type="button"
+                            class="nrc-tag nrc-story-source-badge is-interactive"
+                            onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                          >
+                            {step.chapterName}
+                          </button>
+                          {visibleTraderName && (
+                            <span class="nrc-text-muted nrc-text-xs">{visibleTraderName}</span>
+                          )}
+                          <TaskStatusBadge status={step.status} compact />
+                        </div>
+                        {step.objectives.length > 0 && (
+                          <ul class="nrc-checklist-objs">
+                            {step.objectives.map((obj) => {
+                              const hideConditionType = /^(?:multi|countercreator)$/i.test(
+                                (obj.conditionType ?? "").trim()
+                              );
+                              return (
+                                <li key={obj.conditionId} class="nrc-checklist-obj">
+                                  {!hideConditionType && obj.conditionType && (
+                                    <span class="nrc-tag">
+                                      {formatObjectiveTypeLabel(obj.conditionType, locale)}
+                                    </span>
+                                  )}
+                                  <div class="nrc-checklist-obj-body">
+                                    <span class="nrc-checklist-obj-text">{obj.text}</span>
+                                    {obj.hintText && (
+                                      <div class="nrc-story-obj-hint">{obj.hintText}</div>
+                                    )}
+                                  </div>
+                                  {obj.target > 1 && (
+                                    <span class="nrc-mono nrc-text-muted">
+                                      {formatNumber(obj.current, locale)}/
+                                      {formatNumber(obj.target, locale)}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
                         )}
-                        <TaskStatusBadge status={step.status} compact />
                       </div>
-                      {step.objectives.length > 0 && (
-                        <ul class="nrc-checklist-objs">
-                          {step.objectives.map((obj) => (
-                            <li key={obj.conditionId} class="nrc-checklist-obj">
-                              <span class="nrc-tag">
-                                {formatObjectiveTypeLabel(obj.conditionType, locale)}
-                              </span>
-                              <div class="nrc-checklist-obj-body">
-                                <span class="nrc-checklist-obj-text">{obj.text}</span>
-                                {obj.hintText && (
-                                  <div class="nrc-story-obj-hint">{obj.hintText}</div>
-                                )}
-                              </div>
-                              {obj.target > 1 && (
-                                <span class="nrc-mono nrc-text-muted">
-                                  {formatNumber(obj.current, locale)}/
-                                  {formatNumber(obj.target, locale)}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1726,25 +1758,39 @@ export function RaidPrepPanel({
             inventoryStacks={inventoryStacks}
           />
         ) : !raidPrep?.taskCount ? (
-          <div class="nrc-prep-card">
-            <p class="nrc-text-muted">
-              {pinnedOnly
-                ? "No pinned tasks"
-                : availableCount
-                  ? "No active tasks"
-                  : "No active or available tasks"}{" "}
-              on {activeMapName}
-            </p>
-            {availableCount > 0 && (
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-xs"
-                onClick={() => onIncludeAvailableChange(true)}
-              >
-                Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
-              </button>
-            )}
-          </div>
+          hasVisibleStoryForMap ? (
+            availableCount > 0 ? (
+              <div class="nrc-prep-card nrc-prep-available-hint">
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => onIncludeAvailableChange(true)}
+                >
+                  Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                </button>
+              </div>
+            ) : null
+          ) : (
+            <div class="nrc-prep-card">
+              <p class="nrc-text-muted">
+                {pinnedOnly
+                  ? "No pinned tasks"
+                  : availableCount
+                    ? "No active tasks"
+                    : "No active or available tasks"}{" "}
+                on {activeMapName}
+              </p>
+              {availableCount > 0 && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => onIncludeAvailableChange(true)}
+                >
+                  Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                </button>
+              )}
+            </div>
+          )
         ) : (
           <div class="nrc-raidprep-grid nrc-prep-columns">
             {/* Pre-Raid Loadout Checker */}
