@@ -6,6 +6,7 @@ using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
 
@@ -13,7 +14,7 @@ namespace NyxRaidCompanion.Server.Story;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDialogueAndEvidenceAnalyzer analyzer,
- StoryAdvisoriesCatalog advisories, TaskIndexRewardExtractor? rewards = null, MapLocaleResolver? mapLocale = null)
+ StoryAdvisoriesCatalog advisories, TaskIndexRewardExtractor? rewards = null, MapLocaleResolver? mapLocale = null, ObjectiveMapAssigner? mapAssigner = null)
 {
     internal StoryIndexResponseDto Build(StoryData data)
     {
@@ -21,10 +22,10 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var impacts = new List<StorySideTaskImpactDto>();
         var traders = new List<StoryTraderUnlockDto>();
         var maps = new List<StoryLocationUnlockDto>();
-        var tapeIds = data.Tapes.Select(x => x.Str("id")).ToHashSet();
-        var groups = data.Groups.Select(x => x.Str("id")).ToHashSet();
+        var tapeIds = data.Tapes.Select(x => x.Str("id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groups = data.Groups.Select(x => x.Str("id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var chapters = data.Main.Rows("chapters").Select(c => c.Str("ChapterId")).Where(tasks.ContainsKey).ToArray();
-        var story = chapters.SelectMany(id => tasks[id].Field("conditions").Rows("AvailableForFinish")).Select(x => x.Str("target")).Concat(chapters).ToHashSet();
+        var story = chapters.SelectMany(id => tasks[id].Field("conditions").Rows("AvailableForFinish")).Select(x => x.FirstTarget()).Concat(chapters).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string Name(string id) => locale.Text(id + " name", tasks.GetValueOrDefault(id), locale.Text(id + " Name", fallback: id));
         string Trader(string id) => locale.Text(id + " Nickname", fallback: id);
         MapRefDto? ResolveMap(string? raw, MapSource source = MapSource.LocationId)
@@ -32,36 +33,64 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             if (string.IsNullOrWhiteSpace(raw)) return null;
             var trimmed = raw.Trim();
             if (trimmed.Equals("any", StringComparison.OrdinalIgnoreCase)) return null;
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
+            var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed);
+            if (canonical == null) return null;
             var bucket = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical) ?? canonical;
             var display = mapLocale?.GetDisplayName(bucket);
             if (string.IsNullOrWhiteSpace(display) || string.Equals(display, bucket, StringComparison.OrdinalIgnoreCase))
                 display = EnglishFallbacks.TryGetMapName(bucket, out var english) ? english : Name(trimmed);
             return new MapRefDto(bucket, display, source);
         }
-        MapRefDto? ResolveConditionMap(JsonElement condition)
+        MapRefDto? Combine(IEnumerable<MapRefDto?> candidates)
         {
-            if (condition.Str("conditionType") != "CounterCreator") return null;
-            var resolved = new List<MapRefDto>();
-            foreach (var sub in condition.Field("counter").Rows("conditions"))
+            var maps = candidates.OfType<MapRefDto>()
+                .SelectMany(m => m.Ids == null ? new[] { m } : m.Ids.Select(id => ResolveMap(id, MapSource.Target)))
+                .OfType<MapRefDto>().DistinctBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+            return maps.Length switch
             {
-                if (sub.Str("conditionType") != "Location") continue;
-                foreach (var target in sub.Targets())
+                0 => null,
+                1 => maps[0],
+                _ => new(null, null, MapSource.MultipleMaps, maps.Select(m => m.Id!).ToArray(), maps.Select(m => m.Name!).ToArray())
+            };
+        }
+
+        MapRefDto? ResolveConditionMap(string taskId, JsonElement condition, string text, MapRefDto? taskMap)
+        {
+            var children = condition.Field("counter").Rows("conditions");
+            var locations = children.Prepend(condition).Where(c => c.Str("conditionType") is "Location" or "ExitStatus");
+            var explicitMap = Combine(locations.SelectMany(c => c.Targets()).Select(t => ResolveMap(t.ToString(), MapSource.Target)));
+            if (explicitMap != null || mapAssigner == null) return explicitMap ?? taskMap;
+
+            var candidates = new List<MapRefDto?>();
+            foreach (var node in children.Prepend(condition))
+            {
+                var type = node.Str("conditionType");
+                var target = Empty(node.FirstTarget());
+                var zones = node.Rows("zoneIds").Select(z => z.ToString()).DefaultIfEmpty(node.Str("zoneId"));
+                foreach (var zone in zones)
                 {
-                    var mapped = ResolveMap(target.ToString(), MapSource.Target);
-                    if (mapped != null && resolved.All(existing => !string.Equals(existing.Id, mapped.Id, StringComparison.OrdinalIgnoreCase)))
-                        resolved.Add(mapped);
+                    var zoneId = Empty(zone);
+                    if (type is "FindItem" or "CollectItem") zoneId ??= target;
+                    var visit = type is "VisitPlace" or "LocationTrigger" or "LaunchFlare";
+                    var leaf = new TaskIndexObjectiveLeafDto("", Empty(node.Str("id")) ?? condition.Str("id"), null, false,
+                        type, 0, "", ZoneId: zoneId, Target: visit ? zoneId ?? target : target,
+                        ExitName: Empty(node.Str("exitName")) ?? (type == "ExitStatus" ? target : null), ObjectiveText: text);
+                    var assigned = mapAssigner.ResolveMap(taskId, leaf, taskMap?.Id);
+                    if (assigned.Source == MapSource.RuleBased) return taskMap;
+                    if (assigned.Source is MapSource.Unresolved or MapSource.LocationId) continue;
+                    candidates.Add(assigned.Ids != null ? assigned : ResolveMap(assigned.Id, assigned.Source));
                 }
             }
-            return resolved.Count == 1 ? resolved[0] : null;
+            return Combine(candidates) ?? taskMap ?? ResolveMap(mapAssigner.TryResolveLocaleHint(text)?.Id, MapSource.LocaleHint);
         }
+
         StoryChapterDto Chapter(string chapter, int order)
         {
             var root = tasks[chapter];
             var name = Name(chapter);
             StoryStepDto Step(JsonElement edge, int position)
             {
-                var id = edge.Str("target");
+                var id = edge.FirstTarget();
                 var task = tasks[id];
                 var conditions = task.Field("conditions");
                 var trader = task.Str("traderId");
@@ -73,20 +102,20 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                     if (key.Length != 0) notes.Add(new(key, stage, condition, locale.Text(key + " questNoteText", task)));
                 }
                 foreach (var stage in new[] { "Started", "Success", "Fail" }) Note(task.Field("notes").Str(stage), stage);
-                bool Side(JsonElement c) => c.Str("conditionType") == "Quest" && tasks.TryGetValue(c.Str("target"), out var other) && !story.Contains(c.Str("target")) && !other.Flag("notDisplayedQuest");
+                bool Side(JsonElement c) => c.Str("conditionType") == "Quest" && tasks.TryGetValue(c.FirstTarget(), out var other) && !story.Contains(c.FirstTarget()) && !other.Flag("notDisplayedQuest");
                 StoryObjectiveDto Objective(JsonElement c)
                 {
                     var cid = c.Str("id");
                     var type = c.Str("conditionType");
-                    var targets = c.Targets().Select(t => t.ToString()).Where(t => t.Length != 0).ToArray();
-                    var target = targets.FirstOrDefault();
+                    var targets = c.Targets().Select(t => t.ToString()).Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+                    var target = Empty(c.FirstTarget());
                     var count = c.Number("value", 1);
                     var note = c.Str("questNoteId");
                     Note(note, "Condition", cid);
                     var items = type is "HandoverItem" or "FindItem" or "LeaveItemAtLocation" or "PlaceBeacon" or "CompletableItem";
                     var label = target == null ? null : type == "TraderStanding" ? Trader(target) : Name(target);
                     var text = locale.Text(cid, task, label ?? (type == "Quest" ? "Complete the linked task" : type));
-                    var objMap = ResolveConditionMap(c) ?? map;
+                    var objMap = ResolveConditionMap(id, c, text, map);
                     if (Side(c)) impacts.Add(new(target!, label!, "RequiredForStory", "Info", chapter, name, id, [], $"{label} affects access to {name}."));
                     return new(cid, type, text, locale.Text(cid + "_hint", task), target, label, count, type == "CompletableItem", target != null && tapeIds.Contains(target),
                     target != null && groups.Contains(target) ? target : null, Empty(note), Empty(c.Str("parentId")), objMap,
@@ -94,7 +123,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                 }
                 StoryFailTriggerDto Fail(JsonElement c)
                 {
-                    var target = c.Str("target");
+                    var target = c.FirstTarget();
                     var label = Name(target);
                     if (label == target && target.Length != 0) label = "the linked step";
                     var failed = c.Rows("status").Any(s => s.ToString() is "5" or "Fail" or "Failed");
@@ -124,15 +153,11 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                     return new(c.Str("id"), kind, severity, id, Empty(target), Empty(label), summary, affected, []);
                 }
                 var objectives = conditions.Rows("AvailableForFinish").Select(Objective).ToArray();
-                if (map == null)
-                {
-                    var inferredMaps = objectives.Select(o => o.Map).OfType<MapRefDto>().DistinctBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToArray();
-                    if (inferredMaps.Length == 1) map = inferredMaps[0];
-                }
+                map ??= Combine(objectives.Select(o => o.Map));
                 var title = locale.Text(id + " name", task, objectives.FirstOrDefault(o => o.Text != o.TargetId)?.Text ?? name);
                 foreach (var r in task.Field("rewards").Rows("Success"))
                 {
-                    var target = r.Str("target");
+                    var target = r.FirstTarget();
                     if (r.Str("type") == "TraderUnlock") traders.Add(new(target, Trader(target), chapter, name, id, title));
                     if (r.Str("type") == "LocationUnlock")
                     {
@@ -156,7 +181,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                     task.Flag("notDisplayedQuest") || task.Flag("secretQuest"), optional, title, objectives, requirements,
                     conditions.Rows("Fail").Select(Fail).ToArray(), notes, null, advisories.Entries.Where(a => a.StepIds.Contains(id)).Select(a => a.AdvisoryId).ToArray());
             }
-            var steps = root.Field("conditions").Rows("AvailableForFinish").Where(e => tasks.GetValueOrDefault(e.Str("target")).Field("conditions").ValueKind == JsonValueKind.Object).DistinctBy(e => e.Str("target")).Select(Step).ToArray();
+            var steps = root.Field("conditions").Rows("AvailableForFinish").Where(e => tasks.GetValueOrDefault(e.FirstTarget()).Field("conditions").ValueKind == JsonValueKind.Object).DistinctBy(e => e.FirstTarget(), StringComparer.OrdinalIgnoreCase).Select(Step).ToArray();
             return new(chapter, order, name, locale.Text(chapter + " description", root), data.Notes.Count(n => n.Str("chapterId") == chapter), steps.Sum(s => s.FailTriggers.Count), [], steps);
         }
         var built = chapters.Select(Chapter).ToArray();
@@ -165,7 +190,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         {
             foreach (var reward in task.Field("rewards").Rows("Success").Where(r => r.Str("type") == "LocationUnlock"))
             {
-                var rawMap = reward.Str("target");
+                var rawMap = reward.FirstTarget();
                 var unlockedMap = ResolveMap(rawMap);
                 var mapId = unlockedMap?.Id ?? rawMap;
                 var mapName = unlockedMap?.Name ?? Name(rawMap);
@@ -208,7 +233,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         {
             var system = e.Str("systemName");
             var title = e.Str("id") switch { StoryEndingViabilityEvaluator.Savior => "Savior", StoryEndingViabilityEvaluator.Survivor => "Survivor", StoryEndingViabilityEvaluator.Debtor => "Debtor", StoryEndingViabilityEvaluator.Fallen => "Fallen", _ => system };
-            return new StoryEndingDto(e.Str("id"), system, title, locale.Text(system + " name"), e.Rows("conditions").FirstOrDefault().Str("target"),
+            return new StoryEndingDto(e.Str("id"), system, title, locale.Text(system + " name"), e.Rows("conditions").FirstOrDefault().FirstTarget(),
             e.Rows("consequences").Select(x => locale.Text(x.Str("localizationKeyCaptionPVE"))).ToArray(), rewards?.ExtractRewardArray(e.Field("rewards")) ?? []);
         }).ToArray();
         var dto = new StoryIndexResponseDto(RaidBoardVersions.ApiVersion, "", locale.Locale, default, linked, endings, catalog, tapes, forks, impacts, traders, maps, advisories.Entries);

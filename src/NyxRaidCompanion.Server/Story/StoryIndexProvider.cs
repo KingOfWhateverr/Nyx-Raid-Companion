@@ -13,6 +13,8 @@ public sealed class StoryIndexProvider(TemplateTable templates, JsonUtil json, S
     private readonly Lock _sync = new();
     private StoryIndexResponseDto? _index;
     private int _signature;
+    private long _generation;
+    private IReadOnlyDictionary<string, IReadOnlyList<StorySideTaskImpactDto>>? _impacts;
 
     public StoryIndexResponseDto Get()
     {
@@ -23,17 +25,26 @@ public sealed class StoryIndexProvider(TemplateTable templates, JsonUtil json, S
                 HashCode.Combine(templates.Dialogue, templates.Dialogue?.Elements?.Count, templates.VariableGroups, templates.VariableGroups?.Count),
                 HashCode.Combine(templates.QuestVariables, templates.QuestVariables?.Count, templates.MainQuestNotes, templates.MainQuestNotes?.Count),
                 HashCode.Combine(templates.Endings, templates.Endings?.Elements?.Count, templates.Tapes, templates.Tapes?.Count));
-            if (_index != null && _index.Locale == locale.Locale && signature == _signature) return _index;
+            if (_index != null && _index.Locale == locale.Locale && locale.LoadGeneration == _generation && signature == _signature) return _index;
             _index = builder.Build(StoryData.Read(templates, json));
+            _impacts = null;
+            _generation = locale.LoadGeneration;
             _signature = signature;
             return _index;
         }
     }
 
-    public void Invalidate() { lock (_sync) _index = null; }
+    public void Invalidate() { lock (_sync) { _index = null; _impacts = null; } }
 
-    public IReadOnlyDictionary<string, IReadOnlyList<StorySideTaskImpactDto>> GetSideTaskImpactsByTaskId() =>
-    Get().SideTaskImpacts.GroupBy(x => x.SideTaskId).ToDictionary(g => g.Key, g => (IReadOnlyList<StorySideTaskImpactDto>)g.ToArray());
+    public IReadOnlyDictionary<string, IReadOnlyList<StorySideTaskImpactDto>> GetSideTaskImpactsByTaskId()
+    {
+        lock (_sync)
+        {
+            var index = Get();
+            return _impacts ??= index.SideTaskImpacts.GroupBy(x => x.SideTaskId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<StorySideTaskImpactDto>)g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        }
+    }
 
     internal static string Version<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 }
@@ -43,11 +54,16 @@ internal sealed record StoryData(Dictionary<string, JsonElement> Tasks, JsonElem
 {
     internal static StoryData Read(TemplateTable table, JsonUtil json)
     {
-        JsonElement ConvertNode(object? node) => node == null ? default : JsonSerializer.Deserialize<JsonElement>(json.Serialize(node) ?? "null");
+        JsonElement ConvertNode(object? node)
+        {
+            if (node == null) return default;
+            using var doc = JsonDocument.Parse(json.Serialize(node) ?? "null");
+            return doc.RootElement.Clone();
+        }
         JsonElement[] List(object? node) => node == null ? [] : ConvertNode(node).EnumerateArray().ToArray();
-        var tasks = new Dictionary<string, JsonElement>();
+        var tasks = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
         var main = ConvertNode(table.MainQuests);
-        var byId = (table.Quests ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value);
+        var byId = (table.Quests ?? []).ToDictionary(x => x.Key.ToString(), x => x.Value, StringComparer.OrdinalIgnoreCase);
         void Include(string id)
         {
             if (!tasks.ContainsKey(id) && byId.TryGetValue(id, out var task)) tasks[id] = ConvertNode(task);
@@ -56,13 +72,13 @@ internal sealed record StoryData(Dictionary<string, JsonElement> Tasks, JsonElem
         {
             var id = chapter.Str("ChapterId");
             Include(id);
-            foreach (var edge in tasks.GetValueOrDefault(id).Field("conditions").Rows("AvailableForFinish")) Include(edge.Str("target"));
+            foreach (var edge in tasks.GetValueOrDefault(id).Field("conditions").Rows("AvailableForFinish")) Include(edge.FirstTarget());
         }
         foreach (var task in tasks.Values.ToArray())
         {
             var conditions = task.Field("conditions");
             foreach (var edge in conditions.Rows("AvailableForStart").Concat(conditions.Rows("Fail")).Concat(conditions.Rows("AvailableForFinish")))
-                if (edge.Str("conditionType") == "Quest") Include(edge.Str("target"));
+                if (edge.Str("conditionType") == "Quest") Include(edge.FirstTarget());
         }
         foreach (var (id, task) in byId)
             if (task?.Rewards?.GetValueOrDefault("Success")?.Any(r => r.Type.ToString() == "LocationUnlock") == true) Include(id);

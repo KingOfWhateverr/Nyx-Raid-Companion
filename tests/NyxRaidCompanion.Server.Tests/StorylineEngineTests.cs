@@ -10,6 +10,7 @@ using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Story;
@@ -59,6 +60,9 @@ public sealed class StorylineEngineTests
             Assert.NotNull(i.SourceStepId);
         });
         Assert.Same(index, provider.Get());
+        locales.Refresh();
+        Assert.NotSame(index, provider.Get());
+        Assert.Same(provider.Get(), provider.Get());
         var statuses = new Dictionary<string, int>();
         var snapshot = new StoryProfileSnapshot(statuses, new Dictionary<string, int>(), new Dictionary<string, int>(),
             new Dictionary<string, string>(), new HashSet<string>(), new HashSet<string>(), 0, 0, 0);
@@ -89,7 +93,106 @@ public sealed class StorylineEngineTests
         Assert.All(index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems), x => Assert.NotEmpty(x.ItemTpl));
         Assert.Contains(index.EvidenceCatalog.MajorItems, x => x.SourceStepId == "68588ee109509e9fa1045b38");
         var impacts = provider.GetSideTaskImpactsByTaskId();
+        Assert.Same(impacts, provider.GetSideTaskImpactsByTaskId());
+        Assert.True(impacts.ContainsKey(StoryEndingViabilityEvaluator.SkierTask.ToUpperInvariant()));
         foreach (var id in new[] { StoryEndingViabilityEvaluator.SkierTask, "69c2a2d004de49c8f0055a3d", "6391d90f4ed9512be67647df", "625d700cc48e6c62a440fab5" }) Assert.Contains(id, impacts.Keys);
+    }
+
+    [Fact]
+    public void GameLocaleTextIsVerbatim()
+    {
+        var source = JsonSerializer.Deserialize<JsonElement>("""{"localization":{"en":{"key":"Gate 3 / Main Gate / Dossier"}}}""");
+        Assert.Equal("Gate 3 / Main Gate / Dossier", _locale.Text("key", source));
+    }
+
+    [Fact]
+    public void ArrayEdgesResolveMapsFromLocationsOverridesAndSignals()
+    {
+        static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+        var data = new StoryData(new()
+        {
+            ["ch"] = Node("""{"conditions":{"AvailableForFinish":[{"target":["","step"]}]}}"""),
+            ["step"] = Node("""
+            {"location":"any","conditions":{"AvailableForFinish":[
+              {"id":"a","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"Location","target":["factory4_night","factory4_day","woods","any"]}]}},
+              {"id":"b","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"VisitPlace","target":["office"]}]}},
+              {"id":"c","conditionType":"LeaveItemAtLocation","zoneIds":["office"],"target":["key"]},
+              {"id":"d","conditionType":"HandoverItem","target":["key"]},
+              {"id":"e","conditionType":"FindItem","target":["key"]},
+              {"id":"f","conditionType":"ExitName","target":["Gate 3"]},
+              {"id":"g","conditionType":"VisitPlace","target":"unknown"}
+            ]},"localization":{"en":{"g":"Explore Shoreline"}}}
+            """)
+        }, Node("""{"chapters":[{"ChapterId":"ch"}]}"""), default, [], default, [], default, []);
+        var maps = new MapLocaleResolver(Bc3FeaturesTests.CreateNames(_table, null).Item1);
+        var overrides = TaskMapOverrideCatalog.CreateForTests(new()
+        {
+            Version = 1,
+            TokenOverrides = new Dictionary<string, IReadOnlyList<string>> { ["office"] = ["laboratory"] }
+        });
+        var signals = SptLocationMapSignalCatalog.CreateForTests(
+            extractToMaps: new Dictionary<string, IReadOnlyList<string>> { ["Gate 3"] = ["factory4_night"] },
+            taskItemTplToMaps: new Dictionary<string, IReadOnlyList<string>> { ["key"] = ["woods"] });
+        var builder = new StoryIndexBuilder(_locale, new(_locale), _catalog, mapLocale: maps, mapAssigner: new(new(overrides, signals, maps), maps));
+        var step = Assert.Single(Assert.Single(builder.Build(data).Chapters).Steps);
+        Assert.Equal(MapSource.MultipleMaps, step.Map?.Source);
+        var objectives = step.Objectives;
+        var multi = Assert.IsType<MapRefDto>(objectives[0].Map);
+        Assert.Null(multi.Id);
+        Assert.Null(multi.Name);
+        Assert.Equal(MapSource.MultipleMaps, multi.Source);
+        Assert.Equal(["factory4_day", "woods"], multi.Ids);
+        Assert.Equal(2, multi.Names!.Count);
+        Assert.All(multi.Names, name => Assert.NotEmpty(name));
+        Assert.Equal("laboratory", objectives[1].Map?.Id);
+        Assert.Equal("laboratory", objectives[2].Map?.Id);
+        Assert.Null(objectives[3].Map);
+        Assert.Equal("woods", objectives[4].Map?.Id);
+        Assert.Equal("factory4_day", objectives[5].Map?.Id);
+        Assert.Equal("shoreline", objectives[6].Map?.Id);
+    }
+
+    [Fact]
+    public void ProfileIdsIgnoreCaseAndUnlockOrderDoesNotAffectVersion()
+    {
+        const string id = "68d82af444abe9f4e6f8fbaf";
+        const string other = "68d82af444abe9f4e6f8fbaa";
+        var index = Provider().Get();
+        var pmc = new PmcData
+        {
+            Variables = new() { [new(id)] = 1 },
+            CompletableItems = new() { [new(id)] = true },
+            QuestNotes = new() { [new(id)] = true, [new(other)] = true },
+            UnlockedLocations = ["woods", "factory4_night", "factory4_day"]
+        };
+        StoryStatusResponseDto Build() => ProfileStoryStatusSnapshotProvider.Build(index, new((id, pmc)));
+        var first = Build();
+        Assert.Equal(1, first.Variables[id.ToUpperInvariant()]);
+        Assert.Equal("Completed", first.CompletableItems[id.ToUpperInvariant()]);
+        Assert.Equal(["factory4_day", "woods"], first.UnlockedLocations);
+        Assert.Equal([other, id], first.UnlockedNoteIds);
+        pmc.QuestNotes = new() { [new(other)] = true, [new(id)] = true };
+        pmc.UnlockedLocations = ["factory4_day", "woods"];
+        Assert.Equal(first.StoryStatusVersion, Build().StoryStatusVersion);
+        pmc.UnlockedLocations = ["woods"];
+        Assert.NotEqual(first.StoryStatusVersion, Build().StoryStatusVersion);
+    }
+
+    [Fact]
+    public void SkillCatalogReadsListTargets()
+    {
+        const string id = "68d82af444abe9f4e6f8fbaf";
+        var task = TaskSkillRequirementCatalogTests.CreateTask(id, new SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition
+        {
+            Id = new("111111111111111111111111"),
+            DynamicLocale = false,
+            ConditionType = "Skill",
+            Target = new(["", "Strength"], null!),
+            Value = 5d
+        });
+        var templates = TaskSkillRequirementCatalogTests.CreateTemplateTable();
+        templates.Quests[new(id)] = task;
+        Assert.Equal("Strength", Assert.Single(new TaskSkillRequirementCatalog(templates, _json).LoadAll()).SkillId);
     }
 
     [Fact]

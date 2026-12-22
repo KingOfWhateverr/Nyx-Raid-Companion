@@ -25,6 +25,34 @@ public sealed class StoryEndingViabilityEvaluatorTests
     private StoryEvaluation Run() => Evaluate(Index(), new(_steps, _steps, _variables, _items, _achieved, new HashSet<string>(), 0, 0, 0));
     private StoryEndingLiveStatusDto Ending(string id) => Run().EndingStates.Single(e => e.EndingId == id);
 
+    [Fact]
+    public void DuplicateEvidenceAndTapeIdsCountOnce()
+    {
+        var index = Index();
+        var major = index.EvidenceCatalog.MajorItems;
+        index = index with
+        {
+            EvidenceCatalog = index.EvidenceCatalog with { MajorItems = [.. major, major[0] with { VariableId = "VAR1" }] },
+            Tapes = [index.Tapes[0], index.Tapes[0] with { TapeId = "ITEM1" }]
+        };
+        _variables["var1"] = 1;
+        var result = Evaluate(index, new(_steps, _steps, _variables, _items, _achieved, new HashSet<string>(), 0, 0, 0));
+        Assert.Equal(1, result.MajorEvidenceDelivered);
+        Assert.Equal("Delivered", result.EvidenceStates["VAR1"]);
+        Assert.Single(result.TapeStates);
+        Assert.Equal("Delivered", result.TapeStates["ITEM1"]);
+    }
+
+    [Theory]
+    [InlineData("rfid")]
+    [InlineData("reserve")]
+    public void EmptyAdvisoryStepsDoNotTriggerHazards(string id)
+    {
+        var index = Index();
+        index = index with { Advisories = [index.Advisories[0] with { AdvisoryId = id, StepIds = [] }] };
+        Assert.Empty(Evaluate(index, new(_steps, _steps, _variables, _items, _achieved, new HashSet<string>(), 0, 0, 0)).ActiveHazards);
+    }
+
     [Theory]
     [InlineData("68dc255a8d8c1b4d15d35d83", 3, Survivor)]
     [InlineData("690e6ae5b52cfb6764b616eb", 1, Fallen)]

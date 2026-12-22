@@ -121,7 +121,7 @@ public sealed class TaskSkillRequirementCatalogTests
         Assert.Equal("AvailableForStart", requirement.ConditionSection);
     }
 
-    private static Quest CreateTask(string taskId, params QuestCondition[] conditions)
+    internal static Quest CreateTask(string taskId, params QuestCondition[] conditions)
         => new()
         {
             Id = new MongoId(taskId),
@@ -172,7 +172,7 @@ public sealed class TaskSkillRequirementCatalogTests
     private static JsonUtil CreateJsonUtil()
         => new([new SptJsonConverterRegistrator()]);
 
-    private static TemplateTable CreateTemplateTable()
+    internal static TemplateTable CreateTemplateTable()
         => new()
         {
             Character = [],

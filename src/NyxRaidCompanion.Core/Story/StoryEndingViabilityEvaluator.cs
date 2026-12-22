@@ -23,6 +23,8 @@ public static class StoryEndingViabilityEvaluator
     public const string Fallen = "68a6e8e4a8d0bee0b5324d96";
     public const string SkierTask = "67460662d0fbbc74ca0f7229";
 
+    private static readonly string[] TrustTasks = ["6391d90f4ed9512be67647df", "6391d912f8e5dd32bf4e3ab2"];
+
     // These loose items are linked to nearby visits, not awarded by those steps.
     public static bool HasExclusiveSource(StoryEvidenceItemDto item) => item.SourceStepId != null &&
         item.ItemTpl is not ("689b5072665c386d9c007a41" or "6888958794cca0a80b070ae9" or "69bb4673d6c67f6265004aca");
@@ -36,15 +38,19 @@ public static class StoryEndingViabilityEvaluator
         var choice = Status("679cdee4ce3a208fee0ad657") == 4 ? "GaveToPrapor" :
             Variable("68d82af444abe9f4e6f8fbaf") >= 1 || Status("68cd7d6d9510d63fdb05a76a") == 4 ? "KeptForSelf" : "Undecided";
         var catalog = index.EvidenceCatalog;
-        var items = catalog.MajorItems.Concat(catalog.MinorItems).ToArray();
+        var ids = StringComparer.OrdinalIgnoreCase;
+        var seen = new HashSet<string>(ids);
+        var major = catalog.MajorItems.Where(x => seen.Add(x.VariableId)).ToArray();
+        var minor = catalog.MinorItems.Where(x => seen.Add(x.VariableId)).ToArray();
+        var items = major.Concat(minor).ToArray();
         var evidence = items.ToDictionary(x => x.VariableId, x => Variable(x.VariableId) >= 1 ? "Delivered" :
             Item(x.ItemTpl) == "Completed" ? "ReadyToDeliver" : HasExclusiveSource(x) && Status(x.SourceStepId) == 5 ? "Lost" :
-            Item(x.ItemTpl) == "InInventory" ? "NeedsInteract" : "Missing");
-        var tapes = index.Tapes.ToDictionary(t => t.TapeId, t => items.Any(x => x.ItemTpl == t.TapeId && Variable(x.VariableId) >= 1)
-            ? "Delivered" : Item(t.TapeId) == "Completed" ? "Listened" : Item(t.TapeId));
+            Item(x.ItemTpl) == "InInventory" ? "NeedsInteract" : "Missing", ids);
+        var tapes = index.Tapes.DistinctBy(t => t.TapeId, ids).ToDictionary(t => t.TapeId, t => items.Any(x => ids.Equals(x.ItemTpl, t.TapeId) && Variable(x.VariableId) >= 1)
+            ? "Delivered" : Item(t.TapeId) == "Completed" ? "Listened" : Item(t.TapeId), ids);
         int Delivered(StoryEvidenceItemDto x) => evidence[x.VariableId] == "Delivered" ? 1 : 0;
-        var lost = catalog.MajorItems.Count(x => evidence[x.VariableId] == "Lost");
-        var margin = catalog.MajorItems.Count - lost - catalog.MajorRequiredCount;
+        var lost = major.Count(x => evidence[x.VariableId] == "Lost");
+        var margin = major.Length - lost - catalog.MajorRequiredCount;
         var fork = Variable("68dc255a8d8c1b4d15d35d83");
         var route = fork == 3 ? Survivor : Variable("690e6ae5b52cfb6764b616eb") >= 1 ? Fallen :
             Variable("68e7e8eb34adb6ab4b111312") == 4 || Variable("69202c395daf7b6fe481c559") >= 1 ? Debtor : null;
@@ -70,7 +76,7 @@ public static class StoryEndingViabilityEvaluator
             return new(id, ending.SystemName, state, achieved ? [] : reasons, cost, id == Savior ? margin : null);
         }
         var endings = index.Endings.Select(EvaluateEnding).ToArray();
-        return new(choice, endings, evidence, tapes, Hazards(index, profile, endings, choice), catalog.MajorItems.Sum(Delivered), lost, catalog.MinorItems.Sum(Delivered));
+        return new(choice, endings, evidence, tapes, Hazards(index, profile, endings, choice), major.Sum(Delivered), lost, minor.Sum(Delivered));
     }
 
     private static List<StoryActiveHazardDto> Hazards(StoryIndexResponseDto index, StoryProfileSnapshot profile,
@@ -81,7 +87,7 @@ public static class StoryEndingViabilityEvaluator
         var results = new List<StoryActiveHazardDto>();
         foreach (var a in index.Advisories)
         {
-            var chapter = index.Chapters.FirstOrDefault(x => x.ChapterId == a.ChapterId);
+            var chapter = index.Chapters.FirstOrDefault(x => StringComparer.OrdinalIgnoreCase.Equals(x.ChapterId, a.ChapterId));
             var open = chapter != null && Status(chapter.ChapterId) is not (4 or 5) &&
                 (Active(chapter.ChapterId) || chapter.Steps.Any(x => Active(x.StepId)));
             var step = a.StepIds.FirstOrDefault(Active);
@@ -89,8 +95,8 @@ public static class StoryEndingViabilityEvaluator
             {
                 "skier" => SkierTask,
                 "hangover" => "69c2a2d004de49c8f0055a3d",
-                "trust" or "batya-trust" => profile.SideTaskStatuses.FirstOrDefault(x =>
-                    (x.Key is "6391d90f4ed9512be67647df" or "6391d912f8e5dd32bf4e3ab2") && x.Value is 2 or 3).Key,
+                "trust" or "batya-trust" => TrustTasks
+                    .FirstOrDefault(id => profile.SideTaskStatuses.GetValueOrDefault(id) is 2 or 3),
                 _ => null
             };
             var show = a.AdvisoryId switch
@@ -102,11 +108,11 @@ public static class StoryEndingViabilityEvaluator
                 "labyrinth" => open && Status("68e3a3e51edf1ca810009a99") != 4,
                 "read" => profile.CompletableItems.Values.Contains("InInventory"),
                 "case" => step != null && choice == "Undecided",
-                "rfid" => Active(a.StepIds[0]),
+                "rfid" => a.StepIds.Count > 0 && Active(a.StepIds[0]),
                 "hangover" => step != null && profile.SideTaskStatuses.GetValueOrDefault(side!) is not (4 or 5),
                 "trust" or "batya-trust" => open && side != null,
                 "blue" => step != null && !a.StepIds.Any(x => Status(x) == 4),
-                "reserve" => step != null && Status(a.StepIds[0]) != 4 && a.StepIds.Skip(1).Any(x => Status(x) is not (4 or 5)),
+                "reserve" => a.StepIds.Count > 0 && step != null && Status(a.StepIds[0]) != 4 && a.StepIds.Skip(1).Any(x => Status(x) is not (4 or 5)),
                 "streak" or "interchange" or "shoreline" or "loot" => step != null && Status(step) == 2,
                 _ => step != null
             };

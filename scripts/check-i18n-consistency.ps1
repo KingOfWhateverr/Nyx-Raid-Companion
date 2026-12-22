@@ -7,8 +7,7 @@
   and enforces:
   1. Exact key parity (no missing, duplicate, or extra orphan keys relative to en.ts).
   2. Exact {placeholder} parity for every key across every locale.
-  3. Zero English "quest" / "quests" leaks (ignoring {placeholder} tokens; French "Quête"/"Quêtes" is allowed),
-     plus zero legacy task terms and badge abbreviations.
+  3. No legacy badge abbreviations such as (Q+H). Quest terminology is allowed.
   4. Zero unapproved identical-to-English string fallbacks containing >3-char ASCII words outside an explicit
      allowlist of international brands/acronyms/proper nouns and verified locale cognates.
 
@@ -35,9 +34,6 @@ $entryPattern = [regex]::new(
 )
 $placeholderPattern = [regex]::new('\{[a-zA-Z0-9_]+\}')
 $asciiWordPattern = [regex]::new('[A-Za-z]{4,}')
-$englishQuestPattern = [regex]::new('\bquests?\b', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-$koreanLegacyQuestPattern = [regex]::new('퀘스트')
-$russianLegacyQuestPattern = [regex]::new('квест', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 $legacyBadgePattern = [regex]::new(
   '\(Q\+H\)|\(퀘\+은\)|\(К\+У\)|\bMissão\b|\bMissões\b',
   [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
@@ -212,21 +208,9 @@ foreach ($file in $localeFiles) {
     $value = $entries[$key]
     $stripped = $placeholderPattern.Replace($value, '')
 
-    if ($englishQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains English 'quest/quests' leak: `"$value`"")
-    }
-
     $legacyBadge = $legacyBadgePattern.Match($stripped)
     if ($legacyBadge.Success) {
       $errors.Add("$($file.Name) [$key]: contains legacy badge text '$($legacyBadge.Value)': `"$value`"")
-    }
-
-    if ($locale -eq 'kr' -and $koreanLegacyQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains legacy '퀘스트' instead of BSG '임무': `"$value`"")
-    }
-
-    if ($locale -eq 'ru' -and $russianLegacyQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains legacy 'квест' instead of BSG 'Задание': `"$value`"")
     }
 
     if ($locale -ne 'en' -and $enEntries.ContainsKey($key)) {

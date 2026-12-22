@@ -48,8 +48,8 @@ public sealed class StoryDialogueAndEvidenceAnalyzer(StoryLocalizationResolver l
                     "69bb4673d6c67f6265004aca" => "69c14feae2c5125aa504e9d7", // Icebreaker
                     _ => null
                 };
-                var warning = source?.FailTriggers.Count > 0 ? "Finish this step before its branch closes." : null;
                 source ??= steps.FirstOrDefault(s => s.StepId == (visit ?? handIns.GetValueOrDefault(tpl)));
+                var warning = source?.FailTriggers.Count > 0 ? "Finish this step before its branch closes." : null;
                 return new StoryEvidenceItemDto(variable, tpl, locale.Text(tpl + " Name", fallback: tpl), tier, tapeIds.Contains(tpl), source?.ChapterId, Chapter(source)?.Name, source?.StepId, warning);
             }).ToArray();
         }

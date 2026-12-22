@@ -26,6 +26,69 @@
     ]
   },
   "tokenOverrides": {
+    "Ticket_fish_house": [
+      "shoreline"
+    ],
+    "chapter_labyrinth_workshop_visit": [
+      "labyrinth"
+    ],
+    "chapter_labyrinth_commander_corpse_visit": [
+      "labyrinth"
+    ],
+    "chapter_labyrinth_provisor_room_visit": [
+      "labyrinth"
+    ],
+    "engine_room_led": [
+      "icebreaker"
+    ],
+    "roof_engine_room_led": [
+      "icebreaker"
+    ],
+    "enter_roof_engine_room_led": [
+      "icebreaker"
+    ],
+    "enter_up_zone": [
+      "icebreaker"
+    ],
+    "explore_up_zone": [
+      "icebreaker"
+    ],
+    "find_c-1": [
+      "icebreaker"
+    ],
+    "enter_c-1": [
+      "icebreaker"
+    ],
+    "find_capitan_bridge": [
+      "icebreaker"
+    ],
+    "find_more_capitan_bridge": [
+      "icebreaker"
+    ],
+    "story_led_scientist_01": [
+      "icebreaker"
+    ],
+    "taah_7_2_visit": [
+      "lighthouse"
+    ],
+    "taah_7_3_visit": [
+      "lighthouse"
+    ],
+    "taah_6_2_place": [
+      "shoreline"
+    ],
+    "taah_10_1_visit": [
+      "interchange"
+    ],
+    "taah_10_2_place": [
+      "interchange"
+    ],
+    "Enable_Panel_Switch_01": [
+      "interchange"
+    ],
+    "Enable_Switch_Light_01": [
+      "interchange"
+    ],
     "679b98e429acd1f2f60985a3": [
       "sandbox"
     ],

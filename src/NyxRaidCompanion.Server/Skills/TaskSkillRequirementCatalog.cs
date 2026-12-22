@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Server.Story;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -132,7 +133,8 @@ public sealed class TaskSkillRequirementCatalog
         var conditionType = TryGetString(node, "conditionType") ?? string.Empty;
         if (conditionType.Equals("Skill", StringComparison.OrdinalIgnoreCase))
         {
-            var skillId = TryGetString(node, "target") ?? TryGetString(node, "skillName") ?? string.Empty;
+            var skillId = node.FirstTarget();
+            if (string.IsNullOrWhiteSpace(skillId)) skillId = TryGetString(node, "skillName") ?? string.Empty;
             var requiredLevel = TryGetInt(node, "value") ?? TryGetInt(node, "skillLevel") ?? 0;
             var objectiveId = TryGetString(node, "id") ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(skillId) && requiredLevel > 0)
