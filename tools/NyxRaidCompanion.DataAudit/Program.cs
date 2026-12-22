@@ -19,6 +19,7 @@ internal static class Program
         string? sptDbArg = null;
         var overridesPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "task-map-overrides.json");
         var eventsPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "event-tasks.master.json");
+        var assetsPath = Path.GetDirectoryName(eventsPath)!;
         string? reportOut = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -53,6 +54,9 @@ internal static class Program
                     }
 
                     eventsPath = args[++i];
+                    break;
+                case "--assets" when i + 1 < args.Length:
+                    assetsPath = args[++i];
                     break;
                 case "--report-out":
                     if (i + 1 >= args.Length)
@@ -94,7 +98,8 @@ internal static class Program
         var result = TaskDatabaseAuditAnalyzer.Analyze(
             resolvedDbPath,
             overrides,
-            events);
+            events, assetsPath,
+            !Path.TrimEndingDirectorySeparator(Path.GetFullPath(sptDbArg)).Equals(Path.TrimEndingDirectorySeparator(resolvedDbPath), StringComparison.OrdinalIgnoreCase));
 
         var markdown = TaskDatabaseAuditAnalyzer.FormatMarkdownReport(result.Report);
         if (!string.IsNullOrWhiteSpace(reportOut))
@@ -157,6 +162,6 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("Usage: NyxRaidCompanion-DataAudit --spt-db|--spt-root <path> [--overrides <path>] [--events <path>] [--report-out <prefix>]");
+        Console.WriteLine("Usage: NyxRaidCompanion-DataAudit --spt-db|--spt-root <path> [--overrides <path>] [--events <path>] [--assets <directory>] [--report-out <prefix>]");
     }
 }
