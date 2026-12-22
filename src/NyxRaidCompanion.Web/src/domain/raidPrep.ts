@@ -21,6 +21,7 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { lookupRecordCI } from "./lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -259,6 +260,9 @@ export interface RecommendedMapScore {
   pinnedTaskCount: number;
   repeatableTaskCount: number;
   synergyCount: number;
+  storyStepCount?: number;
+  storyHazardCount?: number;
+  storyCount?: number;
   hasConflict: boolean;
   reasons: string[];
 }
@@ -2675,6 +2679,8 @@ export function rankRecommendedRaidMaps(
     repeatableTasks?: readonly RepeatableTaskDto[];
     includeAvailable?: boolean;
     pinnedOnly?: boolean;
+    storyIndex?: StoryIndexResponseDto | null;
+    storyStatus?: StoryStatusResponseDto | null;
     nowUnix?: number;
   }
 ): RecommendedMapScore[] {
@@ -2765,6 +2771,13 @@ export function rankRecommendedRaidMaps(
     const repeatableCount = prep.repeatableTaskCount;
     const synergyCount = prep.synergyClusters.length;
     const hasConflict = prep.hasTimeWindowConflict || prep.loadoutConflicts.length > 0;
+    const storyItems =
+      options?.storyIndex && options?.storyStatus
+        ? extractActiveStoryMapItems(options.storyIndex, options.storyStatus, map.mapId)
+        : null;
+    const storyStepCount = storyItems?.steps.length ?? 0;
+    const storyHazardCount = storyItems?.hazards.length ?? 0;
+    const storyCount = storyStepCount + storyHazardCount;
 
     const rawScore =
       activeObjectiveCount * 10 +
@@ -2773,6 +2786,8 @@ export function rankRecommendedRaidMaps(
       pinnedTaskCount * 25 +
       repeatableCount * 12 +
       synergyCount * 18 +
+      storyStepCount * 12 +
+      storyHazardCount * 6 +
       (includeAvailable ? availableTaskCount * 6 : availableTaskCount * 2) -
       (hasConflict ? 5 : 0);
 
@@ -2785,6 +2800,8 @@ export function rankRecommendedRaidMaps(
     if (pinnedTaskCount > 0) reasons.push(`${pinnedTaskCount} pinned`);
     if (repeatableCount > 0) reasons.push(`${repeatableCount} repeatable`);
     if (synergyCount > 0) reasons.push(`${synergyCount} synergies`);
+    if (storyStepCount > 0) reasons.push(`${storyStepCount} story`);
+    if (storyHazardCount > 0) reasons.push(`${storyHazardCount} story hazard`);
     if (availableTaskCount > 0) reasons.push(`${availableTaskCount} available`);
     if (hasConflict) reasons.push("loadout/time conflict");
 
@@ -2800,6 +2817,7 @@ export function rankRecommendedRaidMaps(
       pinnedTaskCount,
       repeatableTaskCount: repeatableCount,
       synergyCount,
+      ...(storyItems ? { storyStepCount, storyHazardCount, storyCount } : {}),
       hasConflict,
       reasons,
     });
@@ -2919,7 +2937,7 @@ export function extractActiveStoryMapItems(
           hasDirectObjectiveMapMatch = true;
         }
         if (objMatchesMap || (stepMatchesMap && objMapIds.length === 0)) {
-          const prog = live.conditionProgress?.[obj.conditionId];
+          const prog = lookupRecordCI(live.conditionProgress, obj.conditionId);
           const target = prog?.target ?? obj.requiredCount ?? 1;
           const current = prog?.current ?? 0;
           matchedObjectives.push({

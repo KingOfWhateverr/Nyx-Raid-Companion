@@ -143,7 +143,8 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const taskPinCount = state.pinnedTaskIds.size;
   const hideoutPinCount = state.pinnedHideoutTargets.size;
   const craftPinCount = state.pinnedCraftIds.size;
-  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount;
+  const itemPinCount = state.pinnedItemTpls.size;
+  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount + itemPinCount;
 
   const handleExportBackup = () => {
     const payload = buildSettingsBackupPayload(state);
@@ -183,6 +184,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const applyParsedBackup = async (payload: RaidBoardBackupPayload, targetProfileId?: string) => {
     const result = await appStore.importSettingsBackup(payload, targetProfileId);
     if (!result.ok) {
+      if (result.error === "save_failed") {
+        setBackupFeedback({
+          kind: "error",
+          text: t("settings.importErrorFailed", {
+            error: t("settings.stateError"),
+          }),
+        });
+        return;
+      }
       const errorKey =
         result.error === "invalid_json"
           ? "settings.importErrorInvalidJson"

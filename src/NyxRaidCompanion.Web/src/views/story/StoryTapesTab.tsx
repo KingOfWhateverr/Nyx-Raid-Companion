@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
+import { buildLowercaseRecordMap } from "../../domain/lookup";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
@@ -32,8 +33,21 @@ export function StoryTapesTab({
     () => new Set()
   );
 
-  const getTapeState = (tapeId: string): StoryTapeLiveState =>
-    storyStatus?.tapeStates[tapeId] ?? "Missing";
+  useEffect(() => {
+    setRevealedSpoilerTapeIds(new Set());
+    setExpandedTapeIds(new Set());
+  }, [storyStatus?.profileId, spoilerMode]);
+
+  const tapeStateByLowerId = useMemo(
+    () => buildLowercaseRecordMap(storyStatus?.tapeStates),
+    [storyStatus?.tapeStates]
+  );
+
+  const getTapeState = useCallback(
+    (tapeId: string): StoryTapeLiveState =>
+      tapeStateByLowerId.get(tapeId.trim().toLowerCase()) ?? "Missing",
+    [tapeStateByLowerId]
+  );
 
   const filteredTapes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -46,7 +60,7 @@ export function StoryTapesTab({
       }
       return true;
     });
-  }, [storyIndex.tapes, search, statusFilter, storyStatus]);
+  }, [storyIndex.tapes, search, statusFilter, getTapeState]);
 
   const toggleTranscript = (tapeId: string) => {
     setExpandedTapeIds((prev) => {

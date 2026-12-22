@@ -190,14 +190,17 @@ export function CommandSearchModal({
 
   const allUnlockEntries = useMemo(
     () =>
-      buildUnlockSearchEntries(taskIndex, statusMaps, {
-        achievementsProgress: state.achievementsProgress,
-        locale,
-      }),
-    [taskIndex, statusMaps, state.achievementsProgress, locale]
+      open
+        ? buildUnlockSearchEntries(taskIndex, statusMaps, {
+            achievementsProgress: state.achievementsProgress,
+            locale,
+          })
+        : [],
+    [open, taskIndex, statusMaps, state.achievementsProgress, locale]
   );
 
   const taskSearchResults = useMemo(() => {
+    if (!open) return { tasks: [], topScore: 0 };
     const q = query.trim().toLowerCase();
     const list = taskIndex.allTasks;
     if (!q) {
@@ -257,7 +260,7 @@ export function CommandSearchModal({
       tasks: topSlice.map((s) => s.task),
       topScore: topSlice[0]?.score ?? 0,
     };
-  }, [query, taskIndex, statusMaps]);
+  }, [open, query, taskIndex, statusMaps]);
 
   const matches = taskSearchResults.tasks;
 
@@ -274,6 +277,9 @@ export function CommandSearchModal({
         nextHideoutStageOnly: false,
         includeRepeatables: state.includeRepeatablesInItems,
         repeatableTasks: state.repeatableTasks,
+        includeStory: true,
+        storyIndex: state.storyIndex,
+        storyStatus: state.storyStatus,
         pinnedOnly: false,
         pinnedTaskIds: state.pinnedTaskIds,
         pinnedHideoutTargets: state.pinnedHideoutTargets,
@@ -289,6 +295,8 @@ export function CommandSearchModal({
     state.allocationPriority,
     state.includeRepeatablesInItems,
     state.repeatableTasks,
+    state.storyIndex,
+    state.storyStatus,
     state.pinnedTaskIds,
     state.pinnedHideoutTargets,
     state.pinnedCraftIds,
@@ -393,12 +401,18 @@ export function CommandSearchModal({
     locale,
   ]);
 
+  const pinnedItemTplSet = useMemo(
+    () => new Set(Array.from(state.pinnedItemTpls, (tpl) => tpl.trim().toLowerCase())),
+    [state.pinnedItemTpls]
+  );
+
   const unlockMatches = useMemo(() => {
-    if (!query.trim()) return [];
+    if (!open || !query.trim()) return [];
     return searchUnlockEntries(allUnlockEntries, query, 5);
-  }, [allUnlockEntries, query]);
+  }, [open, allUnlockEntries, query]);
 
   const operationalMatches = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     if (!q) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
@@ -442,9 +456,10 @@ export function CommandSearchModal({
     }
     scored.sort((a, b) => b.score - a.score || a.task.title.localeCompare(b.task.title));
     return scored.slice(0, 6);
-  }, [query, state.repeatableTasks]);
+  }, [open, query, state.repeatableTasks]);
 
   const hideoutMatches = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     if (!q || !state.hideoutProgress) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
@@ -508,9 +523,10 @@ export function CommandSearchModal({
 
     scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
     return scored.slice(0, 6);
-  }, [query, state.hideoutProgress, t]);
+  }, [open, query, state.hideoutProgress, t]);
 
   const navMatches = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     if (q.length < 2) return [];
     const shortcuts: Array<{
@@ -590,7 +606,7 @@ export function CommandSearchModal({
     return shortcuts
       .filter((s) => s.label.toLowerCase().includes(q) || s.keywords.toLowerCase().includes(q))
       .slice(0, 4);
-  }, [query, t]);
+  }, [open, query, t]);
 
   const promoteItemsFirst = useMemo(() => {
     if (!query.trim() || itemMatches.length === 0) {
@@ -852,7 +868,7 @@ export function CommandSearchModal({
                   <WatchItemButton
                     tpl={item.tpl}
                     label={item.label}
-                    pinned={state.pinnedItemTpls.has(item.tpl)}
+                    pinned={pinnedItemTplSet.has(item.tpl.trim().toLowerCase())}
                     compact
                     t={t}
                   />

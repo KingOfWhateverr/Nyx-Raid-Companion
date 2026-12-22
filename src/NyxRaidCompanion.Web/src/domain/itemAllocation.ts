@@ -14,6 +14,7 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { lookupRecordCI } from "./lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -801,7 +802,8 @@ export function collectActiveStoryItemRequirements(
       for (const obj of step.objectives ?? []) {
         if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
         const isComplete = completedSet.has(obj.conditionId.trim().toLowerCase());
-        const currentProgress = live.conditionProgress?.[obj.conditionId]?.current ?? 0;
+        const currentProgress =
+          lookupRecordCI(live.conditionProgress, obj.conditionId)?.current ?? 0;
         const mapId =
           extractMapIdsFromRef(obj.map ?? step.map).find((id) => !isNonRaidMapId(id)) ?? null;
 
@@ -2347,7 +2349,9 @@ export function buildItemAllocations(
     }
 
     const isCurrency = meta.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase()));
-    const isContended = taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0;
+    const contendingSourceCount =
+      (taskNeeded > 0 ? 1 : 0) + (hideoutNeeded > 0 ? 1 : 0) + (storyNeeded > 0 ? 1 : 0);
+    const isContended = contendingSourceCount >= 2 && shortageTotal > 0;
     const hasStorySource = sortedCommitments.some((c) => c.source === "story");
 
     groups.push({

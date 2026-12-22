@@ -10,6 +10,7 @@ import type {
   TraderLoyaltyThresholdDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { lookupMapCI } from "./lookup";
 import {
   BTR_DRIVER_TRADER_ID,
   type BuiltTaskIndex,
@@ -368,7 +369,7 @@ function projectTraderStandingsFromRewards(
       // Apply absolute assignment and clear prior deltas before subsequent deltas in sequence
       proj.resetStanding = resetVal;
       proj.signedDeltaSum = 0;
-      const currentStanding = traderStatusById.get(targetTraderId)?.standing ?? 0;
+      const currentStanding = lookupMapCI(traderStatusById, targetTraderId)?.standing ?? 0;
       if (source === "reward") {
         proj.touchedByReward = true;
         if (resetVal < currentStanding) proj.negativeFromReward = true;
@@ -409,12 +410,12 @@ function computeDerankWarningsFromProjections(
   const warnings: TraderDerankWarning[] = [];
 
   for (const [traderId, proj] of projections.entries()) {
-    const traderInfo = traderStatusById.get(traderId);
+    const traderInfo = lookupMapCI(traderStatusById, traderId);
     if (!traderInfo || traderInfo.loyaltyLevel <= 1) {
       continue;
     }
 
-    const traderMeta = taskIndex.traderById.get(traderId);
+    const traderMeta = lookupMapCI(taskIndex.traderById, traderId);
     const thresholds = [...(traderMeta?.loyaltyThresholds ?? [])].sort(
       (a, b) => a.loyaltyLevel - b.loyaltyLevel
     );
@@ -674,13 +675,14 @@ export function getDirectedTaskConsequences(
     const out: DirectedTaskConsequence[] = [];
     for (const edge of edges) {
       const otherId = pickOtherId(edge);
-      const otherTask = taskIndex.taskById.get(otherId);
+      const otherTask = lookupMapCI(taskIndex.taskById, otherId);
       if (!otherTask) continue;
       out.push({
         taskId: otherId,
         title: getTaskDisplayTitle(otherTask),
         traderId: otherTask.traderId,
-        traderName: taskIndex.traderById.get(otherTask.traderId)?.name ?? otherTask.traderId,
+        traderName:
+          lookupMapCI(taskIndex.traderById, otherTask.traderId)?.name ?? otherTask.traderId,
         trigger: edge.trigger,
         targetStatuses: edge.targetStatuses,
       });
@@ -710,21 +712,21 @@ export function buildChoiceForkMap(
     const cached = optionCache.get(q.taskId);
     if (cached) return cached;
 
-    const traderMeta = taskIndex.traderById.get(q.traderId);
+    const traderMeta = lookupMapCI(taskIndex.traderById, q.traderId);
     const traderName = traderMeta?.name ?? q.traderId;
-    const traderColor = taskIndex.traderColorById.get(q.traderId) ?? "#64748b";
+    const traderColor = lookupMapCI(taskIndex.traderColorById, q.traderId) ?? "#64748b";
 
     // Direct victims failed ONLY by accepting/completing `q` (never transitive neighbors!).
     const directVictimEdges = Array.from(failsByTrigger.get(q.taskId)?.values() ?? []);
     const failsConsequences: DirectedTaskConsequence[] = [];
     for (const edge of directVictimEdges) {
-      const victim = taskIndex.taskById.get(edge.victimTaskId);
+      const victim = lookupMapCI(taskIndex.taskById, edge.victimTaskId);
       if (!victim) continue;
       failsConsequences.push({
         taskId: victim.taskId,
         title: getTaskDisplayTitle(victim),
         traderId: victim.traderId,
-        traderName: taskIndex.traderById.get(victim.traderId)?.name ?? victim.traderId,
+        traderName: lookupMapCI(taskIndex.traderById, victim.traderId)?.name ?? victim.traderId,
         trigger: edge.trigger,
         targetStatuses: edge.targetStatuses,
       });
@@ -736,13 +738,14 @@ export function buildChoiceForkMap(
     const directTriggerEdges = Array.from(failsWhenByVictim.get(q.taskId)?.values() ?? []);
     const failsWhenConsequences: DirectedTaskConsequence[] = [];
     for (const edge of directTriggerEdges) {
-      const triggerTask = taskIndex.taskById.get(edge.triggerTaskId);
+      const triggerTask = lookupMapCI(taskIndex.taskById, edge.triggerTaskId);
       if (!triggerTask) continue;
       failsWhenConsequences.push({
         taskId: triggerTask.taskId,
         title: getTaskDisplayTitle(triggerTask),
         traderId: triggerTask.traderId,
-        traderName: taskIndex.traderById.get(triggerTask.traderId)?.name ?? triggerTask.traderId,
+        traderName:
+          lookupMapCI(taskIndex.traderById, triggerTask.traderId)?.name ?? triggerTask.traderId,
         trigger: edge.trigger,
         targetStatuses: edge.targetStatuses,
       });
@@ -780,7 +783,7 @@ export function buildChoiceForkMap(
     const projections = projectTraderStandingsFromRewards(combinedRewardEntries, traderStatusById);
     const standingDeltas: ChoiceForkStandingDelta[] = [];
     for (const [tid, proj] of projections.entries()) {
-      const currentStanding = traderStatusById.get(tid)?.standing ?? 0;
+      const currentStanding = lookupMapCI(traderStatusById, tid)?.standing ?? 0;
       const netDelta =
         proj.resetStanding !== null
           ? roundStanding(proj.resetStanding + proj.signedDeltaSum - currentStanding)
@@ -788,7 +791,7 @@ export function buildChoiceForkMap(
       if (netDelta !== 0 || proj.resetStanding !== null) {
         standingDeltas.push({
           traderId: tid,
-          traderName: taskIndex.traderById.get(tid)?.name ?? tid,
+          traderName: lookupMapCI(taskIndex.traderById, tid)?.name ?? tid,
           delta: netDelta,
         });
       }
@@ -1342,7 +1345,7 @@ export function computeKappaReadiness(
   inventoryByTpl?: KappaInventoryInput
 ): KappaReadinessSummary {
   const collectorTaskId = taskIndex.collectorTaskId;
-  const collector = taskIndex.taskById.get(collectorTaskId) ?? null;
+  const collector = lookupMapCI(taskIndex.taskById, collectorTaskId) ?? null;
   const collectorCompleted =
     collector !== null && getTaskStatus(collectorTaskId, statusMaps) === TaskStatus.Success;
 
@@ -1382,7 +1385,7 @@ export function computeKappaReadiness(
       const isMet =
         collectorCompleted || isNumericRequirementMet(currentValue, compareMethod, req.value);
       const traderName =
-        taskIndex.traderById.get(traderId)?.name ??
+        lookupMapCI(taskIndex.traderById, traderId)?.name ??
         taskIndex.traders.find((tr) => tr.traderId.toLowerCase() === traderId.toLowerCase())
           ?.name ??
         req.label?.trim() ??
@@ -1734,17 +1737,17 @@ export function computeTargetPathCost(
         req.traderId &&
         typeof req.value === "number"
       ) {
-        const traderInfo = traderStatusById.get(req.traderId);
+        const traderInfo = lookupTraderStatus(req.traderId, traderStatusById);
         const reqKind: "loyalty" | "standing" = kind === "traderloyalty" ? "loyalty" : "standing";
         const currentValue =
           reqKind === "loyalty" ? (traderInfo?.loyaltyLevel ?? 0) : (traderInfo?.standing ?? 0);
         if (!isNumericRequirementMet(currentValue, req.compareMethod, req.value)) {
-          const key = `${req.traderId}|${reqKind}`;
+          const key = `${req.traderId.trim().toLowerCase()}|${reqKind}`;
           let acc = unmetMap.get(key);
           if (!acc) {
             acc = {
               traderId: req.traderId,
-              traderName: taskIndex.traderById.get(req.traderId)?.name ?? req.traderId,
+              traderName: lookupMapCI(taskIndex.traderById, req.traderId)?.name ?? req.traderId,
               kind: reqKind,
               requiredValue: req.value,
               currentValue,
@@ -2137,7 +2140,7 @@ export function buildAchievementUnlockSearchEntries(
 
       const targetTraderId = reward.targetTraderId?.trim() || null;
       const traderName =
-        (targetTraderId ? taskIndex?.traderById.get(targetTraderId)?.name : null) ??
+        (targetTraderId ? lookupMapCI(taskIndex?.traderById, targetTraderId)?.name : null) ??
         achievementLabel;
 
       entries.push({
@@ -2176,7 +2179,7 @@ export function buildUnlockSearchEntries(
 
   for (const task of taskIndex.allTasks) {
     const taskTitle = getTaskDisplayTitle(task);
-    const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
+    const traderName = lookupMapCI(taskIndex.traderById, task.traderId)?.name ?? task.traderId;
     const taskStatus = getTaskStatus(task.taskId, statusMaps);
     const kappaRequired = taskIndex.kappaRequiredIds.has(task.taskId);
 

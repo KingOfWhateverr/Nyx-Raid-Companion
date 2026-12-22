@@ -140,9 +140,9 @@ export function resolveActiveStoryChapter(
   if (ordered.length === 0) return null;
   if (!storyStatus) return ordered[0];
 
-  const liveById = new Map(storyStatus.chapters.map((c) => [c.chapterId, c]));
+  const liveById = new Map(storyStatus.chapters.map((c) => [c.chapterId.trim().toLowerCase(), c]));
   const active = ordered.find((ch) => {
-    const live = liveById.get(ch.chapterId);
+    const live = liveById.get(ch.chapterId.trim().toLowerCase());
     return (
       (live && live.activeSteps > 0) ||
       live?.status === TaskStatus.Started ||
@@ -152,7 +152,7 @@ export function resolveActiveStoryChapter(
   if (active) return active;
 
   const available = ordered.find(
-    (ch) => liveById.get(ch.chapterId)?.status === TaskStatus.AvailableForStart
+    (ch) => liveById.get(ch.chapterId.trim().toLowerCase())?.status === TaskStatus.AvailableForStart
   );
   if (available) return available;
 

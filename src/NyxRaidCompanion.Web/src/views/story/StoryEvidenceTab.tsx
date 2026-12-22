@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useCallback, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
+import { buildLowercaseRecordMap } from "../../domain/lookup";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type {
@@ -32,14 +33,22 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
   const progressPct =
     majorRequired > 0 ? Math.min(100, Math.round((majorDelivered / majorRequired) * 100)) : 0;
 
-  const getItemState = (item: StoryEvidenceItemDto): StoryEvidenceLiveState =>
-    storyStatus?.evidenceStates[item.variableId] ??
-    storyStatus?.evidenceStates[item.itemTpl] ??
-    "Missing";
+  const evidenceStateByLowerId = useMemo(
+    () => buildLowercaseRecordMap(storyStatus?.evidenceStates),
+    [storyStatus?.evidenceStates]
+  );
+
+  const getItemState = useCallback(
+    (item: StoryEvidenceItemDto): StoryEvidenceLiveState =>
+      evidenceStateByLowerId.get(item.variableId.trim().toLowerCase()) ??
+      evidenceStateByLowerId.get(item.itemTpl.trim().toLowerCase()) ??
+      "Missing",
+    [evidenceStateByLowerId]
+  );
 
   const filteredMajor = useMemo(
     () => catalog.majorItems.filter((item) => filter === "all" || getItemState(item) === filter),
-    [catalog.majorItems, filter, storyStatus]
+    [catalog.majorItems, filter, getItemState]
   );
 
   const groupedMinor = useMemo(() => {
@@ -62,7 +71,7 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
       }
     }
     return Array.from(groups.values());
-  }, [catalog.minorItems, filter, storyStatus, t]);
+  }, [catalog.minorItems, filter, getItemState, t]);
 
   const filterChips: Array<{ id: EvidenceFilter; label: string }> = [
     { id: "all", label: t("story.evidenceFilterAll") },

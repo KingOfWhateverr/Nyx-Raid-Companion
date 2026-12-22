@@ -17,6 +17,7 @@ import type {
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { lookupMapCI } from "./lookup";
 
 export type TaskStatusCategory = "complete" | "active" | "available" | "failed" | "locked";
 
@@ -649,9 +650,9 @@ export function getTaskStatus(
     return TaskStatus.Locked;
   }
   if (statusMaps instanceof Map) {
-    return statusMaps.get(taskId) ?? TaskStatus.Locked;
+    return lookupMapCI(statusMaps, taskId) ?? TaskStatus.Locked;
   }
-  return statusMaps.taskStatusById.get(taskId) ?? TaskStatus.Locked;
+  return lookupMapCI(statusMaps.taskStatusById, taskId) ?? TaskStatus.Locked;
 }
 
 export function isTaskFailedStatus(status: TaskStatus): boolean {
@@ -938,7 +939,7 @@ export function formatMapRefLabel(
   }
   const ids = extractMapIdsFromRef(map);
   if (ids.length > 0 && mapById) {
-    return ids.map((id) => mapById.get(id)?.name ?? id).join(" / ");
+    return ids.map((id) => lookupMapCI(mapById, id)?.name ?? id).join(" / ");
   }
   return ids.join(" / ");
 }
@@ -1055,7 +1056,7 @@ export function isInactiveBtrChoiceTask(
     if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
     const siblingId = rule.targetTaskId?.trim();
     if (!siblingId || siblingId === task.taskId) continue;
-    const sibling = index.taskById.get(siblingId);
+    const sibling = lookupMapCI(index.taskById, siblingId);
     const isBtrChoicePair =
       isBtrTask || sibling?.traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
     if (checkConsequenceTrigger(siblingId, rule.targetStatuses, isBtrChoicePair)) {
@@ -1268,7 +1269,7 @@ export function isTraderLocked(
   if (!traderId || !traderStatusById) {
     return false;
   }
-  const info = traderStatusById.get(traderId);
+  const info = lookupMapCI(traderStatusById, traderId);
   if (!info) {
     return false;
   }
@@ -1299,7 +1300,7 @@ export function findTraderUnlockTask(
   }
 
   const trader =
-    taskIndex.traderById.get(traderId) ??
+    lookupMapCI(taskIndex.traderById, traderId) ??
     taskIndex.traders.find((t) => t.traderId.toLowerCase() === targetId);
   const normalizedTraderName = trader?.name?.trim().toLowerCase() ?? "";
 
@@ -1340,7 +1341,7 @@ export function findTraderUnlockTask(
 
   const storyUnlock = findStoryTraderUnlock(traderId, storyIndex);
   if (storyUnlock?.stepId) {
-    return taskIndex.taskById.get(storyUnlock.stepId) ?? null;
+    return lookupMapCI(taskIndex.taskById, storyUnlock.stepId) ?? null;
   }
 
   return null;
@@ -1465,7 +1466,7 @@ function getUnmetPrerequisites(
     if (!pid || seen.has(pid)) continue;
     seen.add(pid);
     if (isPrerequisiteTaskMet(task, pid, statusMaps)) continue;
-    const prereqTask = taskIndex.taskById.get(pid) ?? null;
+    const prereqTask = lookupMapCI(taskIndex.taskById, pid) ?? null;
     const isCrossTrader = prereqTask
       ? prereqTask.traderId.trim().toLowerCase() !== normTraderId
       : false;
@@ -1511,7 +1512,7 @@ export function getTraderAccessState(
 
   const normTraderId = traderId.trim().toLowerCase();
   const traderStatus =
-    traderStatusById.get(traderId) ??
+    lookupMapCI(traderStatusById, traderId) ??
     Array.from(traderStatusById.values()).find(
       (info) => info.traderId.trim().toLowerCase() === normTraderId
     );
@@ -1528,7 +1529,7 @@ export function getTraderAccessState(
     );
     if (!unlockTask) {
       for (const fallbackId of KNOWN_TRADER_UNLOCK_TASK_FALLBACKS[normTraderId] ?? []) {
-        const candidate = taskIndex.taskById.get(fallbackId);
+        const candidate = lookupMapCI(taskIndex.taskById, fallbackId);
         if (candidate) {
           unlockTask = candidate;
           break;
@@ -1540,7 +1541,7 @@ export function getTraderAccessState(
       taskIndex.lightkeeperTraderId?.trim().toLowerCase() === normTraderId &&
       taskIndex.lightkeeperUnlockTaskId
     ) {
-      const lkRoot = taskIndex.taskById.get(taskIndex.lightkeeperUnlockTaskId);
+      const lkRoot = lookupMapCI(taskIndex.taskById, taskIndex.lightkeeperUnlockTaskId);
       if (lkRoot) {
         const unmet = getUnmetPrerequisites(lkRoot, traderId, taskIndex, statusMaps);
         unlockTask = unmet[0]?.task ?? lkRoot;

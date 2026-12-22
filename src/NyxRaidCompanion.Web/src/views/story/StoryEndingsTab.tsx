@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { buildStoryFlowchartLayout } from "../../domain/storyDagLayout";
 import { formatRewardAmount } from "../../domain/taskIndex";
@@ -23,6 +23,10 @@ export function StoryEndingsTab({
 }: StoryEndingsTabProps): JSX.Element {
   const { locale, t } = useTranslation();
   const [revealedEndingIds, setRevealedEndingIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setRevealedEndingIds(new Set());
+  }, [storyStatus?.profileId, spoilerMode]);
 
   const endingLiveById = useMemo(() => {
     const map = new Map<string, NonNullable<StoryStatusResponseDto["endingStates"]>[number]>();

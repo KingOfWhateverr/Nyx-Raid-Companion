@@ -5,6 +5,7 @@ import {
   buildPinnedCraftSummaries,
   parseHideoutPinKey,
 } from "../domain/hideoutIntel";
+import { buildLowercaseRecordMap } from "../domain/lookup";
 import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
 import { formatNumber, type Translator, t as translate } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
@@ -39,13 +40,13 @@ function tr(
 }
 
 function getHandbookIconUrl(
-  itemHandbook: Record<string, ItemHandbookEntryDto> | undefined,
+  handbookByLowerTpl: ReadonlyMap<string, ItemHandbookEntryDto>,
   tpl: string | null | undefined
 ): string | null {
-  if (!itemHandbook || !tpl) return null;
-  const trimmed = tpl.trim();
-  if (!trimmed) return null;
-  return itemHandbook[trimmed]?.iconUrl ?? itemHandbook[trimmed.toLowerCase()]?.iconUrl ?? null;
+  if (!tpl) return null;
+  const normalized = tpl.trim().toLowerCase();
+  if (!normalized) return null;
+  return handbookByLowerTpl.get(normalized)?.iconUrl ?? null;
 }
 
 export interface GlobalPinnedLootPanelProps {
@@ -63,6 +64,10 @@ export function GlobalPinnedLootPanel({
 }: GlobalPinnedLootPanelProps): JSX.Element | null {
   const { locale, t } = useTranslation();
   const state = useAppStore();
+  const handbookByLowerTpl = useMemo(
+    () => buildLowercaseRecordMap(state.meta?.itemHandbook),
+    [state.meta?.itemHandbook]
+  );
 
   const items = useMemo(
     () =>
@@ -334,7 +339,7 @@ export function GlobalPinnedLootPanel({
                 <tbody>
                   {items.map((item) => {
                     const rowKey = `${item.templateId}|${item.requiresFoundInRaid ? 1 : 0}`;
-                    const iconUrl = getHandbookIconUrl(state.meta?.itemHandbook, item.templateId);
+                    const iconUrl = getHandbookIconUrl(handbookByLowerTpl, item.templateId);
                     return (
                       <tr key={rowKey} class={item.shortage === 0 ? "is-satisfied" : ""}>
                         <td>

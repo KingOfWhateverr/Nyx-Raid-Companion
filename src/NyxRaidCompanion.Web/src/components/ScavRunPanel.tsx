@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { isHideoutNextStageAvailable } from "../domain/hideoutIntel";
 import { buildItemAllocations } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
+import { buildLowercaseRecordMap } from "../domain/lookup";
 import { appStore, useAppStore } from "../state/store";
 import type { RaidPrepPanelProps } from "./RaidPrepPanel";
 
@@ -19,6 +20,7 @@ type LootRow = {
   have: number;
   need: number;
   fir: boolean;
+  isStory?: boolean;
 };
 
 export function ScavRunPanel({
@@ -26,14 +28,23 @@ export function ScavRunPanel({
   statusMaps,
   inventoryStacks,
 }: Pick<RaidPrepPanelProps, "taskIndex" | "statusMaps" | "inventoryStacks">) {
-  const { hideoutProgress, pinnedItemTpls, meta, loadout, repeatableTasks, scavItems } =
-    useAppStore();
+  const {
+    hideoutProgress,
+    pinnedItemTpls,
+    meta,
+    loadout,
+    repeatableTasks,
+    scavItems,
+    storyIndex,
+    storyStatus,
+  } = useAppStore();
   const [query, setQuery] = useState("");
   const [upcoming, setUpcoming] = useState(false);
   const [locked, setLocked] = useState(false);
   const [byUpgrade, setByUpgrade] = useState(false);
   const [watch, setWatch] = useState("");
   const handbook = meta?.itemHandbook;
+  const handbookByLowerTpl = useMemo(() => buildLowercaseRecordMap(handbook), [handbook]);
   const labels = useMemo(() => {
     const names = buildItemLabelsByTpl(taskIndex, { hideoutProgress, repeatableTasks, loadout });
     for (const item of scavItems)
@@ -68,8 +79,8 @@ export function ScavRunPanel({
         .slice(0, 10)
     : [];
   function itemLabel(id: string) {
-    const tpl = id.toLowerCase();
-    const icon = handbook?.[id]?.iconUrl ?? handbook?.[tpl]?.iconUrl;
+    const tpl = id.trim().toLowerCase();
+    const icon = handbookByLowerTpl.get(tpl)?.iconUrl;
     return (
       <span class="nrc-tag-row">
         {icon && <img src={icon} width={28} height={28} style={{ objectFit: "contain" }} alt="" />}
@@ -91,7 +102,13 @@ export function ScavRunPanel({
       statusMaps,
       inventoryStacks,
       visibleHideout,
-      { repeatableTasks, nextHideoutStageOnly: !locked }
+      {
+        repeatableTasks,
+        nextHideoutStageOnly: !locked,
+        includeStory: true,
+        storyIndex,
+        storyStatus,
+      }
     );
     const tasks: LootRow[] = [],
       hideout: LootRow[] = [];
@@ -114,9 +131,10 @@ export function ScavRunPanel({
             have: 0,
             need: 0,
             fir: c.foundInRaid,
+            isStory: c.source === "story",
           };
           rows.set(key, row);
-          (c.source === "task" ? tasks : hideout).push(row);
+          (c.source === "task" || c.source === "story" ? tasks : hideout).push(row);
         }
         row.have += c.allocatedFromStash;
         row.need += c.remainingNeeded;
@@ -132,6 +150,8 @@ export function ScavRunPanel({
     byUpgrade,
     repeatableTasks,
     upcoming,
+    storyIndex,
+    storyStatus,
   ]);
   const alerts = scavItems.flatMap((item) => {
     const tpl = item.templateId.toLowerCase();
@@ -165,7 +185,9 @@ export function ScavRunPanel({
                 {list.map((row) => (
                   <li key={row.key} class="nrc-prep-item nrc-prep-item-top">
                     <span>
-                      {row.title} {row.fir && <span class="nrc-tag">FIR</span>}
+                      {row.title}{" "}
+                      {row.isStory && <span class="nrc-tag nrc-story-source-badge">Story</span>}{" "}
+                      {row.fir && <span class="nrc-tag">FIR</span>}
                     </span>
                     <strong class="nrc-mono">
                       {row.have} / {row.need}

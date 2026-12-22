@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { TaskStatusBadge } from "../../components/StatusViews";
+import { buildLowercaseRecordMap, lookupRecordCI } from "../../domain/lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -47,15 +48,27 @@ export function StoryChaptersTab({
   const chapterLiveById = useMemo(() => {
     const map = new Map<string, StoryChapterLiveStatusDto>();
     for (const ch of storyStatus?.chapters ?? []) {
-      map.set(ch.chapterId, ch);
+      const key = ch.chapterId.trim().toLowerCase();
+      if (key) map.set(key, ch);
     }
     return map;
   }, [storyStatus]);
 
+  const stepStatusByLowerId = useMemo(
+    () => buildLowercaseRecordMap(storyStatus?.stepStatuses),
+    [storyStatus?.stepStatuses]
+  );
+
+  const completableItemsByLowerId = useMemo(
+    () => buildLowercaseRecordMap(storyStatus?.completableItems),
+    [storyStatus?.completableItems]
+  );
+
   const advisoryById = useMemo(() => {
     const map = new Map<string, StoryFieldAdvisoryDto>();
     for (const adv of storyIndex.advisories) {
-      map.set(adv.advisoryId, adv);
+      const key = adv.advisoryId.trim().toLowerCase();
+      if (key) map.set(key, adv);
     }
     return map;
   }, [storyIndex.advisories]);
@@ -63,20 +76,24 @@ export function StoryChaptersTab({
   const endingTitleById = useMemo(() => {
     const map = new Map<string, string>();
     for (const ending of storyIndex.endings) {
-      map.set(ending.endingId.toLowerCase(), ending.title);
-      map.set(ending.systemName.toLowerCase(), ending.title);
+      map.set(ending.endingId.trim().toLowerCase(), ending.title);
+      map.set(ending.systemName.trim().toLowerCase(), ending.title);
     }
     return map;
   }, [storyIndex.endings]);
 
   const unlockedNoteSet = useMemo(
-    () => new Set(storyStatus?.unlockedNoteIds ?? []),
+    () =>
+      new Set(
+        (storyStatus?.unlockedNoteIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean)
+      ),
     [storyStatus?.unlockedNoteIds]
   );
 
   const activeChapter = useMemo(() => {
     if (selectedChapterId) {
-      const found = orderedChapters.find((c) => c.chapterId === selectedChapterId);
+      const target = selectedChapterId.trim().toLowerCase();
+      const found = orderedChapters.find((c) => c.chapterId.trim().toLowerCase() === target);
       if (found) return found;
     }
     return resolveActiveStoryChapter(storyIndex, storyStatus) ?? orderedChapters[0] ?? null;
@@ -93,7 +110,7 @@ export function StoryChaptersTab({
       step.notes.map((note) => ({
         stepTitle: step.title,
         note,
-        unlocked: unlockedNoteSet.has(note.noteId),
+        unlocked: unlockedNoteSet.has(note.noteId.trim().toLowerCase()),
       }))
     );
   }, [activeChapter, orderedSteps, unlockedNoteSet]);
@@ -108,7 +125,7 @@ export function StoryChaptersTab({
         </div>
         <div class="nrc-story-chapter-rail-list">
           {orderedChapters.map((chapter) => {
-            const live = chapterLiveById.get(chapter.chapterId);
+            const live = chapterLiveById.get(chapter.chapterId.trim().toLowerCase());
             const total = live?.totalSteps ?? chapter.steps.length;
             const completed = live?.completedSteps ?? 0;
             const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -160,7 +177,7 @@ export function StoryChaptersTab({
               <div class="nrc-story-chapter-hero-top">
                 <h2>{activeChapter.name}</h2>
                 {(() => {
-                  const live = chapterLiveById.get(activeChapter.chapterId);
+                  const live = chapterLiveById.get(activeChapter.chapterId.trim().toLowerCase());
                   const status = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
                   return <TaskStatusBadge status={status} />;
                 })()}
@@ -172,13 +189,17 @@ export function StoryChaptersTab({
 
             <div class="nrc-story-steps-timeline">
               {orderedSteps.map((step) => {
-                const live = storyStatus?.stepStatuses[step.stepId];
+                const live =
+                  storyStatus?.stepStatuses[step.stepId] ??
+                  stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
                 const stepStatus = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
-                const completedCondSet = new Set(live?.completedConditionIds ?? []);
+                const completedCondSet = new Set(
+                  (live?.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
+                );
 
                 const stepAdvisories: StoryFieldAdvisoryDto[] = [];
                 for (const advId of step.advisoryIds) {
-                  const adv = advisoryById.get(advId);
+                  const adv = advisoryById.get(advId.trim().toLowerCase());
                   if (adv) stepAdvisories.push(adv);
                 }
 
@@ -295,13 +316,15 @@ export function StoryChaptersTab({
                     {step.objectives.length > 0 && (
                       <div class="nrc-story-obj-list">
                         {step.objectives.map((obj, idx) => {
+                          const normCondId = obj.conditionId.trim().toLowerCase();
                           const isComplete =
                             stepStatus === TaskStatusEnum.Success ||
-                            completedCondSet.has(obj.conditionId);
-                          const prog = live?.conditionProgress?.[obj.conditionId];
+                            completedCondSet.has(normCondId);
+                          const prog = lookupRecordCI(live?.conditionProgress, obj.conditionId);
+                          const normTargetId = (obj.targetId ?? "").trim().toLowerCase();
                           const completableState = obj.isCompletableItem
-                            ? (storyStatus?.completableItems[obj.targetId ?? ""] ??
-                              storyStatus?.completableItems[obj.conditionId] ??
+                            ? (completableItemsByLowerId.get(normTargetId) ??
+                              completableItemsByLowerId.get(normCondId) ??
                               "Missing")
                             : null;
 

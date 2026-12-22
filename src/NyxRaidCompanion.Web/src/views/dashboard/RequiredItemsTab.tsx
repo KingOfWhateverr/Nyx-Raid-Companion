@@ -183,6 +183,9 @@ function recomputeGroupFromCommitments(
     }
   }
 
+  const contendingSourceCount =
+    (taskNeeded > 0 ? 1 : 0) + (hideoutNeeded > 0 ? 1 : 0) + (storyNeeded > 0 ? 1 : 0);
+
   return {
     key: base.key,
     title: base.title,
@@ -202,7 +205,7 @@ function recomputeGroupFromCommitments(
     taskNeeded,
     hideoutNeeded,
     storyNeeded,
-    isContended: taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
+    isContended: contendingSourceCount >= 2 && shortageTotal > 0,
     inStashTotal: base.inStashTotal,
     inStashFir: base.inStashFir,
     equippedTotal: base.equippedTotal,
@@ -337,6 +340,8 @@ const ItemRow = memo(function ItemRow({
             hideout: formatNumber(group.hideoutNeeded, locale),
             stash: formatNumber(group.inStashFir, locale),
           })}
+          {(group.storyNeeded ?? 0) > 0 &&
+            ` · ${t("dashboard.sourceStoryShort")}: ${formatNumber(group.storyNeeded ?? 0, locale)}`}
         </div>
       )}
       <div class="nrc-progress-track is-thin">
@@ -392,7 +397,24 @@ export function RequiredItemsTab({
   const detailPaneRef = useRef<HTMLDivElement>(null);
   const detailScrollRef = useRef<HTMLDivElement>(null);
 
+  const handleScopeChange = (nextScope: ItemsScope) => {
+    setScope(nextScope);
+    if (nextScope === "pinned" && sourceFilter === "story") {
+      setSourceFilter("all");
+    }
+  };
+
+  useEffect(() => {
+    if (scope === "pinned" && sourceFilter === "story") {
+      setSourceFilter("all");
+    }
+  }, [scope, sourceFilter]);
+
   const handleSourceChange = (nextSource: ItemsSource) => {
+    if (scope === "pinned" && nextSource === "story") {
+      setSourceFilter("all");
+      return;
+    }
     setSourceFilter(nextSource);
     if (nextSource !== "all") {
       setSharedOnly(false);
@@ -493,35 +515,35 @@ export function RequiredItemsTab({
 
   const hideoutLoaded = hideoutProgress !== null;
 
-  // Source modes allocate independently so a hidden source never consumes stock.
-  const scopedAllocations = useMemo(() => {
-    const allocate = (srcFilter: ItemsSource) =>
-      buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
-        priorityMode: allocationPriority,
-        sourceFilter: srcFilter,
-        includeRepeatables,
-        repeatableTasks,
-        includeStory: true,
-        storyIndex,
-        storyStatus,
-        currentTasksOnly: scope === "now",
-        pinnedOnly: scope === "pinned",
-        pinnedTaskIds,
-        pinnedHideoutTargets,
-        pinnedCraftIds,
-      });
-    return {
-      all: scope === "all" ? fullAllocation : allocate("all"),
-      tasks: allocate("tasks"),
-      hideout: allocate("hideout"),
-      story: allocate("story"),
-    };
+  // Compute only the active sourceFilter allocation so hidden sources neither consume stock nor do wasted work.
+  const effectiveSourceFilter: ItemsSource =
+    scope === "pinned" && sourceFilter === "story" ? "all" : sourceFilter;
+
+  const scopedAllocation = useMemo(() => {
+    if (scope === "all" && effectiveSourceFilter === "all") {
+      return fullAllocation;
+    }
+    return buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
+      priorityMode: allocationPriority,
+      sourceFilter: effectiveSourceFilter,
+      includeRepeatables,
+      repeatableTasks,
+      includeStory: true,
+      storyIndex,
+      storyStatus,
+      currentTasksOnly: scope === "now",
+      pinnedOnly: scope === "pinned",
+      pinnedTaskIds,
+      pinnedHideoutTargets,
+      pinnedCraftIds,
+    });
   }, [
     taskIndex,
     statusMaps,
     inventoryStacks,
     scopedHideoutProgress,
     allocationPriority,
+    effectiveSourceFilter,
     includeRepeatables,
     repeatableTasks,
     storyIndex,
@@ -532,8 +554,6 @@ export function RequiredItemsTab({
     pinnedCraftIds,
     fullAllocation,
   ]);
-
-  const scopedAllocation = scopedAllocations[sourceFilter];
   const scopedGroups = useMemo(
     () =>
       scopedAllocation.groups
@@ -849,16 +869,23 @@ export function RequiredItemsTab({
     state.meta,
   ]);
 
+  const pinnedItemTplSet = useMemo(
+    () =>
+      new Set(Array.from(state.pinnedItemTpls, (tpl) => tpl.trim().toLowerCase()).filter(Boolean)),
+    [state.pinnedItemTpls]
+  );
+
   const watchMatches = useMemo(() => {
     const q = watchQuery?.trim().toLowerCase();
     if (!q || scope !== "pinned" || !itemLabelsByTpl) return [];
     return Array.from(itemLabelsByTpl)
       .filter(
         ([tpl, label]) =>
-          !state.pinnedItemTpls.has(tpl) && (label.toLowerCase().includes(q) || tpl.includes(q))
+          !pinnedItemTplSet.has(tpl.trim().toLowerCase()) &&
+          (label.toLowerCase().includes(q) || tpl.includes(q))
       )
       .slice(0, 8);
-  }, [watchQuery, scope, itemLabelsByTpl, state.pinnedItemTpls]);
+  }, [watchQuery, scope, itemLabelsByTpl, pinnedItemTplSet]);
 
   const zeroDemandDetail = useMemo(() => {
     if (!selectedZeroDemandTpl) return null;
@@ -1078,7 +1105,7 @@ export function RequiredItemsTab({
                 padding: "9px 12px",
                 boxShadow: scope === id ? "inset 0 -3px var(--nrc-gold)" : "none",
               }}
-              onClick={() => setScope(id)}
+              onClick={() => handleScopeChange(id)}
             >
               {id === "now" ? (
                 locale.startsWith("en") ? (
@@ -1144,7 +1171,7 @@ export function RequiredItemsTab({
             >
               {t("dashboard.sourceHideoutShort")}
             </button>
-            {(hasActiveStoryItems || sourceFilter === "story") && (
+            {scope !== "pinned" && (hasActiveStoryItems || sourceFilter === "story") && (
               <button
                 type="button"
                 class={`nrc-seg-btn ${sourceFilter === "story" ? "is-active" : ""}`}
@@ -1327,7 +1354,8 @@ export function RequiredItemsTab({
                           setWatchQuery(null);
                         }}
                       >
-                        <ItemIcon iconUrl={handbookByTpl.get(tpl)?.iconUrl} />+ {label}
+                        <ItemIcon iconUrl={handbookByTpl.get(tpl.trim().toLowerCase())?.iconUrl} />+{" "}
+                        {label}
                       </button>
                     ))}
                     {watchQuery.trim() && !watchMatches.length && (
@@ -1336,7 +1364,8 @@ export function RequiredItemsTab({
                   </>
                 )}
                 {Array.from(state.pinnedItemTpls, (tpl) => {
-                  const label = itemLabelsByTpl?.get(tpl.toLowerCase()) || tpl;
+                  const normTpl = tpl.trim().toLowerCase();
+                  const label = itemLabelsByTpl?.get(normTpl) || tpl;
                   return (
                     <div key={tpl} class="nrc-mini-row">
                       <button
@@ -1344,7 +1373,7 @@ export function RequiredItemsTab({
                         class="nrc-btn nrc-btn-xs nrc-mini-row-title"
                         onClick={() => appStore.openItemInStash(tpl)}
                       >
-                        <ItemIcon iconUrl={handbookByTpl.get(tpl)?.iconUrl} />
+                        <ItemIcon iconUrl={handbookByTpl.get(normTpl)?.iconUrl} />
                         {label}
                       </button>
                       <WatchItemButton tpl={tpl} label={label} pinned compact t={t} />
@@ -1421,7 +1450,7 @@ export function RequiredItemsTab({
                   <WatchItemButton
                     tpl={zeroDemandDetail.tpl}
                     label={zeroDemandDetail.displayName}
-                    pinned={state.pinnedItemTpls.has(zeroDemandDetail.tpl)}
+                    pinned={pinnedItemTplSet.has(zeroDemandDetail.tpl.trim().toLowerCase())}
                     t={t}
                   />
                   {zeroDemandDetail.crafts.length > 0 && (
@@ -1612,6 +1641,8 @@ export function RequiredItemsTab({
                         hideout: formatNumber(activeGroup.hideoutNeeded, locale),
                         stash: formatNumber(activeGroup.inStashFir, locale),
                       })}
+                      {(activeGroup.storyNeeded ?? 0) > 0 &&
+                        ` · ${t("dashboard.sourceStoryShort")}: ${formatNumber(activeGroup.storyNeeded ?? 0, locale)}`}
                     </p>
                   )}
                 </div>
@@ -1621,7 +1652,7 @@ export function RequiredItemsTab({
                       key={tpl}
                       tpl={tpl}
                       label={activeGroup.targetItemLabels[i] || activeGroup.title}
-                      pinned={state.pinnedItemTpls.has(tpl)}
+                      pinned={pinnedItemTplSet.has(tpl.trim().toLowerCase())}
                       compact={activeGroup.targetItemTpls.length > 1}
                       t={t}
                     />

@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { formatNumber, type Translator } from "../../i18n";
 import type { StorySpoilerMode } from "../../state/store";
@@ -68,37 +69,66 @@ export function StorylineSummaryCard({
   locale,
   t,
 }: StorylineSummaryCardProps): JSX.Element | null {
-  if (
-    !storyIndex ||
-    !storyStatus ||
-    !Array.isArray(storyIndex.chapters) ||
-    storyIndex.chapters.length === 0 ||
-    !Array.isArray(storyStatus.chapters)
-  ) {
+  const hasStoryData = Boolean(
+    storyIndex &&
+      storyStatus &&
+      Array.isArray(storyIndex.chapters) &&
+      storyIndex.chapters.length > 0 &&
+      Array.isArray(storyStatus.chapters)
+  );
+
+  const summary = useMemo(() => {
+    if (!hasStoryData || !storyIndex || !storyStatus) {
+      return null;
+    }
+
+    const totalChapters = storyIndex.chapters.length;
+    const liveByChapterId = new Map(
+      storyStatus.chapters.map((c) => [c.chapterId.trim().toLowerCase(), c])
+    );
+
+    let completedChapters = 0;
+    let activeChapters = 0;
+    for (const chapter of storyIndex.chapters) {
+      const live = liveByChapterId.get(chapter.chapterId.trim().toLowerCase());
+      if (!live) continue;
+      if (live.status === TaskStatus.Success) {
+        completedChapters++;
+      } else if (
+        live.activeSteps > 0 ||
+        live.status === TaskStatus.Started ||
+        live.status === TaskStatus.AvailableForFinish
+      ) {
+        activeChapters++;
+      }
+    }
+
+    const chapterPct = clampPercent(completedChapters, totalChapters);
+    const activeChapter = resolveActiveStoryChapter(storyIndex, storyStatus);
+    const leadingEnding = selectLeadingEnding(storyIndex, storyStatus);
+
+    return {
+      totalChapters,
+      completedChapters,
+      activeChapters,
+      chapterPct,
+      activeChapter,
+      leadingEnding,
+    };
+  }, [hasStoryData, storyIndex, storyStatus]);
+
+  if (!summary || !storyIndex || !storyStatus) {
     return null;
   }
 
-  const totalChapters = storyIndex.chapters.length;
-  const liveByChapterId = new Map(storyStatus.chapters.map((c) => [c.chapterId, c]));
-
-  let completedChapters = 0;
-  let activeChapters = 0;
-  for (const chapter of storyIndex.chapters) {
-    const live = liveByChapterId.get(chapter.chapterId);
-    if (!live) continue;
-    if (live.status === TaskStatus.Success) {
-      completedChapters++;
-    } else if (
-      live.activeSteps > 0 ||
-      live.status === TaskStatus.Started ||
-      live.status === TaskStatus.AvailableForFinish
-    ) {
-      activeChapters++;
-    }
-  }
-
-  const chapterPct = clampPercent(completedChapters, totalChapters);
-  const activeChapter = resolveActiveStoryChapter(storyIndex, storyStatus);
+  const {
+    totalChapters,
+    completedChapters,
+    activeChapters,
+    chapterPct,
+    activeChapter,
+    leadingEnding,
+  } = summary;
 
   const majorDelivered = storyStatus.majorEvidenceDelivered ?? 0;
   const majorRequired =
@@ -106,7 +136,6 @@ export function StorylineSummaryCard({
   const majorTotal = storyIndex.evidenceCatalog?.majorItems?.length || 9;
   const majorLost = storyStatus.majorEvidenceLost ?? 0;
 
-  const leadingEnding = selectLeadingEnding(storyIndex, storyStatus);
   const isEndingSpoilerGuarded =
     spoilerMode === "progressive" && leadingEnding?.state !== "Achieved";
 

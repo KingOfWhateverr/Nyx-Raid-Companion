@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
@@ -22,10 +23,20 @@ export function StoryHeaderBar({
   spoilerMode,
 }: StoryHeaderBarProps): JSX.Element {
   const { t } = useTranslation();
-  const activeChapter = resolveActiveStoryChapter(storyIndex, storyStatus);
-  const endingLiveById = new Map(
-    (storyStatus?.endingStates ?? []).map((e) => [e.endingId.toLowerCase(), e])
+  const activeChapter = useMemo(
+    () => resolveActiveStoryChapter(storyIndex, storyStatus),
+    [storyIndex, storyStatus]
   );
+  const endingLiveById = useMemo(() => {
+    const map = new Map<string, NonNullable<StoryStatusResponseDto["endingStates"]>[number]>();
+    for (const e of storyStatus?.endingStates ?? []) {
+      const idKey = e.endingId?.trim().toLowerCase();
+      if (idKey) map.set(idKey, e);
+      const sysKey = e.systemName?.trim().toLowerCase();
+      if (sysKey) map.set(sysKey, e);
+    }
+    return map;
+  }, [storyStatus?.endingStates]);
 
   const majorDelivered = storyStatus?.majorEvidenceDelivered ?? 0;
   const majorRequired =
@@ -54,8 +65,8 @@ export function StoryHeaderBar({
         <div class="nrc-story-ending-pills">
           {storyIndex.endings.map((ending) => {
             const live =
-              endingLiveById.get(ending.endingId.toLowerCase()) ??
-              endingLiveById.get(ending.systemName.toLowerCase());
+              endingLiveById.get(ending.endingId.trim().toLowerCase()) ??
+              endingLiveById.get(ending.systemName.trim().toLowerCase());
             const liveState = live?.state ?? "Achievable";
             return (
               <button

@@ -74,7 +74,10 @@ export function DashboardView({
     { id: "achievements", label: t("dashboard.tabAchievements") },
   ];
 
+  const isRaidPrepMode = mode === "raid-prep";
+
   const dossierSummary = useMemo(() => {
+    if (!isRaidPrepMode) return null;
     let activeCount = 0;
     const readyStoryTasks: Array<{ taskId: string; traderId: string }> = [];
 
@@ -103,20 +106,30 @@ export function DashboardView({
       kappaTotal: kappaReadiness.totalCriteria,
       kappaComplete: kappaReadiness.totalCriteriaMet,
     };
-  }, [taskIndex, statusMaps, traderStatusById, state.activeProfile?.level, inventoryStacks]);
+  }, [
+    isRaidPrepMode,
+    taskIndex,
+    statusMaps,
+    traderStatusById,
+    state.activeProfile?.level,
+    inventoryStacks,
+  ]);
 
   const xpForecast = useMemo(
     () =>
-      buildXpMilestoneForecast({
-        level: state.activeProfile?.level ?? 1,
-        experience: state.activeProfile?.experience ?? 0,
-        pmcLevelCumulativeXp: state.meta?.pmcLevelCumulativeXp ?? null,
-        taskIndex,
-        statusMaps,
-        repeatableTasks: state.repeatableTasks,
-        traderStatusById,
-      }),
+      isRaidPrepMode
+        ? buildXpMilestoneForecast({
+            level: state.activeProfile?.level ?? 1,
+            experience: state.activeProfile?.experience ?? 0,
+            pmcLevelCumulativeXp: state.meta?.pmcLevelCumulativeXp ?? null,
+            taskIndex,
+            statusMaps,
+            repeatableTasks: state.repeatableTasks,
+            traderStatusById,
+          })
+        : null,
     [
+      isRaidPrepMode,
       state.activeProfile,
       state.meta?.pmcLevelCumulativeXp,
       taskIndex,
@@ -128,38 +141,53 @@ export function DashboardView({
 
   const handInSummary = useMemo(
     () =>
-      findHandInReadyObjectives(taskIndex, statusMaps, inventoryStacks, state.loadout, {
-        repeatableTasks: state.repeatableTasks,
-      }),
-    [taskIndex, statusMaps, inventoryStacks, state.loadout, state.repeatableTasks]
+      isRaidPrepMode
+        ? findHandInReadyObjectives(taskIndex, statusMaps, inventoryStacks, state.loadout, {
+            repeatableTasks: state.repeatableTasks,
+          })
+        : null,
+    [isRaidPrepMode, taskIndex, statusMaps, inventoryStacks, state.loadout, state.repeatableTasks]
   );
 
   const taskInventory = useMemo(
-    () => analyzeTaskInventory(state.loadout, taskIndex, statusMaps, state.repeatableTasks),
-    [state.loadout, taskIndex, statusMaps, state.repeatableTasks]
+    () =>
+      isRaidPrepMode
+        ? analyzeTaskInventory(state.loadout, taskIndex, statusMaps, state.repeatableTasks)
+        : null,
+    [isRaidPrepMode, state.loadout, taskIndex, statusMaps, state.repeatableTasks]
   );
 
   const rankedMaps = useMemo(
     () =>
-      rankRecommendedRaidMaps(taskIndex, statusMaps, {
-        pinnedTaskIds: state.pinnedTaskIds,
-        repeatableTasks: state.repeatableTasks,
-        includeAvailable: includeAvailableInPrep,
-        pinnedOnly: state.raidPrepPinnedOnly,
-      }),
+      isRaidPrepMode
+        ? rankRecommendedRaidMaps(taskIndex, statusMaps, {
+            pinnedTaskIds: state.pinnedTaskIds,
+            repeatableTasks: state.repeatableTasks,
+            includeAvailable: includeAvailableInPrep,
+            pinnedOnly: state.raidPrepPinnedOnly,
+            storyIndex: state.storyIndex,
+            storyStatus: state.storyStatus,
+          })
+        : [],
     [
+      isRaidPrepMode,
       taskIndex,
       statusMaps,
       state.pinnedTaskIds,
       state.repeatableTasks,
       includeAvailableInPrep,
       state.raidPrepPinnedOnly,
+      state.storyIndex,
+      state.storyStatus,
     ]
   );
 
   const raidMaps = useMemo(
-    () => taskIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
-    [taskIndex.maps]
+    () =>
+      isRaidPrepMode
+        ? taskIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId))
+        : [],
+    [isRaidPrepMode, taskIndex.maps]
   );
   const normalizedSelectedMap = normalizeMapBucketId(state.route.map);
   const validSelectedMap = normalizedSelectedMap
@@ -193,7 +221,7 @@ export function DashboardView({
       ? topRankedMap.mapId
       : (validSelectedMap ?? rankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null);
 
-  if (mode === "raid-prep") {
+  if (isRaidPrepMode && dossierSummary && xpForecast && handInSummary && taskInventory) {
     const levelPct = clampPercent(Math.round(xpForecast.currentLevelProgress01 * 100), 100);
     const achSummary = state.achievementsProgress?.summary ?? { total: 0, unlocked: 0 };
     const readyFinishRepeatables = state.repeatableTasks.filter(
@@ -467,7 +495,8 @@ export function DashboardView({
             const isDimmed =
               rec.activeTaskCount === 0 &&
               rec.availableTaskCount === 0 &&
-              rec.repeatableTaskCount === 0;
+              rec.repeatableTaskCount === 0 &&
+              (rec.storyCount ?? 0) === 0;
 
             return (
               <button

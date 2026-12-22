@@ -12,6 +12,7 @@ import {
   type RaidLoadoutCheckItem,
   type RaidLoadoutEvaluation,
 } from "../domain/liveLoadout";
+import { buildLowercaseRecordMap } from "../domain/lookup";
 import {
   buildChoiceForkMap,
   collectTaskDerankRisks,
@@ -83,13 +84,13 @@ export interface RaidPrepPanelProps {
 }
 
 function getHandbookIconUrl(
-  itemHandbook: Record<string, ItemHandbookEntryDto> | undefined,
+  handbookByLowerTpl: ReadonlyMap<string, ItemHandbookEntryDto>,
   tpl: string | null | undefined
 ): string | null {
-  if (!itemHandbook || !tpl) return null;
-  const trimmed = tpl.trim();
-  if (!trimmed) return null;
-  return itemHandbook[trimmed]?.iconUrl ?? itemHandbook[trimmed.toLowerCase()]?.iconUrl ?? null;
+  if (!tpl) return null;
+  const normalized = tpl.trim().toLowerCase();
+  if (!normalized) return null;
+  return handbookByLowerTpl.get(normalized)?.iconUrl ?? null;
 }
 
 const FIND_EXTRACT_TYPES = new Set([
@@ -605,6 +606,11 @@ export function RaidPrepPanel({
   const repeatableTasks = state.repeatableTasks;
   const [showStory, setShowStory] = useState(true);
 
+  const handbookByLowerTpl = useMemo(
+    () => buildLowercaseRecordMap(state.meta?.itemHandbook),
+    [state.meta?.itemHandbook]
+  );
+
   const repeatableById = useMemo(() => {
     const map = new Map<string, (typeof repeatableTasks)[number]>();
     for (const rq of repeatableTasks) {
@@ -614,8 +620,11 @@ export function RaidPrepPanel({
   }, [repeatableTasks]);
 
   const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById),
-    [taskIndex, statusMaps, state.traderStatusById]
+    () =>
+      mode === "pmc"
+        ? buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById)
+        : new Map(),
+    [mode, taskIndex, statusMaps, state.traderStatusById]
   );
 
   const raidMaps = useMemo(
@@ -634,12 +643,27 @@ export function RaidPrepPanel({
   const normalizedSelected = activeRaidMap?.mapId ?? "";
 
   const storyMapItems = useMemo(
-    () => extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedSelected),
-    [state.storyIndex, state.storyStatus, normalizedSelected]
+    () =>
+      mode === "pmc"
+        ? extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedSelected)
+        : { mapId: normalizedSelected, steps: [], hazards: [] },
+    [mode, state.storyIndex, state.storyStatus, normalizedSelected]
   );
   const hasStoryForMap = storyMapItems.steps.length > 0 || storyMapItems.hazards.length > 0;
 
   const mapObjectiveCounts = useMemo(() => {
+    if (hideMapStrip) {
+      return new Map<
+        string,
+        {
+          activeObj: number;
+          availableObj: number;
+          pinnedTasks: Set<string>;
+          repeatableTasks: Set<string>;
+          storyCount: number;
+        }
+      >();
+    }
     const counts = new Map<
       string,
       {
@@ -736,6 +760,7 @@ export function RaidPrepPanel({
 
     return counts;
   }, [
+    hideMapStrip,
     raidMaps,
     taskIndex,
     statusMaps,
@@ -746,7 +771,7 @@ export function RaidPrepPanel({
   ]);
 
   const { raidPrep, availableCount } = useMemo(() => {
-    if (!normalizedSelected) return { raidPrep: null, availableCount: 0 };
+    if (mode !== "pmc" || !normalizedSelected) return { raidPrep: null, availableCount: 0 };
     const options: RaidPrepOptions & {
       loadout?: PmcLoadoutSnapshotDto | null;
       cashBalances?: CashBalancesDto | null;
@@ -776,6 +801,7 @@ export function RaidPrepPanel({
         : 0;
     return { raidPrep, availableCount };
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -791,7 +817,7 @@ export function RaidPrepPanel({
   ]);
 
   const loadoutEval: RaidLoadoutEvaluation | null = useMemo(() => {
-    if (!normalizedSelected) return null;
+    if (mode !== "pmc" || !normalizedSelected) return null;
     return evaluateRaidLoadout(
       normalizedSelected,
       taskIndex,
@@ -808,6 +834,7 @@ export function RaidPrepPanel({
       }
     );
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -834,7 +861,7 @@ export function RaidPrepPanel({
   }, [loadoutEval]);
 
   const firLootItems = useMemo(() => {
-    if (!normalizedSelected) return [];
+    if (mode !== "pmc" || !normalizedSelected) return [];
     const mapItems = new Map<
       string,
       {
@@ -998,6 +1025,7 @@ export function RaidPrepPanel({
 
     return Array.from(mapItems.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -1611,7 +1639,7 @@ export function RaidPrepPanel({
                       <span class="nrc-story-severity-pill is-compact">
                         {getSeverityLabel(hazard.severity, t)}
                       </span>
-                      {hazard.chapterId && (
+                      {hazard.chapterId && hazard.chapterId.toLowerCase() !== "general" && (
                         <button
                           type="button"
                           class="nrc-btn nrc-btn-xs"
@@ -2216,10 +2244,7 @@ export function RaidPrepPanel({
                   </h3>
                   <ul class="nrc-prep-list nrc-keys-list">
                     {raidPrep.requiredKeys.map((req) => {
-                      const keyIconUrl = getHandbookIconUrl(
-                        state.meta?.itemHandbook,
-                        req.templateId
-                      );
+                      const keyIconUrl = getHandbookIconUrl(handbookByLowerTpl, req.templateId);
                       const keyOffers =
                         req.status === "missing"
                           ? evaluateTraderOffersForTpls([req.templateId], {
@@ -2296,7 +2321,7 @@ export function RaidPrepPanel({
                   <h3 class="nrc-prep-card-title">Pack Before Raid ({packItems.length})</h3>
                   <ul class="nrc-prep-list">
                     {packItems.map((item) => {
-                      const itemIconUrl = getHandbookIconUrl(state.meta?.itemHandbook, item.tpl);
+                      const itemIconUrl = getHandbookIconUrl(handbookByLowerTpl, item.tpl);
                       const itemOffers = item.tpl
                         ? evaluateTraderOffersForTpls([item.tpl], {
                             traderOffers: state.meta?.traderOffers,

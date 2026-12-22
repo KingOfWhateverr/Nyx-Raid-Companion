@@ -9,6 +9,7 @@ import type {
   StoryStatusResponseDto,
 } from "../types/api";
 import { TaskStatus } from "../types/api";
+import { buildLowercaseRecordMap } from "./lookup";
 
 export type StoryDagVisualState = "taken" | "active" | "available" | "locked-out";
 
@@ -210,6 +211,7 @@ export function buildStoryFlowchartLayout(
       endingLiveByNormId.set(normalizeId(live.systemName), live);
     }
   }
+  const stepStatusByNormId = buildLowercaseRecordMap(storyStatus?.stepStatuses);
 
   const orderedForks = [...storyIndex.decisionForks].sort((a, b) => {
     const chA = chapterOrderById.get(normalizeId(a.chapterId)) ?? 999;
@@ -240,7 +242,9 @@ export function buildStoryFlowchartLayout(
     const takenOpt = fork.options.find((opt) => isDecisionOptionTaken(opt, fork, storyStatus));
     takenOptionByForkId.set(fork.forkId, takenOpt?.optionId ?? null);
 
-    const stepLive = fork.stepId ? storyStatus?.stepStatuses[fork.stepId] : undefined;
+    const stepLive = fork.stepId
+      ? (storyStatus?.stepStatuses[fork.stepId] ?? stepStatusByNormId.get(normalizeId(fork.stepId)))
+      : undefined;
     const stepIsActive =
       stepLive?.status === TaskStatus.Started ||
       stepLive?.status === TaskStatus.AvailableForFinish ||
@@ -401,7 +405,9 @@ export function buildStoryFlowchartLayout(
       if (connectedEndingIds.has(ending.endingId)) continue;
       const targetId = `ending:${ending.endingId}`;
       const edgeId = `${lastForkNodeId}--fallback-->${targetId}`;
-      const live = endingLiveByNormId.get(normalizeId(ending.endingId));
+      const live =
+        endingLiveByNormId.get(normalizeId(ending.endingId)) ??
+        endingLiveByNormId.get(normalizeId(ending.systemName));
       edgeMeta.set(edgeId, {
         id: edgeId,
         sourceId: lastForkNodeId,

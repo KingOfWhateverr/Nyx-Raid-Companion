@@ -3,6 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { IconLock } from "../../components/Icons";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
+import { lookupMapCI } from "../../domain/lookup";
 import { computeKappaReadiness } from "../../domain/progressionIntel";
 import {
   type BuiltTaskIndex,
@@ -72,13 +73,13 @@ export function TradersKappaTab({
         kappaCount++;
       }
 
-      const tb = map.get(q.traderId);
+      const tb = lookupMapCI(map, q.traderId);
       if (tb) {
         tb.total++;
         if (isDone) tb.complete++;
         else if (isTaskActiveStatus(status)) tb.active++;
       }
-      qMap.get(q.traderId)?.push(q);
+      lookupMapCI(qMap, q.traderId)?.push(q);
     }
 
     return { byTrader: map, tasksByTraderId: qMap, kappaTotal: kappaCount };
@@ -144,8 +145,8 @@ export function TradersKappaTab({
   }, [collectorTasks, kappaRemainingIds, statusMaps]);
 
   const renderKappaCard = (task: TaskBranchDto, isPlayable: boolean) => {
-    const trader = taskIndex.traderById.get(task.traderId);
-    const color = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
+    const trader = lookupMapCI(taskIndex.traderById, task.traderId);
+    const color = lookupMapCI(taskIndex.traderColorById, task.traderId) ?? "#64748b";
     const status = getTaskStatus(task.taskId, statusMaps);
     const isPinned = Boolean(pinnedTaskIds?.has(task.taskId));
     return (
@@ -206,18 +207,18 @@ export function TradersKappaTab({
         <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
         <div class="nrc-trader-progress-grid">
           {taskIndex.traders.map((trader) => {
-            const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
-            const stats = byTrader.get(trader.traderId) ?? {
+            const color = lookupMapCI(taskIndex.traderColorById, trader.traderId) ?? "#64748b";
+            const stats = lookupMapCI(byTrader, trader.traderId) ?? {
               total: 0,
               complete: 0,
               active: 0,
             };
             const pct = clampPercent(stats.complete, stats.total);
-            const info = traderStatusById.get(trader.traderId);
-            const traderMeta = traderMetaById.get(trader.traderId) ?? trader;
+            const info = lookupMapCI(traderStatusById, trader.traderId);
+            const traderMeta = lookupMapCI(traderMetaById, trader.traderId) ?? trader;
             const access = getTraderAccessState(
               trader.traderId,
-              tasksByTraderId.get(trader.traderId) ?? [],
+              lookupMapCI(tasksByTraderId, trader.traderId) ?? [],
               taskIndex,
               statusMaps,
               traderStatusById,
@@ -279,7 +280,7 @@ export function TradersKappaTab({
                     style={{ width: `${pct}%`, backgroundColor: color }}
                   />
                 </div>
-                {trader.traderId === "579dc571d53a0658a154fbec" ? (
+                {trader.traderId.trim().toLowerCase() === "579dc571d53a0658a154fbec" ? (
                   <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
                     <span
                       class={
@@ -486,7 +487,9 @@ export function TradersKappaTab({
               onClick={() => setSelectedTraderFilter(null)}
             >
               Showing:{" "}
-              {taskIndex.traderById.get(selectedTraderFilter)?.name ?? selectedTraderFilter} ×
+              {lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
+                selectedTraderFilter}{" "}
+              ×
             </button>
           )}
         </div>
