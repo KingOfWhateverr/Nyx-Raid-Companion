@@ -129,7 +129,7 @@ public sealed class ProfileSelectionService
             {
                 _selection.SaveSelectedProfileId(selected.ProfileId);
             }
-            catch (System.IO.IOException ex)
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 _retrySaveAfter = Environment.TickCount64 + 5000;
                 _selection.WarnSaveFailure(ex);

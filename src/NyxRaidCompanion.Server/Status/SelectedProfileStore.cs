@@ -42,7 +42,7 @@ public sealed class SelectedProfileStore
         }
     }
 
-    internal void WarnSaveFailure(IOException error)
+    internal void WarnSaveFailure(Exception error)
         => _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Could not persist automatic profile selection: {error.Message}");
 
     public void SaveSelectedProfileId(string profileId)

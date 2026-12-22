@@ -3156,7 +3156,12 @@ class AppStore {
 
     // 4. Apply task visibility settings if present
     if (payload.taskVisibility && Object.keys(payload.taskVisibility).length > 0) {
-      await this.saveTaskVisibility(payload.taskVisibility);
+      try {
+        await this.saveTaskVisibility(payload.taskVisibility);
+      } catch {
+        this.setState({ syncHealth: "retrying" });
+        return { ok: false, error: "save_failed" };
+      }
     }
 
     return { ok: true, data: payload };

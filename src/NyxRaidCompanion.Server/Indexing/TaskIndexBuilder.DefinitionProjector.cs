@@ -27,7 +27,7 @@ internal sealed class TaskDefinitionProjector
         }
 
         return IsSideTask(task.IsStoryQuest == true, task.NotDisplayedQuest == true,
-            task.TraderId.ToString(), name, config.WithheldTaskIds.Contains(id));
+            task.TraderId.ToString(), name, config.WithheldTaskIds.Contains(id) || config.RetiredTaskIds.Contains(id));
     }
 
     public TaskDefinitionBuildModel Project(

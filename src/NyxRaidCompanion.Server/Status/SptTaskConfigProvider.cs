@@ -78,6 +78,7 @@ public sealed class SptTaskConfigProvider
             blacklist)
         {
             WithheldTaskIds = ToTaskIdSet(_taskConfig.WithheldQuests),
+            RetiredTaskIds = ToTaskIdSet(_taskConfig.RetiredQuests),
             HiddenVariableGates = (_taskConfig.HiddenVariableGates ?? []).ToDictionary(
                 pair => pair.Key.ToString(), pair => pair.Value, StringComparer.OrdinalIgnoreCase),
             SharedAssortUnlocks = (_taskConfig.SharedAssortUnlocks ?? []).ToDictionary(
@@ -148,6 +149,7 @@ public sealed class SptTaskConfigProvider
         IReadOnlyDictionary<string, IReadOnlySet<string>>? ProfileBlacklist = null)
     {
         public IReadOnlySet<string> WithheldTaskIds { get; init; } = new HashSet<string>();
+        public IReadOnlySet<string> RetiredTaskIds { get; init; } = new HashSet<string>();
         public IReadOnlyDictionary<string, HiddenVariableGate> HiddenVariableGates { get; init; } = new Dictionary<string, HiddenVariableGate>();
         public IReadOnlyDictionary<string, IReadOnlySet<string>> SharedAssortUnlocks { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
         public IReadOnlyDictionary<string, string> QuestLocationUnlocks { get; init; } = new Dictionary<string, string>();

@@ -318,9 +318,11 @@ public sealed class TaskRewardAndTreeEdgeTests
             },
         };
         var alternative = new MongoId("cccccccccccccccccccccccc");
+        var retired = new MongoId("dddddddddddddddddddddddd");
         var config = new SptTaskConfigProvider(new QuestConfig
         {
             WithheldQuests = [taskId],
+            RetiredQuests = [retired],
             HiddenVariableGates = new() { [taskId] = new HiddenVariableGate { Level = 25 } },
             SharedAssortUnlocks = new() { [taskId] = [alternative], [alternative] = [taskId] },
             QuestLocationUnlocks = new() { [taskId] = "Icebreaker" },
@@ -337,6 +339,8 @@ public sealed class TaskRewardAndTreeEdgeTests
         });
         var snapshot = config.GetOrLoad();
         Assert.Contains(taskId.ToString(), snapshot.WithheldTaskIds);
+        Assert.Contains(retired.ToString(), snapshot.RetiredTaskIds);
+        Assert.False(TaskDefinitionProjector.IsSideTask(false, false, "54cb50c76803fa8b248b4571", "Mall Cop", snapshot.RetiredTaskIds.Contains(retired.ToString())));
         Assert.Equal(25, snapshot.HiddenVariableGates[taskId.ToString()].Level);
         Assert.Equal("Icebreaker", snapshot.QuestLocationUnlocks[taskId.ToString()]);
         var unlocks = new TraderTaskAssortUnlockIndex(traders, CreateEmptyTemplateTable(), static _ => "Prapor",

@@ -407,6 +407,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
         Add("L|");
         Add(indexVersion);
+        Add("|");
         Add(string.IsNullOrWhiteSpace(localeCode) ? ServerPhraseCatalog.FallbackLocaleCode : localeCode.Trim());
         Add("|");
         Add("P|");
