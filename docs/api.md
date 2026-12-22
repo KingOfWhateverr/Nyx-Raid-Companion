@@ -49,6 +49,8 @@ https://127.0.0.1:6969/raidboard
 | GET | `/raidboard/api/hideout` | Read hideout progress for the selected profile (supports `?knownHideoutVersion=`). |
 | GET | `/raidboard/api/skills` | Read skill progress for the selected profile (supports `?knownSkillsVersion=`). |
 | GET | `/raidboard/api/achievements` | Read achievement progress (supports `?knownAchievementsVersion=`). |
+| GET | `/raidboard/api/story/index` | Read the EFT 1.0 storyline catalog (chapters, endings, forks, evidence, tapes, advisories). |
+| GET | `/raidboard/api/story/status` | Read live storyline status, ending viability, and active hazards (supports `?knownStoryStatusVersion=`). |
 | GET/POST | `/raidboard/api/settings/task-visibility` | Read or update event and Arena task visibility. |
 | GET/POST | `/raidboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
 | GET/POST | `/raidboard/api/settings/pins` | Read or update per-profile pins in `data/pins.json`. |
@@ -66,9 +68,9 @@ activity to establish an initial fallback.
 
 `GET /raidboard/api/versions?profileId=<id>` returns `RaidBoardVersionsResponseDto` with `apiVersion`,
 `indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`,
-`achievementsVersion`, and `settingsVersion` (combining profile pins revision, notes revision, and task visibility
-revision for multi-tab live sync). Domain endpoints also accept their corresponding `known*Version` query parameter
-and return `unchanged: true` when it matches.
+`achievementsVersion`, `settingsVersion` (profile-scoped pins revision, notes revision, and task visibility revision),
+`inRaid`, `inRaidLocation`, `inRaidCharacter`, `storyIndexVersion`, and `storyStatusVersion`. Domain endpoints also
+accept their corresponding `known*Version` query parameter and return `unchanged: true` when it matches.
 
 ## Cold-build and error statuses
 

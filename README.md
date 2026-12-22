@@ -14,37 +14,47 @@ inside `NyxRaidCompanion-Server.dll`.
 
 ## Key Features
 
-The top bar organizes the Raid Board into six primary views (`1`–`6` hotkeys):
+The top bar organizes the Raid Board into seven primary views (`1`–`7` hotkeys):
 
-- **Raid Prep:** Recommended next-raid map ranking, map synergies and weapon/time-window conflict alerts,
-  **Keys to Bring** readiness (`In Pouch` / `On PMC` / `In Stash` / `Missing`, remaining uses, and trader buy/barter
-  hints backed by `Assets/task-keys.json`), **Required Exfils & Transits** (paid V-Ex fees, transit chains, and
-  conditional slot/gear rules), live **Pre-Raid Loadout Checker** against equipped weapons/mods/gear/cargo and V-Ex
-  cash, and **Global Pinned Loot Goals** combining tasks, Hideout stages, and pinned crafts.
-- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader task lists with locked-trader unlock hints and active
-  daily/weekly operational triage, map task breakdowns with quick Raid Prep jump, per-task **Personal Notes**
-  (`data/notes.json`) with **`Has Note`** and **`Modded`** quick filters, and reverse reward lookup across tasks and
-  achievements (`Unlocks`).
+- **Raid Prep:** Recommended next-raid map ranking (including active EFT 1.0 Storyline steps and pre-raid hazards), map
+  synergies and weapon/time-window conflict alerts, **Keys to Bring** readiness (`In Pouch` / `On PMC` / `In Stash` /
+  `Missing`, remaining uses, and trader buy/barter hints backed by `Assets/task-keys.json`), **Required Exfils &
+  Transits** (paid V-Ex fees, structured map transits, and conditional slot/gear rules), live **Pre-Raid Loadout
+  Checker** against equipped weapons/mods/gear/cargo and V-Ex cash, and **Global Pinned Loot Goals** combining tasks,
+  Hideout stages, and pinned crafts.
+- **Story (EFT 1.0 Main Storyline):** Dedicated tracker for all 10 Storyline chapters, 4 endings (`Savior`, `Survivor`,
+  `Debtor`, `Fallen`), interactive `@dagrejs/dagre` decision flowchart (`ConfirmationKey` points of no return & Armored
+  Case `300M` vs `500M` ₽ tracking), 9 Major + 36 Minor Mr. Kerman evidence board with `8/9` spare-margin warnings, 18
+  audio tapes with spoiler-guarded `mm:ss` transcripts, and a live **Watchlist** of fail points, tape-order traps, and
+  side-task conflicts (`Assets/storyline-advisories.json`). Defaults to **Safe Mode** (hiding unreached lore while
+  always showing upcoming fail-point warnings) with a one-click toggle to **Full Ending Planner**.
+- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader task lists with locked-trader unlock hints (including *Tour*
+  progressive unlocks), official task chain badges, storyline conflict badges, active daily/weekly operational triage,
+  map task breakdowns with quick Raid Prep jump, per-task **Personal Notes** (`data/notes.json`) with **`Has Note`**
+  and **`Modded`** quick filters, and reverse reward lookup across tasks and achievements (`Unlocks`).
 - **Task Tree:** Interactive prerequisite graph per trader (`dagre`) with Focus Path ancestry/downstream views,
-  completed-node dimming, Lightkeeper/Kappa/BTR tracking, directed choice-fork & trader-derank warnings, and live
-  `AvailableAfter` time-gate countdowns.
-- **Stash & Hideout (`Required Items`, `Hideout`, `Gunsmith`):** Shared Tasks + Hideout + Pinned Crafts stash
+  completed-node dimming, Lightkeeper/Kappa/BTR/Storyline impact tracking, directed choice-fork & trader-derank
+  warnings, and live `AvailableAfter` delay countdowns.
+- **Stash & Hideout (`Required Items`, `Hideout`, `Gunsmith`):** Shared Tasks + Story + Hideout + Pinned Crafts stash
   allocation (`Tasks First` / `Balanced` / `Hideout First`) with **Keep / Safe to Sell** verdicts, **Equipped-on-PMC**
   surplus protection, a **Surplus / Safe to Sell** filter, and **Trader Buy & Barter** offers; live Hideout station
   readiness, non-FIR Hideout mod detection, construction timers, active crafts (`Ready to Collect`), recursive upgrade
-  chains, and **Craftable in Hideout** suggestions with craft pinning; plus Gunsmith hardware/spec readiness.
-- **Dossier (`Overview`, `Traders & Kappa`, `Skills`, `Achievements`):** Level/XP milestone forecast, instant
-  **Hand-In Ready in Stash** and perishable **In-Raid Task Pouch** alerts, **Crafting Availability**, Kappa progression
-  (`Playable Now` vs. `Locked Chain`) with **Next-Loyalty-Level** gaps, live skill progress against task/Hideout
-  thresholds, and SPT **Achievements** tracking.
-- **Settings, `Ctrl+K` Search & Companion UX:** Instant `Ctrl+K` task/item/craft search with Keep/Sell verdicts,
-  `?` keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore
+  chains, and **Craftable in Hideout** suggestions with craft pinning; plus **Gunsmith** & **Gunsmith Master**
+  hardware/spec readiness.
+- **Profile (`Overview`, `Traders & Kappa`, `Skills`, `Achievements`):** Level/XP milestone forecast, Storyline summary
+  card, instant **Hand-In Ready in Stash** and perishable **In-Raid Task Pouch** alerts, **Crafting Availability**,
+  EFT 1.0 **Kappa / Collector** readiness (`Level 40`, `7× LL4`, `Fence 3.0`, prerequisite tasks, and `44` FIR items),
+  **Prestige 1–6** progression & rewards, Arena **League Rank** badge, live skill progress against task/Hideout
+  thresholds, and SPT **Achievements** tracking (including custom & seasonal achievements).
+- **Settings, `Ctrl+K` Search & Companion UX:** Instant `Ctrl+K` task/item/craft search with Storyline-aware Keep/Sell
+  verdicts, `?` keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore
   (`nyx-raid-companion-backup` v1), **17 SPT locales**, one-click privacy-safe **Copy Diagnostics**, and a responsive
   layout for desktops, vertical side-monitors, tablets, and phones.
 
 ## Requirements & Compatibility
 
-- **SPT Version:** SPT `5.0.0-pre.202612031808` (pre-release `development-5.0` branch; see branch `4.1` for SPT 4.1.x).
+- **SPT Version:** SPT `5.0.0-pre.202612220019` (pre-release `development-5.0` branch; see branch `spt-4.1` for
+  SPT 4.1.x).
 - **Dependencies:** None (standalone server mod; `.csproj` metadata and release packages do not require any external
   mods).
 - **Client Plugin Required:** No. Everything runs server-side and opens in any modern browser.
@@ -132,7 +142,7 @@ If you are trying to find route ownership, start with:
 ### Prerequisites
 
 - .NET SDK 10.x
-- SPT 5.0.0-pre.202612031808 (5.0 development branch)
+- SPT 5.0.0-pre.202612220019 (5.0 development branch)
 - Node.js on `PATH` for the Web SPA build/tests (`npm`) and Markdown linting (`npx`)
 
 ### Common commands
@@ -212,16 +222,16 @@ before changing docs.
 
 ## Branches and releases
 
-- `development-5.0` targets the SPT 5.0 prerelease SDK.
-- `4.1` is the active SPT 4.1.x maintenance and release branch.
+- `development-5.0` targets the SPT 5.0 prerelease SDK (`v2.x`).
+- `spt-4.1` is the active SPT 4.1.x maintenance and release branch (`v1.x`).
 - `main` is the stable branch used for release snapshots and tags.
 
-GitHub Actions runs CI for pull requests and pushes targeting `main` and `4.1`.
+GitHub Actions runs CI for pull requests and pushes targeting `main`, `development-5.0`, and `spt-4.1`.
 
 Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`. It verifies that the commit belongs to
-`main` or `4.1` and that the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums and creates a
-GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v2.0.0-pre.1`, are prereleases. See
-[CHANGELOG.md](./CHANGELOG.md) for release notes.
+`main` or `spt-4.1` and that the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums and creates
+a GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v2.0.0-pre.1`, are prereleases.
+See [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Future Roadmap (Tabled)
 

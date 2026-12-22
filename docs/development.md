@@ -133,14 +133,14 @@ into `dist/`. Release packaging validates the generated zip against required ass
 
 ## Branches and releases
 
-- `development-5.0` targets the SPT 5.0 prerelease SDK. See [migration notes](spt-5-0-migration.md).
-- `4.1`: SPT 4.1.x maintenance and release branch
+- `development-5.0` targets the SPT 5.0 prerelease SDK (`v2.x`). See [migration notes](spt-5-0-migration.md).
+- `spt-4.1`: SPT 4.1.x maintenance and release branch (`v1.x`)
 - `main`: stable releases and tagged snapshots
 
 Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` tag triggers
-`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main` or `4.1` and the tag matches the
+`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main` or `spt-4.1` and the tag matches the
 mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a GitHub Release.
-Tags containing `-`, such as `v1.1.0-pre.1`, are marked as prereleases.
+Tags containing `-`, such as `v2.0.0-pre.1`, are marked as prereleases.
 
 ## Raid Board operational notes
 

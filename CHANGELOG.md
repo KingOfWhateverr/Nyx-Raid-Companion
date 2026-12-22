@@ -7,13 +7,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [2.0.0-pre.1] - Unreleased (Branch `development-5.0` / SPT `5.0.0-pre`)
 
-### Prerelease Highlights
+### EFT 1.0 Main Storyline Support
 
-- **SPT 5.0 SDK Prerelease Support:** Targets the `development-5.0` branch against SPT `5.0.0-pre.202612031808` APIs,
-  updated server/database contracts, and `.NET 10` packaging.
-- **Full Feature Parity with `1.0.0`:** Carries forward the `Nyx Raid Companion` rebrand (`/raidboard`, `NRC`), legacy
-  cleanup, unified `/raidboard/api/versions` polling, single-pass inventory/Hideout efficiency pass, and all Raid Board
-  progression capabilities from `1.0.0`.
+- **Storyline Engine & APIs (`/raidboard/api/story/index`, `/raidboard/api/story/status`):** Indexes all 10 EFT 1.0
+  storyline chapters, 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`), 12 `ConfirmationKey` points of no return
+  across 4 decision forks, 9 Major + 36 Minor Mr. Kerman evidence items (`8/9` spare-margin tracking), 18 audio tapes
+  with `mm:ss` subtitles, 451 journal notes, and 17 curated fail-point & tape-order advisories
+  (`Assets/storyline-advisories.json`).
+- **Dedicated Story View (`1`–`7` TopBar navigation):** Interactive `@dagrejs/dagre` ending decision graph, chapter step
+  breakdown with pinned fail-point/tape-order alerts, Kerman evidence board, spoiler-guarded tape transcript viewer,
+  live Watchlist, and **Safe Mode** (default) / **Full Ending Planner** toggle.
+- **Cross-Board Story Integration:** Active Storyline map steps & pre-raid hazards in **Raid Prep**, Story item
+  commitments & sell-safety across **Stash**, **Scav Run**, and **`Ctrl+K` Search**, side-task `storyImpacts` badges on
+  conflicting tasks (*Choose Your Friends Wisely*, *Hangover*, *Make Amends*), and a Storyline summary card on
+  **Profile -> Overview**.
+
+### SPT 5.0 / EFT 1.X Progression & Database Parity
+
+- **SPT 5.0 SDK (`5.0.0-pre.202612220019`):** Supports `WithheldQuests`, `RetiredQuests`, `HiddenVariableGates`,
+  `SharedAssortUnlocks`, `QuestLocationUnlocks`, `FixedRepeatableQuests`, `questChains.json` metadata, and 5 new
+  condition types (`CompletableItem`, `LocationTrigger`, `HasItem`, `SearchAndDestroy`, `PrestigeLevel`) + 3 reward
+  types (`LocationUnlock`, `TraderDialogueUnlock`, internal `GlobalVariable` suppression).
+- **Maps, Banners, Bosses & Transits:** Added `icebreaker`, `terminal`, `sandbox_start`, and `laboratory_dark` map
+  identities; dynamic `LocationBase.Banners[0]` resolution (all 13 playable raid maps); Lighthouse `exUsecFree` Rogues
+  and EFT 1.0 bosses; structured map transits; and refreshed `Assets/task-map-overrides.json` + `Assets/task-keys.json`.
+- **Progression Overhauls:** EFT 1.0 Collector/Kappa readiness (`Level 40`, `7× LL4`, `Fence 3.0`, prerequisite tasks,
+  `44` FIR items), **Gunsmith** + **Gunsmith Master** grouping, **Prestige 1–6** rewards & icons, deduplicated
+  `customAchievements.json` + `Seasonal` rarity support, progressive trader unlocks, and Arena `LeagueRank` badge.
+
+### Data Management & Reliability Hardening
+
+- **Backend Cache & Persistence Resilience:** Live `StockRevision` / `CacheEpoch` invalidation for `/api/meta`, bounded
+  multi-profile static caches, coalesced rebuild queue with post-commit invalidation, non-latching empty-cache
+  protection, unified `/raidboard/api/versions` handler with profile-scoped `settingsVersion`, and corrupt settings
+  store backoff & `IOException`/`UnauthorizedAccessException` guards.
+- **Frontend Concurrency & Performance:** Rebuild polling auto-recovery, `refreshAllSeq` mutation race guards, rapid
+  profile-switch rollback protection, case-insensitive Story/handbook/pin lookups, `storySpoilerMode` settings backup
+  support, and mode-gated/single-source derived memoization.
 
 ## [1.0.0-beta.1] - 2026-12-20 (Branch `4.1` / SPT `4.1.6` — Beta 1)
 
