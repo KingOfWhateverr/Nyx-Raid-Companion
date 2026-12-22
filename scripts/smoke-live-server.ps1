@@ -313,7 +313,7 @@ $indexTradersCount = @($index.traders).Count
 Assert-Condition -Condition ($indexTradersCount -gt 0) -Message '/raidboard/api/index traders array is empty.'
 
 $allIndexedTasks = @($index.traders | ForEach-Object { @($_.tasks) })
-$burningRubber = $allIndexedTasks | Where-Object { $_.taskId -eq '657315df034d76585f032e01' } | Select-Object -First 1
+$burningRubber = $allIndexedTasks | Where-Object { $_.taskId -eq '657315e270bb0b8dba00cc48' } | Select-Object -First 1
 Assert-Condition -Condition ($null -ne $burningRubber) -Message 'Could not find Burning Rubber task in /raidboard/api/index.'
 
 $burningNodes = Get-ObjectiveNodesRecursive -Nodes $burningRubber.objectives
@@ -505,48 +505,54 @@ else {
   $notesQuery = "/raidboard/api/settings/notes?profileId=$encodedProfileId"
   $origNotes = Invoke-JsonGet -PathAndQuery $notesQuery
   Assert-Condition -Condition ($origNotes.ok -eq $true -and $origNotes.profileId -ceq $profileId) -Message 'Could not capture notes for the test profile.'
-  $noteTaskId = 'smoke_note_q'
-  $originalNote = $null
-  if ($null -ne $origNotes.notes) {
-    $entries = @($origNotes.notes.PSObject.Properties)
-    $entry = $origNotes.notes.PSObject.Properties[$noteTaskId]
-    if ($null -eq $entry -and $entries.Count -ge 500) {
-      $entry = $entries[0]
-    }
-
-    if ($null -ne $entry) {
-      $noteTaskId = $entry.Name
-      $originalNote = [string]$entry.Value
-    }
+  # Posting and clearing a note creates a profile entry that the API cannot remove.
+  if ($origNotes.initialized -eq $false) {
+    Write-Host '[SKIP] Notes round-trip to preserve uninitialized notes' -ForegroundColor Yellow
   }
+  else {
+    $noteTaskId = 'smoke_note_q'
+    $originalNote = $null
+    if ($null -ne $origNotes.notes) {
+      $entries = @($origNotes.notes.PSObject.Properties)
+      $entry = $origNotes.notes.PSObject.Properties[$noteTaskId]
+      if ($null -eq $entry -and $entries.Count -ge 500) {
+        $entry = $entries[0]
+      }
 
-  try {
-    $testNote = "Smoke check $([guid]::NewGuid())"
-    $notePayload = @{
-      profileId = $profileId
-      taskId    = $noteTaskId
-      note      = $testNote
+      if ($null -ne $entry) {
+        $noteTaskId = $entry.Name
+        $originalNote = [string]$entry.Value
+      }
     }
 
-    $postNoteResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $notePayload
-    Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /raidboard/api/settings/notes did not return ok=true.'
+    try {
+      $testNote = "Smoke check $([guid]::NewGuid())"
+      $notePayload = @{
+        profileId = $profileId
+        taskId    = $noteTaskId
+        note      = $testNote
+      }
 
-    $roundTripNotes = Invoke-JsonGet -PathAndQuery $notesQuery
-    $savedNote = $roundTripNotes.notes.PSObject.Properties[$noteTaskId]
-    Assert-Condition -Condition ($null -ne $savedNote -and $savedNote.Value -ceq $testNote) -Message 'Notes round-trip did not contain the test note.'
-    Write-CheckPass -Label 'GET/POST /raidboard/api/settings/notes round-trip' -Detail "profileId=$profileId"
-  }
-  finally {
-    $restoreNotesPayload = @{
-      profileId = $profileId
-      taskId    = $noteTaskId
-      note      = $originalNote
+      $postNoteResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $notePayload
+      Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /raidboard/api/settings/notes did not return ok=true.'
+
+      $roundTripNotes = Invoke-JsonGet -PathAndQuery $notesQuery
+      $savedNote = $roundTripNotes.notes.PSObject.Properties[$noteTaskId]
+      Assert-Condition -Condition ($null -ne $savedNote -and $savedNote.Value -ceq $testNote) -Message 'Notes round-trip did not contain the test note.'
+      Write-CheckPass -Label 'GET/POST /raidboard/api/settings/notes round-trip' -Detail "profileId=$profileId"
     }
+    finally {
+      $restoreNotesPayload = @{
+        profileId = $profileId
+        taskId    = $noteTaskId
+        note      = $originalNote
+      }
 
-    $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $restoreNotesPayload
-    Assert-Condition -Condition ($restoreNotesResp.ok -eq $true -and $restoreNotesResp.profileId -ceq $profileId) -Message 'Failed to restore the original note for the test profile.'
+      $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $restoreNotesPayload
+      Assert-Condition -Condition ($restoreNotesResp.ok -eq $true -and $restoreNotesResp.profileId -ceq $profileId) -Message 'Failed to restore the original note for the test profile.'
+    }
+    Write-CheckPass -Label 'POST /raidboard/api/settings/notes restore' -Detail 'original notes restored'
   }
-  Write-CheckPass -Label 'POST /raidboard/api/settings/notes restore' -Detail 'original notes restored'
 }
 
 # 8. Optional admin rebuild + status polling
