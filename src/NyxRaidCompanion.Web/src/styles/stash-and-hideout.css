@@ -370,19 +370,57 @@
   background: var(--nrc-status-failed-bg);
   color: var(--nrc-status-failed-fg);
 }
-.nrc-global-loot-table tr.is-satisfied td {
-  color: var(--nrc-text-secondary);
+.nrc-pinned-loot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.nrc-pinned-loot-row {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-base);
+}
+.nrc-pinned-loot-row.is-satisfied {
+  opacity: 0.72;
+}
+.nrc-pinned-loot-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-pinned-loot-row-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.nrc-pinned-loot-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .nrc-global-loot-item-cell {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .nrc-global-loot-item-name {
   font-weight: 600;
   color: var(--nrc-text-heading);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nrc-link-chip.is-hideout {
   border-color: var(--nrc-gold-border);

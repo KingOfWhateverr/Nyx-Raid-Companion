@@ -1,18 +1,14 @@
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
 import { IconAlert, IconClose } from "../components/Icons";
 import { formatTaskInventoryActionLabel } from "../components/LiveAlertsBar";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { analyzeTaskInventory, findHandInReadyObjectives } from "../domain/liveLoadout";
-import { buildXpMilestoneForecast, computeKappaReadiness } from "../domain/progressionIntel";
 import { rankRecommendedRaidMaps } from "../domain/raidPrep";
 import {
   type BuiltTaskIndex,
-  getTaskStatus,
   isNonRaidMapId,
-  isRepeatableTaskExpired,
-  isTaskActiveStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "../domain/taskIndex";
@@ -26,9 +22,7 @@ import type {
   SkillProgressGroupDto,
   TaskStatusTraderInfoDto,
 } from "../types/api";
-import { TaskStatus } from "../types/api";
 import { AchievementsTab } from "./dashboard/AchievementsTab";
-import { clampPercent } from "./dashboard/dashboardUtils";
 import { GunsmithTab } from "./dashboard/GunsmithTab";
 import { HideoutTab } from "./dashboard/HideoutTab";
 import { OverviewTab } from "./dashboard/OverviewTab";
@@ -75,69 +69,7 @@ export function DashboardView({
   ];
 
   const isRaidPrepMode = mode === "raid-prep";
-
-  const dossierSummary = useMemo(() => {
-    if (!isRaidPrepMode) return null;
-    let activeCount = 0;
-    const readyStoryTasks: Array<{ taskId: string; traderId: string }> = [];
-
-    for (const q of taskIndex.allTasks) {
-      const status = getTaskStatus(q.taskId, statusMaps);
-      if (isTaskActiveStatus(status)) {
-        activeCount++;
-      }
-      if (status === TaskStatus.AvailableForFinish) {
-        readyStoryTasks.push({ taskId: q.taskId, traderId: q.traderId });
-      }
-    }
-
-    const kappaReadiness = computeKappaReadiness(
-      taskIndex,
-      statusMaps,
-      traderStatusById,
-      state.activeProfile?.level ?? 1,
-      inventoryStacks
-    );
-
-    return {
-      activeCount,
-      readyTurnInCount: readyStoryTasks.length,
-      readyStoryTasks,
-      kappaTotal: kappaReadiness.totalCriteria,
-      kappaComplete: kappaReadiness.totalCriteriaMet,
-    };
-  }, [
-    isRaidPrepMode,
-    taskIndex,
-    statusMaps,
-    traderStatusById,
-    state.activeProfile?.level,
-    inventoryStacks,
-  ]);
-
-  const xpForecast = useMemo(
-    () =>
-      isRaidPrepMode
-        ? buildXpMilestoneForecast({
-            level: state.activeProfile?.level ?? 1,
-            experience: state.activeProfile?.experience ?? 0,
-            pmcLevelCumulativeXp: state.meta?.pmcLevelCumulativeXp ?? null,
-            taskIndex,
-            statusMaps,
-            repeatableTasks: state.repeatableTasks,
-            traderStatusById,
-          })
-        : null,
-    [
-      isRaidPrepMode,
-      state.activeProfile,
-      state.meta?.pmcLevelCumulativeXp,
-      taskIndex,
-      statusMaps,
-      state.repeatableTasks,
-      traderStatusById,
-    ]
-  );
+  const mapStripRef = useRef<HTMLDivElement>(null);
 
   const handInSummary = useMemo(
     () =>
@@ -223,268 +155,31 @@ export function DashboardView({
       ? topRankedMap.mapId
       : (validSelectedMap ?? rankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null);
 
-  if (isRaidPrepMode && dossierSummary && xpForecast && handInSummary && taskInventory) {
-    const levelPct = clampPercent(Math.round(xpForecast.currentLevelProgress01 * 100), 100);
-    const achSummary = state.achievementsProgress?.summary ?? { total: 0, unlocked: 0 };
-    const readyFinishRepeatables = state.repeatableTasks.filter(
-      (rq) => rq.status === TaskStatus.AvailableForFinish && !isRepeatableTaskExpired(rq)
+  useEffect(() => {
+    if (!isRaidPrepMode || !effectiveRaidPrepMapId) return;
+    const activeEl = mapStripRef.current?.querySelector<HTMLElement>(
+      ".nrc-raidprep-map-pill.is-active"
     );
-    const uniqueReadyTaskIds = new Set<string>();
-    for (const q of dossierSummary.readyStoryTasks) {
-      uniqueReadyTaskIds.add(q.taskId);
-    }
-    for (const rq of readyFinishRepeatables) {
-      uniqueReadyTaskIds.add(rq.taskId);
-    }
-    for (const alert of handInSummary.alerts) {
-      uniqueReadyTaskIds.add(alert.taskId);
-    }
-    const handInCount = uniqueReadyTaskIds.size;
+    activeEl?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [isRaidPrepMode, effectiveRaidPrepMapId]);
 
-    const openFirstHandInReady = () => {
-      const firstReadyStory = dossierSummary.readyStoryTasks[0];
-      if (firstReadyStory) {
-        appStore.navigate({
-          view: "tasks",
-          mode: "trader",
-          trader: firstReadyStory.traderId,
-          focus: null,
-        });
-        appStore.openTaskDrawer(firstReadyStory.taskId);
-        return;
-      }
-      const firstStoryAlert = handInSummary.alerts.find(
-        (alert) => !alert.isRepeatable && taskIndex.taskById.has(alert.taskId)
-      );
-      if (firstStoryAlert) {
-        appStore.navigate({
-          view: "tasks",
-          mode: "trader",
-          trader: firstStoryAlert.traderId,
-          focus: null,
-        });
-        appStore.openTaskDrawer(firstStoryAlert.taskId);
-        return;
-      }
-      const firstReadyRep = readyFinishRepeatables[0];
-      if (firstReadyRep?.traderId) {
-        appStore.openOperationalTask(firstReadyRep.traderId, firstReadyRep.taskId);
-        return;
-      }
-      const firstRepAlert = handInSummary.alerts.find((alert) => alert.isRepeatable);
-      if (firstRepAlert) {
-        const repTraderId =
-          firstRepAlert.traderId ||
-          state.repeatableTasks.find((rq) => rq.taskId === firstRepAlert.taskId)?.traderId ||
-          "";
-        if (repTraderId) {
-          appStore.openOperationalTask(repTraderId, firstRepAlert.taskId);
-          return;
-        }
-      }
-      appStore.setView("tasks");
-    };
+  if (isRaidPrepMode && handInSummary && taskInventory) {
     const hasPouchRisk =
       taskInventory.atRiskCount > 0 &&
       taskInventory.riskSignature !== state.dismissedTaskRaidSignature;
     const readyCrafts = (hideoutProgress?.activeCrafts ?? []).filter((c) => c.isReadyToCollect);
     const showBetweenRaidStrip =
       handInSummary.alerts.length > 0 || hasPouchRisk || readyCrafts.length > 0;
-    const hasPinnedLoot =
-      state.pinnedTaskIds.size > 0 ||
-      state.pinnedHideoutTargets.size > 0 ||
-      state.pinnedCraftIds.size > 0;
+    const pinnedGoalsCount =
+      state.pinnedTaskIds.size + state.pinnedHideoutTargets.size + state.pinnedCraftIds.size;
+    const hasPinnedLoot = pinnedGoalsCount > 0;
+    const showPinnedRail = hasPinnedLoot && !state.pinnedRailCollapsed;
 
     return (
       <div class="nrc-dashboard-view nrc-raidprep-workspace-view">
-        {/* 1. Slim 1-line Dossier Strip */}
-        <div class="nrc-dossier-strip">
-          <div class="nrc-dossier-strip-xp">
-            <div
-              class="nrc-progress-track nrc-dossier-xp-track"
-              title={
-                xpForecast.xpToNextLevel > 0
-                  ? t("dashboard.xpToNext", {
-                      xp: formatNumber(xpForecast.xpToNextLevel, locale),
-                      level: xpForecast.currentLevel + 1,
-                    })
-                  : t("dashboard.xpMaxLevel")
-              }
-            >
-              <div class="nrc-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
-            </div>
-            <span class="nrc-mono nrc-text-xs nrc-text-muted">
-              {xpForecast.xpToNextLevel > 0
-                ? t("dashboard.xpToNext", {
-                    xp: formatNumber(xpForecast.xpToNextLevel, locale),
-                    level: xpForecast.currentLevel + 1,
-                  })
-                : t("dashboard.xpMaxLevel")}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs nrc-dossier-stat-btn"
-            onClick={() => appStore.setView("tasks")}
-          >
-            <span>{t("dashboard.activeSummary", { count: dossierSummary.activeCount })}</span>
-          </button>
-
-          {handInCount > 0 && (
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs nrc-dossier-stat-btn"
-              onClick={openFirstHandInReady}
-            >
-              <span class="nrc-tag nrc-tag-handin is-compact">
-                {t("handIn.readyLabel")}: {formatNumber(handInCount, locale)}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs nrc-dossier-stat-btn"
-            onClick={() => appStore.setDashboardTab("kappa")}
-          >
-            <span>{t("common.kappa")}</span>
-            <strong class="nrc-mono">
-              {formatNumber(dossierSummary.kappaComplete, locale)}/
-              {formatNumber(dossierSummary.kappaTotal, locale)}
-            </strong>
-          </button>
-
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs nrc-dossier-stat-btn"
-            onClick={() => appStore.setDashboardTab("achievements")}
-          >
-            <span>{t("dashboard.achievementsSummaryLabel")}</span>
-            <strong class="nrc-mono">
-              {formatNumber(achSummary.unlocked, locale)}/{formatNumber(achSummary.total, locale)}
-            </strong>
-          </button>
-        </div>
-
-        {/* 2. Conditional Between-Raid Action Strip */}
-        {showBetweenRaidStrip && (
-          <div class="nrc-between-raid-strip">
-            {handInSummary.alerts.length > 0 && (
-              <div class="nrc-between-raid-group is-handin">
-                <span class="nrc-tag nrc-tag-handin">{t("handIn.readyLabel")}</span>
-                <div class="nrc-tag-row">
-                  {handInSummary.alerts.slice(0, 6).map((alert) => {
-                    const canOpenStory =
-                      !alert.isRepeatable && taskIndex.taskById.has(alert.taskId);
-                    const repTraderId =
-                      alert.traderId ||
-                      state.repeatableTasks.find((rq) => rq.taskId === alert.taskId)?.traderId ||
-                      "";
-                    const canOpenRepeatable = Boolean(alert.isRepeatable && repTraderId);
-                    if (canOpenStory) {
-                      return (
-                        <button
-                          key={alert.id}
-                          type="button"
-                          class="nrc-link-chip"
-                          onClick={() => appStore.openTaskDrawer(alert.taskId)}
-                        >
-                          {alert.taskTitle} · {alert.itemLabel}
-                        </button>
-                      );
-                    }
-                    if (canOpenRepeatable) {
-                      return (
-                        <button
-                          key={alert.id}
-                          type="button"
-                          class="nrc-link-chip"
-                          onClick={() => appStore.openOperationalTask(repTraderId, alert.taskId)}
-                        >
-                          {alert.taskTitle} · {alert.itemLabel}
-                        </button>
-                      );
-                    }
-                    return (
-                      <span key={alert.id} class="nrc-tag">
-                        {alert.taskTitle} · {alert.itemLabel}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {hasPouchRisk && (
-              <div class="nrc-between-raid-group is-pouch-risk" role="alert">
-                <span class="nrc-live-alert-title">
-                  <IconAlert size={14} />
-                  <strong>
-                    {t("alert.questPouchTitle", { count: taskInventory.atRiskCount })}
-                  </strong>
-                </span>
-                <div class="nrc-tag-row">
-                  {taskInventory.raidItems.map((item) => {
-                    const primaryTask = item.linkedTasks[0] ?? null;
-                    return (
-                      <span
-                        key={item.itemId || item.templateId}
-                        class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
-                      >
-                        {item.label} ·{" "}
-                        {formatTaskInventoryActionLabel(
-                          item.recommendedAction,
-                          primaryTask,
-                          t,
-                          true
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs nrc-live-alert-dismiss"
-                  onClick={() => appStore.dismissTaskRaidWarning(taskInventory.riskSignature)}
-                >
-                  <IconClose size={12} />
-                  <span>{t("alert.dismiss")}</span>
-                </button>
-              </div>
-            )}
-
-            {readyCrafts.length > 0 && (
-              <div class="nrc-between-raid-group is-crafts">
-                <span class="nrc-status-badge is-complete is-compact">
-                  {t("hideout.readyToCollect")} ({formatNumber(readyCrafts.length, locale)})
-                </span>
-                <div class="nrc-tag-row">
-                  {readyCrafts.slice(0, 5).map((craft, idx) => (
-                    <button
-                      key={`${craft.recipeId}-${idx}`}
-                      type="button"
-                      class="nrc-link-chip is-craft is-ready"
-                      onClick={() => {
-                        if (typeof craft.areaType === "number") {
-                          appStore.openHideoutStation(craft.areaType);
-                        } else {
-                          appStore.setDashboardTab("hideout");
-                        }
-                      }}
-                    >
-                      {craft.productLabel}
-                      {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 3. Ranked Map Selector Strip */}
+        {/* 1. Single-Row Ranked Map Selector Strip */}
         <div
+          ref={mapStripRef}
           class="nrc-raidprep-map-strip nrc-raidprep-ranked-strip"
           role="group"
           aria-label={t("dashboard.raidPrepMapStripAria")}
@@ -554,16 +249,135 @@ export function DashboardView({
           })}
         </div>
 
-        {/* 4. 2-Column Tactical Workspace: RaidPrepPanel + GlobalPinnedLootPanel */}
+        {/* 2. Scrolling Tactical Workspace: Between-Raid Alerts + RaidPrepPanel + Sticky Pinned Loot Rail */}
         <div
-          class={`nrc-dashboard-body nrc-raidprep-workspace${
-            hasPinnedLoot
-              ? state.pinnedRailCollapsed
-                ? " has-pinned is-rail-collapsed"
-                : " has-pinned"
-              : ""
-          }`}
+          class={`nrc-dashboard-body nrc-raidprep-workspace${showPinnedRail ? " has-pinned" : ""}`}
         >
+          {showBetweenRaidStrip && (
+            <div class="nrc-between-raid-strip">
+              {handInSummary.alerts.length > 0 && (
+                <div class="nrc-between-raid-group is-handin">
+                  <span class="nrc-tag nrc-tag-handin">{t("handIn.readyLabel")}</span>
+                  <div class="nrc-tag-row">
+                    {handInSummary.alerts.slice(0, 4).map((alert) => {
+                      const canOpenStory =
+                        !alert.isRepeatable && taskIndex.taskById.has(alert.taskId);
+                      const repTraderId =
+                        alert.traderId ||
+                        state.repeatableTasks.find((rq) => rq.taskId === alert.taskId)?.traderId ||
+                        "";
+                      const canOpenRepeatable = Boolean(alert.isRepeatable && repTraderId);
+                      if (canOpenStory) {
+                        return (
+                          <button
+                            key={alert.id}
+                            type="button"
+                            class="nrc-link-chip"
+                            onClick={() => appStore.openTaskDrawer(alert.taskId)}
+                          >
+                            {alert.taskTitle} · {alert.itemLabel}
+                          </button>
+                        );
+                      }
+                      if (canOpenRepeatable) {
+                        return (
+                          <button
+                            key={alert.id}
+                            type="button"
+                            class="nrc-link-chip"
+                            onClick={() => appStore.openOperationalTask(repTraderId, alert.taskId)}
+                          >
+                            {alert.taskTitle} · {alert.itemLabel}
+                          </button>
+                        );
+                      }
+                      return (
+                        <span key={alert.id} class="nrc-tag">
+                          {alert.taskTitle} · {alert.itemLabel}
+                        </span>
+                      );
+                    })}
+                    {handInSummary.alerts.length > 4 && (
+                      <span class="nrc-tag nrc-mono">
+                        {t("common.moreCount", { count: handInSummary.alerts.length - 4 })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {hasPouchRisk && (
+                <div class="nrc-between-raid-group is-pouch-risk" role="alert">
+                  <span class="nrc-live-alert-title">
+                    <IconAlert size={14} />
+                    <strong>
+                      {t("alert.questPouchTitle", { count: taskInventory.atRiskCount })}
+                    </strong>
+                  </span>
+                  <div class="nrc-tag-row">
+                    {taskInventory.raidItems.map((item) => {
+                      const primaryTask = item.linkedTasks[0] ?? null;
+                      return (
+                        <span
+                          key={item.itemId || item.templateId}
+                          class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
+                        >
+                          {item.label} ·{" "}
+                          {formatTaskInventoryActionLabel(
+                            item.recommendedAction,
+                            primaryTask,
+                            t,
+                            true
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs nrc-live-alert-dismiss"
+                    onClick={() => appStore.dismissTaskRaidWarning(taskInventory.riskSignature)}
+                  >
+                    <IconClose size={12} />
+                    <span>{t("alert.dismiss")}</span>
+                  </button>
+                </div>
+              )}
+
+              {readyCrafts.length > 0 && (
+                <div class="nrc-between-raid-group is-crafts">
+                  <span class="nrc-status-badge is-complete is-compact">
+                    {t("hideout.readyToCollect")} ({formatNumber(readyCrafts.length, locale)})
+                  </span>
+                  <div class="nrc-tag-row">
+                    {readyCrafts.slice(0, 4).map((craft, idx) => (
+                      <button
+                        key={`${craft.recipeId}-${idx}`}
+                        type="button"
+                        class="nrc-link-chip is-craft is-ready"
+                        onClick={() => {
+                          if (typeof craft.areaType === "number") {
+                            appStore.openHideoutStation(craft.areaType);
+                          } else {
+                            appStore.setDashboardTab("hideout");
+                          }
+                        }}
+                      >
+                        {craft.productLabel}
+                        {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
+                      </button>
+                    ))}
+                    {readyCrafts.length > 4 && (
+                      <span class="nrc-tag nrc-mono">
+                        {t("common.moreCount", { count: readyCrafts.length - 4 })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <RaidPrepPanel
             taskIndex={taskIndex}
             statusMaps={statusMaps}
@@ -574,13 +388,18 @@ export function DashboardView({
             pinnedOnly={state.raidPrepPinnedOnly}
             onPinnedOnlyChange={(v) => appStore.setRaidPrepPinnedOnly(v)}
             hideMapStrip
+            hasPinnedLoot={hasPinnedLoot}
+            pinnedGoalsCount={pinnedGoalsCount}
+            pinnedRailCollapsed={state.pinnedRailCollapsed}
           />
-          <GlobalPinnedLootPanel
-            taskIndex={taskIndex}
-            statusMaps={statusMaps}
-            inventoryStacks={inventoryStacks}
-            hideoutProgress={hideoutProgress}
-          />
+          {showPinnedRail && (
+            <GlobalPinnedLootPanel
+              taskIndex={taskIndex}
+              statusMaps={statusMaps}
+              inventoryStacks={inventoryStacks}
+              hideoutProgress={hideoutProgress}
+            />
+          )}
         </div>
       </div>
     );

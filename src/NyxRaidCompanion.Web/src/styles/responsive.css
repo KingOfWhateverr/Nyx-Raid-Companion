@@ -1,12 +1,5 @@
 /* Responsive Breakpoint Ladder */
 
-/* 1080p at 125% DPI / 1366px Laptops: keep Raid Prep cards spacious alongside Pinned Loot rail */
-@media (max-width: 1480px) {
-  .nrc-raidprep-workspace.has-pinned:not(.is-rail-collapsed) .nrc-raidprep-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* Progressive TopBar telemetry diet so primary nav stays single-row on 1080p @ 125% & 1440px */
 @media (max-width: 1440px) {
   .nrc-brand-text,

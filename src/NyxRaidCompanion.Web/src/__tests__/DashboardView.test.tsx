@@ -152,7 +152,7 @@ describe("DashboardView & dashboard tabs", () => {
       "Story 1"
     );
     expect(customsPill?.classList.contains("is-dimmed")).toBe(true);
-    expect(container.querySelector(".nrc-dossier-strip")?.textContent).toContain("750 XP to Lv 2");
+    expect(container.querySelector(".nrc-dossier-strip")).toBeNull();
 
     // Switching raidPrepMode to Scav mounts ScavRunPanel inside DashboardView
     act(() => appStore.setRaidPrepMode("scav"));
