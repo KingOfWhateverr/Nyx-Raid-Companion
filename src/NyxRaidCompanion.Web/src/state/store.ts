@@ -1242,7 +1242,9 @@ export class AppStore {
     for (const listener of this.listeners) {
       listener();
     }
-    if (raidStarted && this.state.autoFocusRaidMap) this.jumpToActiveRaid();
+    if (raidStarted && this.state.autoFocusRaidMap) {
+      this.jumpToActiveRaid({ preserveInRaidHud: true });
+    }
   }
 
   start(): void {
@@ -1296,7 +1298,20 @@ export class AppStore {
     if (nextRoute.task === null) {
       this.drawerOpenedInApp = false;
     }
-    this.setState({ route: nextRoute });
+    const routeTargetChanged =
+      nextRoute.view !== this.state.route.view ||
+      nextRoute.tab !== this.state.route.tab ||
+      nextRoute.mode !== this.state.route.mode ||
+      nextRoute.storyTab !== this.state.route.storyTab ||
+      nextRoute.chapter !== this.state.route.chapter ||
+      nextRoute.trader !== this.state.route.trader ||
+      nextRoute.map !== this.state.route.map ||
+      nextRoute.focus !== this.state.route.focus;
+    this.setState(
+      routeTargetChanged && this.state.inRaidHudOpen
+        ? { route: nextRoute, inRaidHudOpen: false }
+        : { route: nextRoute }
+    );
   };
 
   private handleVisibilityChange = (): void => {
@@ -2565,7 +2580,10 @@ export class AppStore {
   // Navigation & Actions
   // -------------------------------------------------------------------------
 
-  navigate(patch: Partial<RouteState>, options: { replace?: boolean } = {}): void {
+  navigate(
+    patch: Partial<RouteState>,
+    options: { replace?: boolean; preserveInRaidHud?: boolean } = {}
+  ): void {
     const nextRoute: RouteState = {
       ...this.state.route,
       ...patch,
@@ -2574,7 +2592,10 @@ export class AppStore {
       this.drawerOpenedInApp = false;
     }
     pushRoute(nextRoute, options);
-    this.setState({ route: nextRoute });
+    const shouldExitInRaidHud = !options.preserveInRaidHud && this.state.inRaidHudOpen;
+    this.setState(
+      shouldExitInRaidHud ? { route: nextRoute, inRaidHudOpen: false } : { route: nextRoute }
+    );
   }
 
   setView(view: AppView): void {
@@ -2682,7 +2703,7 @@ export class AppStore {
     if (!this.state.inRaid) return;
     const nextOpen = !this.state.inRaidHudOpen;
     if (nextOpen) {
-      this.jumpToActiveRaid();
+      this.jumpToActiveRaid({ preserveInRaidHud: true });
     }
     this.setState({ inRaidHudOpen: nextOpen });
   }
@@ -2708,11 +2729,11 @@ export class AppStore {
     this.setState({ raidPrepMode: mode });
   }
 
-  jumpToActiveRaid(): void {
+  jumpToActiveRaid(options?: { preserveInRaidHud?: boolean }): void {
     const mapId = normalizeMapBucketId(this.state.inRaidLocation);
     if (!mapId) return;
     this.setRaidPrepMode(this.state.inRaidCharacter === "scav" ? "scav" : "pmc");
-    this.openRaidPrepForMap(mapId);
+    this.openRaidPrepForMap(mapId, { preserveInRaidHud: options?.preserveInRaidHud });
   }
 
   setRaidPrepPinnedOnly(pinnedOnly: boolean): void {
@@ -2733,7 +2754,7 @@ export class AppStore {
 
   openRaidPrepForMap(
     mapId: string,
-    options?: { pinnedOnly?: boolean; includeAvailable?: boolean }
+    options?: { pinnedOnly?: boolean; includeAvailable?: boolean; preserveInRaidHud?: boolean }
   ): void {
     this.drawerOpenedInApp = false;
     const nextRoute: RouteState = {
@@ -2746,6 +2767,9 @@ export class AppStore {
     };
     pushRoute(nextRoute);
     const patch: Partial<AppStoreState> = { route: nextRoute };
+    if (!options?.preserveInRaidHud && this.state.inRaidHudOpen) {
+      patch.inRaidHudOpen = false;
+    }
     if (options?.pinnedOnly !== undefined) {
       patch.raidPrepPinnedOnly = Boolean(options.pinnedOnly);
     }
@@ -2845,9 +2869,9 @@ export class AppStore {
     if (this.state.route.task === taskId) return;
     if (this.state.route.task === null) {
       this.drawerOpenedInApp = true;
-      this.navigate({ task: taskId });
+      this.navigate({ task: taskId }, { preserveInRaidHud: true });
     } else {
-      this.navigate({ task: taskId }, { replace: true });
+      this.navigate({ task: taskId }, { replace: true, preserveInRaidHud: true });
     }
   }
 

@@ -177,6 +177,13 @@
   .nrc-raidprep-workspace > * {
     grid-column: 1 / -1;
   }
+  .nrc-raidprep-workspace.has-pinned > .nrc-global-loot-panel {
+    position: static;
+    max-height: none;
+  }
+  .nrc-raidprep-workspace.has-pinned > .nrc-global-loot-panel .nrc-global-loot-body {
+    overflow-y: visible;
+  }
   .nrc-raidprep-workspace-view {
     overflow-y: auto;
     min-height: 0;
@@ -445,9 +452,14 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  .nrc-tree-legend.is-collapsed {
+    right: auto;
+  }
   .nrc-tree-camera-hud {
+    top: 8px;
     right: 8px;
-    bottom: 52px;
+    bottom: auto;
+    left: auto;
     max-width: calc(100% - 16px);
     flex-wrap: wrap;
   }

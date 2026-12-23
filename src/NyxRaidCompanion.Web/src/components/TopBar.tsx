@@ -157,6 +157,7 @@ export function TopBar({
   const hasCriticalStoryHazard = Boolean(
     state.storyStatus?.activeHazards?.some((h) => h.severity === "Critical")
   );
+  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
 
   return (
     <header class="nrc-topbar">
@@ -174,7 +175,7 @@ export function TopBar({
 
           <nav class="nrc-nav" aria-label={t("topbar.navLabel")}>
             {NAV_ITEMS.map((item) => {
-              const active = route.view === item.view;
+              const active = !isInRaidHudActive && route.view === item.view;
               return (
                 <button
                   key={item.view}
@@ -225,8 +226,8 @@ export function TopBar({
 
           <button
             type="button"
-            class={`nrc-icon-btn nrc-settings-trigger ${route.view === "settings" ? "is-active" : ""}`}
-            aria-current={route.view === "settings" ? "page" : undefined}
+            class={`nrc-icon-btn nrc-settings-trigger ${!isInRaidHudActive && route.view === "settings" ? "is-active" : ""}`}
+            aria-current={!isInRaidHudActive && route.view === "settings" ? "page" : undefined}
             aria-label={t("topbar.navSettings")}
             title={t("topbar.navSettings")}
             onClick={() => appStore.setView("settings")}

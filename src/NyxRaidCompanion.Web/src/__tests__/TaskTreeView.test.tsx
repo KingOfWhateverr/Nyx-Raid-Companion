@@ -2,6 +2,7 @@
 
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App";
 import { TaskDetailDrawer } from "../components/TaskDetailDrawer";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { appStore, useAppStore } from "../state/store";
@@ -434,5 +435,74 @@ describe("TaskTreeView", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(appStore.getState().route.task).toBeNull();
+  });
+
+  it("closes Activity popover on first Escape and docked Task Tree inspector on second Escape without deadlocking", () => {
+    const qDebut = makeTask({
+      taskId: "q-debut",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qDebut]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    vi.spyOn(appStore, "start").mockImplementation(() => {});
+    const originalMatchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+
+    try {
+      const { container } = renderWithStore(
+        <App />,
+        {
+          bootPhase: "ready",
+          meta,
+          taskIndex,
+          statusMaps,
+          route: {
+            ...appStore.getState().route,
+            view: "tree",
+            trader: TEST_TRADER_IDS.PRAPOR,
+            task: "q-debut",
+          },
+        },
+        { reset: true }
+      );
+
+      // Docked inspector is open at desktop width (non-modal)
+      expect(container.querySelector(".nrc-tree-inspector")).not.toBeNull();
+      expect(container.querySelector(".nrc-drawer-backdrop")).toBeNull();
+
+      // Open Activity / Recap popover from TopBar while docked inspector is open
+      const activityBtn = mustQuery<HTMLButtonElement>(container, ".nrc-recap-trigger");
+      act(() => activityBtn.click());
+      expect(container.querySelector(".nrc-recap-popover")).not.toBeNull();
+
+      // First Escape closes Activity popover and keeps docked inspector open
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(container.querySelector(".nrc-recap-popover")).toBeNull();
+      expect(appStore.getState().route.task).toBe("q-debut");
+
+      // Second Escape closes the docked inspector
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(appStore.getState().route.task).toBeNull();
+    } finally {
+      if (originalMatchMedia) {
+        window.matchMedia = originalMatchMedia;
+      }
+      vi.restoreAllMocks();
+    }
   });
 });

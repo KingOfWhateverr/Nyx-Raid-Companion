@@ -158,7 +158,7 @@ export function App(): JSX.Element {
         shortcutsOpen={shortcutsOpen}
         recapOpen={recapOpen}
         onRecapOpenChange={setRecapOpen}
-        suppressRecapEscape={searchOpen || shortcutsOpen || hasOpenDrawer}
+        suppressRecapEscape={searchOpen || shortcutsOpen || hasModalDrawer}
       />
       {waitingForPmcProfile && (
         <div class="nrc-onboarding-banner" role="status">

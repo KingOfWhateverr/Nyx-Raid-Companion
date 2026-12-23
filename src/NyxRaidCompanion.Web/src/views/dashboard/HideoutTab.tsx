@@ -538,7 +538,9 @@ export function HideoutTab({
                   aria-expanded={activeCraftsExpanded}
                   onClick={() => setActiveCraftsExpanded((v) => !v)}
                 >
-                  {activeCraftsExpanded ? "Hide ▾" : `Show (${activeCrafts.length}) ▸`}
+                  {activeCraftsExpanded
+                    ? `${translateWithFallback(t, "story.collapseStep", "Hide")} ▾`
+                    : `${translateWithFallback(t, "story.expandStep", "Show")} (${activeCrafts.length}) ▸`}
                 </button>
               </div>
             )}

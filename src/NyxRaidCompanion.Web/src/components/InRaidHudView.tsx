@@ -129,16 +129,16 @@ export function InRaidHudView({
   ]);
 
   const taskInventory = useMemo(() => {
-    if (!state.loadout) return null;
+    if (isScavRaid || !state.loadout) return null;
     return analyzeTaskInventory(state.loadout, taskIndex, statusMaps, state.repeatableTasks);
-  }, [state.loadout, taskIndex, statusMaps, state.repeatableTasks]);
+  }, [isScavRaid, state.loadout, taskIndex, statusMaps, state.repeatableTasks]);
 
   const mapStory = useMemo(() => {
-    if (!normalizedMapId || !state.storyIndex || !state.storyStatus) {
+    if (isScavRaid || !normalizedMapId || !state.storyIndex || !state.storyStatus) {
       return { steps: [], hazards: [] };
     }
     return extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedMapId);
-  }, [normalizedMapId, state.storyIndex, state.storyStatus]);
+  }, [isScavRaid, normalizedMapId, state.storyIndex, state.storyStatus]);
 
   const lootWatchlist = useMemo(() => {
     const byKey = new Map<string, LootWatchItem>();
@@ -160,21 +160,22 @@ export function InRaidHudView({
       });
       for (const group of alloc.itemGroups) {
         if (group.shortageTotal <= 0) continue;
-        const firNeeded = group.commitments.some(
+        const firTaskNeeded = group.commitments.some(
           (c) => c.shortage > 0 && c.foundInRaid && (c.source === "task" || c.source === "story")
         );
         const hideoutShortage = group.commitments.some(
           (c) => c.shortage > 0 && c.source === "hideout"
         );
-        if (!firNeeded && !hideoutShortage) continue;
+        if (!firTaskNeeded && !hideoutShortage) continue;
+        const hasFirCommitment = group.commitments.some((c) => c.shortage > 0 && c.foundInRaid);
         const tplLower = (group.targetItemTpls[0] ?? "").trim().toLowerCase();
         byKey.set(`alloc:${group.key}`, {
           key: `alloc:${group.key}`,
           label: group.title,
           need: group.shortageTotal,
           have: group.inStashTotal,
-          fir: firNeeded,
-          sourceTag: firNeeded
+          fir: hasFirCommitment,
+          sourceTag: firTaskNeeded
             ? t("dashboard.sourceQuestsShort")
             : t("dashboard.sourceHideoutShort"),
           iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
@@ -431,10 +432,9 @@ export function InRaidHudView({
                           <button
                             type="button"
                             class="nrc-link-chip"
-                            onClick={() => {
-                              appStore.setInRaidHudOpen(false);
-                              appStore.openStoryChapter(storyItem.chapterId, "chapters");
-                            }}
+                            onClick={() =>
+                              appStore.openStoryChapter(storyItem.chapterId, "chapters")
+                            }
                           >
                             {storyItem.chapterName}
                           </button>

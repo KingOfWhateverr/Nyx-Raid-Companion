@@ -3,6 +3,7 @@
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InRaidHudView } from "../components/InRaidHudView";
+import { TopBar } from "../components/TopBar";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { appStore } from "../state/store";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
@@ -10,6 +11,7 @@ import {
   makeHandoverObjective,
   makeHideoutArea,
   makeHideoutSnapshot,
+  makeLiveLoadout,
   makeObjective,
   makeStoryFixture,
   makeStoryStep,
@@ -300,11 +302,12 @@ describe("InRaidHudView", () => {
           current: 0,
           required: 2,
           isMet: false,
-          requiresFoundInRaid: false,
+          requiresFoundInRaid: true,
         },
       ],
     };
     const hideout = makeHideoutSnapshot({
+      hideoutFirPolicy: "AlwaysFir",
       areas: [
         makeHideoutArea({
           type: 10,
@@ -314,6 +317,54 @@ describe("InRaidHudView", () => {
           nextStage: workbenchStage1,
           upcomingStages: [workbenchStage1],
         }),
+      ],
+    });
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Tour",
+            noteCount: 0,
+            failPointCount: 1,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-interchange-1",
+                chapterId: "tour",
+                map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                title: "PMC Story Step",
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        activeHazards: [
+          {
+            hazardId: "haz-pmc-only",
+            severity: "Critical",
+            category: "TapeOrder",
+            chapterId: "tour",
+            chapterName: "Tour",
+            stepId: "step-interchange-1",
+            mapId: "interchange",
+            relatedSideTaskId: null,
+            title: "PMC-only story hazard",
+            message: "Should not leak into Scav HUD.",
+          },
+        ],
+      },
+    });
+    const pmcLoadoutWithTaskItem = makeLiveLoadout({
+      taskRaidItems: [
+        {
+          itemId: "raid-item-1",
+          templateId: "590a358486f77429692b2790",
+          label: "Bronze Pocket Watch",
+        },
       ],
     });
 
@@ -329,6 +380,9 @@ describe("InRaidHudView", () => {
         taskIndex,
         statusMaps,
         hideoutProgress: hideout,
+        storyIndex,
+        storyStatus,
+        loadout: pmcLoadoutWithTaskItem,
         inRaid: true,
         inRaidHudOpen: true,
         inRaidLocation: "interchange",
@@ -343,7 +397,97 @@ describe("InRaidHudView", () => {
     expect(container.textContent).toContain("Bolts");
     expect(container.textContent).toContain("Scav Camp");
     expect(container.textContent).toContain("Emercom Checkpoint");
-    // Scav mode omits PMC local scratch objective checklist
+    // Scav mode omits PMC local scratch objective checklist, PMC pouch risk, and PMC Story hazards
     expect(container.querySelector(".nrc-inraid-objectives-stack")).toBeNull();
+    expect(container.querySelector(".nrc-inraid-hazards-card")).toBeNull();
+    expect(container.textContent).not.toContain("Bronze Pocket Watch");
+    expect(container.textContent).not.toContain("PMC-only story hazard");
+    // Hideout shortage that requires FIR still renders its FIR badge in Scav mode
+    const boltsRow = Array.from(container.querySelectorAll(".nrc-inraid-loot-row")).find((el) =>
+      el.textContent?.includes("Bolts")
+    );
+    expect(boltsRow).toBeDefined();
+    expect(boltsRow?.querySelector(".nrc-fir-badge")).not.toBeNull();
+  });
+
+  it("exits In-Raid HUD on explicit view/route navigation while preserving it for task drawer and raid auto-focus, and suppresses TopBar active tabs", () => {
+    const qDebut = makeTask({
+      taskId: "q-debut",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qDebut]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container, rerender } = renderWithStore(
+      <TopBar state={appStore.getState()} onOpenSearch={() => {}} />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: true,
+        inRaidHudOpen: true,
+        inRaidLocation: "bigmap",
+        inRaidCharacter: "pmc",
+        route: { ...appStore.getState().route, view: "raid-prep" },
+      },
+      { reset: true }
+    );
+    rerender(<TopBar state={appStore.getState()} onOpenSearch={() => {}} />);
+
+    // While HUD is open, primary nav tabs and Settings button suppress .is-active / aria-current
+    expect(container.querySelector(".nrc-nav-tab.is-active")).toBeNull();
+    expect(container.querySelector('.nrc-nav-tab[aria-current="page"]')).toBeNull();
+    expect(container.querySelector(".nrc-settings-trigger.is-active")).toBeNull();
+    expect(container.querySelector(".nrc-in-raid-badge.is-active")).not.toBeNull();
+
+    // Opening Task Detail Drawer from HUD keeps inRaidHudOpen true
+    act(() => appStore.openTaskDrawer("q-debut"));
+    expect(appStore.getState().route.task).toBe("q-debut");
+    expect(appStore.getState().inRaidHudOpen).toBe(true);
+
+    // Jumping to Tree from the drawer exits HUD
+    act(() => appStore.showTaskInTraderTree("q-debut"));
+    expect(appStore.getState().route.view).toBe("tree");
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+
+    // Re-open HUD, then click TopBar primary nav tab -> exits HUD cleanly
+    act(() => appStore.setInRaidHudOpen(true));
+    expect(appStore.getState().inRaidHudOpen).toBe(true);
+    rerender(<TopBar state={appStore.getState()} onOpenSearch={() => {}} />);
+    act(() => findButtonByText(container, "Tasks").click());
+    expect(appStore.getState().route.view).toBe("tasks");
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+
+    // Re-open HUD, then openItemInStash / openRaidPrepForMap / setView("settings") each exit HUD
+    act(() => appStore.setInRaidHudOpen(true));
+    act(() => appStore.openItemInStash(TEST_ITEM_TPLS.SALEWA));
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+
+    act(() => appStore.setInRaidHudOpen(true));
+    act(() => appStore.openRaidPrepForMap("bigmap"));
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+
+    act(() => appStore.setInRaidHudOpen(true));
+    act(() => appStore.setView("settings"));
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+
+    // Starting a new raid with autoInRaidHud + autoFocusRaidMap keeps HUD open while focusing map
+    appStore.applyTestState({
+      inRaid: false,
+      inRaidHudOpen: false,
+      autoInRaidHud: true,
+      autoFocusRaidMap: true,
+    });
+    act(() => {
+      appStore.applyTestState({
+        inRaid: true,
+        inRaidLocation: "bigmap",
+        inRaidCharacter: "pmc",
+      });
+    });
+    expect(appStore.getState().inRaidHudOpen).toBe(true);
+    expect(appStore.getState().route.view).toBe("raid-prep");
+    expect(appStore.getState().route.map).toBe("bigmap");
   });
 });
