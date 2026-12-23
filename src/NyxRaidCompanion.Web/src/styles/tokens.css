@@ -2,56 +2,56 @@
   color-scheme: dark;
 
   /* Matte gunmetal charcoal elevation ramp */
-  --nrc-bg-canvas: #0e1012;
-  --nrc-bg-base: #131618;
-  --nrc-bg-surface: #181c1f;
-  --nrc-bg-elevated: #202529;
-  --nrc-bg-hover: #272d32;
+  --nrc-bg-canvas: #0b0d10;
+  --nrc-bg-base: #121519;
+  --nrc-bg-surface: #1a1f24;
+  --nrc-bg-elevated: #232a31;
+  --nrc-bg-hover: #2b333c;
 
-  /* Whisper-quiet structural hairlines */
-  --nrc-border-subtle: rgba(235, 228, 212, 0.075);
-  --nrc-border-default: rgba(235, 228, 212, 0.14);
-  --nrc-border-strong: rgba(235, 228, 212, 0.26);
+  /* Crisp structural hairlines */
+  --nrc-border-subtle: rgba(235, 228, 212, 0.1);
+  --nrc-border-default: rgba(235, 228, 212, 0.18);
+  --nrc-border-strong: rgba(235, 228, 212, 0.3);
   --nrc-border-focus: var(--nrc-gold);
-  --nrc-scrim: rgb(8 10 12 / 76%);
+  --nrc-scrim: rgb(8 10 12 / 78%);
   --nrc-shadow: #000000;
 
   /* Typography & warm parchment hierarchy */
   --nrc-font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
   --nrc-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --nrc-text-heading: #f0ebe0;
-  --nrc-text-primary: #e4e0d6;
-  --nrc-text-secondary: #aba69b;
-  --nrc-text-muted: #7c786f;
-  --nrc-text-muted-raised: #979287;
+  --nrc-text-heading: #f5f0e5;
+  --nrc-text-primary: #ece7dc;
+  --nrc-text-secondary: #bbb5a8;
+  --nrc-text-muted: #8f8a7f;
+  --nrc-text-muted-raised: #aba599;
   --nrc-muted-foreground: var(--nrc-text-muted);
 
   /* Tarkov brass primary accent */
-  --nrc-gold: #c8ae74;
-  --nrc-gold-bright: #e0cb99;
-  --nrc-gold-dim: rgba(200, 174, 116, 0.13);
-  --nrc-gold-border: rgba(200, 174, 116, 0.36);
+  --nrc-gold: #d2b678;
+  --nrc-gold-bright: #e8d39f;
+  --nrc-gold-dim: rgba(210, 182, 120, 0.15);
+  --nrc-gold-border: rgba(210, 182, 120, 0.4);
 
   /* Restrained semantic status tokens */
-  --nrc-status-complete-fg: #7fa36b;
-  --nrc-status-complete-bg: rgba(127, 163, 107, 0.13);
-  --nrc-status-complete-border: rgba(127, 163, 107, 0.34);
-  --nrc-status-active-fg: #d69b3a;
-  --nrc-status-active-bg: rgba(214, 155, 58, 0.13);
-  --nrc-status-active-border: rgba(214, 155, 58, 0.36);
-  --nrc-status-available-fg: #8ca5bc;
-  --nrc-status-available-bg: rgba(140, 165, 188, 0.12);
-  --nrc-status-available-border: rgba(140, 165, 188, 0.3);
-  --nrc-status-failed-accent: #c45547;
+  --nrc-status-complete-fg: #8ec07c;
+  --nrc-status-complete-bg: rgba(142, 192, 124, 0.14);
+  --nrc-status-complete-border: rgba(142, 192, 124, 0.38);
+  --nrc-status-active-fg: #e8aa42;
+  --nrc-status-active-bg: rgba(232, 170, 66, 0.15);
+  --nrc-status-active-border: rgba(232, 170, 66, 0.42);
+  --nrc-status-available-fg: #99bce0;
+  --nrc-status-available-bg: rgba(153, 188, 224, 0.14);
+  --nrc-status-available-border: rgba(153, 188, 224, 0.36);
+  --nrc-status-failed-accent: #d45d4e;
   /* Lift rust foreground for readable contrast on tinted failure surfaces. */
-  --nrc-status-failed-fg: #e28d82;
-  --nrc-status-failed-bg: rgba(196, 85, 71, 0.13);
-  --nrc-status-failed-border: rgba(196, 85, 71, 0.38);
+  --nrc-status-failed-fg: #ef9286;
+  --nrc-status-failed-bg: rgba(212, 93, 78, 0.15);
+  --nrc-status-failed-border: rgba(212, 93, 78, 0.42);
   --nrc-status-locked-fg: var(--nrc-text-secondary);
-  --nrc-status-locked-bg: rgba(235, 228, 212, 0.06);
-  --nrc-status-locked-border: rgba(235, 228, 212, 0.16);
-  --nrc-tree-edge: #5d666e;
+  --nrc-status-locked-bg: rgba(235, 228, 212, 0.07);
+  --nrc-status-locked-border: rgba(235, 228, 212, 0.18);
+  --nrc-tree-edge: #6f7a85;
 
   --nrc-radius-xs: 2px;
   --nrc-radius-sm: 4px;
@@ -63,49 +63,49 @@
   color-scheme: light;
 
   /* "Field Paper" warm drafting-paper elevation ramp */
-  --nrc-bg-canvas: #ece8df;
-  --nrc-bg-base: #f2efe8;
-  --nrc-bg-surface: #faf8f3;
-  --nrc-bg-elevated: #e5e0d4;
-  --nrc-bg-hover: #dcd6c7;
+  --nrc-bg-canvas: #e5dfd3;
+  --nrc-bg-base: #ede8dd;
+  --nrc-bg-surface: #fbf9f4;
+  --nrc-bg-elevated: #dfd9cb;
+  --nrc-bg-hover: #d4cdbd;
 
   /* Warm ink hairlines */
-  --nrc-border-subtle: rgba(32, 28, 22, 0.1);
-  --nrc-border-default: rgba(32, 28, 22, 0.18);
-  --nrc-border-strong: rgba(32, 28, 22, 0.32);
-  --nrc-scrim: rgb(24 22 19 / 46%);
-  --nrc-shadow: rgb(32 28 22 / 24%);
+  --nrc-border-subtle: rgba(32, 28, 22, 0.14);
+  --nrc-border-default: rgba(32, 28, 22, 0.24);
+  --nrc-border-strong: rgba(32, 28, 22, 0.38);
+  --nrc-scrim: rgb(24 22 19 / 48%);
+  --nrc-shadow: rgb(32 28 22 / 26%);
 
   /* Espresso ink typography */
-  --nrc-text-heading: #181613;
-  --nrc-text-primary: #26231e;
-  --nrc-text-secondary: #555046;
-  --nrc-text-muted: #716b5f;
-  --nrc-text-muted-raised: #5d574c;
+  --nrc-text-heading: #14120f;
+  --nrc-text-primary: #201d18;
+  --nrc-text-secondary: #433e35;
+  --nrc-text-muted: #5c564b;
+  --nrc-text-muted-raised: #4a453b;
   --nrc-muted-foreground: var(--nrc-text-muted);
 
   /* Aged bronze accent */
-  --nrc-gold: #8a6320;
-  --nrc-gold-bright: #6d4c14;
-  --nrc-gold-dim: rgba(138, 99, 32, 0.12);
-  --nrc-gold-border: rgba(138, 99, 32, 0.35);
+  --nrc-gold: #7f5919;
+  --nrc-gold-bright: #5f410f;
+  --nrc-gold-dim: rgba(127, 89, 25, 0.14);
+  --nrc-gold-border: rgba(127, 89, 25, 0.4);
 
   /* High-contrast light semantic badges */
-  --nrc-status-complete-fg: #3f6a2e;
-  --nrc-status-complete-bg: rgba(63, 106, 46, 0.12);
-  --nrc-status-complete-border: rgba(63, 106, 46, 0.34);
-  --nrc-status-active-fg: #9a6510;
-  --nrc-status-active-bg: rgba(154, 101, 16, 0.12);
-  --nrc-status-active-border: rgba(154, 101, 16, 0.35);
-  --nrc-status-available-fg: #345c7d;
-  --nrc-status-available-bg: rgba(52, 92, 125, 0.11);
-  --nrc-status-available-border: rgba(52, 92, 125, 0.32);
-  --nrc-status-failed-accent: #b64033;
-  --nrc-status-failed-fg: #a6372b;
-  --nrc-status-failed-bg: rgba(166, 55, 43, 0.11);
-  --nrc-status-failed-border: rgba(166, 55, 43, 0.34);
+  --nrc-status-complete-fg: #345c25;
+  --nrc-status-complete-bg: rgba(52, 92, 37, 0.14);
+  --nrc-status-complete-border: rgba(52, 92, 37, 0.4);
+  --nrc-status-active-fg: #8c590a;
+  --nrc-status-active-bg: rgba(140, 89, 10, 0.14);
+  --nrc-status-active-border: rgba(140, 89, 10, 0.42);
+  --nrc-status-available-fg: #2b506e;
+  --nrc-status-available-bg: rgba(43, 80, 110, 0.13);
+  --nrc-status-available-border: rgba(43, 80, 110, 0.38);
+  --nrc-status-failed-accent: #ae372b;
+  --nrc-status-failed-fg: #992e23;
+  --nrc-status-failed-bg: rgba(153, 46, 35, 0.13);
+  --nrc-status-failed-border: rgba(153, 46, 35, 0.4);
   --nrc-status-locked-fg: var(--nrc-text-secondary);
-  --nrc-status-locked-bg: rgba(32, 28, 22, 0.06);
-  --nrc-status-locked-border: rgba(32, 28, 22, 0.18);
-  --nrc-tree-edge: #7c7568;
+  --nrc-status-locked-bg: rgba(32, 28, 22, 0.08);
+  --nrc-status-locked-border: rgba(32, 28, 22, 0.24);
+  --nrc-tree-edge: #6b6457;
 }

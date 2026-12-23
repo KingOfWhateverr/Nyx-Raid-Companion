@@ -881,7 +881,7 @@ describe("DashboardView & dashboard tabs", () => {
     const { container } = mountComponent(<Harness />);
 
     // EFT 1.0 requirement kinds localized
-    for (const label of ["Prestige Level", "Carry Item", "World State", "Game Edition"]) {
+    for (const label of ["Prestige Level", "Carry Item", "Story", "Game Edition"]) {
       expect(container.textContent).toContain(label);
     }
 

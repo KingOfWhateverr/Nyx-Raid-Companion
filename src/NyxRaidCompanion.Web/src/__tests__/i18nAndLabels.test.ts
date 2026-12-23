@@ -712,7 +712,7 @@ describe("i18n & canonical labeling", () => {
     expect(formatObjectiveTypeLabel("HasItem", "en")).toBe("Carry Item");
     expect(formatObjectiveTypeLabel("SearchAndDestroy", "en")).toBe("Search & Destroy");
     expect(formatObjectiveTypeLabel("PrestigeLevel", "en")).toBe("Prestige Level");
-    expect(formatObjectiveTypeLabel("GlobalVariableValue", "en")).toBe("World State");
+    expect(formatObjectiveTypeLabel("GlobalVariableValue", "en")).toBe("Story");
     expect(formatRewardTypeLabel("LocationUnlock", "en")).toBe("Location Unlock");
     expect(formatRewardTypeLabel("TraderDialogueUnlock", "en")).toBe("Dialogue Unlock");
   });

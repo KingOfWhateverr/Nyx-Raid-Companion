@@ -160,7 +160,7 @@ export function StoryEvidenceTab({
             {tr(
               t,
               "story.evidenceProgressiveHint",
-              "Evidence items appear here automatically once you progress past Tour or find your first piece of evidence. Switch to Full Ending Planner to preview ahead."
+              "Evidence items appear here once you progress past Tour or find your first piece of evidence. Switch to All Spoilers to preview ahead."
             )}
           </p>
           <button

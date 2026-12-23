@@ -331,6 +331,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     },
   ];
 
+  const hasEventTasksInCatalog = Boolean(
+    state.taskIndex?.allTasks.some((q) =>
+      Boolean(q.event && (q.event.isOfferGate || q.event.categories.length > 0))
+    )
+  );
+  const visibleEventControls = eventControls.filter(
+    (ctrl) => hasEventTasksInCatalog || ctrl.mode !== "auto" || ctrl.sptActive === true
+  );
+
   const buildStateRaw = rebuild?.state ?? "Ready";
   const buildStateLabel = (() => {
     if (buildStateRaw === "NotStarted") return t("settings.stateNotStarted");
@@ -422,14 +431,6 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           <label class="nrc-checkbox-row">
             <input
               type="checkbox"
-              checked={state.showInternalIds}
-              onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
-            />
-            <span>{t("settings.showInternalIds")}</span>
-          </label>
-          <label class="nrc-checkbox-row">
-            <input
-              type="checkbox"
               checked={state.autoFocusRaidMap}
               onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
             />
@@ -459,7 +460,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         <section class="nrc-settings-card">
           <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
           <div class="nrc-visibility-stack">
-            {eventControls.map((ctrl) => (
+            {visibleEventControls.map((ctrl) => (
               <div key={ctrl.modeKey} class="nrc-visibility-row">
                 <div class="nrc-visibility-info">
                   <label class="nrc-label" for={`nrc-vis-${ctrl.modeKey}`}>
@@ -650,6 +651,14 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             {t("settings.advancedDiagnosticsTitle")}
           </summary>
           <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
+            <label class="nrc-checkbox-row">
+              <input
+                type="checkbox"
+                checked={state.showInternalIds}
+                onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
+              />
+              <span>{t("settings.showInternalIds")}</span>
+            </label>
             <div class="nrc-settings-kv">
               <div>
                 <span class="nrc-text-muted">{t("settings.activeLocale")}</span>

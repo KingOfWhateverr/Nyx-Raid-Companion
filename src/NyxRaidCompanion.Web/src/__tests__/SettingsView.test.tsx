@@ -462,10 +462,12 @@ describe("SettingsView", () => {
       expect(container.textContent).toContain("Diagnostics copied to clipboard.");
 
       // 3. Task Visibility save failure shows error alert banner
-      const christmasSelect = mustQuery<HTMLSelectElement>(container, "#nrc-vis-christmasMode");
+      const arenaCheckbox = Array.from(container.querySelectorAll("label.nrc-checkbox-row"))
+        .find((lbl) => lbl.textContent?.includes("Show Arena Tasks"))
+        ?.querySelector<HTMLInputElement>("input");
+      expect(arenaCheckbox).toBeDefined();
       await act(async () => {
-        christmasSelect.value = "show";
-        christmasSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        arenaCheckbox?.click();
         await flushMicrotasks();
       });
       const visAlert = mustQuery(container, '.nrc-backup-feedback.is-error[role="alert"]');
@@ -578,5 +580,55 @@ describe("SettingsView", () => {
     act(() => chk?.click());
     expect(appStore.getState().autoInRaidHud).toBe(true);
     expect(chk?.checked).toBe(true);
+  });
+
+  it("defaults autoFocusRaidMap and autoInRaidHud to true and honors explicit false in localStorage", () => {
+    window.localStorage.clear();
+    appStore.resetForTest();
+    expect(appStore.getState().autoFocusRaidMap).toBe(true);
+    expect(appStore.getState().autoInRaidHud).toBe(true);
+
+    appStore.setAutoFocusRaidMap(false);
+    appStore.setAutoInRaidHud(false);
+    appStore.resetForTest();
+    expect(appStore.getState().autoFocusRaidMap).toBe(false);
+    expect(appStore.getState().autoInRaidHud).toBe(false);
+  });
+
+  it("places Show internal IDs inside Advanced & Diagnostics and hides empty seasonal event controls while keeping Arena visible", () => {
+    appStore.resetForTest();
+    const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
+
+    const advancedCard = mustQuery(container, "details.nrc-settings-advanced");
+    expect(advancedCard.textContent).toContain("Show internal IDs");
+
+    const appearanceCard = mustQuery(container, "section.nrc-settings-card");
+    expect(appearanceCard.textContent).not.toContain("Show internal IDs");
+
+    // With 0 event tasks and default auto modes, seasonal dropdowns stay hidden while Arena stays visible
+    expect(container.querySelector("#nrc-vis-christmasMode")).toBeNull();
+    expect(container.querySelector("#nrc-vis-halloweenMode")).toBeNull();
+    expect(container.textContent).toContain("Show Arena Tasks");
+
+    // If an explicit override or active SPT event exists, that seasonal control renders
+    appStore.resetForTest({
+      taskVisibility: {
+        christmasMode: "show",
+        halloweenMode: "auto",
+        mortarStrikesMode: "auto",
+        otherEventsMode: "auto",
+        showArenaTasks: true,
+        sptState: {
+          automaticDetectionEnabled: true,
+          christmasActive: false,
+          halloweenActive: true,
+          showNonSeasonalEventTasks: false,
+        },
+      },
+    });
+    const withOverrides = mountComponent(<SettingsView state={appStore.getState()} />);
+    expect(withOverrides.container.querySelector("#nrc-vis-christmasMode")).not.toBeNull();
+    expect(withOverrides.container.querySelector("#nrc-vis-halloweenMode")).not.toBeNull();
+    expect(withOverrides.container.querySelector("#nrc-vis-mortarStrikesMode")).toBeNull();
   });
 });
