@@ -888,7 +888,8 @@ const ge: TranslationDictionary = {
   "settings.backupTitle": "Sicherung & Pin-Verwaltung",
   "settings.backupDesc":
     "Exportiere oder stelle Profil-Pins, persönliche Aufgabennotizen, Zuweisungseinstellungen und Aufgabensichtbarkeit als portables JSON wieder her.",
-  "settings.pinCounts": "{quests} Aufgaben · {hideout} Versteck · {crafts} Herstellungen",
+  "settings.pinCounts":
+    "{quests} Aufgaben · {hideout} Versteck · {crafts} Herstellungen · {items} Gegenstände",
   "settings.exportBackup": "Sicherung exportieren (.json)",
   "settings.importBackup": "Sicherung importieren (.json)",
   "settings.clearAllPins": "Alle Profil-Pins löschen",

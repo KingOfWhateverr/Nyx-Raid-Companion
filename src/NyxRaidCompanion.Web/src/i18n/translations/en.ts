@@ -880,7 +880,7 @@ const en = {
   "settings.backupTitle": "Backup & Pin Management",
   "settings.backupDesc":
     "Export or restore your profile pins, personal task notes, allocation preferences, and task visibility settings as portable JSON.",
-  "settings.pinCounts": "{quests} Tasks · {hideout} Hideout · {crafts} Crafts",
+  "settings.pinCounts": "{quests} Tasks · {hideout} Hideout · {crafts} Crafts · {items} Items",
   "settings.exportBackup": "Export Backup (.json)",
   "settings.importBackup": "Import Backup (.json)",
   "settings.clearAllPins": "Clear All Profile Pins",

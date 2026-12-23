@@ -19,6 +19,7 @@ public sealed class TaskNotesStore
     internal const int MaxNotesPerProfile = 500;
     internal const int MaxNoteLength = 1000;
     internal const int MaxProfiles = 64;
+    private const int RetryBackoffMs = 5_000;
     private const string FileName = "notes.json";
 
     private static readonly IReadOnlyDictionary<string, string> s_emptyNotes =
@@ -29,6 +30,8 @@ public sealed class TaskNotesStore
     private readonly string? _customFilePath;
     private readonly Dictionary<string, string> _revisionCache = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Func<long> _tickCountProvider;
+    private long _retryAfter;
     private bool _loaded;
     private JsonStoreLoadStatus _lastLoadStatus = JsonStoreLoadStatus.Missing;
     private TaskNotesDocumentDto _document = new();
@@ -38,9 +41,10 @@ public sealed class TaskNotesStore
     {
     }
 
-    internal TaskNotesStore(string? filePath, ISptLogger<NyxRaidCompanionMod>? logger = null)
+    internal TaskNotesStore(string? filePath, ISptLogger<NyxRaidCompanionMod>? logger = null, Func<long>? tickCountProvider = null)
     {
         _logger = logger;
+        _tickCountProvider = tickCountProvider ?? (static () => Environment.TickCount64);
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
@@ -210,6 +214,7 @@ public sealed class TaskNotesStore
 
         JsonFileBackedStore.Save(ResolvePath(), nextDocument, Sanitize);
         _document = nextDocument;
+        _retryAfter = 0;
         _loaded = true;
         _lastLoadStatus = JsonStoreLoadStatus.Loaded;
         _revisionCache.Clear();
@@ -217,7 +222,7 @@ public sealed class TaskNotesStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded && !forWrite)
+        if (!forWrite && (_loaded || _tickCountProvider() < _retryAfter))
         {
             return;
         }
@@ -225,6 +230,7 @@ public sealed class TaskNotesStore
         var path = ResolvePath();
         var result = JsonFileBackedStore.Load<TaskNotesDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
         _lastLoadStatus = result.Status;
+        _retryAfter = result.CanCache ? 0 : _tickCountProvider() + RetryBackoffMs;
         _loaded = result.CanCache;
         if (forWrite)
         {

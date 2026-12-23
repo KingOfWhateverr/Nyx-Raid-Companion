@@ -22,6 +22,11 @@ internal static class RaidBoardStoryEndpoints
         context.Response.Headers.CacheControl = "no-store";
         try
         {
+            if (await RaidBoardIndexEndpoints.TryWriteColdBuildResponseAsync(context))
+            {
+                return;
+            }
+
             await context.Response.WriteAsJsonAsync(response());
         }
         catch (Exception ex)

@@ -47,6 +47,18 @@ internal static class RaidBoardIndexEndpoints
         }
     }
 
+    internal static async Task<bool> TryWriteColdBuildResponseAsync(HttpContext context)
+    {
+        var provider = context.RequestServices.GetService<TaskIndexProvider>();
+        if (provider is not { IsIndexBuildInProgress: true, HasCachedIndex: false })
+        {
+            return false;
+        }
+
+        await WriteIndexUnavailableOrFailedAsync(context, provider, isBuildFailure: false);
+        return true;
+    }
+
     internal static Task WriteIndexUnavailableOrFailedAsync(
         HttpContext context,
         TaskIndexProvider provider,

@@ -882,7 +882,7 @@ const sk: TranslationDictionary = {
   "settings.backupTitle": "Záloha a správa pripnutí",
   "settings.backupDesc":
     "Exportujte alebo obnovte pripnutia profilu, osobné poznámky k úlohám, predvoľby rozdelenia a nastavenia viditeľnosti úloh ako prenosný JSON.",
-  "settings.pinCounts": "{quests} Úlohy · {hideout} Úkryt · {crafts} Výroba",
+  "settings.pinCounts": "{quests} Úlohy · {hideout} Úkryt · {crafts} Výroba · {items} Predmety",
   "settings.exportBackup": "Exportovať zálohu (.json)",
   "settings.importBackup": "Importovať zálohu (.json)",
   "settings.clearAllPins": "Vymazať všetky pripnutia profilu",

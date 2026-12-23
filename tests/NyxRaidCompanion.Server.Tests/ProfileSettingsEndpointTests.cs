@@ -19,6 +19,22 @@ public sealed class ProfileSettingsEndpointTests
     private const string UnknownProfileId = "999999999999999999999999";
 
     [Fact]
+    public async Task PinsPostReturnsServiceUnavailableOnAccessDenied()
+    {
+        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+        await using var services = new ServiceCollection()
+            .AddSingleton<PinnedTasksStore>(_ => throw new UnauthorizedAccessException("Access denied"))
+            .BuildServiceProvider();
+        var context = CreateJsonPostContext(services, """{"pinnedTaskIds":["q1"]}""");
+
+        await RaidBoardSettingsEndpoints.HandlePinsPostAsync(context, logger);
+
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
+        using var doc = ReadResponseJson(context);
+        Assert.Equal("settings_store_unavailable", doc.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task SettingsEndpointsReturn503WhenStoresUnavailableValidateProfileIdTypes400AndUnknownProfiles404AndBound64Profiles()
     {
         var tempDir = Directory.CreateTempSubdirectory("nrc-settings-");

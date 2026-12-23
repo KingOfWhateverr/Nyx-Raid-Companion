@@ -883,7 +883,7 @@ const tu: TranslationDictionary = {
   "settings.backupTitle": "Yedekleme ve Sabitleme Yönetimi",
   "settings.backupDesc":
     "Profil sabitlemelerinizi, kişisel görev notlarınızı, dağıtım tercihlerinizi ve görev görünürlüğü ayarlarınızı taşınabilir JSON olarak dışa aktarın veya geri yükleyin.",
-  "settings.pinCounts": "{quests} Görev · {hideout} Sığınak · {crafts} Üretim",
+  "settings.pinCounts": "{quests} Görev · {hideout} Sığınak · {crafts} Üretim · {items} Eşya",
   "settings.exportBackup": "Yedeği Dışa Aktar (.json)",
   "settings.importBackup": "Yedeği İçe Aktar (.json)",
   "settings.clearAllPins": "Tüm Profil Sabitlemelerini Temizle",

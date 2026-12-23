@@ -123,7 +123,7 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked, includeLegacyKeys));
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -229,7 +229,7 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied, kicked });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -293,7 +293,7 @@ internal static class RaidBoardSettingsEndpoints
                 }
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -332,7 +332,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins GET", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -452,7 +452,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized = true,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -488,7 +488,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes GET", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -627,7 +627,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized = true,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);

@@ -885,7 +885,8 @@ const ro: TranslationDictionary = {
   "settings.backupTitle": "Backup și gestionare fixări",
   "settings.backupDesc":
     "Exportă sau restaurează fixările profilului, notele personale pentru sarcini, preferințele de alocare și vizibilitatea sarcinilor ca JSON portabil.",
-  "settings.pinCounts": "{quests} Sarcini · {hideout} Ascunzătoare · {crafts} Producții",
+  "settings.pinCounts":
+    "{quests} Sarcini · {hideout} Ascunzătoare · {crafts} Producții · {items} Obiecte",
   "settings.exportBackup": "Exportă backup (.json)",
   "settings.importBackup": "Importă backup (.json)",
   "settings.clearAllPins": "Șterge toate fixările profilului",

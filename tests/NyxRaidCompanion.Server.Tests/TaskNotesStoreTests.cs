@@ -35,14 +35,17 @@ public sealed class TaskNotesStoreTests
             var seedStore = new TaskNotesStore(lockedPath, logger);
             seedStore.SetNote(ProfileAId, "task-a", "Preserve Alpha");
 
-            var readerWriterStore = new TaskNotesStore(lockedPath, logger);
+            long ticks = 0;
+            var readerWriterStore = new TaskNotesStore(lockedPath, logger, () => ticks);
             using (var exclusiveLock = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 Assert.Throws<IOException>(() => readerWriterStore.GetNotes(ProfileAId));
                 Assert.Throws<IOException>(() => readerWriterStore.SetNote(ProfileBId, "task-b", "Attempt while locked"));
             }
 
-            // Once lock is released, the same store instance reloads ProfileA's note and preserves it when writing ProfileB.
+            ticks = 4_999;
+            Assert.Throws<IOException>(() => readerWriterStore.GetNotes(ProfileAId));
+            ticks = 5_000;
             Assert.Equal("Preserve Alpha", readerWriterStore.GetNotes(ProfileAId)["task-a"]);
             readerWriterStore.SetNote(ProfileBId, "task-b", "Saved Bravo");
 

@@ -21,6 +21,7 @@ public sealed class PinnedTasksStore
     internal const int MaxPinIdLength = 128;
     internal const int MaxPinsPerProfile = 500;
     internal const int MaxProfiles = 64;
+    private const int RetryBackoffMs = 5_000;
     private const string FileName = "pins.json";
 
     private readonly object _gate = new();
@@ -28,6 +29,8 @@ public sealed class PinnedTasksStore
     private readonly string? _customFilePath;
     private readonly Dictionary<string, string> _revisionCache = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Func<long> _tickCountProvider;
+    private long _retryAfter;
     private bool _loaded;
     private JsonStoreLoadStatus _lastLoadStatus = JsonStoreLoadStatus.Missing;
     private PinnedTasksDocumentDto _document = new();
@@ -37,9 +40,10 @@ public sealed class PinnedTasksStore
     {
     }
 
-    internal PinnedTasksStore(ISptLogger<NyxRaidCompanionMod> logger, string? filePath)
+    internal PinnedTasksStore(ISptLogger<NyxRaidCompanionMod> logger, string? filePath, Func<long>? tickCountProvider = null)
     {
         _logger = logger;
+        _tickCountProvider = tickCountProvider ?? (static () => Environment.TickCount64);
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
@@ -306,6 +310,7 @@ public sealed class PinnedTasksStore
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, updatedDoc, Sanitize);
             _document = updatedDoc;
+            _retryAfter = 0;
             _loaded = true;
             _lastLoadStatus = JsonStoreLoadStatus.Loaded;
             _revisionCache.Clear();
@@ -427,7 +432,7 @@ public sealed class PinnedTasksStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded && !forWrite)
+        if (!forWrite && (_loaded || _tickCountProvider() < _retryAfter))
         {
             return;
         }
@@ -435,6 +440,7 @@ public sealed class PinnedTasksStore
         var path = ResolvePath();
         var result = JsonFileBackedStore.Load<PinnedTasksDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
         _lastLoadStatus = result.Status;
+        _retryAfter = result.CanCache ? 0 : _tickCountProvider() + RetryBackoffMs;
         _loaded = result.CanCache;
         if (forWrite)
         {

@@ -886,7 +886,8 @@ const fr: TranslationDictionary = {
   "settings.backupTitle": "Sauvegarde et gestion des épingles",
   "settings.backupDesc":
     "Exportez ou restaurez les épingles du profil, les notes personnelles de quêtes, les préférences d’allocation et la visibilité des quêtes au format JSON portable.",
-  "settings.pinCounts": "{quests} Quêtes · {hideout} Planque · {crafts} Fabrications",
+  "settings.pinCounts":
+    "{quests} Quêtes · {hideout} Planque · {crafts} Fabrications · {items} Objets",
   "settings.exportBackup": "Exporter la sauvegarde (.json)",
   "settings.importBackup": "Importer une sauvegarde (.json)",
   "settings.clearAllPins": "Effacer toutes les épingles du profil",

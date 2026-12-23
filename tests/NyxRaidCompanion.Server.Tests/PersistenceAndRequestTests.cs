@@ -12,6 +12,54 @@ namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class PersistenceAndRequestTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PinsAndNotesRetryAfterFiveSecondsOrImmediatelyOnWrite(bool writeDuringBackoff)
+    {
+        var directory = Directory.CreateTempSubdirectory("nrc-retry-");
+        try
+        {
+            long ticks = 0;
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var pinsPath = Path.Combine(directory.FullName, "pins.json");
+            var notesPath = Path.Combine(directory.FullName, "notes.json");
+            File.WriteAllText(pinsPath, "{");
+            File.WriteAllText(notesPath, "{");
+            var pins = new PinnedTasksStore(logger, pinsPath, () => ticks);
+            var notes = new TaskNotesStore(notesPath, logger, () => ticks);
+            Assert.StartsWith("unavailable:", pins.GetProfileRevision("a"));
+            Assert.StartsWith("unavailable:", notes.GetProfileRevision("a"));
+
+            File.WriteAllText(pinsPath, "{}");
+            File.WriteAllText(notesPath, "{}");
+            new PinnedTasksStore(logger, pinsPath).SetPinnedTaskIds("a", ["q1"]);
+            new TaskNotesStore(notesPath).SetNote("a", "q1", "saved");
+            ticks = 4_999;
+            Assert.StartsWith("unavailable:", pins.GetProfileRevision("a"));
+            Assert.StartsWith("unavailable:", notes.GetProfileRevision("a"));
+
+            if (writeDuringBackoff)
+            {
+                pins.SetPinnedTaskIds("b", ["q2"]);
+                notes.SetNote("b", "q2", "new");
+                Assert.Equal(["q2"], pins.GetPinnedTaskIds("b"));
+                Assert.Equal("new", notes.GetNotes("b")["q2"]);
+            }
+            else
+            {
+                ticks = 5_000;
+            }
+
+            Assert.Equal(["q1"], pins.GetPinnedTaskIds("a"));
+            Assert.Equal("saved", notes.GetNotes("a")["q1"]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void LegacyPinsSurviveLoadingAndSavingTheCanonicalDocument()
     {

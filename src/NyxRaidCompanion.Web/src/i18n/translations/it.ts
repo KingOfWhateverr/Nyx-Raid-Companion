@@ -884,7 +884,8 @@ const it: TranslationDictionary = {
   "settings.backupTitle": "Backup e gestione elementi fissati",
   "settings.backupDesc":
     "Esporta o ripristina gli elementi fissati del profilo, le note personali delle missioni, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
-  "settings.pinCounts": "{quests} Missioni · {hideout} Rifugio · {crafts} Creazioni",
+  "settings.pinCounts":
+    "{quests} Missioni · {hideout} Rifugio · {crafts} Creazioni · {items} Oggetti",
   "settings.exportBackup": "Esporta backup (.json)",
   "settings.importBackup": "Importa backup (.json)",
   "settings.clearAllPins": "Cancella tutti i fissati del profilo",

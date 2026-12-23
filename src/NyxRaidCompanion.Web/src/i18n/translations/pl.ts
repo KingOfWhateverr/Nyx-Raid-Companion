@@ -883,7 +883,8 @@ const pl: TranslationDictionary = {
   "settings.backupTitle": "Kopia zapasowa i przypięcia",
   "settings.backupDesc":
     "Eksportuj lub przywróć przypięcia profilu, osobiste notatki do zadań, preferencje przydziału i widoczność zadań jako przenośny plik JSON.",
-  "settings.pinCounts": "{quests} Zadania · {hideout} Kryjówka · {crafts} Wytwarzanie",
+  "settings.pinCounts":
+    "{quests} Zadania · {hideout} Kryjówka · {crafts} Wytwarzanie · {items} Przedmioty",
   "settings.exportBackup": "Eksportuj kopię (.json)",
   "settings.importBackup": "Importuj kopię (.json)",
   "settings.clearAllPins": "Wyczyść wszystkie przypięcia profilu",

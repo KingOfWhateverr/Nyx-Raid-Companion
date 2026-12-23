@@ -886,7 +886,8 @@ const es: TranslationDictionary = {
   "settings.backupTitle": "Copia de seguridad y gestión de fijados",
   "settings.backupDesc":
     "Exporta o restaura los elementos fijados del perfil, las notas personales de misiones, las preferencias de asignación y la visibilidad de misiones como JSON portátil.",
-  "settings.pinCounts": "{quests} Misiones · {hideout} Refugio · {crafts} Fabricaciones",
+  "settings.pinCounts":
+    "{quests} Misiones · {hideout} Refugio · {crafts} Fabricaciones · {items} Objetos",
   "settings.exportBackup": "Exportar copia (.json)",
   "settings.importBackup": "Importar copia (.json)",
   "settings.clearAllPins": "Borrar todos los fijados del perfil",

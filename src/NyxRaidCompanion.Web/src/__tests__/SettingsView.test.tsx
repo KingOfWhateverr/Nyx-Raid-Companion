@@ -115,7 +115,7 @@ describe("SettingsView", () => {
 
     const { container } = mountComponent(<SettingsHarness />);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "1 Tasks · 1 Hideout · 1 Crafts"
+      "1 Tasks · 1 Hideout · 1 Crafts · 0 Items"
     );
 
     // Step 1: Inline confirmation opens without window.confirm, Cancel aborts cleanly
@@ -138,7 +138,7 @@ describe("SettingsView", () => {
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
     expect(appStore.getState().pinnedCraftIds.size).toBe(0);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "0 Tasks · 0 Hideout · 0 Crafts"
+      "0 Tasks · 0 Hideout · 0 Crafts · 0 Items"
     );
     expect(mustQuery(container, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
       "Cleared all task, hideout, and craft pins for the active profile."
@@ -152,9 +152,12 @@ describe("SettingsView", () => {
       pinnedItemTpls: [],
     });
 
-    // Clear All button is enabled when ONLY pinnedItemTpls is non-empty
+    // Clear All button is enabled and pin summary shows non-zero items when ONLY pinnedItemTpls is non-empty
     act(() => appStore.applyTestState({ pinnedItemTpls: new Set(["tpl-only-item"]) }));
     expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
+    expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
+      "0 Tasks · 0 Hideout · 0 Crafts · 1 Items"
+    );
 
     // Import valid .json backup file
     const backupJson = JSON.stringify(
@@ -470,5 +473,65 @@ describe("SettingsView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("scrubs Windows, macOS, and Linux home directory paths from rebuild.lastError in diagnostics report", () => {
+    appStore.resetForTest({
+      meta: makeMeta({ modVersion: "2.0.0-test" }),
+      rebuildState: {
+        state: "Failed",
+        startedUtc: "2026-01-01T00:00:00Z",
+        completedUtc: "2026-01-01T00:00:05Z",
+        lastError:
+          "Failed reading C:\\Users\\Alice\\Desktop\\SPT\\user\\mods, /Users/bob/Library/SPT/config.json, and /home/charlie/spt/db.json",
+      },
+    });
+
+    const report = buildRedactedDiagnosticsReport(appStore.getState());
+    expect(report).toContain("Last Error:");
+    expect(report).not.toContain("Alice");
+    expect(report).not.toContain("bob");
+    expect(report).not.toContain("charlie");
+    expect(report).toContain("<redacted-path>\\Desktop\\SPT\\user\\mods");
+    expect(report).toContain("<redacted-path>/Library/SPT/config.json");
+    expect(report).toContain("<redacted-path>/spt/db.json");
+  });
+
+  it('localizes rebuild state "Failed" in non-English locales instead of rendering raw "Failed"', () => {
+    appStore.resetForTest({
+      localeSettings: {
+        ok: true,
+        currentLocaleCode: "ru",
+        availableLocaleCodes: ["en", "ru"],
+        enabledLocaleCodes: ["en", "ru"],
+      },
+      rebuildState: {
+        state: "Failed",
+        startedUtc: "2026-01-01T00:00:00Z",
+        completedUtc: "2026-01-01T00:00:05Z",
+        lastError: null,
+      },
+    });
+
+    const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
+    const statusBadge = mustQuery(container, ".nrc-status-badge");
+    expect(statusBadge.textContent?.trim()).toBe("Ошибка");
+    expect(statusBadge.textContent?.trim()).not.toBe("Failed");
+    expect(statusBadge.classList.contains("is-failed")).toBe(true);
+  });
+
+  it("displays non-zero watched item count in pin summary when only items are pinned", () => {
+    appStore.resetForTest({
+      pinnedTaskIds: new Set(),
+      pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: new Set(),
+      pinnedItemTpls: new Set(["tpl-gpu", "tpl-ledx"]),
+    });
+
+    const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
+    expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
+      "0 Tasks · 0 Hideout · 0 Crafts · 2 Items"
+    );
+    expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
   });
 });

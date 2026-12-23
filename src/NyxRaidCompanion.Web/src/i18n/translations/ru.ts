@@ -884,7 +884,7 @@ const ru: TranslationDictionary = {
   "settings.backupTitle": "Резервная копия и закрепления",
   "settings.backupDesc":
     "Экспортируйте или восстановите закрепления профиля, личные заметки к заданиям, настройки распределения и видимости заданий в формате JSON.",
-  "settings.pinCounts": "{quests} Задания · {hideout} Убежище · {crafts} Крафт",
+  "settings.pinCounts": "{quests} Задания · {hideout} Убежище · {crafts} Крафт · {items} Предметы",
   "settings.exportBackup": "Экспорт копии (.json)",
   "settings.importBackup": "Импорт копии (.json)",
   "settings.clearAllPins": "Снять все закрепления профиля",

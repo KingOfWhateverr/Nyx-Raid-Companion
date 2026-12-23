@@ -881,7 +881,8 @@ const jp: TranslationDictionary = {
   "settings.backupTitle": "バックアップとピン留め管理",
   "settings.backupDesc":
     "プロフィールのピン留め、タスクの個人メモ、割り当て設定、タスク表示設定をポータブルなJSON形式でエクスポートまたは復元します。",
-  "settings.pinCounts": "{quests} タスク · {hideout} ハイドアウト · {crafts} クラフト",
+  "settings.pinCounts":
+    "{quests} タスク · {hideout} ハイドアウト · {crafts} クラフト · {items} アイテム",
   "settings.exportBackup": "バックアップをエクスポート (.json)",
   "settings.importBackup": "バックアップをインポート (.json)",
   "settings.clearAllPins": "プロフィールのピンをすべて解除",

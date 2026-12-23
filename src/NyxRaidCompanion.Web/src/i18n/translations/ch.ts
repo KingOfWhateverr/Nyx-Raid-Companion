@@ -873,7 +873,7 @@ const ch: TranslationDictionary = {
   "settings.backupTitle": "备份与固定管理",
   "settings.backupDesc":
     "将当前档案的固定项、个人任务笔记、分配偏好和任务可见性设置导出或恢复为便携式 JSON 文件。",
-  "settings.pinCounts": "{quests} 个任务 · {hideout} 个藏身处 · {crafts} 个制造",
+  "settings.pinCounts": "{quests} 个任务 · {hideout} 个藏身处 · {crafts} 个制造 · {items} 个物品",
   "settings.exportBackup": "导出备份 (.json)",
   "settings.importBackup": "导入备份 (.json)",
   "settings.clearAllPins": "清除所有存档固定项",

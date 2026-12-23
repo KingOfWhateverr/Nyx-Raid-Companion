@@ -195,6 +195,11 @@ internal static class RaidBoardProgressEndpoints
     {
         try
         {
+            if (await RaidBoardIndexEndpoints.TryWriteColdBuildResponseAsync(context))
+            {
+                return;
+            }
+
             var profileId = ReadProfileId(context);
             var knownHideoutVersion = ReadKnownHideoutVersion(context);
 
@@ -268,6 +273,11 @@ internal static class RaidBoardProgressEndpoints
     {
         try
         {
+            if (await RaidBoardIndexEndpoints.TryWriteColdBuildResponseAsync(context))
+            {
+                return;
+            }
+
             var profileId = ReadProfileId(context);
             var knownAchievementsVersion = ReadKnownAchievementsVersion(context);
 

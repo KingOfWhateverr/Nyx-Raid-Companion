@@ -883,7 +883,8 @@ const po: TranslationDictionary = {
   "settings.backupTitle": "Backup e gerenciamento de fixados",
   "settings.backupDesc":
     "Exporte ou restaure os itens fixados do perfil, notas pessoais de tarefas, preferências de alocação e visibilidade de tarefas como JSON portátil.",
-  "settings.pinCounts": "{quests} Tarefas · {hideout} Esconderijo · {crafts} Produções",
+  "settings.pinCounts":
+    "{quests} Tarefas · {hideout} Esconderijo · {crafts} Produções · {items} Itens",
   "settings.exportBackup": "Exportar backup (.json)",
   "settings.importBackup": "Importar backup (.json)",
   "settings.clearAllPins": "Limpar todos os fixados do perfil",

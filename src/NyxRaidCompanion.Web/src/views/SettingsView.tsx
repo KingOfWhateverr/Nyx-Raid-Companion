@@ -39,6 +39,20 @@ function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVis
   return "auto";
 }
 
+const HOME_DIR_PATTERNS: readonly RegExp[] = [
+  /[A-Za-z]:\\Users\\[^\\/\s"']+/gi,
+  /\/Users\/[^/\s"']+/gi,
+  /\/home\/[^/\s"']+/gi,
+];
+
+function scrubLocalUserPaths(text: string): string {
+  let scrubbed = text;
+  for (const pattern of HOME_DIR_PATTERNS) {
+    scrubbed = scrubbed.replace(pattern, "<redacted-path>");
+  }
+  return scrubbed;
+}
+
 export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
   const modVersion = state.meta?.modVersion ?? "unknown";
   const apiVersion = state.tree?.apiVersion ?? "unknown";
@@ -77,7 +91,7 @@ export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
     `Event Visibility: ${visSummary}`,
   ];
   if (rebuild?.lastError) {
-    lines.push(`Last Error: ${rebuild.lastError}`);
+    lines.push(`Last Error: ${scrubLocalUserPaths(rebuild.lastError)}`);
   }
   return lines.join("\n");
 }
@@ -315,10 +329,12 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const buildStateLabel = (() => {
     const raw = rebuild?.state ?? "Ready";
     if (raw === "Building") return t("settings.stateBuilding");
-    if (raw === "Error") return t("settings.stateError");
+    if (raw === "Failed" || raw === "Error") return t("settings.stateError");
     if (raw === "Ready") return t("settings.stateReady");
     return raw;
   })();
+  const isBuildFailed =
+    rebuild?.state === "Failed" || rebuild?.state === "Error" || Boolean(rebuild?.lastError);
 
   return (
     <div class="nrc-settings-view">
@@ -476,6 +492,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               quests: formatNumber(taskPinCount, locale),
               hideout: formatNumber(hideoutPinCount, locale),
               crafts: formatNumber(craftPinCount, locale),
+              items: formatNumber(itemPinCount, locale),
             })}
           </div>
 
@@ -646,7 +663,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               <div>
                 <span class="nrc-text-muted">{t("settings.buildState")}</span>
                 <span
-                  class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : rebuild?.lastError ? "is-failed" : "is-complete"}`}
+                  class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : isBuildFailed ? "is-failed" : "is-complete"}`}
                 >
                   {buildStateLabel}
                 </span>

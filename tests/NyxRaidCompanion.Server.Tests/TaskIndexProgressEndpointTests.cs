@@ -309,11 +309,16 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
                              RaidBoardProgressEndpoints.HandleStatusAsync,
                              RaidBoardProgressEndpoints.HandleItemsAsync,
                              RaidBoardProgressEndpoints.HandleSkillsAsync,
+                             RaidBoardProgressEndpoints.HandleHideoutAsync,
+                             RaidBoardProgressEndpoints.HandleAchievementsAsync,
+                             RaidBoardStoryEndpoints.HandleIndexAsync,
+                             RaidBoardStoryEndpoints.HandleStatusAsync,
                      })
             {
                 var ctx = CreateGetContext(buildingServices, $"?profileId={ProfileAId}");
                 await handler(ctx, logger);
                 Assert.Equal(StatusCodes.Status503ServiceUnavailable, ctx.Response.StatusCode);
+                Assert.Equal("no-store", ctx.Response.Headers.CacheControl.ToString());
                 using var doc = ReadResponseJson(ctx);
                 Assert.Equal("index_unavailable_building", doc.RootElement.GetProperty("error").GetString());
             }

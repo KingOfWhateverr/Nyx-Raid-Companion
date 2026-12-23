@@ -884,7 +884,8 @@ const hu: TranslationDictionary = {
   "settings.backupTitle": "Biztonsági mentés és kitűzések",
   "settings.backupDesc":
     "Exportáld vagy állítsd vissza a profil kitűzéseit, személyes feladatjegyzeteit, elosztási és feladat-láthatósági beállításait hordozható JSON-ként.",
-  "settings.pinCounts": "{quests} Feladat · {hideout} Rejtekhely · {crafts} Gyártás",
+  "settings.pinCounts":
+    "{quests} Feladat · {hideout} Rejtekhely · {crafts} Gyártás · {items} Tárgy",
   "settings.exportBackup": "Mentés exportálása (.json)",
   "settings.importBackup": "Mentés importálása (.json)",
   "settings.clearAllPins": "Összes profilkitűzés törlése",

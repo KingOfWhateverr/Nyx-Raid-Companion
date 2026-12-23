@@ -880,7 +880,7 @@ const kr: TranslationDictionary = {
   "settings.backupTitle": "백업 및 고정 관리",
   "settings.backupDesc":
     "프로필 고정 항목, 개인 임무 메모, 할당 설정 및 임무 표시 설정을 이동식 JSON 파일로 내보내거나 복원합니다.",
-  "settings.pinCounts": "임무 {quests} · 은신처 {hideout} · 제작 {crafts}",
+  "settings.pinCounts": "임무 {quests} · 은신처 {hideout} · 제작 {crafts} · 아이템 {items}",
   "settings.exportBackup": "백업 내보내기 (.json)",
   "settings.importBackup": "백업 가져오기 (.json)",
   "settings.clearAllPins": "모든 프로필 고정 해제",
