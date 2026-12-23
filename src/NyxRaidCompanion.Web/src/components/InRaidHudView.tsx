@@ -1,0 +1,555 @@
+import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
+import { buildGlobalPinnedLootList, isHideoutNextStageAvailable } from "../domain/hideoutIntel";
+import { buildItemAllocations } from "../domain/itemAllocation";
+import { analyzeTaskInventory, buildItemLabelsByTpl } from "../domain/liveLoadout";
+import { buildLowercaseRecordMap } from "../domain/lookup";
+import { buildRaidPrepSummary, extractActiveStoryMapItems } from "../domain/raidPrep";
+import {
+  type BuiltTaskIndex,
+  type LiveStatusMaps,
+  normalizeMapBucketId,
+} from "../domain/taskIndex";
+import { formatNumber, translateWithFallback as tr } from "../i18n";
+import { useTranslation } from "../i18n/useTranslation";
+import { appStore, useAppStore } from "../state/store";
+import type {
+  HideoutProgressResponseDto,
+  MapExfilDto,
+  RequiredItemInventoryStackDto,
+} from "../types/api";
+import { getSeverityCssClass, getSeverityLabel } from "../views/story/storyHelpers";
+import { IconAlert, IconClose } from "./Icons";
+import { formatTaskInventoryActionLabel } from "./LiveAlertsBar";
+import { TarkovClockPill } from "./TarkovClockPill";
+
+interface InRaidHudViewProps {
+  taskIndex: BuiltTaskIndex;
+  statusMaps: LiveStatusMaps;
+  inventoryStacks: readonly RequiredItemInventoryStackDto[];
+  hideoutProgress: HideoutProgressResponseDto | null;
+}
+
+interface LootWatchItem {
+  key: string;
+  label: string;
+  need: number;
+  have: number;
+  fir: boolean;
+  sourceTag: string;
+  iconUrl: string | null;
+}
+
+function formatExfilBadge(
+  ex: MapExfilDto,
+  locale: string,
+  t: ReturnType<typeof useTranslation>["t"]
+) {
+  const req = (ex.passageRequirement ?? "").trim().toLowerCase();
+  if (ex.isTransit) {
+    return { cls: "nrc-tag-transit", label: t("raidPrep.badgeTransit") };
+  }
+  if (req === "transferitem") {
+    const label =
+      ex.requiredItemCount && ex.requiredItemCount > 0
+        ? t("raidPrep.badgePaidVexWithFee", {
+            fee: `₽${formatNumber(ex.requiredItemCount, locale)}`,
+          })
+        : t("raidPrep.badgePaidVex");
+    return { cls: "nrc-tag-vex", label };
+  }
+  if (req === "scavcooperation") {
+    return { cls: "nrc-tag-passage is-coop", label: t("raidPrep.badgeScavCoop") };
+  }
+  if (req === "emptyslot") {
+    return { cls: "nrc-tag-passage is-slot", label: t("raidPrep.noBackpack") };
+  }
+  if (req === "train") {
+    return { cls: "nrc-tag-passage is-train", label: t("raidPrep.badgeTrain") };
+  }
+  if (req === "worldevent") {
+    return { cls: "nrc-tag-passage is-event", label: t("raidPrep.badgeWorldEvent") };
+  }
+  return null;
+}
+
+export function InRaidHudView({
+  taskIndex,
+  statusMaps,
+  inventoryStacks,
+  hideoutProgress,
+}: InRaidHudViewProps): JSX.Element {
+  const { locale, t } = useTranslation();
+  const state = useAppStore();
+  const isScavRaid = state.inRaidCharacter === "scav";
+  const normalizedMapId =
+    normalizeMapBucketId(state.inRaidLocation) ?? normalizeMapBucketId(state.route.map) ?? "";
+  const activeMap = normalizedMapId ? (taskIndex.mapById.get(normalizedMapId) ?? null) : null;
+  const activeMapName =
+    activeMap?.name ?? (normalizedMapId || tr(t, "inRaid.modeTitle", "In Raid"));
+
+  const handbookByLowerTpl = useMemo(
+    () => buildLowercaseRecordMap(state.meta?.itemHandbook),
+    [state.meta?.itemHandbook]
+  );
+
+  const itemLabels = useMemo(
+    () =>
+      buildItemLabelsByTpl(taskIndex, {
+        hideoutProgress,
+        repeatableTasks: state.repeatableTasks,
+        loadout: state.loadout,
+      }),
+    [taskIndex, hideoutProgress, state.repeatableTasks, state.loadout]
+  );
+
+  const raidPrep = useMemo(() => {
+    if (!normalizedMapId || isScavRaid) return null;
+    return buildRaidPrepSummary(normalizedMapId, taskIndex, statusMaps, inventoryStacks, {
+      includeAvailable: false,
+      repeatableTasks: state.repeatableTasks,
+      ownedKeys: state.ownedKeys,
+      mapExfils: activeMap?.exfils ?? null,
+      loadout: state.loadout,
+      cashBalances: state.cashBalances,
+      localeCode: locale,
+    });
+  }, [
+    normalizedMapId,
+    isScavRaid,
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    state.repeatableTasks,
+    state.ownedKeys,
+    activeMap?.exfils,
+    state.loadout,
+    state.cashBalances,
+    locale,
+  ]);
+
+  const taskInventory = useMemo(() => {
+    if (!state.loadout) return null;
+    return analyzeTaskInventory(state.loadout, taskIndex, statusMaps, state.repeatableTasks);
+  }, [state.loadout, taskIndex, statusMaps, state.repeatableTasks]);
+
+  const mapStory = useMemo(() => {
+    if (!normalizedMapId || !state.storyIndex || !state.storyStatus) {
+      return { steps: [], hazards: [] };
+    }
+    return extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedMapId);
+  }, [normalizedMapId, state.storyIndex, state.storyStatus]);
+
+  const lootWatchlist = useMemo(() => {
+    const byKey = new Map<string, LootWatchItem>();
+
+    if (isScavRaid) {
+      const areas = hideoutProgress?.areas ?? [];
+      const visibleHideout = hideoutProgress
+        ? {
+            ...hideoutProgress,
+            areas: areas.filter((a) => isHideoutNextStageAvailable(a, areas)),
+          }
+        : null;
+      const alloc = buildItemAllocations(taskIndex, statusMaps, inventoryStacks, visibleHideout, {
+        repeatableTasks: state.repeatableTasks,
+        nextHideoutStageOnly: true,
+        includeStory: true,
+        storyIndex: state.storyIndex,
+        storyStatus: state.storyStatus,
+      });
+      for (const group of alloc.itemGroups) {
+        if (group.shortageTotal <= 0) continue;
+        const firNeeded = group.commitments.some(
+          (c) => c.shortage > 0 && c.foundInRaid && (c.source === "task" || c.source === "story")
+        );
+        const hideoutShortage = group.commitments.some(
+          (c) => c.shortage > 0 && c.source === "hideout"
+        );
+        if (!firNeeded && !hideoutShortage) continue;
+        const tplLower = (group.targetItemTpls[0] ?? "").trim().toLowerCase();
+        byKey.set(`alloc:${group.key}`, {
+          key: `alloc:${group.key}`,
+          label: group.title,
+          need: group.shortageTotal,
+          have: group.inStashTotal,
+          fir: firNeeded,
+          sourceTag: firNeeded
+            ? t("dashboard.sourceQuestsShort")
+            : t("dashboard.sourceHideoutShort"),
+          iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
+        });
+      }
+    } else {
+      for (const item of raidPrep?.taskItemsToExtract ?? []) {
+        const key = item.key.trim().toLowerCase() || item.label.trim().toLowerCase();
+        if (byKey.has(key)) continue;
+        byKey.set(key, {
+          key,
+          label: item.label,
+          need: item.totalNeeded,
+          have: 0,
+          fir: false,
+          sourceTag: t("maps.questItemTag"),
+          iconUrl: null,
+        });
+      }
+
+      const pinnedItems = buildGlobalPinnedLootList(
+        taskIndex,
+        statusMaps,
+        inventoryStacks,
+        hideoutProgress,
+        state.pinnedTaskIds,
+        state.pinnedHideoutTargets,
+        state.repeatableTasks,
+        state.pinnedCraftIds,
+        hideoutProgress
+      );
+      for (const item of pinnedItems) {
+        if (item.shortage <= 0) continue;
+        const tplLower = item.templateId.trim().toLowerCase();
+        if (byKey.has(tplLower)) continue;
+        byKey.set(tplLower, {
+          key: tplLower,
+          label: item.label,
+          need: item.shortage,
+          have: item.inStash,
+          fir: item.requiresFoundInRaid,
+          sourceTag: t("pin.pinned"),
+          iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
+        });
+      }
+    }
+
+    const stashByTpl = new Map<string, number>();
+    for (const s of inventoryStacks) {
+      const k = s.templateId.trim().toLowerCase();
+      stashByTpl.set(k, (stashByTpl.get(k) ?? 0) + s.count);
+    }
+    for (const rawTpl of state.pinnedItemTpls) {
+      const tplLower = rawTpl.trim().toLowerCase();
+      if (!tplLower || byKey.has(tplLower)) continue;
+      byKey.set(tplLower, {
+        key: tplLower,
+        label: itemLabels.get(tplLower) ?? rawTpl,
+        need: 1,
+        have: stashByTpl.get(tplLower) ?? 0,
+        fir: false,
+        sourceTag: tr(t, "items.watch", "Watch"),
+        iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
+      });
+    }
+
+    return Array.from(byKey.values());
+  }, [
+    isScavRaid,
+    hideoutProgress,
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    state.repeatableTasks,
+    state.storyIndex,
+    state.storyStatus,
+    raidPrep?.taskItemsToExtract,
+    state.pinnedTaskIds,
+    state.pinnedHideoutTargets,
+    state.pinnedCraftIds,
+    state.pinnedItemTpls,
+    handbookByLowerTpl,
+    itemLabels,
+    t,
+  ]);
+
+  const bosses = (normalizedMapId ? state.meta?.mapBossSpawns?.[normalizedMapId] : null) ?? [];
+  const rawExfils = activeMap?.exfils ?? [];
+  const sortedExfils = useMemo(() => {
+    const score = (ex: MapExfilDto) => {
+      if (ex.isTransit) return 2;
+      const req = (ex.passageRequirement ?? "").trim().toLowerCase();
+      return req && req !== "none" ? 0 : 1;
+    };
+    return [...rawExfils].sort((a, b) => score(a) - score(b));
+  }, [rawExfils]);
+
+  const checkedKeys = state.inRaidCheckedKeys;
+  const hasPouchRisk = Boolean(taskInventory && taskInventory.atRiskCount > 0);
+  const loadoutConflicts = raidPrep?.loadoutConflicts ?? [];
+  const hasHazards = hasPouchRisk || mapStory.hazards.length > 0 || loadoutConflicts.length > 0;
+
+  return (
+    <div class="nrc-inraid-hud" data-testid="in-raid-hud">
+      <header class="nrc-inraid-hud-bar">
+        <div class="nrc-inraid-hud-title">
+          <span class="nrc-status-badge is-active">
+            {tr(t, "inRaid.modeTitle", "In Raid")} ·{" "}
+            {isScavRaid ? tr(t, "inRaid.scavBadge", "Scav") : tr(t, "inRaid.pmcBadge", "PMC")}
+          </span>
+          <h1 class="nrc-view-title">{activeMapName}</h1>
+          <TarkovClockPill meta={state.meta} selectedMapId={normalizedMapId} />
+          {bosses
+            .filter((b) => b.spawnChance > 0)
+            .slice(0, 3)
+            .map((b) => (
+              <span key={b.bossId} class="nrc-tag nrc-mono">
+                {b.displayName} {b.spawnChance}%{b.isNightOnly ? " (night)" : ""}
+              </span>
+            ))}
+        </div>
+        <div class="nrc-tag-row">
+          {checkedKeys.size > 0 && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.clearInRaidChecks()}
+            >
+              {tr(t, "inRaid.resetChecks", "Reset checks")} ({checkedKeys.size})
+            </button>
+          )}
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs nrc-btn-secondary"
+            onClick={() => appStore.setInRaidHudOpen(false)}
+          >
+            <IconClose size={13} />
+            <span>{tr(t, "inRaid.exitBtn", "Exit In-Raid View")}</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="nrc-inraid-grid">
+        <div class="nrc-inraid-col">
+          {hasHazards && (
+            <section class="nrc-prep-card nrc-inraid-hazards-card" role="alert">
+              <h2 class="nrc-prep-card-title nrc-inraid-hazard-title">
+                <IconAlert size={14} />
+                <span>{tr(t, "inRaid.hazardsHeading", "Watch Out")}</span>
+              </h2>
+              <ul class="nrc-prep-list">
+                {hasPouchRisk &&
+                  taskInventory?.raidItems.map((item) => (
+                    <li key={item.itemId || item.templateId} class="nrc-inraid-hazard-row">
+                      <strong>{item.label}</strong>
+                      <span class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}>
+                        {formatTaskInventoryActionLabel(
+                          item.recommendedAction,
+                          item.linkedTasks[0] ?? null,
+                          t,
+                          true
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                {mapStory.hazards.map((h) => (
+                  <li key={h.hazardId} class="nrc-inraid-hazard-row">
+                    <span class={`nrc-story-severity-pill ${getSeverityCssClass(h.severity)}`}>
+                      {getSeverityLabel(h.severity, t)}
+                    </span>
+                    <strong>{h.title}</strong>
+                    <span class="nrc-text-xs nrc-text-secondary">{h.message}</span>
+                  </li>
+                ))}
+                {loadoutConflicts.map((c, idx) => (
+                  <li key={`${c.kind}-${idx}`} class="nrc-inraid-hazard-row">
+                    <span class="nrc-tag nrc-tag-forbidden">{t("maps.conflictBadge")}</span>
+                    <span class="nrc-text-xs nrc-text-secondary">{c.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {isScavRaid ? (
+            <section class="nrc-prep-card">
+              <h2 class="nrc-prep-card-title">
+                {tr(t, "inRaid.lootWatchlistHeading", "Loot to Grab")} (
+                {formatNumber(lootWatchlist.length, locale)})
+              </h2>
+              {lootWatchlist.length === 0 ? (
+                <p class="nrc-text-muted nrc-text-sm">
+                  {tr(t, "inRaid.noLootNeeded", "No tracked FIR loot needed right now.")}
+                </p>
+              ) : (
+                <ul class="nrc-inraid-loot-list">
+                  {lootWatchlist.map((item) => (
+                    <li key={item.key} class="nrc-inraid-loot-row">
+                      <div class="nrc-global-loot-item-cell">
+                        {item.iconUrl && (
+                          <img class="nrc-item-icon" src={item.iconUrl} alt="" loading="lazy" />
+                        )}
+                        <span class="nrc-global-loot-item-name">{item.label}</span>
+                        {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                        <span class="nrc-tag">{item.sourceTag}</span>
+                      </div>
+                      <span class="nrc-shortage-badge nrc-mono">
+                        {t("dashboard.needCount", { count: formatNumber(item.need, locale) })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : (
+            <section class="nrc-prep-card">
+              <div class="nrc-inraid-section-head">
+                <h2 class="nrc-prep-card-title">
+                  {tr(t, "inRaid.objectivesHeading", "Objectives")} (
+                  {formatNumber(
+                    (raidPrep?.actionChecklist.length ?? 0) + mapStory.steps.length,
+                    locale
+                  )}
+                  )
+                </h2>
+                <span class="nrc-text-xs nrc-text-muted">
+                  {tr(t, "inRaid.scratchHint", "Local checklist — clears when raid ends")}
+                </span>
+              </div>
+
+              {mapStory.steps.length === 0 && (raidPrep?.actionChecklist.length ?? 0) === 0 ? (
+                <p class="nrc-text-muted nrc-text-sm">
+                  {tr(t, "inRaid.noObjectives", "No active objectives on this map.")}
+                </p>
+              ) : (
+                <div class="nrc-inraid-objectives-stack">
+                  {mapStory.steps.map((storyItem) => {
+                    const checkKey = `story:${storyItem.stepId}`;
+                    const checked = checkedKeys.has(checkKey);
+                    return (
+                      <div
+                        key={storyItem.stepId}
+                        class={`nrc-inraid-task-card ${checked ? "is-checked" : ""}`}
+                      >
+                        <div class="nrc-inraid-task-head">
+                          <label class="nrc-inraid-check-label">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => appStore.toggleInRaidCheck(checkKey)}
+                            />
+                            <strong>{storyItem.stepTitle}</strong>
+                          </label>
+                          <button
+                            type="button"
+                            class="nrc-link-chip"
+                            onClick={() => {
+                              appStore.setInRaidHudOpen(false);
+                              appStore.openStoryChapter(storyItem.chapterId, "chapters");
+                            }}
+                          >
+                            {storyItem.chapterName}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {(raidPrep?.actionChecklist ?? []).map((group) => (
+                    <div key={group.taskId} class="nrc-inraid-task-card">
+                      <div class="nrc-inraid-task-head">
+                        {!group.isRepeatable && taskIndex.taskById.has(group.taskId) ? (
+                          <button
+                            type="button"
+                            class="nrc-link-btn"
+                            onClick={() => appStore.openTaskDrawer(group.taskId)}
+                          >
+                            <strong>{group.title}</strong>
+                          </button>
+                        ) : (
+                          <strong>{group.title}</strong>
+                        )}
+                        <span class="nrc-text-xs nrc-text-muted">{group.traderName}</span>
+                      </div>
+                      <ul class="nrc-inraid-obj-list">
+                        {group.objectives.map((obj) => {
+                          const checkKey = `obj:${group.taskId}:${obj.objectiveId}`;
+                          const checked = checkedKeys.has(checkKey);
+                          return (
+                            <li
+                              key={obj.objectiveId}
+                              class={`nrc-inraid-check-row ${checked ? "is-checked" : ""}`}
+                            >
+                              <label class="nrc-inraid-check-label">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => appStore.toggleInRaidCheck(checkKey)}
+                                />
+                                <span>{obj.text}</span>
+                              </label>
+                              {obj.required > 1 && (
+                                <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                  {formatNumber(obj.current, locale)}/
+                                  {formatNumber(obj.required, locale)}
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        <div class="nrc-inraid-col">
+          {!isScavRaid && (
+            <section class="nrc-prep-card">
+              <h2 class="nrc-prep-card-title">
+                {tr(t, "inRaid.lootWatchlistHeading", "Loot to Grab")} (
+                {formatNumber(lootWatchlist.length, locale)})
+              </h2>
+              {lootWatchlist.length === 0 ? (
+                <p class="nrc-text-muted nrc-text-sm">
+                  {tr(t, "inRaid.noLootNeeded", "No tracked FIR loot needed right now.")}
+                </p>
+              ) : (
+                <ul class="nrc-inraid-loot-list">
+                  {lootWatchlist.map((item) => (
+                    <li key={item.key} class="nrc-inraid-loot-row">
+                      <div class="nrc-global-loot-item-cell">
+                        {item.iconUrl && (
+                          <img class="nrc-item-icon" src={item.iconUrl} alt="" loading="lazy" />
+                        )}
+                        <span class="nrc-global-loot-item-name">{item.label}</span>
+                        {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                        <span class="nrc-tag">{item.sourceTag}</span>
+                      </div>
+                      <span class="nrc-shortage-badge nrc-mono">
+                        {t("dashboard.needCount", { count: formatNumber(item.need, locale) })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          <section class="nrc-prep-card">
+            <h2 class="nrc-prep-card-title">
+              {tr(t, "inRaid.extractsHeading", "Extracts")} (
+              {formatNumber(sortedExfils.length, locale)})
+            </h2>
+            {sortedExfils.length === 0 ? (
+              <p class="nrc-text-muted nrc-text-sm">{t("common.none")}</p>
+            ) : (
+              <ul class="nrc-inraid-extract-list">
+                {sortedExfils.map((ex) => {
+                  const badge = formatExfilBadge(ex, locale, t);
+                  return (
+                    <li key={ex.exitName} class="nrc-inraid-extract-row">
+                      <span class="nrc-global-loot-item-name">{ex.displayName || ex.exitName}</span>
+                      {badge && <span class={`nrc-tag ${badge.cls}`}>{badge.label}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

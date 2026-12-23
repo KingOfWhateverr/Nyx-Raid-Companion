@@ -93,6 +93,7 @@ import {
 import {
   ALLOC_PRIORITY_KEY,
   AUTO_FOCUS_RAID_MAP_KEY,
+  AUTO_IN_RAID_HUD_KEY,
   INCLUDE_REPEATABLES_KEY,
   INDEX_CACHE_PREFIX,
   RECAP_BASELINE_PREFIX,
@@ -141,8 +142,11 @@ export interface AppStoreState {
   inRaid: boolean;
   inRaidLocation: string | null;
   inRaidCharacter: "pmc" | "scav" | null;
+  inRaidHudOpen: boolean;
+  inRaidCheckedKeys: ReadonlySet<string>;
   raidPrepMode: "pmc" | "scav";
   autoFocusRaidMap: boolean;
+  autoInRaidHud: boolean;
   scavItems: ScavInventoryItemDto[];
   categoryMatchedItemNames: Record<string, string[]>;
   stashWeaponDurabilities: StashWeaponDurabilityDto[];
@@ -901,6 +905,8 @@ function createInitialAppStoreState(): AppStoreState {
     inRaid: false,
     inRaidLocation: null,
     inRaidCharacter: null,
+    inRaidHudOpen: false,
+    inRaidCheckedKeys: new Set(),
     scavItems: [],
     categoryMatchedItemNames: {},
     stashWeaponDurabilities: [],
@@ -917,6 +923,7 @@ function createInitialAppStoreState(): AppStoreState {
     raidPrepPinnedOnly: false,
     raidPrepMode: "pmc",
     autoFocusRaidMap: readPreference(AUTO_FOCUS_RAID_MAP_KEY) === "true",
+    autoInRaidHud: readPreference(AUTO_IN_RAID_HUD_KEY) === "true",
     includeAvailableInPrep: false,
     pinnedRailCollapsed: false,
     selectedItemTpl: null,
@@ -1203,7 +1210,25 @@ export class AppStore {
 
   private setState(patch: Partial<AppStoreState>): void {
     const raidStarted = patch.inRaid === true && !this.state.inRaid;
-    this.state = { ...this.state, ...patch };
+    const raidEnded = patch.inRaid === false && this.state.inRaid;
+    const profileSwitched =
+      patch.selectedProfileId !== undefined &&
+      patch.selectedProfileId !== this.state.selectedProfileId;
+    const nextPatch: Partial<AppStoreState> = { ...patch };
+    if (raidStarted) {
+      nextPatch.inRaidCheckedKeys = new Set();
+      if (this.state.autoInRaidHud && patch.inRaidHudOpen === undefined) {
+        nextPatch.inRaidHudOpen = true;
+      }
+    } else if (raidEnded || profileSwitched) {
+      if (patch.inRaidHudOpen === undefined) {
+        nextPatch.inRaidHudOpen = false;
+      }
+      if (patch.inRaidCheckedKeys === undefined) {
+        nextPatch.inRaidCheckedKeys = new Set();
+      }
+    }
+    this.state = { ...this.state, ...nextPatch };
     if (this.state.activeProfile !== null) {
       this.lastCommittedProfileSnapshot = this.captureProfileSnapshot();
     }
@@ -2640,6 +2665,41 @@ export class AppStore {
     this.setState({ autoFocusRaidMap: enabled });
   }
 
+  setAutoInRaidHud(enabled: boolean): void {
+    writePreference(AUTO_IN_RAID_HUD_KEY, String(enabled));
+    this.setState({ autoInRaidHud: enabled });
+  }
+
+  setInRaidHudOpen(open: boolean): void {
+    this.setState({ inRaidHudOpen: Boolean(open) && this.state.inRaid });
+  }
+
+  toggleInRaidHud(): void {
+    if (!this.state.inRaid) return;
+    const nextOpen = !this.state.inRaidHudOpen;
+    if (nextOpen) {
+      this.jumpToActiveRaid();
+    }
+    this.setState({ inRaidHudOpen: nextOpen });
+  }
+
+  toggleInRaidCheck(key: string): void {
+    const trimmed = key.trim();
+    if (!trimmed) return;
+    const next = new Set(this.state.inRaidCheckedKeys);
+    if (next.has(trimmed)) {
+      next.delete(trimmed);
+    } else {
+      next.add(trimmed);
+    }
+    this.setState({ inRaidCheckedKeys: next });
+  }
+
+  clearInRaidChecks(): void {
+    if (this.state.inRaidCheckedKeys.size === 0) return;
+    this.setState({ inRaidCheckedKeys: new Set() });
+  }
+
   setRaidPrepMode(mode: "pmc" | "scav"): void {
     this.setState({ raidPrepMode: mode });
   }
@@ -3258,6 +3318,9 @@ export class AppStore {
     if (isStillTargetProfile()) {
       if (payload.preferences.autoFocusRaidMap !== undefined) {
         this.setAutoFocusRaidMap(payload.preferences.autoFocusRaidMap);
+      }
+      if (payload.preferences.autoInRaidHud !== undefined) {
+        this.setAutoInRaidHud(payload.preferences.autoInRaidHud);
       }
       if (payload.preferences.storySpoilerMode !== undefined) {
         this.setStorySpoilerMode(payload.preferences.storySpoilerMode);

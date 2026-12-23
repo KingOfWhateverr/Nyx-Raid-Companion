@@ -257,11 +257,12 @@ export function TopBar({
             {state.inRaid && (
               <button
                 type="button"
-                class="nrc-btn nrc-btn-xs nrc-in-raid-badge"
-                disabled={!raidMapId}
-                onClick={() => appStore.jumpToActiveRaid()}
+                class={`nrc-btn nrc-btn-xs nrc-in-raid-badge ${state.inRaidHudOpen ? "is-active" : ""}`}
+                aria-pressed={state.inRaidHudOpen}
+                onClick={() => appStore.toggleInRaidHud()}
               >
-                In Raid{state.inRaidCharacter === "scav" && " (Scav)"}
+                {tr(t, "inRaid.modeTitle", "In Raid")}
+                {state.inRaidCharacter === "scav" && ` (${tr(t, "inRaid.scavBadge", "Scav")})`}
                 {raidMapName && `: ${raidMapName}`}
               </button>
             )}

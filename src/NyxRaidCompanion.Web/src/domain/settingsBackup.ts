@@ -29,6 +29,7 @@ export interface RaidBoardBackupPayload {
     allocationPriority: "tasks_first" | "hideout_first";
     includeRepeatablesInItems: boolean;
     autoFocusRaidMap?: boolean;
+    autoInRaidHud?: boolean;
     storySpoilerMode?: "progressive" | "full";
   };
   taskVisibility?: UpdateTaskVisibilityRequestDto | null;
@@ -61,6 +62,7 @@ export interface BuildSettingsBackupInput {
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
+  autoInRaidHud?: boolean;
   storySpoilerMode?: "progressive" | "full";
   taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
   taskNotes?: Record<string, string>;
@@ -204,6 +206,7 @@ export function buildSettingsBackupPayload(
         state.allocationPriority === "hideout_first" ? "hideout_first" : "tasks_first",
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
       ...(state.autoFocusRaidMap !== undefined && { autoFocusRaidMap: state.autoFocusRaidMap }),
+      ...(state.autoInRaidHud !== undefined && { autoInRaidHud: state.autoInRaidHud }),
       ...(state.storySpoilerMode !== undefined && {
         storySpoilerMode: state.storySpoilerMode === "full" ? "full" : "progressive",
       }),
@@ -284,8 +287,11 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const { autoFocusRaidMap, storySpoilerMode } = parsed.preferences;
+  const { autoFocusRaidMap, autoInRaidHud, storySpoilerMode } = parsed.preferences;
   if (autoFocusRaidMap !== undefined && typeof autoFocusRaidMap !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (autoInRaidHud !== undefined && typeof autoInRaidHud !== "boolean") {
     return { ok: false, error: "invalid_payload" };
   }
   if (
@@ -347,6 +353,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         allocationPriority: normalizedPriority,
         includeRepeatablesInItems: rawIncludeRepeatables,
         ...(autoFocusRaidMap !== undefined && { autoFocusRaidMap }),
+        ...(autoInRaidHud !== undefined && { autoInRaidHud }),
         ...(storySpoilerMode !== undefined && { storySpoilerMode }),
       },
       ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),

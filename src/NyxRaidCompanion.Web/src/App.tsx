@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
 import { IconClose } from "./components/Icons";
+import { InRaidHudView } from "./components/InRaidHudView";
 import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { BootScreen } from "./components/StatusViews";
@@ -132,6 +133,8 @@ export function App(): JSX.Element {
     !state.activeProfile?.profileId ||
     !state.activeProfile.side?.trim();
 
+  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
+
   return (
     <div class="nrc-app-shell">
       <TopBar
@@ -191,64 +194,77 @@ export function App(): JSX.Element {
           </button>
         </div>
       )}
-      {route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
+      {!isInRaidHudActive && route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
 
-      <main class={`nrc-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
-        {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
-          <DashboardView
-            mode={route.view}
-            tab={route.tab}
+      <main
+        class={`nrc-app-main ${!isInRaidHudActive && route.view === "tree" ? "is-tree" : ""} ${isInRaidHudActive ? "is-in-raid-hud" : ""}`}
+      >
+        {isInRaidHudActive ? (
+          <InRaidHudView
             taskIndex={taskIndex}
             statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
             inventoryStacks={state.inventoryStacks}
             hideoutProgress={state.hideoutProgress}
-            skillGroups={state.skillGroups}
           />
-        )}
+        ) : (
+          <>
+            {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
+              <DashboardView
+                mode={route.view}
+                tab={route.tab}
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                traderStatusById={state.traderStatusById}
+                inventoryStacks={state.inventoryStacks}
+                hideoutProgress={state.hideoutProgress}
+                skillGroups={state.skillGroups}
+              />
+            )}
 
-        {route.view === "story" && (
-          <StoryView
-            storyTab={route.storyTab}
-            selectedChapterId={route.chapter}
-            taskIndex={taskIndex}
-          />
-        )}
+            {route.view === "story" && (
+              <StoryView
+                storyTab={route.storyTab}
+                selectedChapterId={route.chapter}
+                taskIndex={taskIndex}
+              />
+            )}
 
-        {route.view === "tasks" && (
-          <TasksView
-            mode={route.mode}
-            taskIndex={taskIndex}
-            statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
-            selectedTraderId={route.trader}
-            selectedMapId={route.map}
-          />
-        )}
+            {route.view === "tasks" && (
+              <TasksView
+                mode={route.mode}
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                traderStatusById={state.traderStatusById}
+                selectedTraderId={route.trader}
+                selectedMapId={route.map}
+              />
+            )}
 
-        {route.view === "tree" && (
-          <TaskTreeView
-            taskIndex={taskIndex}
-            statusMaps={statusMaps}
-            selectedTraderId={route.trader}
-            focusTaskId={route.focus}
-            selectedDrawerTaskId={route.task}
-            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
-            onOpenSearch={() => {
-              setShortcutsOpen(false);
-              setSearchOpen(true);
-            }}
-          />
-        )}
+            {route.view === "tree" && (
+              <TaskTreeView
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                selectedTraderId={route.trader}
+                focusTaskId={route.focus}
+                selectedDrawerTaskId={route.task}
+                suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
+                onOpenSearch={() => {
+                  setShortcutsOpen(false);
+                  setSearchOpen(true);
+                }}
+              />
+            )}
 
-        {route.view === "settings" && (
-          <SettingsView
-            state={state}
-            onOpenShortcuts={() => {
-              setSearchOpen(false);
-              setShortcutsOpen(true);
-            }}
-          />
+            {route.view === "settings" && (
+              <SettingsView
+                state={state}
+                onOpenShortcuts={() => {
+                  setSearchOpen(false);
+                  setShortcutsOpen(true);
+                }}
+              />
+            )}
+          </>
         )}
       </main>
 

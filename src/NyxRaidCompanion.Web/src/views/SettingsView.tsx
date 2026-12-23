@@ -7,7 +7,12 @@ import {
   parseSettingsBackupJson,
   type RaidBoardBackupPayload,
 } from "../domain/settingsBackup";
-import { formatNumber, getBcp47LocaleTag, type TranslationKey } from "../i18n";
+import {
+  formatNumber,
+  getBcp47LocaleTag,
+  type TranslationKey,
+  translateWithFallback as tr,
+} from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore } from "../state/store";
 import type {
@@ -437,6 +442,16 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
             />
             <span>{t("settings.autoFocusRaidMap")}</span>
+          </label>
+          <label class="nrc-checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.autoInRaidHud}
+              onChange={(e) => appStore.setAutoInRaidHud(e.currentTarget.checked)}
+            />
+            <span>
+              {tr(t, "settings.autoInRaidHud", "Switch to In-Raid View when a raid starts")}
+            </span>
           </label>
         </section>
 

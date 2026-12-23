@@ -1540,6 +1540,15 @@ export function RaidPrepPanel({
         </div>
 
         <div class="nrc-filter-toggles">
+          {state.inRaid && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs nrc-in-raid-badge"
+              onClick={() => appStore.setInRaidHudOpen(true)}
+            >
+              {tr(t, "inRaid.enterBtn", "In-Raid View")}
+            </button>
+          )}
           {hasPinnedLoot && pinnedRailCollapsed && (
             <button
               type="button"
