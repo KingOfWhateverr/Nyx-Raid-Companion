@@ -80,8 +80,8 @@
   --nrc-text-heading: #14120f;
   --nrc-text-primary: #201d18;
   --nrc-text-secondary: #433e35;
-  --nrc-text-muted: #5c564b;
-  --nrc-text-muted-raised: #4a453b;
+  --nrc-text-muted: #514b41;
+  --nrc-text-muted-raised: #454037;
   --nrc-muted-foreground: var(--nrc-text-muted);
 
   /* Aged bronze accent */

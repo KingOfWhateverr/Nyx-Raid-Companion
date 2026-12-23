@@ -275,8 +275,13 @@
 .nrc-checklist-task-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px 6px;
   flex-wrap: wrap;
+}
+.nrc-checklist-task-head .nrc-link-btn,
+.nrc-checklist-task-head .nrc-link-chip {
+  min-width: 0;
+  max-width: 100%;
 }
 .nrc-checklist-obj {
   display: flex;
@@ -354,6 +359,7 @@
 }
 .nrc-checklist-pin {
   margin-left: auto;
+  flex-shrink: 0;
 }
 .nrc-checklist-obj-body {
   flex: 1 1 auto;
@@ -924,6 +930,20 @@
   overflow-y: hidden;
   flex-wrap: nowrap;
   scrollbar-width: thin;
+  scrollbar-color: var(--nrc-border-strong) transparent;
+}
+.nrc-raidprep-map-strip::-webkit-scrollbar {
+  height: 6px;
+}
+.nrc-raidprep-map-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+.nrc-raidprep-map-strip::-webkit-scrollbar-thumb {
+  background: var(--nrc-border-default);
+  border-radius: 999px;
+}
+.nrc-raidprep-map-strip::-webkit-scrollbar-thumb:hover {
+  background: var(--nrc-border-strong);
 }
 .nrc-raidprep-map-pill {
   flex: 0 0 auto;

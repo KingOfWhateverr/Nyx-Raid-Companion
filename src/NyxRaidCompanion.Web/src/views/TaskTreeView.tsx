@@ -426,16 +426,27 @@ export function TaskTreeView({
     const vh = el.clientHeight;
     if (vw <= 0 || vh <= 0) return;
 
-    const focusNode = focusTaskId ? layout.nodeById.get(focusTaskId) : undefined;
-    if (focusNode) {
-      centerOnNode(focusNode, 0.85);
-      return;
-    }
-
     const pad = 28;
     const scaleX = (vw - pad * 2) / layout.width;
     const scaleY = (vh - pad * 2) / layout.height;
     const fitScale = Math.min(scaleX, scaleY);
+
+    const focusNode = focusTaskId ? layout.nodeById.get(focusTaskId) : undefined;
+    if (focusNode) {
+      if (fitScale >= 0.45) {
+        const nextK = Math.min(0.92, fitScale);
+        const scaledW = layout.width * nextK;
+        const scaledH = layout.height * nextK;
+        setTransform({
+          x: Math.round((vw - scaledW) / 2),
+          y: Math.round((vh - scaledH) / 2),
+          k: nextK,
+        });
+      } else {
+        centerOnNode(focusNode, 0.85);
+      }
+      return;
+    }
 
     if (fitScale >= 0.78) {
       const nextK = Math.min(1.0, fitScale);
@@ -444,6 +455,18 @@ export function TaskTreeView({
       setTransform({
         x: Math.round((vw - scaledW) / 2),
         y: Math.round((vh - scaledH) / 2),
+        k: nextK,
+      });
+      return;
+    }
+
+    // Tiered trader trees (LL1..LL4 + Chains): frame cleanly from the top instead of centering the top-left card in mid-viewport.
+    if ((layout.sections?.length ?? 0) > 0) {
+      const nextK = Math.min(0.92, Math.max(0.75, scaleX));
+      const scaledW = layout.width * nextK;
+      setTransform({
+        x: scaledW <= vw - pad * 2 ? Math.round((vw - scaledW) / 2) : pad,
+        y: pad,
         k: nextK,
       });
       return;

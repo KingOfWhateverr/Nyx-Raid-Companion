@@ -1,7 +1,7 @@
 // "dossier" is retained as a backward-compatible URL route key mapping to the Profile view.
 export type AppView = "raid-prep" | "story" | "tasks" | "tree" | "stash" | "dossier" | "settings";
 
-export type StoryTab = "endings" | "chapters" | "evidence" | "tapes" | "watchlist";
+export type StoryTab = "chapters" | "evidence" | "tapes" | "watchlist" | "endings";
 export type StashTab = "items" | "hideout" | "gunsmith";
 export type DossierTab = "overview" | "achievements" | "kappa";
 export type DashboardTab = StashTab | DossierTab | "skills"; // Legacy progress query only.
@@ -21,11 +21,11 @@ export interface RouteState {
 }
 
 const VALID_STORY_TABS = new Set<StoryTab>([
-  "endings",
   "chapters",
   "evidence",
   "tapes",
   "watchlist",
+  "endings",
 ]);
 const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "gunsmith"]);
 const VALID_DOSSIER_TABS = new Set<DossierTab>(["overview", "achievements", "kappa"]);
@@ -55,7 +55,7 @@ function normalizeStoryTab(raw: string | null): StoryTab {
   if (VALID_STORY_TABS.has(value as StoryTab)) {
     return value as StoryTab;
   }
-  return "endings";
+  return "chapters";
 }
 
 function normalizeMode(raw: string | null): TasksMode {
@@ -93,7 +93,7 @@ export function parseRouteFromLocation(search?: string): RouteState {
   let view: AppView = "raid-prep";
   let tab: DashboardTab = "overview";
   let mode: TasksMode = "trader";
-  let storyTab: StoryTab = "endings";
+  let storyTab: StoryTab = "chapters";
 
   switch (rawView) {
     case "":
@@ -213,7 +213,7 @@ export function buildSearchFromRoute(route: RouteState): string {
     params.set("task", route.task);
   }
   if (route.view === "story") {
-    if (route.storyTab && route.storyTab !== "endings") {
+    if (route.storyTab && route.storyTab !== "chapters") {
       params.set("storyTab", route.storyTab);
     }
     if (route.chapter) {

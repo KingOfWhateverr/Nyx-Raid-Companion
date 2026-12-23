@@ -40,7 +40,6 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
     storySpoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
 
   const tabs: Array<{ id: StoryTab; label: string; count?: number; critical?: boolean }> = [
-    { id: "endings", label: t("story.tabEndings"), count: storyIndex.endings.length },
     { id: "chapters", label: t("story.tabChapters"), count: storyIndex.chapters.length },
     {
       id: "evidence",
@@ -54,6 +53,7 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
       count: hazardsCount,
       critical: criticalCount > 0,
     },
+    { id: "endings", label: t("story.tabEndings"), count: storyIndex.endings.length },
   ];
 
   return (

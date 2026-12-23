@@ -1169,5 +1169,35 @@ describe("StoryView & Storyline tabs", () => {
     );
     expect(fullEv.container.textContent).toContain("ARRS Specs");
     fullEv.unmount();
+
+    // Endings tab is positioned last after Chapters, Evidence Board, Audio Tapes, and Warnings
+    const view = renderWithStore(
+      <StoryView storyTab="chapters" selectedChapterId={null} taskIndex={taskIndex} />,
+      { meta, taskIndex, storyIndex, storyStatus, storySpoilerMode: "progressive" },
+      { reset: true }
+    );
+    const tabLabels = Array.from(
+      view.container.querySelectorAll('[role="tab"]'),
+      (el) => el.textContent?.trim() ?? ""
+    );
+    expect(tabLabels[0]).toContain("Chapters");
+    expect(tabLabels[tabLabels.length - 1]).toContain("Endings");
+    view.unmount();
+
+    // Decision & Ending Flowchart is spoiler-gated during Tour in Progressive mode
+    const endings = renderWithStore(
+      <StoryEndingsTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+    expect(
+      endings.container.querySelector('[data-testid="story-flowchart-spoiler-gate"]')
+    ).not.toBeNull();
+    expect(endings.container.querySelector(".nrc-story-flowchart-svg")).toBeNull();
+    endings.unmount();
   });
 });

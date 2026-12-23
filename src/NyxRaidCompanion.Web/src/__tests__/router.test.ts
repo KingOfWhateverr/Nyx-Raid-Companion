@@ -15,7 +15,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
   });
@@ -29,7 +29,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -53,7 +53,7 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -65,7 +65,7 @@ describe("router", () => {
       focus: null,
       tab: "achievements",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -77,7 +77,7 @@ describe("router", () => {
       focus: null,
       tab: "kappa",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -89,7 +89,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -101,7 +101,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "unlocks",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -113,7 +113,7 @@ describe("router", () => {
       focus: "q1",
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -135,7 +135,7 @@ describe("router", () => {
       focus: null,
       tab: "achievements",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -147,7 +147,7 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -159,7 +159,7 @@ describe("router", () => {
       focus: null,
       tab: "hideout",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -176,7 +176,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -188,7 +188,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -200,7 +200,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "unlocks",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -212,7 +212,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
   });
@@ -226,7 +226,7 @@ describe("router", () => {
       focus: null,
       tab: "overview",
       mode: "trader",
-      storyTab: "endings",
+      storyTab: "chapters",
       chapter: null,
     });
 
@@ -262,7 +262,7 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -273,7 +273,7 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
-        storyTab: "chapters",
+        storyTab: "endings",
         chapter: "batya",
       },
       {
@@ -284,7 +284,7 @@ describe("router", () => {
         focus: null,
         tab: "hideout",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -295,7 +295,7 @@ describe("router", () => {
         focus: null,
         tab: "achievements",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -306,7 +306,7 @@ describe("router", () => {
         focus: null,
         tab: "kappa",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -317,7 +317,7 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -328,7 +328,7 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "unlocks",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -339,7 +339,7 @@ describe("router", () => {
         focus: "q-collector",
         tab: "overview",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
       {
@@ -350,13 +350,13 @@ describe("router", () => {
         focus: null,
         tab: "overview",
         mode: "trader",
-        storyTab: "endings",
+        storyTab: "chapters",
         chapter: null,
       },
     ];
 
     expect(buildSearchFromRoute(routes[0])).toBe("?view=raid-prep");
-    expect(buildSearchFromRoute(routes[1])).toBe("?view=story&storyTab=chapters&chapter=batya");
+    expect(buildSearchFromRoute(routes[1])).toBe("?view=story&storyTab=endings&chapter=batya");
     expect(buildSearchFromRoute(routes[5])).toBe(
       "?view=tasks&trader=54cb50c76803fa8b248b4571&task=q-debut"
     );

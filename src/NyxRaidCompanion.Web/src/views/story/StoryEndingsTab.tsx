@@ -9,7 +9,12 @@ import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
 import type { StoryIndexResponseDto, StoryStatusResponseDto } from "../../types/api";
-import { formatRubCost, getEndingStateCssClass, getEndingStateLabel } from "./storyHelpers";
+import {
+  formatRubCost,
+  getEndingStateCssClass,
+  getEndingStateLabel,
+  isStoryEvidenceRevealed,
+} from "./storyHelpers";
 
 function formatEvidenceMarginText(margin: number | null, t: Translator): string | null {
   if (margin === null) return null;
@@ -43,10 +48,17 @@ export function StoryEndingsTab({
 }: StoryEndingsTabProps): JSX.Element {
   const { locale, t } = useTranslation();
   const [revealedEndingIds, setRevealedEndingIds] = useState<Set<string>>(() => new Set());
+  const [flowchartRevealed, setFlowchartRevealed] = useState(false);
 
   useEffect(() => {
     setRevealedEndingIds(new Set());
+    setFlowchartRevealed(false);
   }, [storyStatus?.profileId, spoilerMode]);
+
+  const evidenceRevealed =
+    spoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
+  const flowchartSpoilerGuarded =
+    spoilerMode === "progressive" && !evidenceRevealed && !flowchartRevealed;
 
   const endingLiveById = useMemo(() => {
     const map = new Map<string, NonNullable<StoryStatusResponseDto["endingStates"]>[number]>();
@@ -96,7 +108,8 @@ export function StoryEndingsTab({
               !revealedEndingIds.has(ending.endingId);
 
             const margin = live?.majorEvidenceMargin ?? null;
-            const marginText = formatEvidenceMarginText(margin, t);
+            const marginText =
+              evidenceRevealed || !isSpoilerGuarded ? formatEvidenceMarginText(margin, t) : null;
 
             const hasSpoilerDetails = ending.rewards.length > 0 || ending.consequences.length > 0;
             const canToggleSpoiler = spoilerMode === "progressive" && liveState !== "Achieved";
@@ -231,144 +244,179 @@ export function StoryEndingsTab({
         <section class="nrc-story-section nrc-story-flowchart-section">
           <div class="nrc-story-section-head">
             <h2 class="nrc-section-heading">{t("story.flowchartHeading")}</h2>
-            <div class="nrc-story-flowchart-legend">
-              <span class="nrc-story-legend-chip is-taken">{t("story.legendTaken")}</span>
-              <span class="nrc-story-legend-chip is-active">{t("story.legendActive")}</span>
-              <span class="nrc-story-legend-chip is-available">{t("story.legendAvailable")}</span>
-              <span class="nrc-story-legend-chip is-locked-out">{t("story.legendLockedOut")}</span>
-            </div>
+            {!flowchartSpoilerGuarded ? (
+              <div class="nrc-story-flowchart-legend">
+                <span class="nrc-story-legend-chip is-taken">{t("story.legendTaken")}</span>
+                <span class="nrc-story-legend-chip is-active">{t("story.legendActive")}</span>
+                <span class="nrc-story-legend-chip is-available">{t("story.legendAvailable")}</span>
+                <span class="nrc-story-legend-chip is-locked-out">
+                  {t("story.legendLockedOut")}
+                </span>
+                {spoilerMode === "progressive" && !evidenceRevealed && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => setFlowchartRevealed(false)}
+                  >
+                    {t("story.spoilerHide")}
+                  </button>
+                )}
+              </div>
+            ) : null}
           </div>
 
-          <div
-            class="nrc-story-flowchart-viewport"
-            role="region"
-            aria-label={t("story.flowchartAria")}
-          >
+          {flowchartSpoilerGuarded ? (
             <div
-              class="nrc-story-flowchart-stage"
-              style={{
-                width: `${flowchart.width}px`,
-                height: `${flowchart.height}px`,
-              }}
+              class="nrc-story-spoiler-curtain"
+              data-testid="story-flowchart-spoiler-gate"
+              style={{ padding: "24px 16px" }}
             >
-              <svg
-                class="nrc-story-flowchart-svg"
-                width={flowchart.width}
-                height={flowchart.height}
-                viewBox={`0 0 ${flowchart.width} ${flowchart.height}`}
-                aria-hidden="true"
+              <div class="nrc-story-spoiler-curtain-copy">
+                <IconLock size={14} />
+                <span>{t("story.endingSpoilerCurtain")}</span>
+              </div>
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => setFlowchartRevealed(true)}
               >
-                <defs>
-                  <marker
-                    id="nrc-story-arrow-taken"
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                  </marker>
-                  <marker
-                    id="nrc-story-arrow-active"
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="6.5"
-                    markerHeight="6.5"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                  </marker>
-                  <marker
-                    id="nrc-story-arrow-default"
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                  </marker>
-                </defs>
+                {t("story.spoilerReveal")}
+              </button>
+            </div>
+          ) : (
+            <div
+              class="nrc-story-flowchart-viewport"
+              role="region"
+              aria-label={t("story.flowchartAria")}
+            >
+              <div
+                class="nrc-story-flowchart-stage"
+                style={{
+                  width: `${flowchart.width}px`,
+                  height: `${flowchart.height}px`,
+                }}
+              >
+                <svg
+                  class="nrc-story-flowchart-svg"
+                  width={flowchart.width}
+                  height={flowchart.height}
+                  viewBox={`0 0 ${flowchart.width} ${flowchart.height}`}
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <marker
+                      id="nrc-story-arrow-taken"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                    </marker>
+                    <marker
+                      id="nrc-story-arrow-active"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="6.5"
+                      markerHeight="6.5"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                    </marker>
+                    <marker
+                      id="nrc-story-arrow-default"
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth="6"
+                      markerHeight="6"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                    </marker>
+                  </defs>
 
-                {flowchart.edges.map((edge) => {
-                  const marker = getStoryEdgeArrowMarker(edge.state);
+                  {flowchart.edges.map((edge) => {
+                    const marker = getStoryEdgeArrowMarker(edge.state);
+                    return (
+                      <g key={edge.id} class={`nrc-story-dag-edge is-${edge.state}`}>
+                        <path d={edge.pathD} class="nrc-story-dag-edge-path" marker-end={marker} />
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {flowchart.nodes.map((node) => {
+                  const clickableChapter = node.chapterId;
                   return (
-                    <g key={edge.id} class={`nrc-story-dag-edge is-${edge.state}`}>
-                      <path d={edge.pathD} class="nrc-story-dag-edge-path" marker-end={marker} />
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {flowchart.nodes.map((node) => {
-                const clickableChapter = node.chapterId;
-                return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    class={`nrc-story-dag-node is-${node.kind} is-${node.state}`}
-                    style={{
-                      left: `${node.x}px`,
-                      top: `${node.y}px`,
-                      width: `${node.width}px`,
-                      height: `${node.height}px`,
-                    }}
-                    disabled={!clickableChapter}
-                    onClick={() => {
-                      if (clickableChapter) {
-                        appStore.openStoryChapter(clickableChapter, "chapters");
+                    <button
+                      key={node.id}
+                      type="button"
+                      class={`nrc-story-dag-node is-${node.kind} is-${node.state}`}
+                      style={{
+                        left: `${node.x}px`,
+                        top: `${node.y}px`,
+                        width: `${node.width}px`,
+                        height: `${node.height}px`,
+                      }}
+                      disabled={!clickableChapter}
+                      onClick={() => {
+                        if (clickableChapter) {
+                          appStore.openStoryChapter(clickableChapter, "chapters");
+                        }
+                      }}
+                      title={
+                        clickableChapter
+                          ? `${node.title} — ${t("story.jumpToChapter")}`
+                          : node.title
                       }
-                    }}
-                    title={
-                      clickableChapter ? `${node.title} — ${t("story.jumpToChapter")}` : node.title
-                    }
-                  >
-                    <div class="nrc-story-dag-node-top">
-                      <strong class="nrc-story-dag-node-title">{node.title}</strong>
-                      {node.kind === "ending" && node.endingLiveState && (
-                        <span
-                          class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(node.endingLiveState)}`}
-                        >
-                          {getEndingStateLabel(node.endingLiveState, t)}
-                        </span>
-                      )}
-                    </div>
-                    {(node.subtitle || node.isPointOfNoReturn) && (
-                      <div class="nrc-story-dag-node-footer nrc-text-xs">
-                        {node.subtitle && (
-                          <span class="nrc-story-dag-node-sub">{node.subtitle}</span>
-                        )}
-                        {node.isPointOfNoReturn && (
-                          <span class="nrc-story-ponr-inline" title={t("story.pointOfNoReturn")}>
-                            <span class="nrc-story-ponr-dot" aria-hidden="true" />
-                            <span>{t("story.pointOfNoReturn")}</span>
+                    >
+                      <div class="nrc-story-dag-node-top">
+                        <strong class="nrc-story-dag-node-title">{node.title}</strong>
+                        {node.kind === "ending" && node.endingLiveState && (
+                          <span
+                            class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(node.endingLiveState)}`}
+                          >
+                            {getEndingStateLabel(node.endingLiveState, t)}
                           </span>
                         )}
                       </div>
-                    )}
-                  </button>
-                );
-              })}
+                      {(node.subtitle || node.isPointOfNoReturn) && (
+                        <div class="nrc-story-dag-node-footer nrc-text-xs">
+                          {node.subtitle && (
+                            <span class="nrc-story-dag-node-sub">{node.subtitle}</span>
+                          )}
+                          {node.isPointOfNoReturn && (
+                            <span class="nrc-story-ponr-inline" title={t("story.pointOfNoReturn")}>
+                              <span class="nrc-story-ponr-dot" aria-hidden="true" />
+                              <span>{t("story.pointOfNoReturn")}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
 
-              {flowchart.edges.map((edge) => (
-                <div
-                  key={`lbl-${edge.id}`}
-                  class={`nrc-story-dag-edge-label is-${edge.state}`}
-                  style={{
-                    left: `${edge.labelPoint.x}px`,
-                    top: `${edge.labelPoint.y}px`,
-                  }}
-                  title={edge.outcomeSummary || edge.label}
-                >
-                  {edge.label}
-                </div>
-              ))}
+                {flowchart.edges.map((edge) => (
+                  <div
+                    key={`lbl-${edge.id}`}
+                    class={`nrc-story-dag-edge-label is-${edge.state}`}
+                    style={{
+                      left: `${edge.labelPoint.x}px`,
+                      top: `${edge.labelPoint.y}px`,
+                    }}
+                    title={edge.outcomeSummary || edge.label}
+                  >
+                    {edge.label}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </section>
       )}
     </div>

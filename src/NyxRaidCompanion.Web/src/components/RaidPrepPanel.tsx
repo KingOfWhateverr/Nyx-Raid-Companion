@@ -1563,9 +1563,10 @@ export function RaidPrepPanel({
             <>
               {(raidPrep.taskCount > 0 || activeStoryCount === 0) && (
                 <span class="nrc-tag nrc-mono nrc-text-muted">
-                  {includeAvailable
+                  {(includeAvailable
                     ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
-                    : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })}
+                    : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })
+                  ).replace(/\(1 (active(?:\s*\+\s*available)?)\s+tasks\)/i, "(1 $1 task)")}
                 </span>
               )}
               {activeStoryCount > 0 && (

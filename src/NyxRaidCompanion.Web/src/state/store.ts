@@ -880,7 +880,7 @@ function createInitialAppStoreState(): AppStoreState {
             focus: null,
             tab: "overview",
             mode: "trader",
-            storyTab: "endings",
+            storyTab: "chapters",
             chapter: null,
           },
     meta: null,
