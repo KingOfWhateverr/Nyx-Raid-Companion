@@ -2409,13 +2409,15 @@ export function RaidPrepPanel({
                                     {t("repeatable.expiresIn", { duration: expiry })}
                                   </span>
                                 )}
-                                <TaskStatusBadge status={group.status} compact />
-                                <span class="nrc-checklist-pin">
-                                  <PinTaskButton
-                                    taskId={group.taskId}
-                                    pinned={pinnedTaskIds.has(group.taskId)}
-                                    compact
-                                  />
+                                <span class="nrc-checklist-task-actions">
+                                  <TaskStatusBadge status={group.status} compact />
+                                  <span class="nrc-checklist-pin">
+                                    <PinTaskButton
+                                      taskId={group.taskId}
+                                      pinned={pinnedTaskIds.has(group.taskId)}
+                                      compact
+                                    />
+                                  </span>
                                 </span>
                               </div>
                               {hasWarnings && (

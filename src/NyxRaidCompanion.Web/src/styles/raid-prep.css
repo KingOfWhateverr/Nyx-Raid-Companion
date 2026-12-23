@@ -283,6 +283,13 @@
   min-width: 0;
   max-width: 100%;
 }
+.nrc-checklist-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
 .nrc-checklist-obj {
   display: flex;
   align-items: flex-start;
@@ -358,7 +365,8 @@
   border-color: var(--nrc-gold-border);
 }
 .nrc-checklist-pin {
-  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
 }
 .nrc-checklist-obj-body {

@@ -683,9 +683,9 @@ export function buildStoryFlowchartLayout(
     Number.isFinite(minLeft) && minLeft < MIN_EDGE_MARGIN
       ? Math.ceil(MIN_EDGE_MARGIN - minLeft)
       : 0;
-  const shiftY =
-    Number.isFinite(minTop) && minTop < MIN_EDGE_MARGIN ? Math.ceil(MIN_EDGE_MARGIN - minTop) : 0;
-  if (shiftX > 0 || shiftY > 0) {
+  // Normalize vertical origin to CANVAS_PAD so Dagre does not leave empty dark headroom at the top.
+  const shiftY = Number.isFinite(minTop) ? Math.round(CANVAS_PAD - minTop) : 0;
+  if (shiftX !== 0 || shiftY !== 0) {
     for (const n of nodes) {
       n.x += shiftX;
       n.y += shiftY;
@@ -717,10 +717,7 @@ export function buildStoryFlowchartLayout(
     360,
     Math.round(Math.max((graphMeta?.width ?? 0) + shiftX, maxRight + CANVAS_PAD))
   );
-  const height = Math.max(
-    220,
-    Math.round(Math.max((graphMeta?.height ?? 0) + shiftY, maxBottom + CANVAS_PAD))
-  );
+  const height = Math.max(220, Math.round(maxBottom + CANVAS_PAD));
 
   return {
     nodes,

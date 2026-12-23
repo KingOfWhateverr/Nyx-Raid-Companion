@@ -148,15 +148,19 @@ const EMPTY_PORTALS: CrossTraderPortals = {
 };
 
 export function computeDagNodeHeight(
-  incomingCrossTraders: Pick<CrossTraderPortals, "mode">,
-  outgoingCrossTraders: Pick<CrossTraderPortals, "mode">,
+  incomingCrossTraders: Pick<CrossTraderPortals, "mode" | "chips">,
+  outgoingCrossTraders: Pick<CrossTraderPortals, "mode" | "chips">,
   baseHeight = NODE_HEIGHT
 ): number {
-  const portalRows =
-    (incomingCrossTraders.mode !== "none" ? 1 : 0) + (outgoingCrossTraders.mode !== "none" ? 1 : 0);
+  const countRows = (portals: Pick<CrossTraderPortals, "mode" | "chips">): number => {
+    if (portals.mode === "none") return 0;
+    if (portals.mode === "chips") return Math.max(1, portals.chips.length);
+    return 1;
+  };
+  const portalRows = countRows(incomingCrossTraders) + countRows(outgoingCrossTraders);
   if (portalRows === 0) return baseHeight;
-  if (portalRows === 1) return baseHeight + 14;
-  return baseHeight + 30;
+  if (portalRows === 1) return baseHeight + 16;
+  return baseHeight + 16 + (portalRows - 1) * 20;
 }
 
 function buildPortalList(
