@@ -163,7 +163,7 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     expect(text).not.toContain("No active or available tasks");
 
     const briefing = mustQuery(container, '[data-testid="raidprep-story-briefing"]');
-    expect(briefing.textContent).toContain("Active Storyline Briefing");
+    expect(briefing.textContent).toContain("Story on Map");
     expect(briefing.textContent).toContain("Escape Ground Zero");
     expect(briefing.textContent).toContain("Survive and extract from Ground Zero");
     expect(briefing.textContent).not.toContain("trader_player");
@@ -818,5 +818,75 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
       expect(attrTexts).not.toMatch(LEAKED_I18N_KEY_RE);
       mounted.unmount();
     }
+  });
+
+  it("uses full-width single-col layout when no prep gear/keys exist, renders card-based pinned loot, and exposes reopen pill when rail collapsed", () => {
+    const qKill = makeTask({
+      taskId: "q-kill",
+      title: "Shootout Picnic",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-kill",
+          conditionId: "c-kill",
+          taskId: "q-kill",
+          taskType: "Elimination",
+          conditionText: "Eliminate 15 Scavs on Woods",
+          map: { id: "woods", name: "Woods", source: "LocationId" },
+          requiredCount: 15,
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qKill], {
+      meta: {
+        maps: [{ mapId: "woods", name: "Woods", order: 1, bannerUrl: null, isSynthetic: false }],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-kill", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const { container } = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="woods"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+        hasPinnedLoot
+        pinnedGoalsCount={2}
+        pinnedRailCollapsed
+      />,
+      { meta, taskIndex, statusMaps, raidPrepMode: "pmc" },
+      { reset: true }
+    );
+
+    const cols = mustQuery(container, ".nrc-prep-columns");
+    expect(cols.classList.contains("is-single-col")).toBe(true);
+    expect(container.querySelector(".nrc-raidprep-col-right")).toBeNull();
+    expect(container.textContent).toContain("Pinned Loot (2)");
+
+    // GlobalPinnedLootPanel returns null when pinnedRailCollapsed is true
+    const collapsedRail = renderWithStore(
+      <GlobalPinnedLootPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        pinnedTaskIds: new Set(["q-kill"]),
+        pinnedRailCollapsed: true,
+      },
+      { reset: true }
+    );
+    expect(collapsedRail.container.querySelector(".nrc-global-loot-panel")).toBeNull();
+    collapsedRail.unmount();
   });
 });

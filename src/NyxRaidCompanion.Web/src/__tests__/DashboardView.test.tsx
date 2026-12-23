@@ -697,7 +697,7 @@ describe("DashboardView & dashboard tabs", () => {
     expect(offersCard.textContent).toContain("Therapist");
     expect(offersCard.textContent).toContain("₽24,500");
     expect(mustQuery(offersCard, ".nrc-trader-offers-fir-note").textContent).toContain(
-      "FIR task hand-ins"
+      "not FIR hand-ins"
     );
 
     // Repeatable item demand responds to includeRepeatablesInItems toggle
@@ -1105,7 +1105,7 @@ describe("DashboardView & dashboard tabs", () => {
         t={t}
       />
     );
-    const hwBtn = findButtonByText(mounted.container, "Hardware Owned (1)");
+    const hwBtn = findButtonByText(mounted.container, "Owned (1)");
     act(() => hwBtn.click());
     expect(hwBtn.getAttribute("aria-pressed")).toBe("true");
   });

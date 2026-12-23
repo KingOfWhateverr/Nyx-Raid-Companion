@@ -21,6 +21,7 @@ describe("settingsBackup schema & compatibility", () => {
       allocationPriority: "hideout_first",
       includeRepeatablesInItems: false,
       autoFocusRaidMap: true,
+      autoInRaidHud: true,
       storySpoilerMode: "full",
       exportedAtUtc: EXPORTED_AT,
       taskVisibility: {
@@ -50,6 +51,7 @@ describe("settingsBackup schema & compatibility", () => {
       allocationPriority: "hideout_first",
       includeRepeatablesInItems: false,
       autoFocusRaidMap: true,
+      autoInRaidHud: true,
       storySpoilerMode: "full",
     });
     expect(built.notes).toEqual({ "q-1": "Bring Dorm 206 key" });

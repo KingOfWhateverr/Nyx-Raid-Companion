@@ -1583,4 +1583,49 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     expect(appStore.getState().taskNotes["q-partial-1"]).toBe("Must survive");
     expect(appStore.getState().allocationPriority).toBe("hideout_first");
   });
+
+  it("auto-opens In-Raid View on raidStarted when autoInRaidHud is enabled and resets checks/HUD on raidEnded", async () => {
+    vi.useFakeTimers();
+    let inRaid = false;
+    let inRaidLocation: string | null = null;
+
+    installMockRaidBoardApi({
+      routes: {
+        "GET versions": () =>
+          makeVersionsResponse({
+            inRaid,
+            inRaidLocation,
+            inRaidCharacter: "pmc",
+          }),
+      },
+    });
+
+    await startReady();
+    appStore.setAutoInRaidHud(true);
+    appStore.toggleInRaidCheck("obj:q1:o1");
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+    expect(appStore.getState().inRaidCheckedKeys.size).toBe(1);
+
+    // Raid starts -> auto-opens In-Raid View and clears stale scratch checks
+    inRaid = true;
+    inRaidLocation = "bigmap";
+    await vi.advanceTimersByTimeAsync(3500);
+    await flushMicrotasks(12);
+    expect(appStore.getState().inRaid).toBe(true);
+    expect(appStore.getState().inRaidHudOpen).toBe(true);
+    expect(appStore.getState().inRaidCheckedKeys.size).toBe(0);
+
+    // User ticks a mid-raid scratch objective
+    appStore.toggleInRaidCheck("obj:q1:o2");
+    expect(appStore.getState().inRaidCheckedKeys.has("obj:q1:o2")).toBe(true);
+
+    // Raid ends -> closes In-Raid View and clears scratch checks (poll interval is slower in-raid)
+    inRaid = false;
+    inRaidLocation = null;
+    await vi.advanceTimersByTimeAsync(16_000);
+    await flushMicrotasks(12);
+    expect(appStore.getState().inRaid).toBe(false);
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+    expect(appStore.getState().inRaidCheckedKeys.size).toBe(0);
+  });
 });

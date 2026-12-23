@@ -360,7 +360,7 @@ describe("CommandSearchModal & global overlay keyboard layering", () => {
     const detailPane = mustQuery(container, ".nrc-items-tab .nrc-detail-pane");
     expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Plexiglass");
     expect(detailPane.textContent).toContain(plexTpl);
-    expect(detailPane.textContent).toContain("0 Task / Hideout Needs — Safe to Sell");
+    expect(detailPane.textContent).toContain("Safe to sell — not needed");
   });
 
   it("stops Enter propagation on focused result rows so single Enter activates only the focused entry", () => {

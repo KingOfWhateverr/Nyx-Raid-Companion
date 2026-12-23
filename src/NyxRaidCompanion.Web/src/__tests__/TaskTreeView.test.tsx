@@ -389,4 +389,50 @@ describe("TaskTreeView", () => {
     });
     expect(appStore.getState().route.focus).toBeNull();
   });
+
+  it("docks Task Detail inspector non-modally when dockedInspector is enabled and floats camera controls in HUD", () => {
+    const qDebut = makeTask({
+      taskId: "q-debut",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qDebut]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <TaskTreeView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+        focusTaskId={null}
+        selectedDrawerTaskId="q-debut"
+        dockedInspector
+        onOpenSearch={() => {}}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        route: { ...appStore.getState().route, view: "tree", task: "q-debut" },
+      },
+      { reset: true }
+    );
+
+    const inspector = mustQuery(container, ".nrc-tree-inspector");
+    expect(inspector.textContent).toContain("Debut");
+    expect(container.querySelector(".nrc-drawer-backdrop")).toBeNull();
+    expect(mustQuery(container, ".nrc-tree-camera-hud").textContent).toContain("100%");
+
+    // Legend toggle collapses and re-expands edge legend items
+    const legendToggle = mustQuery<HTMLButtonElement>(container, ".nrc-tree-legend-toggle");
+    expect(container.querySelectorAll(".nrc-legend-item").length).toBeGreaterThan(0);
+    act(() => legendToggle.click());
+    expect(container.querySelectorAll(".nrc-legend-item")).toHaveLength(0);
+
+    // Escape closes docked inspector cleanly
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(appStore.getState().route.task).toBeNull();
+  });
 });

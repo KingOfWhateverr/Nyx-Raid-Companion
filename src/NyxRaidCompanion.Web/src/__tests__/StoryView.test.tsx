@@ -193,7 +193,7 @@ describe("StoryView & Storyline tabs", () => {
     expect(saviorCard.querySelector(".nrc-story-spoiler-curtain")).not.toBeNull();
     expect(saviorCard.textContent).not.toContain("250,000 XP");
     expect(saviorCard.textContent).not.toContain("TerraGroup conspiracy leaked globally.");
-    expect(saviorCard.textContent).toContain("Rewards and consequences hidden");
+    expect(saviorCard.textContent).toContain("Hidden in Spoiler-Free mode");
 
     act(() => {
       saviorCard.querySelector<HTMLButtonElement>(".nrc-story-spoiler-curtain button")!.click();
@@ -778,7 +778,7 @@ describe("StoryView & Storyline tabs", () => {
     expect(card.textContent).toContain("Chapters 1 / 10");
     expect(card.textContent).toContain("3 active");
     expect(card.textContent).toContain("Kerman Evidence: 5 / 8 (of 9)");
-    expect(card.textContent).toContain("3 Active Hazards");
+    expect(card.textContent).toContain("3 Warnings");
 
     const badge = container.querySelector('[data-testid="overview-story-ending-badge"]')!;
     expect(badge.textContent).toContain("Hidden (Safe Mode)");
@@ -817,5 +817,96 @@ describe("StoryView & Storyline tabs", () => {
     const achievedBadge = container.querySelector('[data-testid="overview-story-ending-badge"]')!;
     expect(achievedBadge.textContent).toContain("Achieved Ending");
     expect(achievedBadge.textContent).toContain("Savior");
+  });
+
+  it("auto-collapses completed story steps with Show/Hide toggle and renders Current step jump button", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Opening chapter",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-done",
+                order: 0,
+                chapterId: "tour",
+                title: "Escape Ground Zero",
+                objectives: [
+                  {
+                    conditionId: "c-done",
+                    conditionType: "Exploration",
+                    text: "Extract from Ground Zero",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "step-active",
+                order: 1,
+                chapterId: "tour",
+                title: "Talk to Therapist",
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-done": {
+            stepId: "step-done",
+            status: TaskStatus.Success,
+            completedConditionIds: ["c-done"],
+            conditionProgress: {},
+          },
+          "step-active": {
+            stepId: "step-active",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+        },
+      },
+    });
+
+    const { container } = renderWithStore(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="tour"
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+
+    const doneCard = container.querySelector('[data-step-id="step-done"]')!;
+    expect(doneCard.classList.contains("is-collapsed-complete")).toBe(true);
+    expect(doneCard.textContent).not.toContain("Extract from Ground Zero");
+
+    // Expanding completed step reveals its objective rows
+    act(() => findButtonByText(doneCard, /^Show$/).click());
+    expect(container.querySelector('[data-step-id="step-done"]')?.textContent).toContain(
+      "Extract from Ground Zero"
+    );
+
+    // Current step jump button is rendered in chapter hero
+    expect(findButtonByText(container, "Current step")).toBeDefined();
   });
 });

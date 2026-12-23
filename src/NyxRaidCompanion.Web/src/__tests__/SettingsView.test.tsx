@@ -562,4 +562,21 @@ describe("SettingsView", () => {
     );
     expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
   });
+
+  it("toggles autoInRaidHud preference from SettingsView", () => {
+    appStore.resetForTest({ autoInRaidHud: false });
+    function Harness() {
+      const state = useAppStore();
+      return <SettingsView state={state} />;
+    }
+    const { container } = mountComponent(<Harness />);
+    const chk = Array.from(container.querySelectorAll("label.nrc-checkbox-row"))
+      .find((lbl) => lbl.textContent?.includes("In-Raid View"))
+      ?.querySelector<HTMLInputElement>("input");
+    expect(chk).toBeDefined();
+    expect(chk?.checked).toBe(false);
+    act(() => chk?.click());
+    expect(appStore.getState().autoInRaidHud).toBe(true);
+    expect(chk?.checked).toBe(true);
+  });
 });
