@@ -537,210 +537,206 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* 2. 1.0 Storyline Summary Card */}
-      <StorylineSummaryCard
-        storyIndex={state.storyIndex}
-        storyStatus={state.storyStatus}
-        spoilerMode={state.storySpoilerMode}
-        locale={locale}
-        t={t}
-      />
+      {/* 2. Story, XP Forecast & Prestige Bento Grid */}
+      <div class="nrc-overview-bento">
+        <StorylineSummaryCard
+          storyIndex={state.storyIndex}
+          storyStatus={state.storyStatus}
+          spoilerMode={state.storySpoilerMode}
+          locale={locale}
+          t={t}
+        />
 
-      {/* 3. XP & Milestone Forecast */}
-      <section class="nrc-forecast-card nrc-forecast-compact">
-        <div class="nrc-forecast-head">
-          <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
-        </div>
-        <div class="nrc-forecast-head nrc-mono">
-          <div class="nrc-tag-row">
-            <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
-            {prestigeLevel > 0 && prestigeBadge}
-            {leagueRankBadge}
-          </div>
-          <span>
-            {formatNumber(xpForecast.currentExperience, locale)}{" "}
-            {xpForecast.xpToNextLevel > 0
-              ? `/ ${formatNumber(xpForecast.nextLevelXp, locale)} XP`
-              : t("dashboard.xpMaxLevel")}
-          </span>
-        </div>
-        <div class="nrc-progress-track">
-          <div class="nrc-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
-        </div>
-        <div class="nrc-tag-row nrc-forecast-stats">
-          <span class="nrc-tag nrc-tag-handin">
-            {t("dashboard.readyTurnInXp")}: {xpForecast.readyTaskCount}{" "}
-            {xpForecast.readyTaskCount === 1 ? "task" : "tasks"} (+
-            {formatNumber(xpForecast.readyXp, locale)} XP)
-          </span>
-          <span class="nrc-tag nrc-tag-kappa">
-            {t("status.inProgress")}: {xpForecast.inProgressTaskCount}{" "}
-            {xpForecast.inProgressTaskCount === 1 ? "task" : "tasks"} (+
-            {formatNumber(xpForecast.inProgressXp, locale)} XP →{" "}
-            {t("common.levelShort", { level: xpForecast.projectedActiveLevel })})
-          </span>
-        </div>
-        {xpForecast.milestones.length > 0 && (
-          <div class="nrc-forecast-milestones">
-            <span class="nrc-text-muted nrc-text-xs">{t("dashboard.milestonesCrossed")}</span>
-            <div class="nrc-tag-row">
-              {xpForecast.milestones.map((m) => {
-                const needsRepOrSpend = m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
-                const tagClass = needsRepOrSpend
-                  ? "nrc-tag-timegate"
-                  : m.scope === "ready"
-                    ? "nrc-tag-synergy"
-                    : "nrc-tag-kappa";
-                const statusSuffix = needsRepOrSpend
-                  ? translateWithFallback(
-                      t,
-                      "dashboard.milestoneNeedsRepOrSpend",
-                      "Needs Rep/Spend"
-                    )
-                  : m.scope === "ready"
-                    ? t("dashboard.milestoneReady")
-                    : t("dashboard.milestoneActive");
-
-                return (
-                  <span key={m.id} class={`nrc-tag ${tagClass}`}>
-                    {m.kind === "flea_market"
-                      ? t("dashboard.milestoneFlea", { level: m.level })
-                      : `${m.label} (Lv ${m.level})`}{" "}
-                    · {statusSuffix}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 4. Prestige Progress */}
-      {prestige && prestigeMaxLevel > 0 && (
-        <section class="nrc-forecast-card nrc-prestige-card">
+        {/* 3. XP & Milestone Forecast */}
+        <section class="nrc-forecast-card nrc-forecast-compact">
           <div class="nrc-forecast-head">
-            <h3 class="nrc-section-heading">
-              {translateWithFallback(t, "overview.prestigeProgress", "Prestige Progress")}
-            </h3>
-            {prestigeBadge}
+            <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
           </div>
-          {nextTier && (
-            <>
-              <div class="nrc-forecast-head">
-                <strong>{nextTier.name}</strong>
-                <span class="nrc-mono">
-                  {nextTier.metCount} / {nextTier.totalCount}
-                </span>
-              </div>
-              {nextTier.conditions.map((c) => (
-                <div key={c.id} class="nrc-forecast-head nrc-text-sm">
-                  <span class={c.isMet ? "nrc-ok-text" : "nrc-text-secondary"}>
-                    {c.isMet ? "✓" : "○"} {c.label}
-                  </span>
-                  <span class="nrc-mono">
-                    {formatNumber(c.current, locale)} / {formatNumber(c.required, locale)}
-                  </span>
-                </div>
-              ))}
-              {nextTier.rewards && nextTier.rewards.length > 0 && (
-                <div class="nrc-prestige-rewards">
-                  <span class="nrc-text-muted nrc-text-xs">
-                    {t("overview.prestigeRewardsHeading")}
-                  </span>
-                  <div class="nrc-tag-row">
-                    {nextTier.rewards.map((reward, idx) => (
-                      <span
-                        key={`${nextTier.id}-reward-${idx}`}
-                        class="nrc-tag nrc-tag-kappa is-compact"
-                      >
-                        {reward.amount && reward.amount > 1
-                          ? `${formatNumber(reward.amount, locale)}× `
-                          : ""}
-                        {reward.label}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-          {prestigeAllTiers.length > 0 && (
-            <div class="nrc-prestige-ladder">
-              <div class="nrc-tag-row nrc-mono">
-                {prestigeAllTiers.map((tier) => {
-                  const isEarned = tier.level <= prestigeLevel;
-                  const isNext = tier.level === prestigeLevel + 1;
+          <div class="nrc-forecast-head nrc-mono">
+            <div class="nrc-tag-row">
+              <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
+              {prestigeLevel > 0 && prestigeBadge}
+              {leagueRankBadge}
+            </div>
+            <span>
+              {formatNumber(xpForecast.currentExperience, locale)}{" "}
+              {xpForecast.xpToNextLevel > 0
+                ? `/ ${formatNumber(xpForecast.nextLevelXp, locale)} XP`
+                : t("dashboard.xpMaxLevel")}
+            </span>
+          </div>
+          <div class="nrc-progress-track">
+            <div class="nrc-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
+          </div>
+          <div class="nrc-tag-row nrc-forecast-stats">
+            <span class="nrc-tag nrc-tag-handin">
+              {t("dashboard.readyTurnInXp")}: {xpForecast.readyTaskCount}{" "}
+              {xpForecast.readyTaskCount === 1 ? "task" : "tasks"} (+
+              {formatNumber(xpForecast.readyXp, locale)} XP)
+            </span>
+            <span class="nrc-tag nrc-tag-kappa">
+              {t("status.inProgress")}: {xpForecast.inProgressTaskCount}{" "}
+              {xpForecast.inProgressTaskCount === 1 ? "task" : "tasks"} (+
+              {formatNumber(xpForecast.inProgressXp, locale)} XP →{" "}
+              {t("common.levelShort", { level: xpForecast.projectedActiveLevel })})
+            </span>
+          </div>
+          {xpForecast.milestones.length > 0 && (
+            <div class="nrc-forecast-milestones">
+              <span class="nrc-text-muted nrc-text-xs">{t("dashboard.milestonesCrossed")}</span>
+              <div class="nrc-tag-row">
+                {xpForecast.milestones.map((m) => {
+                  const needsRepOrSpend =
+                    m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
+                  const tagClass = needsRepOrSpend
+                    ? "nrc-tag-timegate"
+                    : m.scope === "ready"
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa";
+                  const statusSuffix = needsRepOrSpend
+                    ? translateWithFallback(
+                        t,
+                        "dashboard.milestoneNeedsRepOrSpend",
+                        "Needs Rep/Spend"
+                      )
+                    : m.scope === "ready"
+                      ? t("dashboard.milestoneReady")
+                      : t("dashboard.milestoneActive");
+
                   return (
-                    <span
-                      key={tier.id}
-                      class={`nrc-tag is-compact ${
-                        isEarned ? "nrc-tag-synergy" : isNext ? "nrc-tag-kappa" : ""
-                      }`}
-                    >
-                      {tier.iconUrl && <img src={tier.iconUrl} width={14} height={14} alt="" />}
-                      {isEarned ? "✓ " : ""}
-                      {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                    <span key={m.id} class={`nrc-tag ${tagClass}`}>
+                      {m.kind === "flea_market"
+                        ? t("dashboard.milestoneFlea", { level: m.level })
+                        : `${m.label} (Lv ${m.level})`}{" "}
+                      · {statusSuffix}
                     </span>
                   );
                 })}
               </div>
-              <details class="nrc-prestige-ladder-details">
-                <summary class="nrc-prestige-ladder-summary nrc-text-xs nrc-text-secondary">
-                  {t("overview.prestigeAllTiersToggle", { count: prestigeAllTiers.length })}
-                </summary>
-                <div class="nrc-prestige-tier-list">
-                  {prestigeAllTiers.map((tier) => {
-                    const isEarned = tier.level <= prestigeLevel;
-                    return (
-                      <div key={`detail-${tier.id}`} class="nrc-prestige-tier-row">
-                        <div class="nrc-forecast-head nrc-text-sm">
-                          <span class={isEarned ? "nrc-ok-text" : ""}>
-                            {isEarned ? "✓ " : "○ "}
-                            <strong>
-                              {tier.title || t("overview.prestigeLevel", { level: tier.level })}
-                            </strong>
-                          </span>
-                          <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                            {t("overview.prestigeConditionCount", {
-                              count: formatNumber(tier.conditionCount, locale),
-                            })}
-                          </span>
-                        </div>
-                        {tier.rewards && tier.rewards.length > 0 && (
-                          <div class="nrc-tag-row">
-                            {tier.rewards.map((reward, rIdx) => (
-                              <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
-                                {reward.amount && reward.amount > 1
-                                  ? `${formatNumber(reward.amount, locale)}× `
-                                  : ""}
-                                {reward.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </details>
             </div>
           )}
         </section>
-      )}
+
+        {/* 4. Prestige Progress */}
+        {prestige && prestigeMaxLevel > 0 && (
+          <section class="nrc-forecast-card nrc-prestige-card">
+            <div class="nrc-forecast-head">
+              <h3 class="nrc-section-heading">
+                {translateWithFallback(t, "overview.prestigeProgress", "Prestige Progress")}
+              </h3>
+              {prestigeBadge}
+            </div>
+            {nextTier && (
+              <>
+                <div class="nrc-forecast-head">
+                  <strong>{nextTier.name}</strong>
+                  <span class="nrc-mono">
+                    {nextTier.metCount} / {nextTier.totalCount}
+                  </span>
+                </div>
+                {nextTier.conditions.map((c) => (
+                  <div key={c.id} class="nrc-forecast-head nrc-text-sm">
+                    <span class={c.isMet ? "nrc-ok-text" : "nrc-text-secondary"}>
+                      {c.isMet ? "✓" : "○"} {c.label}
+                    </span>
+                    <span class="nrc-mono">
+                      {formatNumber(c.current, locale)} / {formatNumber(c.required, locale)}
+                    </span>
+                  </div>
+                ))}
+                {nextTier.rewards && nextTier.rewards.length > 0 && (
+                  <div class="nrc-prestige-rewards">
+                    <span class="nrc-text-muted nrc-text-xs">
+                      {t("overview.prestigeRewardsHeading")}
+                    </span>
+                    <div class="nrc-tag-row">
+                      {nextTier.rewards.map((reward, idx) => (
+                        <span
+                          key={`${nextTier.id}-reward-${idx}`}
+                          class="nrc-tag nrc-tag-kappa is-compact"
+                        >
+                          {reward.amount && reward.amount > 1
+                            ? `${formatNumber(reward.amount, locale)}× `
+                            : ""}
+                          {reward.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            {prestigeAllTiers.length > 0 && (
+              <div class="nrc-prestige-ladder">
+                <div class="nrc-tag-row nrc-mono">
+                  {prestigeAllTiers.map((tier) => {
+                    const isEarned = tier.level <= prestigeLevel;
+                    const isNext = tier.level === prestigeLevel + 1;
+                    return (
+                      <span
+                        key={tier.id}
+                        class={`nrc-tag is-compact ${
+                          isEarned ? "nrc-tag-synergy" : isNext ? "nrc-tag-kappa" : ""
+                        }`}
+                      >
+                        {tier.iconUrl && <img src={tier.iconUrl} width={14} height={14} alt="" />}
+                        {isEarned ? "✓ " : ""}
+                        {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                      </span>
+                    );
+                  })}
+                </div>
+                <details class="nrc-prestige-ladder-details">
+                  <summary class="nrc-prestige-ladder-summary nrc-text-xs nrc-text-secondary">
+                    {t("overview.prestigeAllTiersToggle", { count: prestigeAllTiers.length })}
+                  </summary>
+                  <div class="nrc-prestige-tier-list">
+                    {prestigeAllTiers.map((tier) => {
+                      const isEarned = tier.level <= prestigeLevel;
+                      return (
+                        <div key={`detail-${tier.id}`} class="nrc-prestige-tier-row">
+                          <div class="nrc-forecast-head nrc-text-sm">
+                            <span class={isEarned ? "nrc-ok-text" : ""}>
+                              {isEarned ? "✓ " : "○ "}
+                              <strong>
+                                {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                              </strong>
+                            </span>
+                            <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                              {t("overview.prestigeConditionCount", {
+                                count: formatNumber(tier.conditionCount, locale),
+                              })}
+                            </span>
+                          </div>
+                          {tier.rewards && tier.rewards.length > 0 && (
+                            <div class="nrc-tag-row">
+                              {tier.rewards.map((reward, rIdx) => (
+                                <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
+                                  {reward.amount && reward.amount > 1
+                                    ? `${formatNumber(reward.amount, locale)}× `
+                                    : ""}
+                                  {reward.label}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
       {/* 5. Skill Requirements */}
       {skills.length > 0 && (
         <section class="nrc-section-block">
           <h3 class="nrc-section-heading">
             {translateWithFallback(t, "overview.skillRequirements", "Skill Requirements")}
           </h3>
-          <div
-            class="nrc-skill-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))",
-              gap: "12px",
-            }}
-          >
+          <div class="nrc-skill-grid">
             {skills.map((card) => {
               const maxReq = Math.max(
                 ...card.tasks.map((r) => r.requiredLevel),

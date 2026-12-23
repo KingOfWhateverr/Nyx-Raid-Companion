@@ -243,68 +243,37 @@ export function AchievementsTab({
   };
 
   const overallPct = clampPercent(summary.unlocked, summary.total);
-  const commonPct = clampPercent(summary.commonUnlocked, summary.commonTotal);
-  const rarePct = clampPercent(summary.rareUnlocked, summary.rareTotal);
-  const legendaryPct = clampPercent(summary.legendaryUnlocked, summary.legendaryTotal);
 
   return (
     <div class="nrc-achievements-tab">
-      {/* Summary KPI Cards */}
-      <div class="nrc-kpi-grid">
-        <div class="nrc-kpi-card">
+      {/* Compact Progress Strip */}
+      <div class="nrc-ach-summary-strip">
+        <div class="nrc-ach-summary-main">
           <span class="nrc-kpi-label">{t("dashboard.achievementsSummaryLabel")}</span>
-          <strong class="nrc-kpi-value nrc-mono">
+          <strong class="nrc-mono">
             {t("achievements.unlockedCount", {
               unlocked: formatNumber(summary.unlocked, locale),
               total: formatNumber(summary.total, locale),
             })}{" "}
             <span class="nrc-text-muted">({overallPct}%)</span>
           </strong>
-          <div class="nrc-progress-track">
+          <div class="nrc-progress-track is-thin nrc-ach-summary-bar">
             <div class="nrc-progress-fill is-gold" style={{ width: `${overallPct}%` }} />
           </div>
         </div>
-
-        <div class="nrc-kpi-card">
-          <span class="nrc-kpi-label">{t("achievements.rarityCommon")}</span>
-          <strong class="nrc-kpi-value nrc-mono">
-            {t("achievements.unlockedCount", {
-              unlocked: formatNumber(summary.commonUnlocked, locale),
-              total: formatNumber(summary.commonTotal, locale),
-            })}{" "}
-            <span class="nrc-text-muted">({commonPct}%)</span>
-          </strong>
-          <div class="nrc-progress-track">
-            <div class="nrc-progress-fill" style={{ width: `${commonPct}%` }} />
-          </div>
-        </div>
-
-        <div class="nrc-kpi-card">
-          <span class="nrc-kpi-label">{t("achievements.rarityRare")}</span>
-          <strong class="nrc-kpi-value nrc-mono">
-            {t("achievements.unlockedCount", {
-              unlocked: formatNumber(summary.rareUnlocked, locale),
-              total: formatNumber(summary.rareTotal, locale),
-            })}{" "}
-            <span class="nrc-text-muted">({rarePct}%)</span>
-          </strong>
-          <div class="nrc-progress-track">
-            <div class="nrc-progress-fill" style={{ width: `${rarePct}%` }} />
-          </div>
-        </div>
-
-        <div class="nrc-kpi-card">
-          <span class="nrc-kpi-label">{t("achievements.rarityLegendary")}</span>
-          <strong class="nrc-kpi-value nrc-mono">
-            {t("achievements.unlockedCount", {
-              unlocked: formatNumber(summary.legendaryUnlocked, locale),
-              total: formatNumber(summary.legendaryTotal, locale),
-            })}{" "}
-            <span class="nrc-text-muted">({legendaryPct}%)</span>
-          </strong>
-          <div class="nrc-progress-track">
-            <div class="nrc-progress-fill is-gold" style={{ width: `${legendaryPct}%` }} />
-          </div>
+        <div class="nrc-ach-summary-rarities nrc-mono nrc-text-xs">
+          <span class="nrc-tag">
+            {t("achievements.rarityCommon")} {formatNumber(summary.commonUnlocked, locale)}/
+            {formatNumber(summary.commonTotal, locale)}
+          </span>
+          <span class="nrc-tag">
+            {t("achievements.rarityRare")} {formatNumber(summary.rareUnlocked, locale)}/
+            {formatNumber(summary.rareTotal, locale)}
+          </span>
+          <span class="nrc-tag nrc-tag-kappa">
+            {t("achievements.rarityLegendary")} {formatNumber(summary.legendaryUnlocked, locale)}/
+            {formatNumber(summary.legendaryTotal, locale)}
+          </span>
         </div>
       </div>
 

@@ -1250,6 +1250,17 @@ select {
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 12px;
 }
+.nrc-overview-bento {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.nrc-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
 .nrc-kpi-card,
 .nrc-kpi-mini {
   min-width: 0;
@@ -1282,7 +1293,8 @@ select {
   max-width: 1080px;
   margin: 0 auto;
 }
-.nrc-settings-advanced {
+.nrc-settings-advanced,
+.nrc-settings-wide {
   grid-column: 1 / -1;
 }
 .nrc-settings-advanced > summary {

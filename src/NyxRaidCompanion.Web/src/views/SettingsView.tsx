@@ -351,15 +351,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
   return (
     <div class="nrc-settings-view">
-      <div
-        class="nrc-settings-grid nrc-settings-layout"
-        style={{
-          maxWidth: 1080,
-          marginInline: "auto",
-          alignItems: "start",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(400px, 100%), 1fr))",
-        }}
-      >
+      <div class="nrc-settings-grid nrc-settings-layout">
         <section class="nrc-settings-card">
           <h2 class="nrc-settings-title">{t("settings.appearanceTitle")}</h2>
           <div class="nrc-form-row">
@@ -453,6 +445,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               {tr(t, "settings.autoInRaidHud", "Switch to In-Raid View when a raid starts")}
             </span>
           </label>
+          <div class="nrc-settings-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
+            >
+              {t("settings.viewKeyboardShortcuts")}
+            </button>
+          </div>
         </section>
 
         <section class="nrc-settings-card">
@@ -507,7 +508,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           )}
         </section>
 
-        <section class="nrc-settings-card">
+        <section class="nrc-settings-card nrc-settings-wide">
           <h2 class="nrc-settings-title">{t("settings.backupTitle")}</h2>
 
           <div class="nrc-backup-pin-summary nrc-mono">
@@ -572,13 +573,6 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                 </button>
               </div>
             )}
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
-            >
-              {t("settings.viewKeyboardShortcuts")}
-            </button>
           </div>
 
           {pendingCrossProfileBackup && (

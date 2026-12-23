@@ -121,24 +121,34 @@ function GunsmithOffersBlock({
 }): JSX.Element | null {
   if (offers.length === 0) return null;
   const bundleOffers = offers.filter((o) => Boolean(o.offer.bundleItemLabel?.trim()));
+  const firstOffer = offers[0];
+  const summaryPrice = firstOffer?.primaryCostText ? ` · ${firstOffer.primaryCostText}` : "";
   return (
-    <div class="nrc-gunsmith-check-offers">
-      {bundleOffers.length > 0 && (
-        <div class="nrc-tag-row">
-          {bundleOffers.slice(0, 2).map((o) => (
-            <span
-              key={`bundle-${o.offer.traderId}-${o.offer.assortId}`}
-              class="nrc-tag nrc-tag-synergy is-compact"
-            >
-              {o.offer.traderName} LL{formatNumber(o.offer.loyaltyLevel, locale)}:{" "}
-              {o.offer.bundleItemLabel}
-              {o.primaryCostText ? ` (${o.primaryCostText})` : ""}
-            </span>
-          ))}
-        </div>
-      )}
-      <TraderOffersBadge offers={offers} compact />
-    </div>
+    <details class="nrc-gunsmith-offers-details">
+      <summary class="nrc-gunsmith-offers-summary nrc-mono">
+        <span>
+          Buy · {formatNumber(offers.length, locale)} {offers.length === 1 ? "offer" : "offers"}
+          {summaryPrice}
+        </span>
+      </summary>
+      <div class="nrc-gunsmith-check-offers">
+        {bundleOffers.length > 0 && (
+          <div class="nrc-tag-row">
+            {bundleOffers.slice(0, 2).map((o) => (
+              <span
+                key={`bundle-${o.offer.traderId}-${o.offer.assortId}`}
+                class="nrc-tag nrc-tag-synergy is-compact"
+              >
+                {o.offer.traderName} LL{formatNumber(o.offer.loyaltyLevel, locale)}:{" "}
+                {o.offer.bundleItemLabel}
+                {o.primaryCostText ? ` (${o.primaryCostText})` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+        <TraderOffersBadge offers={offers} compact />
+      </div>
+    </details>
   );
 }
 
@@ -506,6 +516,26 @@ export function GunsmithTab({
               <div class="nrc-task-row-top">
                 <div class="nrc-tag-row">
                   <h3 class="nrc-detail-title">{activeItem.entry.title}</h3>
+                  <div class="nrc-gunsmith-nav">
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={!prevChainItem}
+                      title={prevChainItem?.entry.title}
+                      onClick={() => navigateToChainItem(prevChainItem)}
+                    >
+                      {t("dashboard.gunsmithPrevPart")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={!nextChainItem}
+                      title={nextChainItem?.entry.title}
+                      onClick={() => navigateToChainItem(nextChainItem)}
+                    >
+                      {t("dashboard.gunsmithNextPart")}
+                    </button>
+                  </div>
                   <span
                     class={`nrc-tag ${
                       activeItem.entry.group === "gunsmith_master" ? "nrc-tag-kappa" : ""
@@ -565,27 +595,6 @@ export function GunsmithTab({
                     </a>
                   )}
                 </div>
-
-                <div class="nrc-gunsmith-nav">
-                  <button
-                    type="button"
-                    class="nrc-btn nrc-btn-xs"
-                    disabled={!prevChainItem}
-                    title={prevChainItem?.entry.title}
-                    onClick={() => navigateToChainItem(prevChainItem)}
-                  >
-                    {t("dashboard.gunsmithPrevPart")}
-                  </button>
-                  <button
-                    type="button"
-                    class="nrc-btn nrc-btn-xs"
-                    disabled={!nextChainItem}
-                    title={nextChainItem?.entry.title}
-                    onClick={() => navigateToChainItem(nextChainItem)}
-                  >
-                    {t("dashboard.gunsmithNextPart")}
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -637,9 +646,11 @@ export function GunsmithTab({
                   </div>
 
                   {spec && (
-                    <>
-                      <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">Base Gun &amp; Required Parts</h4>
+                    <div class="nrc-gunsmith-workbench">
+                      <section class="nrc-gunsmith-section nrc-gunsmith-parts-col">
+                        <h4 class="nrc-section-heading">
+                          {t("dashboard.gunsmithHardwareHeading")}
+                        </h4>
 
                         <div class="nrc-gunsmith-checklist">
                           {weaponLabels.length > 0 && (
@@ -945,60 +956,65 @@ export function GunsmithTab({
                         </div>
                       </section>
 
-                      <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">Build Specs</h4>
+                      <div class="nrc-gunsmith-specs-col">
+                        <section class="nrc-gunsmith-section">
+                          <h4 class="nrc-section-heading">{t("dashboard.gunsmithSpecsHeading")}</h4>
 
-                        {specConstraints.length === 0 ? (
-                          <p class="nrc-text-muted nrc-text-sm">{t("dashboard.gunsmithNoSpecs")}</p>
-                        ) : (
-                          <div class="nrc-gunsmith-specs-grid">
-                            {specConstraints.map((row) => (
-                              <div key={row.key} class="nrc-gunsmith-spec-card">
-                                <span class="nrc-spec-label">{row.label}</span>
-                                <strong class="nrc-spec-val nrc-mono">{row.value}</strong>
+                          {specConstraints.length === 0 ? (
+                            <p class="nrc-text-muted nrc-text-sm">
+                              {t("dashboard.gunsmithNoSpecs")}
+                            </p>
+                          ) : (
+                            <div class="nrc-gunsmith-specs-grid">
+                              {specConstraints.map((row) => (
+                                <div key={row.key} class="nrc-gunsmith-spec-card">
+                                  <span class="nrc-spec-label">{row.label}</span>
+                                  <strong class="nrc-spec-val nrc-mono">{row.value}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+
+                        {idx === activeItem.entry.objectives.length - 1 &&
+                          (rewards.length > 0 || followUps.length > 0) && (
+                            <section class="nrc-gunsmith-section">
+                              <h4 class="nrc-section-heading">Rewards &amp; Next</h4>
+                              <div class="nrc-tag-row">
+                                {rewards.map(({ index, text }) => (
+                                  <span key={index} class="nrc-tag is-compact">
+                                    {text}
+                                  </span>
+                                ))}
+                                {followUps.map(({ link, target }) => {
+                                  const delay = formatDurationRangeSeconds(
+                                    link.availableAfterSeconds ??
+                                      target.entry.task.acceptDelaySecondsMin,
+                                    link.availableAfterSecondsMax ??
+                                      target.entry.task.acceptDelaySecondsMax
+                                  );
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={link.targetTaskId}
+                                      class="nrc-link-chip"
+                                      onClick={() => navigateToChainItem(target)}
+                                    >
+                                      Next: {target.entry.title}
+                                      {delay && ` · ${delay}`}
+                                    </button>
+                                  );
+                                })}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    </>
+                            </section>
+                          )}
+                      </div>
+                    </div>
                   )}
                 </div>
               );
             })}
-            {(rewards.length > 0 || followUps.length > 0) && (
-              <section class="nrc-gunsmith-section">
-                <h4 class="nrc-section-heading">Rewards &amp; Next in Chain</h4>
-                <div class="nrc-tag-row">
-                  {rewards.map(({ index, text }) => (
-                    <span key={index} class="nrc-tag is-compact">
-                      {text}
-                    </span>
-                  ))}
-                  {followUps.map(({ link, target }) => {
-                    const delay = formatDurationRangeSeconds(
-                      link.availableAfterSeconds ?? target.entry.task.acceptDelaySecondsMin,
-                      link.availableAfterSecondsMax ?? target.entry.task.acceptDelaySecondsMax
-                    );
-                    return (
-                      <button
-                        type="button"
-                        key={link.targetTaskId}
-                        class="nrc-link-chip"
-                        onClick={() => navigateToChainItem(target)}
-                      >
-                        Next: {target.entry.title}
-                        {delay && ` · ${delay} unlock delay`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-            <p class="nrc-text-muted nrc-text-xs">
-              Verify the build in-game before turning it in. Unload the weapon and check the stock
-              and tactical slots.
-            </p>
+            <p class="nrc-text-muted nrc-text-xs">{t("dashboard.gunsmithStatsNotice")}</p>
           </div>
         )}
       </div>

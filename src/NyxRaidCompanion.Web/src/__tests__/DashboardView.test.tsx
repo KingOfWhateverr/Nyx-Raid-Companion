@@ -653,6 +653,7 @@ describe("DashboardView & dashboard tabs", () => {
     expect(container.textContent).not.toContain("Reset Filters");
 
     // Mutual exclusion: Shortage Only <-> Surplus / Safe to Sell
+    act(() => findButtonByText(container, /^Filters/).click());
     const shortageChk = findCheckboxByLabel(container, "Shortage Only");
     const surplusChk = findCheckboxByLabel(container, "Surplus / Safe to Sell");
     act(() => shortageChk.click());
@@ -896,7 +897,8 @@ describe("DashboardView & dashboard tabs", () => {
     act(() => hideCompletedChk.click());
     expect(cardNames()).toEqual(["Workbench", "Security"]);
 
-    // Station Crafts search + busy tool indicator
+    // Station Crafts tab + search + busy tool indicator
+    act(() => findButtonByText(container, /^Crafts \(2\)$/).click());
     const craftSearch = mustQuery<HTMLInputElement>(
       container,
       '.nrc-station-crafts-toolbar input[type="search"]'

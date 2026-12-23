@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { TaskStatusBadge } from "../../components/StatusViews";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
@@ -9,7 +9,7 @@ import {
   formatMapRefLabel,
   isNonRaidMapId,
 } from "../../domain/taskIndex";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
@@ -137,6 +137,36 @@ export function StoryChaptersTab({
   }, [activeChapter, orderedSteps, unlockedNoteSet]);
 
   const unlockedNotesCount = chapterNotes.filter((n) => n.unlocked).length;
+  const [expandedCompletedSteps, setExpandedCompletedSteps] = useState<Set<string>>(
+    () => new Set()
+  );
+  const stepRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  useEffect(() => {
+    setExpandedCompletedSteps(new Set());
+  }, [activeChapter?.chapterId]);
+
+  const currentActiveStepId = useMemo(() => {
+    for (const step of orderedSteps) {
+      const live =
+        storyStatus?.stepStatuses[step.stepId] ??
+        stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
+      const st = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
+      if (st === TaskStatusEnum.Started || st === TaskStatusEnum.AvailableForFinish) {
+        return step.stepId;
+      }
+    }
+    return null;
+  }, [orderedSteps, storyStatus?.stepStatuses, stepStatusByLowerId]);
+
+  const toggleCompletedStep = (stepId: string) => {
+    setExpandedCompletedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(stepId)) next.delete(stepId);
+      else next.add(stepId);
+      return next;
+    });
+  };
 
   return (
     <div class="nrc-story-chapters-layout">
@@ -197,11 +227,25 @@ export function StoryChaptersTab({
             <header class="nrc-story-chapter-hero">
               <div class="nrc-story-chapter-hero-top">
                 <h2>{activeChapter.name}</h2>
-                {(() => {
-                  const live = chapterLiveById.get(activeChapter.chapterId.trim().toLowerCase());
-                  const status = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
-                  return <TaskStatusBadge status={status} />;
-                })()}
+                <div class="nrc-tag-row">
+                  {currentActiveStepId && (
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => {
+                        const target = stepRefs.current.get(currentActiveStepId);
+                        target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+                      }}
+                    >
+                      {tr(t, "story.jumpToCurrentStep", "Current step")}
+                    </button>
+                  )}
+                  {(() => {
+                    const live = chapterLiveById.get(activeChapter.chapterId.trim().toLowerCase());
+                    const status = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
+                    return <TaskStatusBadge status={status} />;
+                  })()}
+                </div>
               </div>
               {activeChapter.description && (
                 <p class="nrc-text-sm nrc-text-secondary">{activeChapter.description}</p>
@@ -243,10 +287,51 @@ export function StoryChaptersTab({
                 const displayTrader = getDisplayStoryTraderName(step.traderId, step.traderName);
                 const hasInlineMeta =
                   Boolean(displayTrader) || stepMapIds.length > 0 || Boolean(stepMapLabel);
+                const isCompletedStep = stepStatus === TaskStatusEnum.Success;
+                const isCollapsed = isCompletedStep && !expandedCompletedSteps.has(step.stepId);
+
+                if (isCollapsed) {
+                  return (
+                    <article
+                      key={step.stepId}
+                      ref={(el) => {
+                        if (el) stepRefs.current.set(step.stepId, el);
+                        else stepRefs.current.delete(step.stepId);
+                      }}
+                      class="nrc-story-step-card is-complete is-collapsed-complete"
+                      data-step-id={step.stepId}
+                    >
+                      <div class="nrc-story-step-collapsed-row">
+                        <div class="nrc-story-step-title-group">
+                          <span class="nrc-ok-text nrc-mono" aria-hidden="true">
+                            ✓
+                          </span>
+                          <span class="nrc-story-step-num nrc-mono">#{step.order + 1}</span>
+                          <h3 class="nrc-story-step-title">{step.title}</h3>
+                        </div>
+                        <div class="nrc-tag-row">
+                          <TaskStatusBadge status={stepStatus} compact />
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs"
+                            aria-expanded={false}
+                            onClick={() => toggleCompletedStep(step.stepId)}
+                          >
+                            {tr(t, "story.expandStep", "Show")}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                }
 
                 return (
                   <article
                     key={step.stepId}
+                    ref={(el) => {
+                      if (el) stepRefs.current.set(step.stepId, el);
+                      else stepRefs.current.delete(step.stepId);
+                    }}
                     class={`nrc-story-step-card ${getStoryStepStatusClass(stepStatus)}`}
                     data-step-id={step.stepId}
                   >
@@ -305,6 +390,16 @@ export function StoryChaptersTab({
                           </button>
                         )}
                         <TaskStatusBadge status={stepStatus} compact />
+                        {isCompletedStep && (
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs"
+                            aria-expanded={true}
+                            onClick={() => toggleCompletedStep(step.stepId)}
+                          >
+                            {tr(t, "story.collapseStep", "Hide")}
+                          </button>
+                        )}
                       </div>
                     </div>
 

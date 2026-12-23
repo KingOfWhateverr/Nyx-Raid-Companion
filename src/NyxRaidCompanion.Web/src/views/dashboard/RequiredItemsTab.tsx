@@ -246,23 +246,24 @@ const ItemRow = memo(function ItemRow({
       class={`nrc-item-row ${active ? "is-active" : ""} ${group.shortageTotal === 0 ? "is-covered" : ""}`}
       onClick={() => handleSelectRow(group.key)}
     >
-      <div class="nrc-task-row-top nrc-item-row-head" style={{ flexWrap: "wrap" }}>
-        <span
-          class="nrc-task-row-title"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            flex: "0 1 auto",
-            maxWidth: "100%",
-          }}
-        >
+      <div class="nrc-task-row-top nrc-item-row-head">
+        <span class="nrc-task-row-title nrc-item-row-title">
           <ItemIcon iconUrl={iconUrl} />
-          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {formatItemGroupTitle(group, locale)}
-          </span>
+          <span class="nrc-item-row-name">{formatItemGroupTitle(group, locale)}</span>
         </span>
-        <div class="nrc-tag-row">
+        {group.shortageTotal > 0 ? (
+          <span class="nrc-shortage-badge nrc-mono">
+            -{formatNumber(group.shortageTotal, locale)}
+          </span>
+        ) : (
+          <span class="nrc-covered-badge">{t("dashboard.ready")}</span>
+        )}
+      </div>
+      {(group.hasStorySource ||
+        isHandInReadyGroup(group) ||
+        group.isContended ||
+        group.hasFirRequirement) && (
+        <div class="nrc-tag-row nrc-item-row-badges">
           {group.hasStorySource && (
             <span class="nrc-tag nrc-story-source-badge is-compact">
               {t("dashboard.sourceStoryShort")}
@@ -281,15 +282,8 @@ const ItemRow = memo(function ItemRow({
               {t("common.fir")}
             </span>
           )}
-          {group.shortageTotal > 0 ? (
-            <span class="nrc-shortage-badge nrc-mono">
-              -{formatNumber(group.shortageTotal, locale)}
-            </span>
-          ) : (
-            <span class="nrc-covered-badge">{t("dashboard.ready")}</span>
-          )}
         </div>
-      </div>
+      )}
       <div class="nrc-item-row-metrics nrc-mono">
         <span>
           {t("dashboard.needCount", {
@@ -977,7 +971,7 @@ export function RequiredItemsTab({
 
     const byLabel = new Map<
       string,
-      { label: string; owned: number; equipped: number; seenTpls: Set<string> }
+      { label: string; tpl: string; owned: number; equipped: number; seenTpls: Set<string> }
     >();
     for (let i = 0; i < activeGroup.targetItemTpls.length; i++) {
       const rawTpl = activeGroup.targetItemTpls[i]?.trim();
@@ -998,6 +992,7 @@ export function RequiredItemsTab({
       } else {
         byLabel.set(labelKey, {
           label,
+          tpl: rawTpl,
           owned: ownedForTpl,
           equipped: eqForTpl,
           seenTpls: new Set([normTpl]),
@@ -1006,7 +1001,7 @@ export function RequiredItemsTab({
     }
 
     const entries = Array.from(byLabel.values())
-      .map(({ label, owned, equipped }) => ({ label, owned, equipped }))
+      .map(({ label, tpl, owned, equipped }) => ({ label, tpl, owned, equipped }))
       .sort((a, b) => {
         const aOwned = a.owned > 0 ? 1 : 0;
         const bOwned = b.owned > 0 ? 1 : 0;
@@ -1054,64 +1049,23 @@ export function RequiredItemsTab({
     }
   };
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeSecondaryFilterCount =
+    (typeFilter !== "all" ? 1 : 0) +
+    (firOnly ? 1 : 0) +
+    (shortageOnly ? 1 : 0) +
+    (surplusOnly ? 1 : 0) +
+    (sharedOnly ? 1 : 0) +
+    (allocationPriority !== "tasks_first" ? 1 : 0);
+
   return (
     <div class="nrc-items-tab">
       <div class="nrc-filter-bar nrc-items-toolbar-stack">
-        <div
-          class="nrc-segmented nrc-items-scope-tabs"
-          role="group"
-          aria-label={t("dashboard.tabItems")}
-          style={{ display: "flex", flexWrap: "wrap", borderColor: "var(--nrc-gold-border)" }}
-        >
-          {(["now", "all", "pinned"] as const).map((id) => (
-            <button
-              type="button"
-              key={id}
-              class={scope === id ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
-              aria-pressed={scope === id}
-              style={{
-                flex: "1 0 auto",
-                fontSize: 14,
-                padding: "9px 12px",
-                boxShadow: scope === id ? "inset 0 -3px var(--nrc-gold)" : "none",
-              }}
-              onClick={() => handleScopeChange(id)}
-            >
-              {id === "now" ? (
-                locale.startsWith("en") ? (
-                  "Active & Available"
-                ) : (
-                  t("dashboard.scopeNow")
-                )
-              ) : id === "all" ? (
-                t("dashboard.scopeAll")
-              ) : locale.startsWith("en") ? (
-                <>
-                  Pinned
-                  <span
-                    style={{
-                      position: "absolute",
-                      width: 1,
-                      height: 1,
-                      overflow: "hidden",
-                      clipPath: "inset(50%)",
-                    }}
-                  >
-                    {" "}
-                    Only
-                  </span>
-                </>
-              ) : (
-                t("dashboard.scopePinned")
-              )}
-            </button>
-          ))}
-        </div>
-        {/* Row 1: Search, Source, Priority & Sort */}
-        <div class="nrc-items-toolbar-row">
+        {/* Primary Toolbar: Search, Source, Sort & Collapsible Filters */}
+        <div class="nrc-items-toolbar-row nrc-items-toolbar-primary">
           <input
             type="search"
-            class="nrc-input"
+            class="nrc-input nrc-items-search-input"
             placeholder={t("dashboard.itemsSearchPlaceholder")}
             value={search}
             onInput={(e) => setSearch(e.currentTarget.value)}
@@ -1155,25 +1109,6 @@ export function RequiredItemsTab({
             )}
           </div>
 
-          <div class="nrc-segmented" role="group" aria-label={t("dashboard.priorityQuestsFirst")}>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${allocationPriority === "tasks_first" ? "is-active" : ""}`}
-              aria-pressed={allocationPriority === "tasks_first"}
-              onClick={() => appStore.setAllocationPriority("tasks_first")}
-            >
-              {t("dashboard.priorityQuestsFirst")}
-            </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
-              aria-pressed={allocationPriority === "hideout_first"}
-              onClick={() => appStore.setAllocationPriority("hideout_first")}
-            >
-              {t("dashboard.priorityHideoutFirst")}
-            </button>
-          </div>
-
           <select
             class="nrc-select"
             aria-label={t("items.sortDefault")}
@@ -1184,6 +1119,23 @@ export function RequiredItemsTab({
             <option value="rub_value">{t("items.sortRubValue")}</option>
           </select>
 
+          <button
+            type="button"
+            class={`nrc-btn nrc-btn-xs ${filtersOpen || activeSecondaryFilterCount > 0 ? "is-highlight" : ""}`}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            {activeSecondaryFilterCount > 0
+              ? `Filters (${activeSecondaryFilterCount}) ${filtersOpen ? "▾" : "▸"}`
+              : `Filters ${filtersOpen ? "▾" : "▸"}`}
+          </button>
+
+          {isNonFirHideoutPolicy && (
+            <span class="nrc-hideout-policy-pill is-non-fir">
+              {t("dashboard.nonFirHideoutPill")}
+            </span>
+          )}
+
           {hasFilterOverrides && (
             <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
               {t("dashboard.resetFilters")}
@@ -1191,102 +1143,152 @@ export function RequiredItemsTab({
           )}
         </div>
 
-        {/* Row 2: Type & Flags */}
-        <div class="nrc-items-toolbar-row">
-          <div class="nrc-segmented" role="group" aria-label={t("dashboard.colType")}>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${typeFilter === "all" ? "is-active" : ""}`}
-              aria-pressed={typeFilter === "all"}
-              onClick={() => setTypeFilter("all")}
-            >
-              {t("dashboard.itemsFilterAll", { count: scopedTypeCounts.all })}
-            </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${typeFilter === "items" ? "is-active" : ""}`}
-              aria-pressed={typeFilter === "items"}
-              onClick={() => setTypeFilter("items")}
-            >
-              {t("dashboard.itemsFilterItems", { count: scopedTypeCounts.items })}
-            </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${typeFilter === "currency" ? "is-active" : ""}`}
-              aria-pressed={typeFilter === "currency"}
-              onClick={() => setTypeFilter("currency")}
-            >
-              {t("dashboard.itemsFilterCurrency", { count: scopedTypeCounts.currency })}
-            </button>
-          </div>
+        {/* Collapsible Secondary Filters: Priority, Type & Flags */}
+        {filtersOpen && (
+          <div class="nrc-items-toolbar-row nrc-items-filters-drawer">
+            <div class="nrc-segmented" role="group" aria-label={t("dashboard.priorityQuestsFirst")}>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${allocationPriority === "tasks_first" ? "is-active" : ""}`}
+                aria-pressed={allocationPriority === "tasks_first"}
+                onClick={() => appStore.setAllocationPriority("tasks_first")}
+              >
+                {t("dashboard.priorityQuestsFirst")}
+              </button>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
+                aria-pressed={allocationPriority === "hideout_first"}
+                onClick={() => appStore.setAllocationPriority("hideout_first")}
+              >
+                {t("dashboard.priorityHideoutFirst")}
+              </button>
+            </div>
 
-          <div class="nrc-filter-toggles">
-            <label class="nrc-toggle-chip" title={t("tooltip.fir")}>
-              <input
-                type="checkbox"
-                checked={firOnly}
-                onChange={(e) => setFirOnly(e.currentTarget.checked)}
-              />
-              <span>{t("dashboard.firOnly")}</span>
-            </label>
-            <label class="nrc-toggle-chip">
-              <input
-                type="checkbox"
-                checked={shortageOnly}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  setShortageOnly(checked);
-                  if (checked) setSurplusOnly(false);
-                }}
-              />
-              <span>{t("dashboard.shortageOnly")}</span>
-            </label>
-            <label class="nrc-toggle-chip">
-              <input
-                type="checkbox"
-                checked={surplusOnly}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  setSurplusOnly(checked);
-                  if (checked) setShortageOnly(false);
-                }}
-              />
-              <span>{t("dashboard.surplusOnly")}</span>
-            </label>
-            <label
-              class={`nrc-toggle-chip ${sourceFilter !== "all" ? "is-disabled" : ""}`}
-              title={t("dashboard.sharedTooltip")}
-            >
-              <input
-                type="checkbox"
-                checked={sharedOnly}
-                disabled={sourceFilter !== "all"}
-                onChange={(e) => setSharedOnly(e.currentTarget.checked)}
-              />
-              <span>{t("dashboard.sharedOnly")}</span>
-            </label>
-            <label
-              class={`nrc-toggle-chip ${sourceFilter === "hideout" || sourceFilter === "story" ? "is-disabled" : ""}`}
-            >
-              <input
-                type="checkbox"
-                checked={includeRepeatables}
-                disabled={sourceFilter === "hideout" || sourceFilter === "story"}
-                onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
-              />
-              <span>{t("dashboard.includeRepeatables")}</span>
-            </label>
-            {isNonFirHideoutPolicy && (
-              <span class="nrc-hideout-policy-pill is-non-fir">
-                {t("dashboard.nonFirHideoutPill")}
-              </span>
-            )}
+            <div class="nrc-segmented" role="group" aria-label={t("dashboard.colType")}>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${typeFilter === "all" ? "is-active" : ""}`}
+                aria-pressed={typeFilter === "all"}
+                onClick={() => setTypeFilter("all")}
+              >
+                {t("dashboard.itemsFilterAll", { count: scopedTypeCounts.all })}
+              </button>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${typeFilter === "items" ? "is-active" : ""}`}
+                aria-pressed={typeFilter === "items"}
+                onClick={() => setTypeFilter("items")}
+              >
+                {t("dashboard.itemsFilterItems", { count: scopedTypeCounts.items })}
+              </button>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${typeFilter === "currency" ? "is-active" : ""}`}
+                aria-pressed={typeFilter === "currency"}
+                onClick={() => setTypeFilter("currency")}
+              >
+                {t("dashboard.itemsFilterCurrency", { count: scopedTypeCounts.currency })}
+              </button>
+            </div>
+
+            <div class="nrc-filter-toggles">
+              <label class="nrc-toggle-chip" title={t("tooltip.fir")}>
+                <input
+                  type="checkbox"
+                  checked={firOnly}
+                  onChange={(e) => setFirOnly(e.currentTarget.checked)}
+                />
+                <span>{t("dashboard.firOnly")}</span>
+              </label>
+              <label class="nrc-toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={shortageOnly}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    setShortageOnly(checked);
+                    if (checked) setSurplusOnly(false);
+                  }}
+                />
+                <span>{t("dashboard.shortageOnly")}</span>
+              </label>
+              <label class="nrc-toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={surplusOnly}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    setSurplusOnly(checked);
+                    if (checked) setShortageOnly(false);
+                  }}
+                />
+                <span>{t("dashboard.surplusOnly")}</span>
+              </label>
+              <label
+                class={`nrc-toggle-chip ${sourceFilter !== "all" ? "is-disabled" : ""}`}
+                title={t("dashboard.sharedTooltip")}
+              >
+                <input
+                  type="checkbox"
+                  checked={sharedOnly}
+                  disabled={sourceFilter !== "all"}
+                  onChange={(e) => setSharedOnly(e.currentTarget.checked)}
+                />
+                <span>{t("dashboard.sharedOnly")}</span>
+              </label>
+              <label
+                class={`nrc-toggle-chip ${sourceFilter === "hideout" || sourceFilter === "story" ? "is-disabled" : ""}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={includeRepeatables}
+                  disabled={sourceFilter === "hideout" || sourceFilter === "story"}
+                  onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
+                />
+                <span>{t("dashboard.includeRepeatables")}</span>
+              </label>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div class="nrc-split-shell nrc-items-split">
         <div class="nrc-list-pane nrc-items-list-pane">
+          <div class="nrc-items-scope-header">
+            <div
+              class="nrc-segmented nrc-items-scope-tabs"
+              role="group"
+              aria-label={t("dashboard.tabItems")}
+            >
+              {(["now", "all", "pinned"] as const).map((id) => (
+                <button
+                  type="button"
+                  key={id}
+                  class={scope === id ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
+                  aria-pressed={scope === id}
+                  onClick={() => handleScopeChange(id)}
+                >
+                  {id === "now" ? (
+                    locale.startsWith("en") ? (
+                      "Active & Available"
+                    ) : (
+                      t("dashboard.scopeNow")
+                    )
+                  ) : id === "all" ? (
+                    t("dashboard.scopeAll")
+                  ) : locale.startsWith("en") ? (
+                    <>
+                      Pinned
+                      <span class="nrc-sr-only"> Only</span>
+                    </>
+                  ) : (
+                    t("dashboard.scopePinned")
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
           <div class="nrc-task-list-scroll" ref={listScrollRef}>
             {scope === "pinned" && (
               <section class="nrc-detail-section">
@@ -1483,14 +1485,7 @@ export function RequiredItemsTab({
                 )}
               </div>
 
-              <div
-                class="nrc-item-intel-row"
-                style={{
-                  display: "grid",
-                  alignItems: "start",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))",
-                }}
-              >
+              <div class="nrc-item-intel-row">
                 <div
                   class={`nrc-verdict-banner is-${
                     zeroDemandDetail.verdict.hideoutPending ||
@@ -1618,16 +1613,16 @@ export function RequiredItemsTab({
                   )}
                 </div>
                 <div class="nrc-tag-row">
-                  {activeGroup.targetItemTpls.map((tpl, i) => (
+                  {activeGroup.targetItemTpls.length === 1 && (
                     <WatchItemButton
-                      key={tpl}
-                      tpl={tpl}
-                      label={activeGroup.targetItemLabels[i] || activeGroup.title}
-                      pinned={pinnedItemTplSet.has(tpl.trim().toLowerCase())}
-                      compact={activeGroup.targetItemTpls.length > 1}
+                      tpl={activeGroup.targetItemTpls[0]}
+                      label={activeGroup.targetItemLabels[0] || activeGroup.title}
+                      pinned={pinnedItemTplSet.has(
+                        activeGroup.targetItemTpls[0].trim().toLowerCase()
+                      )}
                       t={t}
                     />
-                  ))}
+                  )}
                   {craftSuggestions.length > 0 && (
                     <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
                   )}
@@ -1735,6 +1730,13 @@ export function RequiredItemsTab({
                               })}
                             </span>
                           )}
+                          <WatchItemButton
+                            tpl={entry.tpl}
+                            label={entry.label}
+                            pinned={pinnedItemTplSet.has(entry.tpl.trim().toLowerCase())}
+                            compact
+                            t={t}
+                          />
                         </span>
                       ));
                     })()}
@@ -1778,14 +1780,7 @@ export function RequiredItemsTab({
               </div>
 
               {(keepVerdict || traderOffers.length > 0) && (
-                <div
-                  class="nrc-item-intel-row"
-                  style={{
-                    display: "grid",
-                    alignItems: "start",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))",
-                  }}
-                >
+                <div class="nrc-item-intel-row">
                   {keepVerdict && (
                     <div
                       class={`nrc-verdict-banner is-${

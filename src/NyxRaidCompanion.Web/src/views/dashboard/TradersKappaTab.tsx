@@ -14,7 +14,7 @@ import {
   isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
-import type { Translator } from "../../i18n";
+import { type Translator, translateWithFallback as tr } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import type {
   RaidBoardMetaTraderDto,
@@ -205,7 +205,12 @@ export function TradersKappaTab({
     <div class="nrc-overview-tab">
       {/* Per-Trader Progress Grid */}
       <section class="nrc-section-block">
-        <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+        <div class="nrc-section-bar">
+          <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+          <span class="nrc-text-xs nrc-text-muted">
+            {tr(t, "kappa.clickTraderHint", "Click a trader to filter")}
+          </span>
+        </div>
         <div class="nrc-trader-progress-grid">
           {taskIndex.traders.map((trader) => {
             const color = lookupMapCI(taskIndex.traderColorById, trader.traderId) ?? "#64748b";
@@ -238,7 +243,6 @@ export function TradersKappaTab({
                 type="button"
                 class={`nrc-trader-prog-card ${selected ? "is-active" : ""} ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
                 aria-pressed={selected}
-                style={selected ? { borderColor: "var(--gold, #d8b56c)" } : undefined}
                 onClick={() => setSelectedTraderFilter(selected ? null : trader.traderId)}
               >
                 <div class="nrc-trader-prog-head">
@@ -452,47 +456,46 @@ export function TradersKappaTab({
               ? t("dashboard.kappaRequiredQuestsRemaining", { count: collectorTasks.length })
               : t("dashboard.kappaRequiredQuests", { count: collectorTasks.length })}
           </h3>
-          <div class="nrc-segmented" role="group" aria-label={t("dashboard.kappaChain")}>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${kappaFilter === "remaining" ? "is-active" : ""}`}
-              aria-pressed={kappaFilter === "remaining"}
-              onClick={() => setKappaFilter("remaining")}
-            >
-              {t("dashboard.remaining")}
-            </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${kappaFilter === "all" ? "is-active" : ""}`}
-              aria-pressed={kappaFilter === "all"}
-              onClick={() => setKappaFilter("all")}
-            >
-              {t("tree.allWithCount", { count: kappaTotal })}
-            </button>
+          <div class="nrc-kappa-section-controls">
+            <input
+              type="search"
+              class="nrc-input nrc-kappa-search-input"
+              aria-label="Search Kappa tasks"
+              placeholder="Search Kappa tasks"
+              value={search}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+            {selectedTraderFilter && (
+              <button
+                type="button"
+                class="nrc-link-chip"
+                onClick={() => setSelectedTraderFilter(null)}
+              >
+                Showing:{" "}
+                {lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
+                  selectedTraderFilter}{" "}
+                ×
+              </button>
+            )}
+            <div class="nrc-segmented" role="group" aria-label={t("dashboard.kappaChain")}>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${kappaFilter === "remaining" ? "is-active" : ""}`}
+                aria-pressed={kappaFilter === "remaining"}
+                onClick={() => setKappaFilter("remaining")}
+              >
+                {t("dashboard.remaining")}
+              </button>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${kappaFilter === "all" ? "is-active" : ""}`}
+                aria-pressed={kappaFilter === "all"}
+                onClick={() => setKappaFilter("all")}
+              >
+                {t("tree.allWithCount", { count: kappaTotal })}
+              </button>
+            </div>
           </div>
-        </div>
-
-        <div class="nrc-tag-row">
-          <input
-            type="search"
-            class="nrc-input"
-            aria-label="Search Kappa tasks"
-            placeholder="Search Kappa tasks"
-            value={search}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-          />
-          {selectedTraderFilter && (
-            <button
-              type="button"
-              class="nrc-link-chip"
-              onClick={() => setSelectedTraderFilter(null)}
-            >
-              Showing:{" "}
-              {lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
-                selectedTraderFilter}{" "}
-              ×
-            </button>
-          )}
         </div>
         {collectorTasks.length === 0 ? (
           <div class="nrc-empty-state">
@@ -518,7 +521,7 @@ export function TradersKappaTab({
               <div class="nrc-kappa-group">
                 <button
                   type="button"
-                  class="nrc-btn nrc-kappa-group-head"
+                  class="nrc-btn nrc-kappa-group-head nrc-kappa-locked-toggle"
                   aria-expanded={showLocked}
                   onClick={() => setShowLocked(!showLocked)}
                 >

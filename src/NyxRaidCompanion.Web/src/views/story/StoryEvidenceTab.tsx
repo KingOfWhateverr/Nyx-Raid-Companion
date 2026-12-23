@@ -268,9 +268,6 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
                           {t("story.evidenceTapeTag")}
                         </button>
                       )}
-                      {warningText && (
-                        <span class="nrc-tag is-warning">{t("story.evidenceMissable")}</span>
-                      )}
                     </div>
                     {warningText && (
                       <div class="nrc-story-evidence-warning">

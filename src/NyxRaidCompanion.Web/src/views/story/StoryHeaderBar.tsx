@@ -17,14 +17,10 @@ import {
 interface StoryHeaderBarProps {
   storyIndex: StoryIndexResponseDto;
   storyStatus: StoryStatusResponseDto | null;
-  spoilerMode: StorySpoilerMode;
+  spoilerMode?: StorySpoilerMode;
 }
 
-export function StoryHeaderBar({
-  storyIndex,
-  storyStatus,
-  spoilerMode,
-}: StoryHeaderBarProps): JSX.Element {
+export function StoryHeaderBar({ storyIndex, storyStatus }: StoryHeaderBarProps): JSX.Element {
   const { t } = useTranslation();
   const activeChapter = useMemo(
     () => resolveActiveStoryChapter(storyIndex, storyStatus),
@@ -122,31 +118,6 @@ export function StoryHeaderBar({
             {armoredCaseLabel}
           </button>
         )}
-      </div>
-
-      <div class="nrc-story-header-controls">
-        <div
-          class="nrc-segmented nrc-story-spoiler-toggle"
-          role="group"
-          aria-label={t("story.spoilerToggleAria")}
-        >
-          <button
-            type="button"
-            class={`nrc-seg-btn ${spoilerMode === "progressive" ? "is-active" : ""}`}
-            aria-pressed={spoilerMode === "progressive"}
-            onClick={() => appStore.setStorySpoilerMode("progressive")}
-          >
-            {t("story.spoilerProgressive")}
-          </button>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${spoilerMode === "full" ? "is-active" : ""}`}
-            aria-pressed={spoilerMode === "full"}
-            onClick={() => appStore.setStorySpoilerMode("full")}
-          >
-            {t("story.spoilerFull")}
-          </button>
-        </div>
       </div>
     </section>
   );

@@ -966,6 +966,10 @@
   background: var(--nrc-bg-elevated);
   border-color: var(--nrc-border-strong);
 }
+.nrc-trader-prog-card.is-active {
+  border-color: var(--nrc-gold);
+  box-shadow: inset 0 0 0 1px var(--nrc-gold-border);
+}
 .nrc-trader-prog-head {
   display: flex;
   align-items: center;
@@ -1009,6 +1013,18 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--nrc-text-secondary);
+}
+.nrc-kappa-locked-toggle {
+  align-self: flex-start;
+}
+.nrc-kappa-section-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nrc-kappa-search-input {
+  width: min(240px, 100%);
 }
 .nrc-kappa-grid {
   display: grid;
@@ -1416,11 +1432,41 @@
 
 /* Achievements Tab */
 .nrc-achievements-tab {
-  padding: 18px 20px;
+  padding: 16px 20px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+.nrc-ach-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+.nrc-ach-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.nrc-ach-summary-bar {
+  flex: 1 1 120px;
+  max-width: 240px;
+  min-width: 80px;
+}
+.nrc-ach-summary-rarities {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 .nrc-achievements-tab > * {
   flex-shrink: 0;

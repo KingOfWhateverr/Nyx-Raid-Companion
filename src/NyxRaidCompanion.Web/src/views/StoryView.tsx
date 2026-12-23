@@ -54,66 +54,93 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
   ];
 
   return (
-    <div class="nrc-story-view">
-      <StoryHeaderBar
-        storyIndex={storyIndex}
-        storyStatus={storyStatus}
-        spoilerMode={storySpoilerMode}
-      />
+    <div class="nrc-story-shell">
+      <div class="nrc-subtabs nrc-story-subtabs">
+        <div class="nrc-story-subtabs-list" role="tablist" aria-label={t("story.tabsAria")}>
+          {tabs.map((tab) => {
+            const active = storyTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                class={`nrc-subtab nrc-story-tab-btn ${active ? "is-active" : ""} ${tab.critical ? "is-critical" : ""}`}
+                onClick={() => appStore.setStoryTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+                {tab.count !== undefined && (
+                  <span class={`nrc-story-tab-count nrc-mono ${tab.critical ? "is-critical" : ""}`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-      <div class="nrc-story-tabbar" role="tablist" aria-label={t("story.tabsAria")}>
-        {tabs.map((tab) => {
-          const active = storyTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              class={`nrc-story-tab-btn ${active ? "is-active" : ""} ${tab.critical ? "is-critical" : ""}`}
-              onClick={() => appStore.setStoryTab(tab.id)}
-            >
-              <span>{tab.label}</span>
-              {tab.count !== undefined && (
-                <span class={`nrc-story-tab-count nrc-mono ${tab.critical ? "is-critical" : ""}`}>
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <div
+          class="nrc-segmented nrc-story-spoiler-toggle"
+          role="group"
+          aria-label={t("story.spoilerToggleAria")}
+        >
+          <button
+            type="button"
+            class={`nrc-seg-btn ${storySpoilerMode === "progressive" ? "is-active" : ""}`}
+            aria-pressed={storySpoilerMode === "progressive"}
+            onClick={() => appStore.setStorySpoilerMode("progressive")}
+          >
+            {t("story.spoilerProgressive")}
+          </button>
+          <button
+            type="button"
+            class={`nrc-seg-btn ${storySpoilerMode === "full" ? "is-active" : ""}`}
+            aria-pressed={storySpoilerMode === "full"}
+            onClick={() => appStore.setStorySpoilerMode("full")}
+          >
+            {t("story.spoilerFull")}
+          </button>
+        </div>
       </div>
 
-      <div class="nrc-story-tab-body">
-        {storyTab === "endings" && (
-          <StoryEndingsTab
-            storyIndex={storyIndex}
-            storyStatus={storyStatus}
-            spoilerMode={storySpoilerMode}
-          />
-        )}
-        {storyTab === "chapters" && (
-          <StoryChaptersTab
-            storyIndex={storyIndex}
-            storyStatus={storyStatus}
-            taskIndex={taskIndex}
-            selectedChapterId={selectedChapterId}
-            spoilerMode={storySpoilerMode}
-          />
-        )}
-        {storyTab === "evidence" && (
-          <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} />
-        )}
-        {storyTab === "tapes" && (
-          <StoryTapesTab
-            storyIndex={storyIndex}
-            storyStatus={storyStatus}
-            spoilerMode={storySpoilerMode}
-          />
-        )}
-        {storyTab === "watchlist" && (
-          <StoryWatchlistTab storyStatus={storyStatus} taskIndex={taskIndex} />
-        )}
+      <div class="nrc-story-view">
+        <StoryHeaderBar
+          storyIndex={storyIndex}
+          storyStatus={storyStatus}
+          spoilerMode={storySpoilerMode}
+        />
+
+        <div class="nrc-story-tab-body">
+          {storyTab === "endings" && (
+            <StoryEndingsTab
+              storyIndex={storyIndex}
+              storyStatus={storyStatus}
+              spoilerMode={storySpoilerMode}
+            />
+          )}
+          {storyTab === "chapters" && (
+            <StoryChaptersTab
+              storyIndex={storyIndex}
+              storyStatus={storyStatus}
+              taskIndex={taskIndex}
+              selectedChapterId={selectedChapterId}
+              spoilerMode={storySpoilerMode}
+            />
+          )}
+          {storyTab === "evidence" && (
+            <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} />
+          )}
+          {storyTab === "tapes" && (
+            <StoryTapesTab
+              storyIndex={storyIndex}
+              storyStatus={storyStatus}
+              spoilerMode={storySpoilerMode}
+            />
+          )}
+          {storyTab === "watchlist" && (
+            <StoryWatchlistTab storyStatus={storyStatus} taskIndex={taskIndex} />
+          )}
+        </div>
       </div>
     </div>
   );

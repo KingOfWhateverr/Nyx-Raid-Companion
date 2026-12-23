@@ -23,19 +23,35 @@
   font-weight: 600;
 }
 .nrc-item-row-head {
-  /* biome-ignore lint/complexity/noImportantStyles: RequiredItemsTab sets flex-wrap inline. */
-  flex-wrap: nowrap !important;
+  flex-wrap: nowrap;
   min-width: 0;
 }
-.nrc-item-row-head > .nrc-task-row-title {
+.nrc-item-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+.nrc-item-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nrc-item-row-badges {
+  gap: 4px;
 }
 .nrc-item-row-head .nrc-item-icon {
   flex-shrink: 0;
 }
-.nrc-item-row-head > .nrc-tag-row {
-  flex: 0 1 auto;
-  justify-content: flex-end;
+.nrc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .nrc-item-row-metrics {
   display: flex;
@@ -442,14 +458,28 @@
 }
 .nrc-hideout-top-bar {
   flex: 0 0 auto;
-  max-height: 35dvh;
+  max-height: 32dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   background: var(--nrc-bg-base);
   border-bottom: 1px solid var(--nrc-border-subtle);
+}
+.nrc-hideout-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-active-crafts-summary-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 .nrc-hideout-policy-pill {
   display: inline-flex;
@@ -516,21 +546,25 @@
   color: var(--nrc-text-heading);
 }
 .nrc-hideout-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
   padding: 8px 10px;
   background: var(--nrc-bg-surface);
   border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-filter-btn {
-  padding: 3px 8px;
+  padding: 4px 6px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-default);
   background: var(--nrc-bg-canvas);
   color: var(--nrc-text-secondary);
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 .nrc-hideout-filter-btn:hover {
   border-color: var(--nrc-border-strong);
@@ -542,17 +576,9 @@
   color: var(--nrc-gold-bright);
   font-weight: 600;
 }
-.nrc-hideout-cards > div > .nrc-pin-btn.is-compact {
-  flex: 0 0 auto;
-  min-width: 30px;
-  min-height: 30px;
-  border-color: var(--nrc-border-default);
-  border-radius: var(--nrc-radius-sm);
-  background: var(--nrc-bg-elevated);
-}
-.nrc-hideout-cards > div > .nrc-pin-btn.is-compact:hover {
-  border-color: var(--nrc-gold);
-  background: var(--nrc-gold-dim);
+.nrc-hideout-station-tabs {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 .nrc-hideout-card.is-ready {
   border-color: var(--nrc-status-complete-border);
@@ -618,11 +644,10 @@
 
 /* Required Items Verdict Banner & Search Verdict Pill */
 .nrc-item-intel-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  align-items: start;
   gap: 12px;
-  flex-wrap: wrap;
   margin-bottom: 14px;
 }
 .nrc-verdict-banner {
@@ -823,13 +848,28 @@
 }
 
 /* Required Items Overhaul & Accepted Items */
+.nrc-items-scope-header {
+  padding: 8px 10px;
+  background: var(--nrc-bg-surface);
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  flex: 0 0 auto;
+}
 .nrc-items-scope-tabs {
-  gap: 4px;
-  padding: 3px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 3px;
+  padding: 2px;
 }
 .nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab) {
   border: 1px solid transparent;
   border-radius: var(--nrc-radius-xs);
+  padding: 5px 6px;
+  font-size: 11.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab).is-active {
   background: var(--nrc-gold);
@@ -842,6 +882,14 @@
 }
 .nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab).is-active:focus-visible {
   outline-color: var(--nrc-bg-canvas);
+}
+.nrc-items-search-input {
+  flex: 1 1 220px;
+  min-width: 160px;
+}
+.nrc-items-filters-drawer {
+  padding-top: 6px;
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-items-list-pane .nrc-detail-section:has(> .nrc-task-row-top > button[aria-expanded]) {
   display: grid;
@@ -965,6 +1013,8 @@
 }
 .nrc-station-crafts-list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  align-items: start;
   gap: 8px;
 }
 .nrc-station-craft-card {
@@ -1034,7 +1084,60 @@
 }
 .nrc-gunsmith-sheet {
   display: grid;
+  gap: 12px;
+}
+.nrc-gunsmith-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 340px);
+  align-items: start;
   gap: 14px;
+}
+.nrc-gunsmith-specs-col {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 12px;
+}
+@container task-detail (max-width: 780px) {
+  .nrc-gunsmith-workbench {
+    grid-template-columns: 1fr;
+  }
+  .nrc-gunsmith-specs-col {
+    position: static;
+  }
+}
+.nrc-gunsmith-offers-details {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+.nrc-gunsmith-offers-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-gold-bright);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.nrc-gunsmith-offers-summary::-webkit-details-marker {
+  display: none;
+}
+.nrc-gunsmith-offers-summary::after {
+  content: "▸";
+  font-size: 10px;
+}
+.nrc-gunsmith-offers-details[open] > .nrc-gunsmith-offers-summary::after {
+  content: "▾";
+}
+.nrc-gunsmith-check-offers {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
 }
 .nrc-gunsmith-section {
   display: grid;
