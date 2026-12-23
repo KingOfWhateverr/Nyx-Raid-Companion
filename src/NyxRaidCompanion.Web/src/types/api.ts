@@ -130,6 +130,7 @@ export interface TaskQuestPoolDto {
   loyaltyLevel: number;
   waveThreshold: number;
   poolTaskCount: number;
+  isMember?: boolean;
 }
 
 export interface TaskKeyRequirementDto {

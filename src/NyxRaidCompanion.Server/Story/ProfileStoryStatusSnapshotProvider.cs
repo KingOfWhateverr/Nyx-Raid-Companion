@@ -23,7 +23,7 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
     internal StoryStatusResponseDto Get(SelectedPmcProfileResult selected)
     {
         var index = provider.Get();
-        return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected), entry => entry.StoryIndexVersion == index.StoryIndexVersion);
+        return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected, provider.GetVariableGroupMembers()), entry => entry.StoryIndexVersion == index.StoryIndexVersion);
     }
 
     internal static object Response(StoryStatusResponseDto dto, string? known)
@@ -37,13 +37,30 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
             Unchanged: true);
     }
 
-    internal static StoryStatusResponseDto Build(StoryIndexResponseDto index, SelectedPmcProfileResult selected)
+    internal static StoryStatusResponseDto Build(
+        StoryIndexResponseDto index,
+        SelectedPmcProfileResult selected,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? variableGroups = null)
     {
         var ids = StringComparer.OrdinalIgnoreCase;
         var pmc = selected.PmcData as PmcData;
         var tasks = (pmc?.Quests ?? []).GroupBy(task => task.QId.ToString(), ids).ToDictionary(group => group.Key, group => group.Last(), ids);
         var status = tasks.ToDictionary(entry => entry.Key, entry => (int)entry.Value.Status, ids);
         var variables = (pmc?.Variables ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value, ids);
+        // Roll up VariableGroups sums (e.g. EFT 1.0 questVariables.json trader pools) because SPT stores only member variable IDs on pmc.Variables.
+        if (variableGroups is { Count: > 0 })
+        {
+            foreach (var (groupId, members) in variableGroups)
+            {
+                if (variables.ContainsKey(groupId)) continue;
+                var sum = 0;
+                foreach (var memberId in members)
+                {
+                    if (variables.TryGetValue(memberId, out var val)) sum += val;
+                }
+                if (sum > 0) variables[groupId] = sum;
+            }
+        }
         var inventory = selected.GetInventory();
         var owned = inventory.Items.Where(item => inventory.GetGeneralLocation(item) != InventoryLocation.Excluded).Select(item => item.TemplateId).ToHashSet(ids);
         var steps = index.Chapters.SelectMany(chapter => chapter.Steps).DistinctBy(step => step.StepId, ids).ToArray();

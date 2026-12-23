@@ -193,7 +193,13 @@ export function DashboardView({
             if (el.scrollWidth <= el.clientWidth) return;
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
               e.preventDefault();
-              el.scrollLeft += e.deltaY;
+              const step =
+                e.deltaMode === 1
+                  ? e.deltaY * 28
+                  : e.deltaMode === 2
+                    ? e.deltaY * el.clientWidth
+                    : e.deltaY;
+              el.scrollLeft += step;
             }
           }}
         >

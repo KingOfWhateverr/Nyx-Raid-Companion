@@ -605,12 +605,17 @@ describe("SettingsView", () => {
     const appearanceCard = mustQuery(container, "section.nrc-settings-card");
     expect(appearanceCard.textContent).not.toContain("Show internal IDs");
 
-    // With 0 event tasks and default auto modes, seasonal dropdowns stay hidden while Arena stays visible
-    expect(container.querySelector("#nrc-vis-christmasMode")).toBeNull();
-    expect(container.querySelector("#nrc-vis-halloweenMode")).toBeNull();
+    // With 0 event tasks and default auto modes, seasonal dropdowns are collapsed while Arena stays directly visible
+    const seasonalDetails = mustQuery<HTMLDetailsElement>(
+      container,
+      "details.nrc-visibility-seasonal"
+    );
+    expect(seasonalDetails.open).toBe(false);
     expect(container.textContent).toContain("Show Arena Tasks");
+    // Controls remain accessible inside the disclosure for off-season overrides
+    expect(seasonalDetails.querySelector("#nrc-vis-christmasMode")).not.toBeNull();
 
-    // If an explicit override or active SPT event exists, that seasonal control renders
+    // If an explicit override or active SPT event exists, seasonal disclosure opens automatically
     appStore.resetForTest({
       taskVisibility: {
         christmasMode: "show",
@@ -627,8 +632,10 @@ describe("SettingsView", () => {
       },
     });
     const withOverrides = mountComponent(<SettingsView state={appStore.getState()} />);
-    expect(withOverrides.container.querySelector("#nrc-vis-christmasMode")).not.toBeNull();
-    expect(withOverrides.container.querySelector("#nrc-vis-halloweenMode")).not.toBeNull();
-    expect(withOverrides.container.querySelector("#nrc-vis-mortarStrikesMode")).toBeNull();
+    const openDetails = mustQuery<HTMLDetailsElement>(
+      withOverrides.container,
+      "details.nrc-visibility-seasonal"
+    );
+    expect(openDetails.open).toBe(true);
   });
 });

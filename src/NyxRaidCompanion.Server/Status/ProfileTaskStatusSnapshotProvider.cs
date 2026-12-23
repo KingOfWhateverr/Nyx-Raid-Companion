@@ -356,9 +356,29 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
         }
 
+        var rawVariables = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (varId, rawVal) in ProfileValueReader.EnumerateKeyValuePairs(ProfileValueReader.GetObject(pmc, "Variables")))
+        {
+            rawVariables[varId] = rawVal switch
+            {
+                true => 1,
+                int number => number,
+                long number => number,
+                double number when double.IsFinite(number) => number,
+                JsonElement { ValueKind: JsonValueKind.Number } json when json.TryGetDouble(out var number) && double.IsFinite(number) => number,
+                _ => 0
+            };
+        }
+        double ResolveVariable(string targetId)
+        {
+            if (string.IsNullOrWhiteSpace(targetId)) return 0;
+            var group = _templates?.VariableGroups?.FirstOrDefault(g => string.Equals(g.Id.ToString(), targetId, StringComparison.OrdinalIgnoreCase));
+            return group?.Variables?.Sum(member => rawVariables.GetValueOrDefault(member.ToString())) ?? rawVariables.GetValueOrDefault(targetId);
+        }
+
         foreach (var task in taskLookup.Values)
         {
-            if (!taskStatusById.ContainsKey(task.TaskId) && CanStartRoot(task, profile, traders, lockedByDefault))
+            if (!taskStatusById.ContainsKey(task.TaskId) && CanStartRoot(task, profile, traders, lockedByDefault, ResolveVariable))
             {
                 taskStatusById[task.TaskId] = TaskStatus.AvailableForStart;
             }
@@ -393,7 +413,9 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private static bool CanStartRoot(
         TaskBranchDto task,
         TaskStatusProfileDto profile,
-        IReadOnlyDictionary<string, TaskStatusTraderInfoDto> traders, IReadOnlySet<string> lockedByDefault)
+        IReadOnlyDictionary<string, TaskStatusTraderInfoDto> traders,
+        IReadOnlySet<string> lockedByDefault,
+        Func<string, double>? resolveVariable = null)
     {
         // SPT can mark gated traders unlocked before their quests are offered.
         if (lockedByDefault.Contains(task.TraderId))
@@ -416,6 +438,8 @@ public sealed class ProfileTaskStatusSnapshotProvider
                 "Level" => profile.Level,
                 "TraderStanding" => trader?.Standing,
                 "TraderLoyalty" => trader?.LoyaltyLevel,
+                "GlobalVariableValue" when resolveVariable is not null && !string.IsNullOrWhiteSpace(requirement.TargetId) =>
+                    resolveVariable(requirement.TargetId),
                 _ => null
             };
             if (current is null || requirement.Value is not double target

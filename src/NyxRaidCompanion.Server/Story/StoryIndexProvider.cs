@@ -47,6 +47,26 @@ public sealed class StoryIndexProvider(TemplateTable templates, JsonUtil json, S
         }
     }
 
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetVariableGroupMembers()
+    {
+        var map = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in templates.VariableGroups ?? [])
+        {
+            var groupId = group.Id.ToString();
+            if (string.IsNullOrWhiteSpace(groupId) || group.Variables is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            map[groupId] = group.Variables
+                .Select(member => member.ToString())
+                .Where(member => !string.IsNullOrWhiteSpace(member))
+                .ToArray();
+        }
+
+        return map;
+    }
+
     internal static string Version<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 }
 

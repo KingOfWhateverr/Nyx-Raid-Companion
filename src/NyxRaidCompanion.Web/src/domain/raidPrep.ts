@@ -3378,6 +3378,12 @@ export function buildLockedMapUnlockMap(
   for (const unlock of unlocks) {
     const normId = normalizeMapBucketId(unlock.mapId);
     if (!normId || unlockedSet.has(normId)) continue;
+    if (
+      unlock.sourceId &&
+      storyStatus?.stepStatuses?.[unlock.sourceId]?.status === TaskStatus.Success
+    ) {
+      continue;
+    }
     const existing = locked.get(normId);
     if (existing && existing.sourceKind === "StoryStep" && unlock.sourceKind !== "StoryStep") {
       continue;

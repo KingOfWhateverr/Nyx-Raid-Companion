@@ -254,8 +254,10 @@ public sealed partial class TaskIndexBuilder
                 }
                 if (prepared.SerializedStartConditions is not null && !string.IsNullOrWhiteSpace(definition.TaskId))
                 {
-                    prerequisiteGroupsByTaskId[definition.TaskId] =
-                        TaskConditionTreeScanner.ExtractPrerequisiteGroups(prepared.SerializedStartConditions);
+                    var extractedGroups = TaskConditionTreeScanner.ExtractPrerequisiteGroups(prepared.SerializedStartConditions);
+                    prerequisiteGroupsByTaskId[definition.TaskId] = unnamedBridgePrereqs.Count > 0
+                        ? BridgePrerequisiteGroups(extractedGroups, unnamedBridgePrereqs)
+                        : extractedGroups;
                 }
 
                 eventClassification.MetadataByTaskId.TryGetValue(definition.TaskId, out var eventMetadata);
@@ -435,6 +437,82 @@ public sealed partial class TaskIndexBuilder
         return string.IsNullOrWhiteSpace(_displayNameResolver.TaskDescriptionOrNull(taskId));
     }
 
+    private static List<string> ResolveVisibleBridgeAncestors(
+        string hiddenTaskId,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
+    {
+        var resolved = new List<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { hiddenTaskId };
+        var queue = new Queue<string>();
+        queue.Enqueue(hiddenTaskId);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!unnamedBridgePrereqs.TryGetValue(current, out var parents))
+            {
+                continue;
+            }
+
+            foreach (var parent in parents)
+            {
+                if (string.IsNullOrWhiteSpace(parent) || !visited.Add(parent))
+                {
+                    continue;
+                }
+
+                if (unnamedBridgePrereqs.ContainsKey(parent))
+                {
+                    queue.Enqueue(parent);
+                }
+                else
+                {
+                    resolved.Add(parent);
+                }
+            }
+        }
+
+        return resolved;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> BridgePrerequisiteGroups(
+        IReadOnlyList<IReadOnlyList<string>> groups,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
+    {
+        var changed = false;
+        var remapped = new List<IReadOnlyList<string>>(groups.Count);
+        foreach (var group in groups)
+        {
+            var nextGroup = new List<string>(group.Count);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prereqId in group)
+            {
+                if (unnamedBridgePrereqs.ContainsKey(prereqId))
+                {
+                    changed = true;
+                    foreach (var ancestor in ResolveVisibleBridgeAncestors(prereqId, unnamedBridgePrereqs))
+                    {
+                        if (seen.Add(ancestor))
+                        {
+                            nextGroup.Add(ancestor);
+                        }
+                    }
+                }
+                else if (seen.Add(prereqId))
+                {
+                    nextGroup.Add(prereqId);
+                }
+            }
+
+            if (nextGroup.Count > 0)
+            {
+                remapped.Add(nextGroup);
+            }
+        }
+
+        return changed ? remapped : groups;
+    }
+
     internal static TaskPrerequisiteBuildModel BridgeUnnamedPrerequisites(
         TaskPrerequisiteBuildModel prerequisites,
         IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
@@ -442,42 +520,6 @@ public sealed partial class TaskIndexBuilder
         if (unnamedBridgePrereqs.Count == 0)
         {
             return prerequisites;
-        }
-
-        IReadOnlyList<string> ResolveVisibleAncestors(string hiddenTaskId)
-        {
-            var resolved = new List<string>();
-            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { hiddenTaskId };
-            var queue = new Queue<string>();
-            queue.Enqueue(hiddenTaskId);
-
-            while (queue.Count > 0)
-            {
-                var current = queue.Dequeue();
-                if (!unnamedBridgePrereqs.TryGetValue(current, out var parents))
-                {
-                    continue;
-                }
-
-                foreach (var parent in parents)
-                {
-                    if (string.IsNullOrWhiteSpace(parent) || !visited.Add(parent))
-                    {
-                        continue;
-                    }
-
-                    if (unnamedBridgePrereqs.ContainsKey(parent))
-                    {
-                        queue.Enqueue(parent);
-                    }
-                    else
-                    {
-                        resolved.Add(parent);
-                    }
-                }
-            }
-
-            return resolved;
         }
 
         var linksChanged = false;
@@ -500,7 +542,7 @@ public sealed partial class TaskIndexBuilder
                 && unnamedBridgePrereqs.ContainsKey(link.TargetTaskId))
             {
                 linksChanged = true;
-                foreach (var ancestor in ResolveVisibleAncestors(link.TargetTaskId))
+                foreach (var ancestor in ResolveVisibleBridgeAncestors(link.TargetTaskId, unnamedBridgePrereqs))
                 {
                     AddLink(link with { TargetTaskId = ancestor });
                 }
@@ -520,7 +562,7 @@ public sealed partial class TaskIndexBuilder
                 && unnamedBridgePrereqs.ContainsKey(req.TaskId))
             {
                 reqsChanged = true;
-                foreach (var ancestor in ResolveVisibleAncestors(req.TaskId))
+                foreach (var ancestor in ResolveVisibleBridgeAncestors(req.TaskId, unnamedBridgePrereqs))
                 {
                     nextReqs.Add(req with { TaskId = ancestor });
                 }
@@ -731,7 +773,8 @@ public sealed partial class TaskIndexBuilder
                 TraderId: memberPool.TraderId,
                 LoyaltyLevel: memberPool.LoyaltyLevel,
                 WaveThreshold: waveThreshold,
-                PoolTaskCount: memberPool.MemberTaskIds.Count), startReqs);
+                PoolTaskCount: memberPool.MemberTaskIds.Count,
+                IsMember: true), startReqs);
         }
 
         if (sameTraderGatedPool is not null)
@@ -741,7 +784,8 @@ public sealed partial class TaskIndexBuilder
                 TraderId: sameTraderGatedPool.TraderId,
                 LoyaltyLevel: sameTraderGatedPool.LoyaltyLevel,
                 WaveThreshold: sameTraderWaveThreshold,
-                PoolTaskCount: sameTraderGatedPool.MemberTaskIds.Count), startReqs);
+                PoolTaskCount: sameTraderGatedPool.MemberTaskIds.Count,
+                IsMember: false), startReqs);
         }
 
         return (null, startReqs);

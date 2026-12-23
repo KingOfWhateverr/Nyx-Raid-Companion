@@ -636,6 +636,12 @@ function resolveOutgoingLinks(task: TaskBranchDto, index: BuiltTaskIndex): TaskL
  * Includes ONLY tasks belonging to `traderId` and same-trader edges,
  * attaching clickable Cross-Trader Portal Chips (1-2) or Hub Summaries (3+).
  */
+function isPoolMemberTask(task: TaskBranchDto): boolean {
+  return Boolean(
+    task.questPool && task.questPool.loyaltyLevel >= 1 && task.questPool.isMember !== false
+  );
+}
+
 export function layoutTraderTree(
   index: BuiltTaskIndex,
   traderId: string,
@@ -655,7 +661,7 @@ export function layoutTraderTree(
   const poolLevelsPresent = new Set<number>();
   let hasChainTasks = false;
   for (const task of allTraderTasks) {
-    if (task.questPool && task.questPool.loyaltyLevel >= 1) {
+    if (isPoolMemberTask(task) && task.questPool) {
       poolLevelsPresent.add(task.questPool.loyaltyLevel);
     } else {
       hasChainTasks = true;
@@ -817,8 +823,12 @@ function layoutTieredTraderTree(
       return false;
     }
     if (effectiveFilter === "all") return true;
-    if (effectiveFilter === "chains") return !q.questPool;
-    return q.questPool != null && resolveTierKey(q.questPool.loyaltyLevel) === effectiveFilter;
+    if (effectiveFilter === "chains") return !isPoolMemberTask(q);
+    return (
+      isPoolMemberTask(q) &&
+      q.questPool != null &&
+      resolveTierKey(q.questPool.loyaltyLevel) === effectiveFilter
+    );
   });
   const visibleTaskIds = new Set(visibleTasks.map((q) => q.taskId));
 
@@ -898,10 +908,11 @@ function layoutTieredTraderTree(
 
   const nodes: DagNodeLayout[] = [];
   const nodeById = new Map<string, DagNodeLayout>();
+  const sectionByTaskId = new Map<string, string>();
   const sections: DagSectionBand[] = [];
   let cursorY = OUTER_PAD;
 
-  const makeNode = (spec: DagNodeSpec, x: number, y: number): DagNodeLayout => {
+  const makeNode = (spec: DagNodeSpec, x: number, y: number, sectionId: string): DagNodeLayout => {
     const traderMeta = index.traderById.get(spec.task.traderId);
     const node: DagNodeLayout = {
       taskId: spec.task.taskId,
@@ -921,6 +932,7 @@ function layoutTieredTraderTree(
     };
     nodes.push(node);
     nodeById.set(node.taskId, node);
+    sectionByTaskId.set(node.taskId, sectionId);
     return node;
   };
 
@@ -928,9 +940,11 @@ function layoutTieredTraderTree(
     const tierKey = resolveTierKey(ll);
     if (effectiveFilter !== "all" && effectiveFilter !== tierKey) continue;
 
-    const allBandTasks = allTraderTasks.filter((q) => q.questPool?.loyaltyLevel === ll);
+    const allBandTasks = allTraderTasks.filter(
+      (q) => isPoolMemberTask(q) && q.questPool?.loyaltyLevel === ll
+    );
     const visibleBandSpecs = visibleTasks
-      .filter((q) => q.questPool?.loyaltyLevel === ll)
+      .filter((q) => isPoolMemberTask(q) && q.questPool?.loyaltyLevel === ll)
       .map((q) => specByTaskId.get(q.taskId))
       .filter((s): s is DagNodeSpec => Boolean(s));
 
@@ -983,7 +997,7 @@ function layoutTieredTraderTree(
 
       let rowY = cursorY + BAND_HEADER_H + WAVE_HEADER_H;
       for (const spec of colSpecs) {
-        makeNode(spec, colX, rowY);
+        makeNode(spec, colX, rowY, `tier-ll${ll}`);
         rowY += spec.height + ROW_GAP;
       }
       const colHeight = Math.max(0, rowY - ROW_GAP - (cursorY + BAND_HEADER_H + WAVE_HEADER_H));
@@ -1011,12 +1025,12 @@ function layoutTieredTraderTree(
     cursorY += bandHeight + BAND_GAP;
   }
 
-  // Chains & Cross-Trader band (non-pool tasks laid out via Dagre).
+  // Chains & Cross-Trader band (non-pool tasks & pool-gated notMember chain starters laid out via Dagre).
   const dagreChainEdgePoints = new Map<string, Array<{ x: number; y: number }>>();
   if (effectiveFilter === "all" || effectiveFilter === "chains") {
-    const allChainTasks = allTraderTasks.filter((q) => !q.questPool);
+    const allChainTasks = allTraderTasks.filter((q) => !isPoolMemberTask(q));
     const visibleChainSpecs = visibleTasks
-      .filter((q) => !q.questPool)
+      .filter((q) => !isPoolMemberTask(q))
       .map((q) => specByTaskId.get(q.taskId))
       .filter((s): s is DagNodeSpec => Boolean(s));
 
@@ -1060,7 +1074,7 @@ function layoutTieredTraderTree(
       for (const n of chainLayout.nodes) {
         const spec = specByTaskId.get(n.taskId);
         if (spec) {
-          makeNode(spec, n.x + offsetX, n.y + offsetY);
+          makeNode(spec, n.x + offsetX, n.y + offsetY, "tier-chains");
         }
       }
       for (const e of chainLayout.edges) {
@@ -1102,7 +1116,12 @@ function layoutTieredTraderTree(
     section.width = unifiedBandWidth;
   }
 
-  const allEdges = Array.from(rawEdgeMap.values());
+  // Draw only intra-section edges so cross-band Pool -> Chains prerequisites do not cut vertically through unrelated LL bands.
+  const allEdges = Array.from(rawEdgeMap.values()).filter((e) => {
+    const srcSec = sectionByTaskId.get(e.sourceTaskId);
+    const dstSec = sectionByTaskId.get(e.targetTaskId);
+    return srcSec !== undefined && srcSec === dstSec;
+  });
   const { acyclicEdges, backEdges } = partitionCyclicEdges(
     nodes.map((n) => n.taskId),
     allEdges

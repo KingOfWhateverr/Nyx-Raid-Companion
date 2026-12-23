@@ -515,6 +515,17 @@ describe("taskIndex & dagLayout", () => {
       taskId: "q-hcp1",
       title: "Health Care Privacy - Part 1",
       traderId: therapistId,
+      // Pool-gated notMember chain starter stays in Chains, not LL1 pool
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 3,
+        isMember: false,
+      },
+      // Cross-band Pool -> Chains prereq should NOT cut a vertical edge through LL2
+      prerequisiteTaskIds: ["q-start"],
     });
     const qChain2 = makeTask({
       taskId: "q-hcp2",
@@ -554,15 +565,19 @@ describe("taskIndex & dagLayout", () => {
     expect(wave1Node.x).toBeGreaterThan(startNode.x);
     expect(wave2Node.x).toBeGreaterThan(wave1Node.x);
 
-    // Chains band preserves direct Quest -> Quest edge left-to-right
+    // Chains band keeps notMember starter + follow-up together and draws only intra-band edge
     const hcp1 = allLayout.nodeById.get("q-hcp1")!;
     const hcp2 = allLayout.nodeById.get("q-hcp2")!;
     expect(hcp2.x).toBeGreaterThan(hcp1.x);
     expect(allLayout.edges).toHaveLength(1);
+    expect(allLayout.edges[0].sourceTaskId).toBe("q-hcp1");
+    expect(allLayout.edges[0].targetTaskId).toBe("q-hcp2");
 
-    // tierFilter isolates a single tier cleanly
+    // tierFilter isolates a single tier cleanly (notMember stays in chains, not ll1)
     const ll1Only = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "ll1" });
     expect(ll1Only.nodes.map((n) => n.taskId).sort()).toEqual(["q-start", "q-wave1", "q-wave2"]);
     expect(ll1Only.sections?.map((s) => s.id)).toEqual(["tier-ll1"]);
+    const chainsOnly = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "chains" });
+    expect(chainsOnly.nodes.map((n) => n.taskId).sort()).toEqual(["q-hcp1", "q-hcp2"]);
   });
 });

@@ -152,6 +152,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 1;
   pointer-events: none;
   overflow: visible;
 }
@@ -185,6 +186,7 @@
 
 .nrc-edge-timegate {
   position: absolute;
+  z-index: 2;
   transform: translate(-50%, -50%);
   display: inline-flex;
   align-items: center;
@@ -202,6 +204,7 @@
 .nrc-dag-node,
 .nrc-tree-node {
   position: absolute;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -229,22 +232,22 @@
 }
 .nrc-dag-node.is-complete,
 .nrc-tree-node.is-complete {
-  background: var(--nrc-status-complete-bg);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 14%, var(--nrc-bg-surface));
   border-color: var(--nrc-status-complete-border);
 }
 .nrc-dag-node.is-active,
 .nrc-tree-node.is-active {
-  background: var(--nrc-status-active-bg);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 15%, var(--nrc-bg-surface));
   border-color: var(--nrc-status-active-border);
 }
 .nrc-dag-node.is-available,
 .nrc-tree-node.is-available {
-  background: var(--nrc-status-available-bg);
+  background: color-mix(in srgb, var(--nrc-status-available-fg) 13%, var(--nrc-bg-surface));
   border-color: var(--nrc-status-available-border);
 }
 .nrc-dag-node.is-failed,
 .nrc-tree-node.is-failed {
-  background: var(--nrc-status-failed-bg);
+  background: color-mix(in srgb, var(--nrc-status-failed-accent) 15%, var(--nrc-bg-surface));
   border-color: var(--nrc-status-failed-border);
 }
 .nrc-dag-node.is-focus-target,
@@ -273,7 +276,7 @@
 
 .nrc-tree-section-band {
   position: absolute;
-  z-index: 1;
+  z-index: 0;
   border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   background: color-mix(in srgb, var(--nrc-bg-surface) 58%, transparent);

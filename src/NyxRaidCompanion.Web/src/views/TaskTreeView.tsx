@@ -185,9 +185,32 @@ export function TaskTreeView({
 
   const poolVariables = state.storyStatus?.variables ?? null;
 
+  // Fallback member-completion counts per poolId when storyStatus.variables has no rolled-up group value.
+  const completedPoolMembersByPoolId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of taskIndex.allTasks) {
+      const pool = task.questPool;
+      if (!pool || pool.isMember === false) continue;
+      if (getTaskStatus(task.taskId, statusMaps) === TaskStatus.Success) {
+        counts.set(pool.poolId, (counts.get(pool.poolId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [taskIndex, statusMaps]);
+
   useEffect(() => {
     setTierFilter("all");
   }, [activeTraderId]);
+
+  useEffect(() => {
+    if (tierFilter === "all") return;
+    if (treeHighlightedTaskId) {
+      const highlighted = taskIndex.taskById.get(treeHighlightedTaskId);
+      if (highlighted && highlighted.traderId === activeTraderId) {
+        setTierFilter("all");
+      }
+    }
+  }, [treeHighlightedTaskId, activeTraderId, taskIndex, tierFilter]);
 
   const layout = useMemo(() => {
     const targets = pinnedMode ? Array.from(pinnedTaskIds) : focusTaskId ? [focusTaskId] : [];
@@ -438,6 +461,7 @@ export function TaskTreeView({
     focusTaskId,
     activePreset,
     focusScope,
+    tierFilter,
   ]);
   const lastCenteredNavigationKey = useRef<string | null>(null);
   const lastCenteredHighlight = useRef<string | null>(null);
@@ -744,11 +768,13 @@ export function TaskTreeView({
     hideCompleted ||
     !dimCompleted ||
     activePreset !== null ||
+    (mode === "trader" && tierFilter !== "all") ||
     (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
 
   const resetFilters = () => {
     setHideCompleted(false);
     setDimCompleted(true);
+    setTierFilter("all");
     setFocusScope("remaining");
     setIncludeDownstream(false);
     setActivePreset(null);
@@ -772,6 +798,7 @@ export function TaskTreeView({
     }
 
     setActivePreset(preset);
+    setTierFilter("all");
     if (preset === "pinned") {
       if (focusTaskId) appStore.navigate({ focus: null });
       return;
@@ -924,7 +951,10 @@ export function TaskTreeView({
               LL{node.task.questPool.loyaltyLevel} ·{" "}
               {Math.min(
                 node.task.questPool.waveThreshold,
-                poolVariables?.[node.task.questPool.poolId] ?? 0
+                Math.max(
+                  poolVariables?.[node.task.questPool.poolId] ?? 0,
+                  completedPoolMembersByPoolId.get(node.task.questPool.poolId) ?? 0
+                )
               )}
               /{node.task.questPool.waveThreshold}
             </span>

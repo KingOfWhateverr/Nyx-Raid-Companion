@@ -64,7 +64,8 @@ public sealed record TaskQuestPoolDto(
     [property: JsonPropertyName("traderId")] string TraderId,
     [property: JsonPropertyName("loyaltyLevel")] int LoyaltyLevel,
     [property: JsonPropertyName("waveThreshold")] int WaveThreshold,
-    [property: JsonPropertyName("poolTaskCount")] int PoolTaskCount
+    [property: JsonPropertyName("poolTaskCount")] int PoolTaskCount,
+    [property: JsonPropertyName("isMember")] bool IsMember = true
 );
 
 public sealed record TaskDisplayLocationDto(

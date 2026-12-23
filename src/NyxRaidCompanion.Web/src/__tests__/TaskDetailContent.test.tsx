@@ -907,7 +907,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
       "Medstation Lv.2"
     );
 
-    // Personal Note and Trader Briefing toggle independently with Hide button on empty note
+    // Personal Note and Trader Briefing toggle independently with Hide button
     const addNoteBtn = Array.from(container.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Add Personal Note")
     )!;
@@ -917,6 +917,122 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
       container.querySelectorAll<HTMLButtonElement>(".nrc-note-panel button")
     ).find((b) => b.textContent?.trim() === "Hide")!;
     act(() => hideNoteBtn.click());
+    expect(container.querySelector(".nrc-note-textarea")).toBeNull();
+  });
+
+  it("extracts category labels for 'from the X category', colon-delimited, and bare 'items' fallback objectives", () => {
+    const fourTpls = ["tpl-1", "tpl-2", "tpl-3", "tpl-4"];
+    const qCategories = makeTask({
+      taskId: "q-categories",
+      title: "Scavenger & Plates",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-from",
+          conditionId: "c-from",
+          taskId: "q-categories",
+          taskType: "HandoverItem",
+          conditionText: "Hand over any found in raid items from the Food category",
+          requiredCount: 5,
+          requiredItems: [
+            {
+              targetItemTpls: fourTpls,
+              targetItemLabels: ["A", "B", "C", "D"],
+              quantity: 5,
+              foundInRaid: true,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "obj-colon",
+          conditionId: "c-colon",
+          taskId: "q-categories",
+          taskType: "FindItem",
+          conditionText: "Find the item in raid: any Kalashnikov AK-74 assault rifle",
+          requiredCount: 2,
+          requiredItems: [
+            {
+              targetItemTpls: fourTpls,
+              targetItemLabels: ["A", "B", "C", "D"],
+              quantity: 2,
+              foundInRaid: true,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "obj-plates",
+          conditionId: "c-plates",
+          taskId: "q-categories",
+          taskType: "HandoverItem",
+          conditionText: "Hand over the found in raid items: Class 4 or higher ballistic plates",
+          requiredCount: 2,
+          requiredItems: [
+            {
+              targetItemTpls: fourTpls,
+              targetItemLabels: ["A", "B", "C", "D"],
+              quantity: 2,
+              foundInRaid: true,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "obj-bare",
+          conditionId: "c-bare",
+          taskId: "q-categories",
+          taskType: "HandoverItem",
+          conditionText: "Hand over the items",
+          requiredCount: 1,
+          requiredItems: [
+            {
+              targetItemTpls: fourTpls,
+              targetItemLabels: ["A", "B", "C", "D"],
+              quantity: 1,
+              foundInRaid: false,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+      ],
+    });
+
+    const { built: taskIndex, meta } = makeTestIndex([qCategories]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-categories",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const { container } = renderWithStore(
+      <TaskDetailContent
+        task={qCategories}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      { meta, taskIndex, statusMaps, taskNotes: { "q-categories": "Bring backpack" } },
+      { reset: true }
+    );
+
+    const pillTexts = Array.from(container.querySelectorAll(".nrc-item-pill"), (p) =>
+      p.textContent?.trim()
+    );
+    expect(pillTexts[0]).toContain("Food (4 accepted)");
+    expect(pillTexts[1]).toContain("Kalashnikov AK-74 assault rifle (4 accepted)");
+    expect(pillTexts[2]).toContain("Class 4 or higher ballistic plates (4 accepted)");
+    expect(pillTexts[3]).toContain("accepted items (4 accepted)");
+
+    // Saved personal note starts expanded and can still be collapsed via Hide
+    expect(container.querySelector(".nrc-note-textarea")).not.toBeNull();
+    const hideBtn = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".nrc-note-panel button")
+    ).find((b) => b.textContent?.trim() === "Hide")!;
+    act(() => hideBtn.click());
     expect(container.querySelector(".nrc-note-textarea")).toBeNull();
   });
 });

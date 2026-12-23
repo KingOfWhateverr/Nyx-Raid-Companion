@@ -331,14 +331,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     },
   ];
 
+  const hasActiveOrOverriddenEvents = eventControls.some(
+    (ctrl) => ctrl.mode !== "auto" || ctrl.sptActive === true
+  );
   const hasEventTasksInCatalog = Boolean(
     state.taskIndex?.allTasks.some((q) =>
       Boolean(q.event && (q.event.isOfferGate || q.event.categories.length > 0))
     )
   );
-  const visibleEventControls = eventControls.filter(
-    (ctrl) => hasEventTasksInCatalog || ctrl.mode !== "auto" || ctrl.sptActive === true
-  );
+  const expandSeasonalByDefault = hasActiveOrOverriddenEvents || hasEventTasksInCatalog;
 
   const buildStateRaw = rebuild?.state ?? "Ready";
   const buildStateLabel = (() => {
@@ -460,38 +461,6 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         <section class="nrc-settings-card">
           <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
           <div class="nrc-visibility-stack">
-            {visibleEventControls.map((ctrl) => (
-              <div key={ctrl.modeKey} class="nrc-visibility-row">
-                <div class="nrc-visibility-info">
-                  <label class="nrc-label" for={`nrc-vis-${ctrl.modeKey}`}>
-                    {t(ctrl.labelKey)}
-                  </label>
-                  {ctrl.mode === "auto" && ctrl.sptActive !== undefined && (
-                    <span
-                      class={`nrc-visibility-hint ${ctrl.sptActive ? "is-active" : "is-hidden"}`}
-                    >
-                      {ctrl.sptActive ? t("settings.sptActiveHint") : t("settings.sptHiddenHint")}
-                    </span>
-                  )}
-                </div>
-                <select
-                  id={`nrc-vis-${ctrl.modeKey}`}
-                  class="nrc-select nrc-mode-select"
-                  value={ctrl.mode}
-                  disabled={controlsDisabled}
-                  onChange={(e) =>
-                    updateVisibility({
-                      [ctrl.modeKey]: e.currentTarget.value as EventVisibilityMode,
-                    })
-                  }
-                >
-                  <option value="auto">{t("settings.modeAuto")}</option>
-                  <option value="show">{t("settings.modeShow")}</option>
-                  <option value="hide">{t("settings.modeHide")}</option>
-                </select>
-              </div>
-            ))}
-
             <label class="nrc-checkbox-row">
               <input
                 type="checkbox"
@@ -501,6 +470,47 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               />
               <span>{t("settings.visArena")}</span>
             </label>
+
+            <details class="nrc-visibility-seasonal" open={expandSeasonalByDefault}>
+              <summary class="nrc-label" style={{ cursor: "pointer", padding: "4px 0" }}>
+                {t("event.event")} ({eventControls.length})
+              </summary>
+              <div class="nrc-visibility-stack" style={{ marginTop: "8px" }}>
+                {eventControls.map((ctrl) => (
+                  <div key={ctrl.modeKey} class="nrc-visibility-row">
+                    <div class="nrc-visibility-info">
+                      <label class="nrc-label" for={`nrc-vis-${ctrl.modeKey}`}>
+                        {t(ctrl.labelKey)}
+                      </label>
+                      {ctrl.mode === "auto" && ctrl.sptActive !== undefined && (
+                        <span
+                          class={`nrc-visibility-hint ${ctrl.sptActive ? "is-active" : "is-hidden"}`}
+                        >
+                          {ctrl.sptActive
+                            ? t("settings.sptActiveHint")
+                            : t("settings.sptHiddenHint")}
+                        </span>
+                      )}
+                    </div>
+                    <select
+                      id={`nrc-vis-${ctrl.modeKey}`}
+                      class="nrc-select nrc-mode-select"
+                      value={ctrl.mode}
+                      disabled={controlsDisabled}
+                      onChange={(e) =>
+                        updateVisibility({
+                          [ctrl.modeKey]: e.currentTarget.value as EventVisibilityMode,
+                        })
+                      }
+                    >
+                      <option value="auto">{t("settings.modeAuto")}</option>
+                      <option value="show">{t("settings.modeShow")}</option>
+                      <option value="hide">{t("settings.modeHide")}</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </details>
           </div>
           {visibilityError && (
             <div class="nrc-backup-feedback is-error" role="alert">

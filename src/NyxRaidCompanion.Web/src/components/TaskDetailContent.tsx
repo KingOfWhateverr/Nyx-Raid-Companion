@@ -170,8 +170,26 @@ function formatComparison(
   return `${op} ${comp.value}${suffix}`;
 }
 
+const MULTI_ITEM_COLON_RE = /:\s*(.+?)[.,!?]*$/;
 const MULTI_ITEM_TEXT_RE =
-  /(?:hand\s+over|find|locate|obtain|deliver|collect)\s+(?:any\s+)?(?:found\s+in\s+raid\s+|fir\s+)?(?:\d+\s+)?(.+?)(?:\s+(?:to|for|from|on|in|at)\s+.*|[.,!?]*$)/i;
+  /\b(?:hand\s+over|find|locate|obtain|deliver|collect)\s+(?:(?:any|the|\d+|found\s+in\s+raid|fir)\s+)*(.+?)(?:\s+(?:to|for|on|at|inside)\s+.*|\s+in\s+raid\s*(?:$|[.,!?])|[.,!?]*$)/i;
+
+function cleanCategoryCandidate(raw: string): string {
+  let candidate = raw.trim();
+  for (let i = 0; i < 4; i++) {
+    const next = candidate
+      .replace(/^(?:any|the|\d+|found\s+in\s+raid|fir)\s+/i, "")
+      .replace(/^items?\s+from\s+(?:the\s+)?/i, "")
+      .replace(/^items?\s*:\s*/i, "")
+      .trim();
+    if (next === candidate) break;
+    candidate = next;
+  }
+  return candidate
+    .replace(/\s+(?:in\s+raid|found\s+in\s+raid)$/i, "")
+    .replace(/\s+category$/i, "")
+    .trim();
+}
 
 function deriveMultiItemCategoryLabel(
   objectiveText: string | null | undefined,
@@ -179,16 +197,21 @@ function deriveMultiItemCategoryLabel(
 ): string {
   const raw = (objectiveText ?? "").trim();
   if (!raw) return fallback;
+
+  const colonMatch = raw.match(MULTI_ITEM_COLON_RE);
+  if (colonMatch?.[1]) {
+    const candidate = cleanCategoryCandidate(colonMatch[1]);
+    if (candidate.length >= 3 && candidate.length <= 56 && !/^items?$/i.test(candidate)) {
+      return candidate;
+    }
+  }
+
   const match = raw.match(MULTI_ITEM_TEXT_RE);
   if (!match?.[1]) return fallback;
-  const candidate = match[1]
-    .replace(/^(?:any|the)\s+/i, "")
-    .replace(/^(?:found\s+in\s+raid|fir)\s+/i, "")
-    .replace(/\s+(?:in\s+raid|found\s+in\s+raid)$/i, "")
-    .replace(/^item(?:s)?\s+from\s+(?:the\s+)?/i, "")
-    .replace(/\s+category$/i, "")
-    .trim();
-  if (candidate.length < 3 || candidate.length > 48) return fallback;
+  const candidate = cleanCategoryCandidate(match[1]);
+  if (candidate.length < 3 || candidate.length > 56 || /^items?$/i.test(candidate)) {
+    return fallback;
+  }
   return candidate;
 }
 
@@ -681,9 +704,6 @@ export function TaskDetailContent({
 
     if (!savingNoteRef.current && !hasNoteSaveErrorRef.current) {
       setNoteDraft(savedNote);
-      if (savedNote) {
-        setIsNoteExpanded(true);
-      }
     }
   }, [task.taskId, savedNote, state.selectedProfileId]);
 
@@ -777,7 +797,7 @@ export function TaskDetailContent({
   const prereqLinks = task.unlockedBy ?? [];
   const followUpLinks = task.leadsTo ?? [];
   const briefing = task.description?.trim();
-  const showNote = isNoteExpanded || Boolean(savedNote);
+  const showNote = isNoteExpanded;
   const traderPurchasesAreFir =
     state.meta?.traderPurchasesAreFir ?? state.meta?.traderPurchasesAreFoundInRaid ?? false;
 
@@ -1005,15 +1025,17 @@ export function TaskDetailContent({
                                 ? tr(t, "detail.craftLockedTask", "Locked — requires {task}", {
                                     task: craft.missingTaskTitles[0],
                                   })
-                                : tr(
-                                    t,
-                                    "detail.craftLockedStation",
-                                    "Locked — requires {station} Lv.{level}",
-                                    {
-                                      station: craft.areaName,
-                                      level: craft.requiredAreaLevel,
-                                    }
-                                  )
+                                : !craft.stationReady
+                                  ? tr(
+                                      t,
+                                      "detail.craftLockedStation",
+                                      "Locked — requires {station} Lv.{level}",
+                                      {
+                                        station: craft.areaName,
+                                        level: craft.requiredAreaLevel,
+                                      }
+                                    )
+                                  : t("overview.craftQuestLocked")
                               : `${craft.areaName} Lv.${craft.requiredAreaLevel}`
                             : undefined;
                           return (
@@ -1602,15 +1624,28 @@ export function TaskDetailContent({
                           op: req.compareMethod ?? ">=",
                           value: req.value ?? "",
                         })
-                      : trimmedLabel
-                        ? reqDelay
-                          ? `${trimmedLabel} · ${t("detail.delay", { duration: reqDelay })}`
-                          : trimmedLabel
-                        : req.kind === "UnlockRequirement"
+                      : req.kind === "GlobalVariableValue" &&
+                          req.traderId &&
+                          req.value != null &&
+                          task.questPool &&
+                          task.questPool.poolId.toLowerCase() === (req.targetId ?? "").toLowerCase()
+                        ? `${taskIndex.traderById.get(req.traderId)?.name ?? req.traderId} ${tr(
+                            t,
+                            "tree.tierPoolHeading",
+                            "LL{level} Pool",
+                            { level: task.questPool.loyaltyLevel }
+                          )} · ${tr(t, "tree.waveThreshold", "{count} done", {
+                            count: req.value,
+                          })}`
+                        : trimmedLabel
                           ? reqDelay
-                            ? t("tree.availableAfter", { duration: reqDelay })
-                            : t("status.locked")
-                          : `${req.kind} ${req.value ?? ""}`.trim();
+                            ? `${trimmedLabel} · ${t("detail.delay", { duration: reqDelay })}`
+                            : trimmedLabel
+                          : req.kind === "UnlockRequirement"
+                            ? reqDelay
+                              ? t("tree.availableAfter", { duration: reqDelay })
+                              : t("status.locked")
+                            : `${req.kind} ${req.value ?? ""}`.trim();
               return (
                 <span key={idx} class="nrc-inline-meta-item">
                   {idx > 0 && (
@@ -1770,7 +1805,7 @@ export function TaskDetailContent({
                 {noteStatus.message}
               </span>
             )}
-            {showNote && !savedNote && !noteDraft.trim() && (
+            {showNote && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
