@@ -294,6 +294,7 @@ function createDefaultApiState(
       pinnedHideoutTargets: [],
       pinnedCraftIds: [],
       pinnedItemTpls: [],
+      pinnedAchievementIds: [],
     },
     notes: {
       ok: true,
@@ -482,6 +483,7 @@ export function installMockRaidBoardApi(
             const pinnedHideoutTargets = readStringArray(body.pinnedHideoutTargets);
             const pinnedCraftIds = readStringArray(body.pinnedCraftIds);
             const pinnedItemTpls = readStringArray(body.pinnedItemTpls);
+            const pinnedAchievementIds = readStringArray(body.pinnedAchievementIds);
             state.pins = {
               ...state.pins,
               ok: true,
@@ -490,6 +492,7 @@ export function installMockRaidBoardApi(
               ...(pinnedHideoutTargets !== undefined ? { pinnedHideoutTargets } : {}),
               ...(pinnedCraftIds !== undefined ? { pinnedCraftIds } : {}),
               ...(pinnedItemTpls !== undefined ? { pinnedItemTpls } : {}),
+              ...(pinnedAchievementIds !== undefined ? { pinnedAchievementIds } : {}),
             };
           }
           return jsonResponse(state.pins);

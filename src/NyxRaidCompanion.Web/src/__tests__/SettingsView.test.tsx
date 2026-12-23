@@ -150,6 +150,7 @@ describe("SettingsView", () => {
       pinnedHideoutTargets: [],
       pinnedCraftIds: [],
       pinnedItemTpls: [],
+      pinnedAchievementIds: [],
     });
 
     // Clear All button is enabled and pin summary shows non-zero items when ONLY pinnedItemTpls is non-empty

@@ -115,4 +115,83 @@ public sealed class AchievementPresentationTests
         Assert.False(entry.ProgressBarEnabled);
         Assert.Empty(entry.Conditions);
     }
+
+    [Fact]
+    public void AchievementsLocalizeExitsBotRolesLeagueRanksAndSuppressRawIds()
+    {
+        const string customization = "64ef3fa81a5f313cb144bf89";
+        var templates = CreateTemplates();
+        templates.LeagueRanks.Add(new() { Name = "league_rank_1", Picture = "", Rewards = [] });
+        templates.LeagueRanks.Add(new() { Name = "league_rank_2", Picture = "", Rewards = [] });
+        templates.Achievements.Add(CreateAchievement("6512ea68d94f62c7d905a1b0") with
+        {
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    Counter("600000000000000000000011", 1,
+                        new QuestConditionCounterCondition { ConditionType = "ExitStatus", Status = ["Survived"] },
+                        new QuestConditionCounterCondition { ConditionType = "ExitName", ExitName = "ex_interchange_coop_basement" },
+                        new QuestConditionCounterCondition { ConditionType = "Location", Target = new ListOrT<string>(["Interchange"], null!) }),
+                    Counter("600000000000000000000012", 1,
+                        new QuestConditionCounterCondition { ConditionType = "ExitStatus", Status = ["Survived"] },
+                        new QuestConditionCounterCondition { ConditionType = "ExitName", ExitName = "ex_unknown_internal_exit" },
+                        new QuestConditionCounterCondition { ConditionType = "Location", Target = new ListOrT<string>(["Interchange"], null!) }),
+                    Counter("600000000000000000000013", 3,
+                        new QuestConditionCounterCondition
+                        {
+                            ConditionType = "Kills",
+                            SavageRole = ["followerTagilla", "followerWedgeLab", "infectedCivil", "infectedLaborant", "infectedScreamer"],
+                        },
+                        new QuestConditionCounterCondition
+                        {
+                            ConditionType = "HealthBuff",
+                            Target = new ListOrT<string>(["Buffs_KultistsToxin"], null!),
+                        }),
+                    new QuestCondition
+                    {
+                        DynamicLocale = false,
+                        ConditionType = "LeagueRank",
+                        Id = new MongoId("600000000000000000000014"),
+                        Value = 2,
+                    },
+                    new QuestCondition
+                    {
+                        DynamicLocale = false,
+                        ConditionType = "SelectModifiers",
+                        Id = new MongoId("600000000000000000000015"),
+                        Value = 1,
+                    },
+                ],
+            },
+            Rewards =
+            [
+                new Reward { Type = RewardType.CustomizationDirect, Target = customization },
+            ],
+        });
+
+        var locale = new GlobalLocaleDictionary
+        {
+            ["ex_interchange_coop_basement"] = "Scav Camp (Co-Op)",
+            ["league_rank_2 name"] = "Survivor",
+            [$"{customization} Name"] = "Predator Upper",
+        };
+
+        var entry = Assert.Single(CreateAchievementCatalog(templates, locale).LoadAll());
+
+        Assert.Equal(4, entry.Conditions.Count);
+        Assert.Equal("Survive and extract via Scav Camp (Co-Op) on Interchange", entry.Conditions[0].Text);
+        Assert.Equal("Survive and extract on Interchange", entry.Conditions[1].Text);
+        Assert.DoesNotContain("ex_unknown_internal_exit", entry.Conditions[1].Text, StringComparison.Ordinal);
+        Assert.Contains("Tagilla Guard", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Wedge Guard (The Lab)", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Infected Civilian", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Infected Scientist", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Infected Screamer", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Contains("Cultist Toxin", entry.Conditions[2].Text, StringComparison.Ordinal);
+        Assert.Equal("Reach League rank Survivor", entry.Conditions[3].Text);
+        Assert.DoesNotContain(entry.Conditions, c => c.ConditionType == "SelectModifiers");
+        var reward = Assert.Single(entry.Rewards);
+        Assert.Equal("Predator Upper", reward.Label);
+    }
 }

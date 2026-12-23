@@ -526,7 +526,37 @@ public sealed class SptAchievementCatalog
             return BuildVisitFallbackText(outerCondition, mapName);
         }
 
-        return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : conditionId;
+        if (conditionType.Equals("LeagueRank", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildLeagueRankFallbackText(target);
+        }
+
+        if (conditionType.Equals("SelectModifiers", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : string.Empty;
+    }
+
+    private string BuildLeagueRankFallbackText(double target)
+    {
+        var rankIndex = (int)Math.Round(target) - 1;
+        var ranks = _templates.LeagueRanks;
+        if (ranks is not null && rankIndex >= 0 && rankIndex < ranks.Count)
+        {
+            var rawName = ranks[rankIndex]?.Name?.Trim();
+            if (!string.IsNullOrWhiteSpace(rawName)
+                && (_displayNames.TryGetGlobalLocaleValue($"{rawName} name", out var localized)
+                    || _displayNames.TryGetGlobalLocaleValue(rawName, out localized))
+                && !string.IsNullOrWhiteSpace(localized))
+            {
+                return $"Reach League rank {localized.Trim()}";
+            }
+        }
+
+        var countText = target.ToString(target % 1d == 0d ? "0" : "0.##", CultureInfo.InvariantCulture);
+        return $"Reach League rank {countText}";
     }
 
     private string? BuildCounterFallbackText(
@@ -538,7 +568,6 @@ public sealed class SptAchievementCatalog
         JsonElement? exitStatus = null;
         JsonElement? exitName = null;
         JsonElement? visitPlace = null;
-        string? firstOtherType = null;
         var statusQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var inner in innerConditions)
@@ -567,7 +596,6 @@ public sealed class SptAchievementCatalog
             }
             else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase))
             {
-                firstOtherType ??= type;
                 CollectStatusQualifiers(inner, type, statusQualifiers);
             }
         }
@@ -606,9 +634,10 @@ public sealed class SptAchievementCatalog
                 && TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(exitStatusCond, "status", out var statusEl)
                 ? ReadStringOrArrayTokens(statusEl)
                 : Array.Empty<string>();
-            var exfilName = exitName is { } exitNameCond
-                ? TaskIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")?.Trim()
+            var rawExfilName = exitName is { } exitNameCond
+                ? TaskIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")
                 : null;
+            var exfilName = _displayNames.TryResolveExitDisplayName(rawExfilName);
 
             string action;
             if (statuses.Any(static s => s.Equals("Transit", StringComparison.OrdinalIgnoreCase)))
@@ -672,14 +701,7 @@ public sealed class SptAchievementCatalog
             return BuildVisitFallbackText(visitCond, mapName);
         }
 
-        if (!string.IsNullOrWhiteSpace(mapName))
-        {
-            return !string.IsNullOrWhiteSpace(firstOtherType)
-                ? FormatAchievementPhrase("achievement.on_map", "{0} on {1}", firstOtherType, mapName)
-                : mapName;
-        }
-
-        return firstOtherType;
+        return string.Empty;
     }
 
     private string BuildVisitFallbackText(JsonElement visitCondition, string? mapName)
@@ -776,6 +798,11 @@ public sealed class SptAchievementCatalog
             return "Alcohol";
         }
 
+        if (value.Equals("Buffs_KultistsToxin", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Cultist Toxin";
+        }
+
         return value.StartsWith("Buffs_", StringComparison.OrdinalIgnoreCase) && value.Length > "Buffs_".Length
             ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value["Buffs_".Length..].Replace('_', ' ').ToLowerInvariant())
             : value;
@@ -824,14 +851,19 @@ public sealed class SptAchievementCatalog
             "pmcBotBlackDiv" => "Black Division Raider",
             "bossWedge" => "Wedge",
             "bossWedgeLab" => "Wedge (The Lab)",
+            "followerWedgeLab" => "Wedge Guard (The Lab)",
             "bossTagillaAgro" => "Tagilla (aggressive)",
             "bossKillaAgro" => "Killa (aggressive)",
+            "followerTagilla" => "Tagilla Guard",
             "vsRF" => "Russian Armed Forces",
             "vsRFSniper" => "Russian Armed Forces Sniper",
             "exUsecFree" => "Rogue",
             "infectedTagilla" => "Infected Tagilla",
             "infectedPmc" => "Infected PMC",
             "infectedAssault" => "Infected Scav",
+            "infectedCivil" => "Infected Civilian",
+            "infectedLaborant" => "Infected Scientist",
+            "infectedScreamer" => "Infected Screamer",
             "sectantPriest" => "Cultist Priest",
             "sectantWarrior" => "Cultist Warrior",
             var other => TaskIndexBuilder.FormatBotRoleLabel(other),

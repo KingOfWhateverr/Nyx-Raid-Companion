@@ -434,11 +434,16 @@ public sealed partial class TaskIndexBuilder
             "pmcBotBlackDiv" => "Black Division",
             "bossWedge" => "Wedge",
             "bossWedgeLab" => "Wedge",
+            "followerWedgeLab" => "Wedge Guard",
+            "followerTagilla" => "Tagilla Guard",
             "vsRF" => "RUAF",
             "vsRFSniper" => "RUAF",
             "infectedTagilla" => "Infected Tagilla",
             "infectedPmc" => "Infected PMC",
             "infectedAssault" => "Infected Scav",
+            "infectedCivil" => "Infected Civilian",
+            "infectedLaborant" => "Infected Scientist",
+            "infectedScreamer" => "Infected Screamer",
             "bossSanitar" => "Sanitar",
             "bossKilla" => "Killa",
             "bossGluhar" => "Glukhar",
@@ -467,7 +472,13 @@ public sealed partial class TaskIndexBuilder
         for (var i = 0; i < value.Length; i++)
         {
             var ch = value[i];
-            if (i > 0 && char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
+            if (i == 0)
+            {
+                sb.Append(char.ToUpperInvariant(ch));
+                continue;
+            }
+
+            if (char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
             {
                 sb.Append(' ');
             }

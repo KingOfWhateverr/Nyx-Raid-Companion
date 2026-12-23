@@ -163,7 +163,9 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const hideoutPinCount = state.pinnedHideoutTargets.size;
   const craftPinCount = state.pinnedCraftIds.size;
   const itemPinCount = state.pinnedItemTpls.size;
-  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount + itemPinCount;
+  const achievementPinCount = state.pinnedAchievementIds.size;
+  const totalPinCount =
+    taskPinCount + hideoutPinCount + craftPinCount + itemPinCount + achievementPinCount;
 
   const handleExportBackup = () => {
     const payload = buildSettingsBackupPayload(state);

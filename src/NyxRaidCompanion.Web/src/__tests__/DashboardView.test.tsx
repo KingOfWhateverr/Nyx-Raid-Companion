@@ -1285,6 +1285,18 @@ describe("DashboardView & dashboard tabs", () => {
         name: "Terminal Survivor",
         rarity: "Mythic",
         index: 2,
+        conditions: [
+          {
+            conditionId: "cond-block",
+            conditionType: "Block",
+            text: "Block",
+            current: 0,
+            target: 1,
+            isComplete: false,
+            mapId: null,
+            mapName: null,
+          },
+        ],
       }),
     ]);
 
@@ -1295,6 +1307,10 @@ describe("DashboardView & dashboard tabs", () => {
     expect(
       mustQuery(container, '[data-achievement-id="ach-mythic"] .nrc-rarity-badge').textContent
     ).toBe("Mythic");
+    // Internal Block sentinel conditions are never displayed as checklist rows
+    expect(
+      mustQuery(container, '[data-achievement-id="ach-mythic"]').querySelector(".nrc-ach-conds")
+    ).toBeNull();
     const raritySelect = mustQuery<HTMLSelectElement>(
       container,
       'select[aria-label="All Rarities"]'
@@ -1313,5 +1329,15 @@ describe("DashboardView & dashboard tabs", () => {
     act(() => appStore.setShowArchivedAchievements(true));
     expect(container.textContent).toContain("Winter Miracle");
     expect(container.textContent).toContain("Archived Event");
+
+    // Pinning an achievement and filtering by Pinned Only works
+    act(() => appStore.applyTestState({ pinnedAchievementIds: new Set(["ach-mythic"]) }));
+    const pinnedOnlyChk = Array.from(container.querySelectorAll("label.nrc-toggle-chip"))
+      .find((el) => el.textContent?.includes("Pinned Only"))
+      ?.querySelector<HTMLInputElement>("input");
+    expect(pinnedOnlyChk).toBeDefined();
+    act(() => pinnedOnlyChk?.click());
+    expect(container.querySelectorAll(".nrc-ach-card")).toHaveLength(1);
+    expect(container.textContent).toContain("Terminal Survivor");
   });
 });

@@ -17,22 +17,32 @@ public sealed class WatchlistTests
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var store = new PinnedTasksStore(logger, path);
             Assert.Empty(store.GetPinnedItemTpls("a"));
+            Assert.Empty(store.GetPinnedAchievementIds("a"));
             Assert.Equal(["old"], store.GetPinnedTaskIds("a"));
             var saved = store.SetAllPins("a", ["task"], ["10:2"], ["craft"], [" tpl ", "TPL", "", "other"]);
             Assert.Equal(["tpl", "other"], saved.PinnedItemTpls);
+            var savedAchievements = store.SetPinnedAchievementIds("a", [" ach-1 ", "ACH-1", "", "ach-2"]);
+            Assert.Equal(["ach-1", "ach-2"], savedAchievements);
             store.SetAllPins("a", ["updated"], ["10:2"], ["craft"]);
             store.SetPinnedItemTpls("b", Enumerable.Range(0, 501).Select(i => $"item-{i}"));
+            store.SetPinnedAchievementIds("b", Enumerable.Range(0, 501).Select(i => $"ach-{i}"));
 
             var reloaded = new PinnedTasksStore(logger, path);
             Assert.Equal(["updated"], reloaded.GetPinnedTaskIds("a"));
             Assert.Equal(["10:2"], reloaded.GetPinnedHideoutTargets("a"));
             Assert.Equal(["craft"], reloaded.GetPinnedCraftIds("a"));
             Assert.Equal(["tpl", "other"], reloaded.GetPinnedItemTpls("a"));
+            Assert.Equal(["ach-1", "ach-2"], reloaded.GetPinnedAchievementIds("a"));
             Assert.Equal(500, reloaded.GetPinnedItemTpls("b").Count);
+            Assert.Equal(500, reloaded.GetPinnedAchievementIds("b").Count);
             var revision = reloaded.GetProfileRevision("a");
             reloaded.SetPinnedItemTpls("a", []);
             Assert.NotEqual(revision, reloaded.GetProfileRevision("a"));
+            var revisionAfterItems = reloaded.GetProfileRevision("a");
+            reloaded.SetPinnedAchievementIds("a", []);
+            Assert.NotEqual(revisionAfterItems, reloaded.GetProfileRevision("a"));
             Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedItemTpls("a"));
+            Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedAchievementIds("a"));
         }
         finally
         {

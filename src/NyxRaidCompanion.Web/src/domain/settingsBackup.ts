@@ -24,6 +24,7 @@ export interface RaidBoardBackupPayload {
     pinnedHideoutTargets: string[];
     pinnedCraftIds: string[];
     pinnedItemTpls?: string[];
+    pinnedAchievementIds?: string[];
   };
   preferences: {
     allocationPriority: "tasks_first" | "hideout_first";
@@ -60,6 +61,7 @@ export interface BuildSettingsBackupInput {
   pinnedHideoutTargets: ReadonlySet<string> | readonly string[];
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
   pinnedItemTpls?: ReadonlySet<string> | readonly string[];
+  pinnedAchievementIds?: ReadonlySet<string> | readonly string[];
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
@@ -202,6 +204,9 @@ export function buildSettingsBackupPayload(
       ...(state.pinnedItemTpls && {
         pinnedItemTpls: normalizeStringPinArray(state.pinnedItemTpls),
       }),
+      ...(state.pinnedAchievementIds && {
+        pinnedAchievementIds: normalizeStringPinArray(state.pinnedAchievementIds),
+      }),
     },
     preferences: {
       allocationPriority:
@@ -269,11 +274,13 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   const rawHideoutPins = parsed.pins.pinnedHideoutTargets;
   const rawCraftPins = parsed.pins.pinnedCraftIds;
   const rawItemPins = parsed.pins.pinnedItemTpls;
+  const rawAchievementPins = parsed.pins.pinnedAchievementIds;
   if (
     !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
     !validateStringArray(rawCraftPins) ||
-    (rawItemPins !== undefined && !validateStringArray(rawItemPins))
+    (rawItemPins !== undefined && !validateStringArray(rawItemPins)) ||
+    (rawAchievementPins !== undefined && !validateStringArray(rawAchievementPins))
   ) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -357,6 +364,9 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         pinnedHideoutTargets: normalizeHideoutTargetArray(rawHideoutPins),
         pinnedCraftIds: normalizeStringPinArray(rawCraftPins),
         ...(rawItemPins !== undefined && { pinnedItemTpls: normalizeStringPinArray(rawItemPins) }),
+        ...(rawAchievementPins !== undefined && {
+          pinnedAchievementIds: normalizeStringPinArray(rawAchievementPins),
+        }),
       },
       preferences: {
         allocationPriority: normalizedPriority,

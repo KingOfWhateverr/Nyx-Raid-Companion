@@ -397,11 +397,27 @@ export function OverviewTab({
     hideoutProgress,
     state.meta,
   ]);
+  const pinnedAchievements = useMemo(() => {
+    if (!state.pinnedAchievementIds.size) return [];
+    const byLowerId = new Map(
+      (achievementsProgress?.achievements ?? []).map((a) => [a.achievementId.toLowerCase(), a])
+    );
+    return Array.from(state.pinnedAchievementIds, (id) => {
+      const entry = byLowerId.get(id.toLowerCase());
+      return {
+        achievementId: entry?.achievementId ?? id,
+        name: entry?.name || id,
+        isUnlocked: Boolean(entry?.isUnlocked),
+        progressPercent: entry?.progressPercent ?? 0,
+      };
+    });
+  }, [state.pinnedAchievementIds, achievementsProgress]);
   const totalPinnedCount =
     effectivePinnedTaskIds.size +
     effectivePinnedHideoutTargets.size +
     effectivePinnedCraftIds.size +
-    watchedItems.length;
+    watchedItems.length +
+    pinnedAchievements.length;
 
   return (
     <div class="nrc-overview-tab">
@@ -1071,6 +1087,51 @@ export function OverviewTab({
                         aria-label={t("globalLoot.unpinAria", { target: label })}
                         title={t("globalLoot.unpinAria", { target: label })}
                         onClick={() => appStore.togglePinnedItem(tpl)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+              {pinnedAchievements.length > 0 && (
+                <>
+                  <div class="nrc-overview-pinned-subhead">
+                    {t("dashboard.achievementsSummaryLabel")} ({pinnedAchievements.length})
+                  </div>
+                  {pinnedAchievements.map((ach) => (
+                    <div
+                      key={ach.achievementId}
+                      role="button"
+                      tabIndex={0}
+                      class="nrc-mini-row"
+                      onClick={() => appStore.openAchievementInDossier(ach.achievementId)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          appStore.openAchievementInDossier(ach.achievementId);
+                        }
+                      }}
+                    >
+                      <span class="nrc-mini-row-title">{ach.name}</span>
+                      {ach.isUnlocked ? (
+                        <span class="nrc-status-badge is-complete is-compact">
+                          {t("achievements.statusUnlocked")}
+                        </span>
+                      ) : ach.progressPercent > 0 ? (
+                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                          {Math.round(ach.progressPercent)}%
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        class="nrc-global-unpin-btn"
+                        aria-label={t("globalLoot.unpinAria", { target: ach.name })}
+                        title={t("globalLoot.unpinAria", { target: ach.name })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          appStore.togglePinnedAchievement(ach.achievementId);
+                        }}
                       >
                         ×
                       </button>

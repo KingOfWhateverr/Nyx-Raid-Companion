@@ -454,6 +454,7 @@ export interface PinnedTasksResponseDto {
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
   pinnedItemTpls?: string[];
+  pinnedAchievementIds?: string[];
 }
 
 // ---------------------------------------------------------------------------

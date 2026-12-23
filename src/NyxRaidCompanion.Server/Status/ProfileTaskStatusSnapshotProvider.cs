@@ -973,7 +973,13 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
         }
 
-        return BuildSyntheticRepeatableObjectiveText(leaf, map, requiredCount, requiredItems, ActiveLocaleCode);
+        return BuildSyntheticRepeatableObjectiveText(
+            leaf,
+            map,
+            requiredCount,
+            requiredItems,
+            ActiveLocaleCode,
+            _displayNameResolver);
     }
 
     private static string FormatRepeatableLocaleText(string text, int requiredCount)
@@ -998,7 +1004,8 @@ public sealed class ProfileTaskStatusSnapshotProvider
         MapRefDto? map,
         int requiredCount,
         IReadOnlyList<TaskItemRequirementDto>? requiredItems,
-        string? localeCode = null)
+        string? localeCode = null,
+        SptDisplayNameResolver? displayNameResolver = null)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
         var concreteMapName = map is not null
@@ -1049,9 +1056,12 @@ public sealed class ProfileTaskStatusSnapshotProvider
         {
             var locPart = concreteMapName ?? ServerPhraseCatalog.Get(localeCode, "repeatable.any_location");
             var text = ServerPhraseCatalog.Format(localeCode, "repeatable.survive_and_extract_on", locPart);
-            if (!string.IsNullOrWhiteSpace(leaf.ExitName))
+            var resolvedExitName = displayNameResolver is not null
+                ? displayNameResolver.TryResolveExitDisplayName(leaf.ExitName)
+                : (string.IsNullOrWhiteSpace(leaf.ExitName) ? null : leaf.ExitName.Trim());
+            if (!string.IsNullOrWhiteSpace(resolvedExitName))
             {
-                text = ServerPhraseCatalog.Format(localeCode, "repeatable.via_exit", text, leaf.ExitName.Trim());
+                text = ServerPhraseCatalog.Format(localeCode, "repeatable.via_exit", text, resolvedExitName);
             }
 
             if (requiredCount > 1)

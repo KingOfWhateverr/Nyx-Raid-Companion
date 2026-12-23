@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { IconTrophy } from "../../components/Icons";
+import { IconPin, IconTrophy } from "../../components/Icons";
 import { type BuiltTaskIndex, formatRewardAmount } from "../../domain/taskIndex";
 import { formatDateTime, formatNumber, type Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
@@ -81,9 +81,18 @@ export function AchievementsTab({
   const [revealHidden, setRevealHidden] = useState(false);
   const [rewardsOnly, setRewardsOnly] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [highlightTrigger, setHighlightTrigger] = useState(0);
   const gridRef = useRef<HTMLDivElement>(null);
+
+  const pinnedAchievementIdsLower = useMemo(
+    () =>
+      new Set(
+        Array.from(state.pinnedAchievementIds, (id) => id.trim().toLowerCase()).filter(Boolean)
+      ),
+    [state.pinnedAchievementIds]
+  );
 
   const hasFilterOverrides =
     search.trim().length > 0 ||
@@ -93,7 +102,8 @@ export function AchievementsTab({
     hideUnlocked ||
     revealHidden ||
     rewardsOnly ||
-    customOnly;
+    customOnly ||
+    pinnedOnly;
 
   const resetFilters = () => {
     setSearch("");
@@ -104,6 +114,7 @@ export function AchievementsTab({
     setRevealHidden(false);
     setRewardsOnly(false);
     setCustomOnly(false);
+    setPinnedOnly(false);
   };
 
   const { achievements: visibleBaseAchievements, summary } = useMemo(
@@ -147,6 +158,9 @@ export function AchievementsTab({
   const filteredAchievements = useMemo(() => {
     const qLower = search.trim().toLowerCase();
     const list = allAchievements.filter((ach) => {
+      if (pinnedOnly && !pinnedAchievementIdsLower.has(ach.achievementId.trim().toLowerCase())) {
+        return false;
+      }
       if (hideUnlocked && ach.isUnlocked) return false;
       if (rewardsOnly && ach.rewards.length === 0) return false;
       if (customOnly && !ach.isCustom) return false;
@@ -199,6 +213,8 @@ export function AchievementsTab({
     highlightedId,
     rewardsOnly,
     customOnly,
+    pinnedOnly,
+    pinnedAchievementIdsLower,
     t,
   ]);
 
@@ -365,6 +381,18 @@ export function AchievementsTab({
           <span>{t("achievements.customOnly")}</span>
         </label>
 
+        <label class="nrc-toggle-chip">
+          <input
+            type="checkbox"
+            checked={pinnedOnly}
+            onChange={(e) => setPinnedOnly(e.currentTarget.checked)}
+          />
+          <span>
+            {t("pin.pinnedOnly")}
+            {pinnedAchievementIdsLower.size > 0 ? ` (${pinnedAchievementIdsLower.size})` : ""}
+          </span>
+        </label>
+
         <span class="nrc-catalog-count nrc-mono nrc-text-muted">
           {t("achievements.countReadout", {
             shown: formatNumber(filteredAchievements.length, locale),
@@ -397,8 +425,9 @@ export function AchievementsTab({
               : ach.name || ach.achievementId;
             const visibleConditions = ach.conditions.filter(
               (c) =>
-                !ach.description?.trim() ||
-                c.text.trim().toLowerCase() !== ach.description.trim().toLowerCase()
+                c.conditionType.trim().toLowerCase() !== "block" &&
+                (!ach.description?.trim() ||
+                  c.text.trim().toLowerCase() !== ach.description.trim().toLowerCase())
             );
             const displayDesc = isMasked ? t("achievements.hiddenHint") : ach.description;
             const unlockedDateText =
@@ -428,6 +457,23 @@ export function AchievementsTab({
                   <div class="nrc-ach-title-col">
                     <div class="nrc-ach-title-row">
                       <strong class="nrc-ach-title">{displayTitle}</strong>
+                      {(() => {
+                        const isPinned = pinnedAchievementIdsLower.has(
+                          ach.achievementId.trim().toLowerCase()
+                        );
+                        return (
+                          <button
+                            type="button"
+                            class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                            aria-pressed={isPinned}
+                            aria-label={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                            title={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                            onClick={() => appStore.togglePinnedAchievement(ach.achievementId)}
+                          >
+                            <IconPin size={12} filled={isPinned} />
+                          </button>
+                        );
+                      })()}
                     </div>
                     <div class="nrc-tag-row">
                       <span

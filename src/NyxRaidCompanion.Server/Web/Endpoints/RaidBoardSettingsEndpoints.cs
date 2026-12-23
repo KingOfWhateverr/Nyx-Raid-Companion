@@ -333,7 +333,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized) = store.GetPinsSnapshotWithItems(profileId);
+            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, pinnedAchievementIds, initialized) = store.GetFullPinsSnapshot(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
@@ -343,6 +343,7 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedHideoutTargets,
                 pinnedCraftIds,
                 pinnedItemTpls,
+                pinnedAchievementIds,
                 initialized,
             });
         }
@@ -422,7 +423,15 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls)
+            if (!TryParseStringArray(root, "pinnedAchievementIds", out var hasAchievementIds, out var parsedAchievementIds))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_achievement_ids" });
+                return;
+            }
+
+            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls && !hasAchievementIds)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -444,7 +453,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls) = store.UpdateProfilePins(
+            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls, savedAchievementIds) = store.UpdateProfilePins(
                 profileId,
                 updateTasks: hasTaskIds,
                 taskIds: parsedTaskIds,
@@ -452,7 +461,8 @@ internal static class RaidBoardSettingsEndpoints
                 hideoutTargets: parsedHideoutTargets,
                 updateCrafts: hasCraftIds,
                 craftIds: parsedCraftIds,
-                itemTpls: hasItemTpls ? parsedItemTpls : null);
+                itemTpls: hasItemTpls ? parsedItemTpls : null,
+                achievementIds: hasAchievementIds ? parsedAchievementIds : null);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -463,6 +473,7 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedHideoutTargets = savedHideoutTargets,
                 pinnedCraftIds = savedCraftIds,
                 pinnedItemTpls = savedItemTpls,
+                pinnedAchievementIds = savedAchievementIds,
                 initialized = true,
             });
         }
