@@ -18,6 +18,7 @@ import {
   layoutTraderTree,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type TraderTierFilter,
 } from "../domain/dagLayout";
 import {
   buildChoiceForkMap,
@@ -94,6 +95,7 @@ export function TaskTreeView({
   const [includeDownstream, setIncludeDownstream] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
   const [dimCompleted, setDimCompleted] = useState(true);
+  const [tierFilter, setTierFilter] = useState<TraderTierFilter>("all");
   const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
   const pinnedMode = activePreset === "pinned" && pinnedTaskIds.size > 0;
   const mode = focusTaskId || pinnedMode ? "focus" : "trader";
@@ -181,6 +183,12 @@ export function TaskTreeView({
     return { traderStats: map, tasksByTraderId: qMap };
   }, [taskIndex, statusMaps]);
 
+  const poolVariables = state.storyStatus?.variables ?? null;
+
+  useEffect(() => {
+    setTierFilter("all");
+  }, [activeTraderId]);
+
   const layout = useMemo(() => {
     const targets = pinnedMode ? Array.from(pinnedTaskIds) : focusTaskId ? [focusTaskId] : [];
     if (targets.length) {
@@ -194,6 +202,8 @@ export function TaskTreeView({
     }
     return layoutTraderTree(taskIndex, activeTraderId, statusMaps, {
       hideCompleted,
+      tierFilter,
+      poolVariables,
       nodeWidth: NODE_WIDTH,
       baseNodeHeight: NODE_HEIGHT,
       localeCode: locale,
@@ -208,6 +218,8 @@ export function TaskTreeView({
     focusScope,
     includeDownstream,
     hideCompleted,
+    tierFilter,
+    poolVariables,
     locale,
   ]);
 
@@ -904,6 +916,19 @@ export function TaskTreeView({
               {node.traderName}
             </span>
           )}
+          {mode === "focus" && node.task.questPool && node.task.questPool.waveThreshold > 0 && (
+            <span
+              class="nrc-mini-tag nrc-mono"
+              title={translateWithFallback(t, "tree.tierPoolHint", "Trader loyalty-tier pool")}
+            >
+              LL{node.task.questPool.loyaltyLevel} ·{" "}
+              {Math.min(
+                node.task.questPool.waveThreshold,
+                poolVariables?.[node.task.questPool.poolId] ?? 0
+              )}
+              /{node.task.questPool.waveThreshold}
+            </span>
+          )}
           {node.task.minLevel !== null && (
             <span class="nrc-mono nrc-text-muted">
               {t("common.levelPlus", { level: node.task.minLevel })}
@@ -1361,6 +1386,33 @@ export function TaskTreeView({
         ) : null}
 
         <div class="nrc-toolbar-group nrc-toolbar-right">
+          {mode === "trader" && layout.availableTiers && layout.availableTiers.length > 1 && (
+            <div
+              class="nrc-segmented nrc-tree-tier-filter"
+              role="group"
+              aria-label={translateWithFallback(t, "tree.tierFilterAria", "Filter by loyalty tier")}
+            >
+              {layout.availableTiers.map((tier) => {
+                const label =
+                  tier === "all"
+                    ? translateWithFallback(t, "story.evidenceFilterAll", "All")
+                    : tier === "chains"
+                      ? translateWithFallback(t, "tree.tierChainsShort", "Chains")
+                      : tier.toUpperCase();
+                return (
+                  <button
+                    key={tier}
+                    type="button"
+                    class={`nrc-seg-btn ${tierFilter === tier ? "is-active" : ""}`}
+                    aria-pressed={tierFilter === tier}
+                    onClick={() => setTierFilter(tier)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {mode === "trader" && (
             <label class="nrc-toggle-chip">
               <input
@@ -1453,6 +1505,57 @@ export function TaskTreeView({
                 transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.k})`,
               }}
             >
+              {/* Loyalty-Tier Pool & Chains Section Bands (EFT 1.0 core traders) */}
+              {layout.sections?.map((section) => {
+                const heading =
+                  section.kind === "chains"
+                    ? translateWithFallback(
+                        t,
+                        "tree.tierChainsHeading",
+                        "Quest Chains & Cross-Trader"
+                      )
+                    : translateWithFallback(t, "tree.tierPoolHeading", "LL{level} Pool", {
+                        level: section.loyaltyLevel ?? 1,
+                      });
+                return (
+                  <div
+                    key={section.id}
+                    class={`nrc-tree-section-band is-${section.kind}`}
+                    data-section-id={section.id}
+                    style={{
+                      left: `${section.x}px`,
+                      top: `${section.y}px`,
+                      width: `${section.width}px`,
+                      height: `${section.height}px`,
+                    }}
+                  >
+                    <div class="nrc-tree-section-head">
+                      <span class="nrc-tree-section-title">{heading}</span>
+                      <span class="nrc-tree-section-count nrc-mono">
+                        {section.completedCount}/{section.totalCount}{" "}
+                        {translateWithFallback(t, "tree.tierDoneShort", "done")}
+                      </span>
+                    </div>
+                    {section.waveColumns.map((col) => (
+                      <div
+                        key={`${section.id}-w${col.threshold}`}
+                        class="nrc-tree-wave-header"
+                        style={{
+                          left: `${col.x - section.x}px`,
+                          width: `${col.width}px`,
+                        }}
+                      >
+                        {col.threshold === 0
+                          ? translateWithFallback(t, "tree.waveStart", "Start")
+                          : translateWithFallback(t, "tree.waveThreshold", "{count} done", {
+                              count: col.threshold,
+                            })}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+
               <svg
                 class="nrc-tree-svg"
                 aria-hidden="true"

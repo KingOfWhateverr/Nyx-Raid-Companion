@@ -260,10 +260,8 @@
 }
 .nrc-dag-node.is-dimmed,
 .nrc-tree-node.is-dimmed {
-  background: var(--nrc-bg-base);
-  border-color: var(--nrc-border-subtle);
+  opacity: 0.45;
   box-shadow: none;
-  --nrc-muted-foreground: var(--nrc-text-secondary);
 }
 .nrc-dag-node.is-dimmed:hover,
 .nrc-dag-node.is-dimmed:focus-visible,
@@ -271,6 +269,49 @@
 .nrc-tree-node.is-dimmed:focus-visible {
   opacity: 1;
   border-color: var(--nrc-border-strong);
+}
+
+.nrc-tree-section-band {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--nrc-border-subtle);
+  border-radius: var(--nrc-radius-md);
+  background: color-mix(in srgb, var(--nrc-bg-surface) 58%, transparent);
+  pointer-events: none;
+}
+.nrc-tree-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  background: color-mix(in srgb, var(--nrc-bg-elevated) 65%, transparent);
+  border-radius: var(--nrc-radius-md) var(--nrc-radius-md) 0 0;
+}
+.nrc-tree-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nrc-text-heading);
+}
+.nrc-tree-section-count {
+  font-size: 11px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-tree-wave-header {
+  position: absolute;
+  top: 40px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nrc-text-muted);
 }
 
 .nrc-dag-node-head {

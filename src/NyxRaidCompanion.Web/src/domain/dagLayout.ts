@@ -16,6 +16,26 @@ import {
 
 export type DagLayoutMode = "trader" | "focus";
 export type FocusScope = "remaining" | "all";
+export type TraderTierFilter = "all" | "ll1" | "ll2" | "ll3" | "ll4" | "chains";
+
+export interface DagWaveColumn {
+  threshold: number;
+  x: number;
+  width: number;
+}
+
+export interface DagSectionBand {
+  id: string;
+  kind: "pool" | "chains";
+  loyaltyLevel: number | null;
+  completedCount: number;
+  totalCount: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  waveColumns: DagWaveColumn[];
+}
 
 export interface CrossTraderPortalChip {
   taskId: string;
@@ -89,10 +109,14 @@ export interface DagLayoutResult {
   totalAncestorCount: number;
   shownAncestorCount: number;
   notice: string | null;
+  sections?: DagSectionBand[];
+  availableTiers?: TraderTierFilter[];
 }
 
 export interface TraderLayoutOptions {
   hideCompleted?: boolean;
+  tierFilter?: TraderTierFilter;
+  poolVariables?: Readonly<Record<string, number>> | null;
   nodeWidth?: number;
   baseNodeHeight?: number;
   nodesep?: number;
@@ -376,16 +400,18 @@ function buildSmoothEdgePath(
   };
 }
 
+interface DagNodeSpec {
+  task: TaskBranchDto;
+  width: number;
+  height: number;
+  isFocusTarget: boolean;
+  incomingCrossTraders: CrossTraderPortals;
+  outgoingCrossTraders: CrossTraderPortals;
+}
+
 function runDagreLayout(
   mode: DagLayoutMode,
-  nodeSpecs: Array<{
-    task: TaskBranchDto;
-    width: number;
-    height: number;
-    isFocusTarget: boolean;
-    incomingCrossTraders: CrossTraderPortals;
-    outgoingCrossTraders: CrossTraderPortals;
-  }>,
+  nodeSpecs: DagNodeSpec[],
   rawEdges: RawEdge[],
   index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
@@ -617,14 +643,48 @@ export function layoutTraderTree(
   options: TraderLayoutOptions = {}
 ): DagLayoutResult {
   const hideCompleted = options.hideCompleted ?? false;
+  const tierFilter = options.tierFilter ?? "all";
+  const poolVariables = options.poolVariables ?? null;
   const nodeWidth = options.nodeWidth ?? DEFAULT_NODE_WIDTH;
   const baseHeight = options.baseNodeHeight ?? DEFAULT_BASE_HEIGHT;
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
   const localeCode = options.localeCode;
 
-  const traderTasks = index.allTasks.filter((q) => {
-    if (q.traderId !== traderId) return false;
+  const allTraderTasks = index.allTasks.filter((q) => q.traderId === traderId);
+  const poolLevelsPresent = new Set<number>();
+  let hasChainTasks = false;
+  for (const task of allTraderTasks) {
+    if (task.questPool && task.questPool.loyaltyLevel >= 1) {
+      poolLevelsPresent.add(task.questPool.loyaltyLevel);
+    } else {
+      hasChainTasks = true;
+    }
+  }
+
+  // EFT 1.0 Core Traders: organize into horizontal Loyalty-Tier wave bands + Chains DAG below.
+  if (poolLevelsPresent.size > 0) {
+    return layoutTieredTraderTree(
+      index,
+      traderId,
+      allTraderTasks,
+      Array.from(poolLevelsPresent).sort((a, b) => a - b),
+      hasChainTasks,
+      statusMaps,
+      {
+        hideCompleted,
+        tierFilter,
+        poolVariables,
+        nodeWidth,
+        baseHeight,
+        nodesep,
+        ranksep,
+        localeCode,
+      }
+    );
+  }
+
+  const traderTasks = allTraderTasks.filter((q) => {
     if (hideCompleted && getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success) {
       return false;
     }
@@ -710,6 +770,415 @@ export function layoutTraderTree(
     shownAncestorCount: 0,
     notice: null,
   });
+}
+
+function statusSortRank(status: TaskStatus): number {
+  if (status === TaskStatus.Started || status === TaskStatus.AvailableForFinish) return 0;
+  if (status === TaskStatus.AvailableForStart) return 1;
+  if (status === TaskStatus.Locked) return 2;
+  if (status === TaskStatus.Success) return 3;
+  return 4;
+}
+
+function resolveTierKey(ll: number): TraderTierFilter {
+  if (ll === 1) return "ll1";
+  if (ll === 2) return "ll2";
+  if (ll === 3) return "ll3";
+  return "ll4";
+}
+
+function layoutTieredTraderTree(
+  index: BuiltTaskIndex,
+  traderId: string,
+  allTraderTasks: readonly TaskBranchDto[],
+  sortedLevels: readonly number[],
+  hasChainTasks: boolean,
+  statusMaps: LiveStatusMaps | null | undefined,
+  opts: {
+    hideCompleted: boolean;
+    tierFilter: TraderTierFilter;
+    poolVariables: Readonly<Record<string, number>> | null;
+    nodeWidth: number;
+    baseHeight: number;
+    nodesep: number;
+    ranksep: number;
+    localeCode?: string | null;
+  }
+): DagLayoutResult {
+  const availableTiers: TraderTierFilter[] = [
+    "all",
+    ...sortedLevels.map(resolveTierKey),
+    ...(hasChainTasks ? (["chains"] as const) : []),
+  ];
+  const effectiveFilter = availableTiers.includes(opts.tierFilter) ? opts.tierFilter : "all";
+
+  const visibleTasks = allTraderTasks.filter((q) => {
+    if (opts.hideCompleted && getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success) {
+      return false;
+    }
+    if (effectiveFilter === "all") return true;
+    if (effectiveFilter === "chains") return !q.questPool;
+    return q.questPool != null && resolveTierKey(q.questPool.loyaltyLevel) === effectiveFilter;
+  });
+  const visibleTaskIds = new Set(visibleTasks.map((q) => q.taskId));
+
+  const rawEdgeMap = new Map<string, RawEdge>();
+  const specByTaskId = new Map<string, DagNodeSpec>();
+  for (const task of visibleTasks) {
+    const incomingAll = resolveIncomingLinks(task, index);
+    const outgoingAll = resolveOutgoingLinks(task, index);
+    const incomingCross = buildPortalList(
+      incomingAll,
+      "incoming",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      opts.localeCode
+    );
+    const outgoingCross = buildPortalList(
+      outgoingAll,
+      "outgoing",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      opts.localeCode
+    );
+    for (const link of dedupeLinks(incomingAll)) {
+      if (!visibleTaskIds.has(link.sourceTaskId)) continue;
+      const key = `${link.sourceTaskId}->${task.taskId}`;
+      if (!rawEdgeMap.has(key)) {
+        rawEdgeMap.set(key, {
+          id: key,
+          sourceTaskId: link.sourceTaskId,
+          targetTaskId: task.taskId,
+          trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
+          availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
+          isCrossTrader: false,
+        });
+      }
+    }
+    for (const link of dedupeLinks(outgoingAll)) {
+      if (!visibleTaskIds.has(link.targetTaskId)) continue;
+      const key = `${task.taskId}->${link.targetTaskId}`;
+      if (!rawEdgeMap.has(key)) {
+        rawEdgeMap.set(key, {
+          id: key,
+          sourceTaskId: task.taskId,
+          targetTaskId: link.targetTaskId,
+          trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
+          availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
+          isCrossTrader: false,
+        });
+      }
+    }
+    specByTaskId.set(task.taskId, {
+      task,
+      width: opts.nodeWidth,
+      height: computeDagNodeHeight(incomingCross, outgoingCross, opts.baseHeight),
+      isFocusTarget: false,
+      incomingCrossTraders: incomingCross,
+      outgoingCrossTraders: outgoingCross,
+    });
+  }
+
+  const OUTER_PAD = 28;
+  const BAND_PAD_X = 20;
+  const BAND_PAD_BOTTOM = 20;
+  const BAND_HEADER_H = 40;
+  const WAVE_HEADER_H = 26;
+  const COL_GAP = 44;
+  const ROW_GAP = 14;
+  const BAND_GAP = 24;
+
+  const nodes: DagNodeLayout[] = [];
+  const nodeById = new Map<string, DagNodeLayout>();
+  const sections: DagSectionBand[] = [];
+  let cursorY = OUTER_PAD;
+
+  const makeNode = (spec: DagNodeSpec, x: number, y: number): DagNodeLayout => {
+    const traderMeta = index.traderById.get(spec.task.traderId);
+    const node: DagNodeLayout = {
+      taskId: spec.task.taskId,
+      task: spec.task,
+      title: getTaskDisplayTitle(spec.task),
+      traderId: spec.task.traderId,
+      traderName: traderMeta?.name ?? spec.task.traderId,
+      traderColor: index.traderColorById.get(spec.task.traderId) ?? "#64748b",
+      status: getTaskStatus(spec.task.taskId, statusMaps),
+      x: Math.round(x),
+      y: Math.round(y),
+      width: spec.width,
+      height: spec.height,
+      isFocusTarget: spec.isFocusTarget,
+      incomingCrossTraders: spec.incomingCrossTraders,
+      outgoingCrossTraders: spec.outgoingCrossTraders,
+    };
+    nodes.push(node);
+    nodeById.set(node.taskId, node);
+    return node;
+  };
+
+  for (const ll of sortedLevels) {
+    const tierKey = resolveTierKey(ll);
+    if (effectiveFilter !== "all" && effectiveFilter !== tierKey) continue;
+
+    const allBandTasks = allTraderTasks.filter((q) => q.questPool?.loyaltyLevel === ll);
+    const visibleBandSpecs = visibleTasks
+      .filter((q) => q.questPool?.loyaltyLevel === ll)
+      .map((q) => specByTaskId.get(q.taskId))
+      .filter((s): s is DagNodeSpec => Boolean(s));
+
+    if (visibleBandSpecs.length === 0) continue;
+
+    // Count live completion from pool variable if present, falling back to completed tasks in band.
+    const bandPoolIds = new Set(
+      allBandTasks.map((q) => q.questPool?.poolId).filter((id): id is string => Boolean(id))
+    );
+    let varCompleted = 0;
+    if (opts.poolVariables) {
+      for (const pid of bandPoolIds) {
+        const direct = opts.poolVariables[pid];
+        if (typeof direct === "number" && Number.isFinite(direct)) {
+          varCompleted += direct;
+        }
+      }
+    }
+    const statusCompleted = allBandTasks.filter(
+      (q) => getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success
+    ).length;
+    const completedCount = Math.min(allBandTasks.length, Math.max(varCompleted, statusCompleted));
+
+    const byWave = new Map<number, DagNodeSpec[]>();
+    for (const spec of visibleBandSpecs) {
+      const wave = Math.max(0, spec.task.questPool?.waveThreshold ?? 0);
+      const list = byWave.get(wave);
+      if (list) list.push(spec);
+      else byWave.set(wave, [spec]);
+    }
+
+    const sortedWaves = Array.from(byWave.keys()).sort((a, b) => a - b);
+    const waveColumns: DagWaveColumn[] = [];
+    let colX = OUTER_PAD + BAND_PAD_X;
+    let maxColHeight = 0;
+
+    for (const wave of sortedWaves) {
+      const colSpecs = byWave.get(wave) ?? [];
+      colSpecs.sort((a, b) => {
+        const sr =
+          statusSortRank(getTaskStatus(a.task.taskId, statusMaps)) -
+          statusSortRank(getTaskStatus(b.task.taskId, statusMaps));
+        if (sr !== 0) return sr;
+        const lvl = (a.task.minLevel ?? 999) - (b.task.minLevel ?? 999);
+        if (lvl !== 0) return lvl;
+        return getTaskDisplayTitle(a.task).localeCompare(getTaskDisplayTitle(b.task));
+      });
+
+      waveColumns.push({ threshold: wave, x: colX, width: opts.nodeWidth });
+
+      let rowY = cursorY + BAND_HEADER_H + WAVE_HEADER_H;
+      for (const spec of colSpecs) {
+        makeNode(spec, colX, rowY);
+        rowY += spec.height + ROW_GAP;
+      }
+      const colHeight = Math.max(0, rowY - ROW_GAP - (cursorY + BAND_HEADER_H + WAVE_HEADER_H));
+      maxColHeight = Math.max(maxColHeight, colHeight);
+      colX += opts.nodeWidth + COL_GAP;
+    }
+
+    const bandWidth = Math.max(
+      opts.nodeWidth + BAND_PAD_X * 2,
+      colX - COL_GAP + BAND_PAD_X - OUTER_PAD
+    );
+    const bandHeight = BAND_HEADER_H + WAVE_HEADER_H + maxColHeight + BAND_PAD_BOTTOM;
+    sections.push({
+      id: `tier-ll${ll}`,
+      kind: "pool",
+      loyaltyLevel: ll,
+      completedCount,
+      totalCount: allBandTasks.length,
+      x: OUTER_PAD,
+      y: cursorY,
+      width: bandWidth,
+      height: bandHeight,
+      waveColumns,
+    });
+    cursorY += bandHeight + BAND_GAP;
+  }
+
+  // Chains & Cross-Trader band (non-pool tasks laid out via Dagre).
+  const dagreChainEdgePoints = new Map<string, Array<{ x: number; y: number }>>();
+  if (effectiveFilter === "all" || effectiveFilter === "chains") {
+    const allChainTasks = allTraderTasks.filter((q) => !q.questPool);
+    const visibleChainSpecs = visibleTasks
+      .filter((q) => !q.questPool)
+      .map((q) => specByTaskId.get(q.taskId))
+      .filter((s): s is DagNodeSpec => Boolean(s));
+
+    if (visibleChainSpecs.length > 0) {
+      const chainTaskIdSet = new Set(visibleChainSpecs.map((s) => s.task.taskId));
+      const chainEdges = Array.from(rawEdgeMap.values()).filter(
+        (e) => chainTaskIdSet.has(e.sourceTaskId) && chainTaskIdSet.has(e.targetTaskId)
+      );
+      const chainLayout = runDagreLayout(
+        "trader",
+        visibleChainSpecs,
+        chainEdges,
+        index,
+        statusMaps,
+        {
+          nodesep: opts.nodesep,
+          ranksep: opts.ranksep,
+          truncatedByCap: false,
+          totalAncestorCount: 0,
+          shownAncestorCount: 0,
+          notice: null,
+        }
+      );
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxRight = 0;
+      let maxBottom = 0;
+      for (const n of chainLayout.nodes) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxRight = Math.max(maxRight, n.x + n.width);
+        maxBottom = Math.max(maxBottom, n.y + n.height);
+      }
+      if (!Number.isFinite(minX)) minX = 0;
+      if (!Number.isFinite(minY)) minY = 0;
+
+      const offsetX = OUTER_PAD + BAND_PAD_X - minX;
+      const offsetY = cursorY + BAND_HEADER_H + 8 - minY;
+
+      for (const n of chainLayout.nodes) {
+        const spec = specByTaskId.get(n.taskId);
+        if (spec) {
+          makeNode(spec, n.x + offsetX, n.y + offsetY);
+        }
+      }
+      for (const e of chainLayout.edges) {
+        if (!e.isBackEdge && e.points.length > 0) {
+          dagreChainEdgePoints.set(
+            e.id,
+            e.points.map((pt) => ({ x: pt.x + offsetX, y: pt.y + offsetY }))
+          );
+        }
+      }
+
+      const contentW = Math.max(opts.nodeWidth, maxRight - minX);
+      const contentH = Math.max(opts.baseHeight, maxBottom - minY);
+      const bandWidth = contentW + BAND_PAD_X * 2;
+      const bandHeight = BAND_HEADER_H + 8 + contentH + BAND_PAD_BOTTOM;
+      const chainCompleted = allChainTasks.filter(
+        (q) => getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success
+      ).length;
+
+      sections.push({
+        id: "tier-chains",
+        kind: "chains",
+        loyaltyLevel: null,
+        completedCount: chainCompleted,
+        totalCount: allChainTasks.length,
+        x: OUTER_PAD,
+        y: cursorY,
+        width: bandWidth,
+        height: bandHeight,
+        waveColumns: [],
+      });
+      cursorY += bandHeight + BAND_GAP;
+    }
+  }
+
+  // Align all section bands to a uniform width for clean blueprint framing.
+  const unifiedBandWidth = sections.reduce((max, s) => Math.max(max, s.width), 0);
+  for (const section of sections) {
+    section.width = unifiedBandWidth;
+  }
+
+  const allEdges = Array.from(rawEdgeMap.values());
+  const { acyclicEdges, backEdges } = partitionCyclicEdges(
+    nodes.map((n) => n.taskId),
+    allEdges
+  );
+  const edges: DagEdgeLayout[] = [];
+  let maxRight = OUTER_PAD + unifiedBandWidth;
+  let maxBottom = Math.max(OUTER_PAD, cursorY - BAND_GAP);
+
+  for (const edge of acyclicEdges) {
+    const source = nodeById.get(edge.sourceTaskId);
+    const target = nodeById.get(edge.targetTaskId);
+    if (!source || !target) continue;
+    const routed = buildSmoothEdgePath(source, target, dagreChainEdgePoints.get(edge.id), false);
+    for (const pt of routed.points) {
+      maxRight = Math.max(maxRight, pt.x);
+      maxBottom = Math.max(maxBottom, pt.y + 12);
+    }
+    edges.push({
+      id: edge.id,
+      sourceTaskId: edge.sourceTaskId,
+      targetTaskId: edge.targetTaskId,
+      trigger: edge.trigger,
+      availableAfterSeconds: edge.availableAfterSeconds,
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
+      isCrossTrader: edge.isCrossTrader,
+      isBackEdge: false,
+      ...routed,
+    });
+  }
+
+  for (const edge of backEdges) {
+    const source = nodeById.get(edge.sourceTaskId);
+    const target = nodeById.get(edge.targetTaskId);
+    if (!source || !target) continue;
+    const routed = buildSmoothEdgePath(source, target, undefined, true);
+    for (const pt of routed.points) {
+      maxRight = Math.max(maxRight, pt.x);
+      maxBottom = Math.max(maxBottom, pt.y + 16);
+    }
+    edges.push({
+      id: edge.id,
+      sourceTaskId: edge.sourceTaskId,
+      targetTaskId: edge.targetTaskId,
+      trigger: edge.trigger,
+      availableAfterSeconds: edge.availableAfterSeconds,
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
+      isCrossTrader: edge.isCrossTrader,
+      isBackEdge: true,
+      ...routed,
+    });
+  }
+
+  return {
+    mode: "trader",
+    nodes,
+    nodeById,
+    edges,
+    width: Math.max(240, Math.ceil(maxRight + OUTER_PAD)),
+    height: Math.max(160, Math.ceil(maxBottom + OUTER_PAD)),
+    truncatedByCap: false,
+    totalAncestorCount: 0,
+    shownAncestorCount: 0,
+    notice: null,
+    sections,
+    availableTiers,
+  };
 }
 
 /**

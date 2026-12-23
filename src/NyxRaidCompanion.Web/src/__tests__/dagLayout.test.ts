@@ -460,4 +460,109 @@ describe("taskIndex & dagLayout", () => {
       ["Therapist prerequisite", "Prapor pin"],
     ]);
   });
+
+  it("organizes EFT 1.0 pool traders into Loyalty-Tier wave bands plus a Chains DAG band and supports tierFilter", () => {
+    const therapistId = "54cb57776803fa99248b456e";
+    const qStart = makeTask({
+      taskId: "q-start",
+      title: "First in Line",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 3,
+      },
+    });
+    const qWave1 = makeTask({
+      taskId: "q-wave1",
+      title: "Shortage",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 1,
+        poolTaskCount: 3,
+      },
+    });
+    const qWave2 = makeTask({
+      taskId: "q-wave2",
+      title: "Pharmacist",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 3,
+      },
+    });
+    const qLl2 = makeTask({
+      taskId: "q-ll2",
+      title: "All Is Revealed",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll2",
+        traderId: therapistId,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+      },
+    });
+    const qChain1 = makeTask({
+      taskId: "q-hcp1",
+      title: "Health Care Privacy - Part 1",
+      traderId: therapistId,
+    });
+    const qChain2 = makeTask({
+      taskId: "q-hcp2",
+      title: "Health Care Privacy - Part 2",
+      traderId: therapistId,
+      prerequisiteTaskIds: ["q-hcp1"],
+    });
+
+    const tasks = [qStart, qWave1, qWave2, qLl2, qChain1, qChain2];
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.1.0",
+        indexVersion: "tiered-test",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 1, taskCount: tasks.length, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [{ traderId: therapistId, name: "Therapist", tasks }],
+      },
+      null
+    );
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-start", status: TaskStatus.Success, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const allLayout = layoutTraderTree(index, therapistId, statusMaps, {
+      poolVariables: { "pool-ll1": 1 },
+    });
+    expect(allLayout.availableTiers).toEqual(["all", "ll1", "ll2", "chains"]);
+    expect(allLayout.sections?.map((s) => s.id)).toEqual(["tier-ll1", "tier-ll2", "tier-chains"]);
+    expect(allLayout.sections?.[0].completedCount).toBe(1);
+    expect(allLayout.sections?.[0].totalCount).toBe(3);
+
+    // Wave columns flow left-to-right: Start < 1 done < 2 done
+    const startNode = allLayout.nodeById.get("q-start")!;
+    const wave1Node = allLayout.nodeById.get("q-wave1")!;
+    const wave2Node = allLayout.nodeById.get("q-wave2")!;
+    expect(wave1Node.x).toBeGreaterThan(startNode.x);
+    expect(wave2Node.x).toBeGreaterThan(wave1Node.x);
+
+    // Chains band preserves direct Quest -> Quest edge left-to-right
+    const hcp1 = allLayout.nodeById.get("q-hcp1")!;
+    const hcp2 = allLayout.nodeById.get("q-hcp2")!;
+    expect(hcp2.x).toBeGreaterThan(hcp1.x);
+    expect(allLayout.edges).toHaveLength(1);
+
+    // tierFilter isolates a single tier cleanly
+    const ll1Only = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "ll1" });
+    expect(ll1Only.nodes.map((n) => n.taskId).sort()).toEqual(["q-start", "q-wave1", "q-wave2"]);
+    expect(ll1Only.sections?.map((s) => s.id)).toEqual(["tier-ll1"]);
+  });
 });
