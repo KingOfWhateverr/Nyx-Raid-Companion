@@ -70,7 +70,8 @@ public sealed record TaskBranchDto(
     [property: JsonPropertyName("taskType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaskType = null,
     [property: JsonPropertyName("chainId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainId = null,
     [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null,
-    [property: JsonPropertyName("storyImpacts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StorySideTaskImpactDto>? StoryImpacts = null
+    [property: JsonPropertyName("storyImpacts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StorySideTaskImpactDto>? StoryImpacts = null,
+    [property: JsonPropertyName("questPool"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskQuestPoolDto? QuestPool = null
 );
 
 public sealed record TaskConditionNodeDto(

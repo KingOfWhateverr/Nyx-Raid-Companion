@@ -121,6 +121,15 @@ export interface TaskBranchDto {
   chainId?: string | null;
   chainName?: string | null;
   storyImpacts?: StorySideTaskImpactDto[] | null;
+  questPool?: TaskQuestPoolDto | null;
+}
+
+export interface TaskQuestPoolDto {
+  poolId: string;
+  traderId: string;
+  loyaltyLevel: number;
+  waveThreshold: number;
+  poolTaskCount: number;
 }
 
 export interface TaskKeyRequirementDto {

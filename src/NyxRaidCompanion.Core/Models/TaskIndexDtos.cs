@@ -55,7 +55,16 @@ public sealed record TaskIndexTaskDto(
     [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null,
     [property: JsonPropertyName("taskType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaskType = null,
     [property: JsonPropertyName("chainId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainId = null,
-    [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null
+    [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null,
+    [property: JsonPropertyName("questPool"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskQuestPoolDto? QuestPool = null
+);
+
+public sealed record TaskQuestPoolDto(
+    [property: JsonPropertyName("poolId")] string PoolId,
+    [property: JsonPropertyName("traderId")] string TraderId,
+    [property: JsonPropertyName("loyaltyLevel")] int LoyaltyLevel,
+    [property: JsonPropertyName("waveThreshold")] int WaveThreshold,
+    [property: JsonPropertyName("poolTaskCount")] int PoolTaskCount
 );
 
 public sealed record TaskDisplayLocationDto(

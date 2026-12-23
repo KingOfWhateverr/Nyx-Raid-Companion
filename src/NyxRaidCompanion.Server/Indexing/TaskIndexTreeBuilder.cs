@@ -444,7 +444,9 @@ public sealed class TaskIndexTreeBuilder
                         Description: q.Description,
                         TaskType: q.TaskType,
                         ChainId: q.ChainId,
-                        ChainName: q.ChainName, StoryImpacts: impacts?.GetValueOrDefault(q.TaskId));
+                        ChainName: q.ChainName,
+                        StoryImpacts: impacts?.GetValueOrDefault(q.TaskId),
+                        QuestPool: q.QuestPool);
                 }).ToList();
 
                 return new TaskTreeTraderDto(TraderId: traderId, Name: traderName, Tasks: branches);

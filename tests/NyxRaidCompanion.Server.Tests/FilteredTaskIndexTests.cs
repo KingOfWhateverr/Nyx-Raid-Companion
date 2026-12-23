@@ -46,6 +46,36 @@ public sealed class FilteredTaskIndexTests
         Assert.Same(bearTree, cachedBearTree);
     }
 
+    [Fact]
+    public void BridgeUnnamedPrerequisitesResolvesHiddenChainsWithoutCycles()
+    {
+        var prereqs = new TaskPrerequisiteBuildModel(
+            StartRequirements:
+            [
+                new TaskStartRequirementDto("Task", TaskId: "689610e431dc963a7205a121", Statuses: [4]),
+                new TaskStartRequirementDto("Level", CompareMethod: ">=", Value: 10),
+            ],
+            Links:
+            [
+                new TaskLinkDto(TaskLinkKinds.Prerequisite, "689610e431dc963a7205a121", [4]),
+            ],
+            AcceptDelaySecondsMin: null,
+            AcceptDelaySecondsMax: null);
+
+        var hidden = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["689610e431dc963a7205a121"] = ["689610e431dc963a7205a122"],
+            ["689610e431dc963a7205a122"] = ["6864fcef9809a149400dd2ee", "689610e431dc963a7205a121"],
+        };
+
+        var bridged = TaskIndexBuilder.BridgeUnnamedPrerequisites(prereqs, hidden);
+        var link = Assert.Single(bridged.Links);
+        Assert.Equal("6864fcef9809a149400dd2ee", link.TargetTaskId);
+        Assert.Contains(bridged.StartRequirements, r => r.Kind == "Task" && r.TaskId == "6864fcef9809a149400dd2ee");
+        Assert.DoesNotContain(bridged.StartRequirements, r => r.TaskId == "689610e431dc963a7205a121");
+        Assert.Contains(bridged.StartRequirements, r => r.Kind == "Level" && r.Value == 10);
+    }
+
     private static TaskIndexResponseDto CreateEmptyIndex(string version)
         => new(
             ApiVersion: "1.1.0",

@@ -230,10 +230,28 @@ public sealed partial class TaskIndexBuilder
                 taskConfig.AllowsEdition,
                 profileEdition);
 
+            // Detect unnamed 24-hex internal bridge quests (e.g. EFT 1.0 Mechanic/BTR chain steps missing
+            // notDisplayedQuest=true) so we exclude them from the UI while preserving A -> hidden -> B edges.
+            var unnamedBridgePrereqs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prepared in preparedDefinitions)
+            {
+                var def = prepared.Definition;
+                if (IsUnnamedInternalBridgeQuest(def))
+                {
+                    unnamedBridgePrereqs[def.TaskId] = prepared.EventPrerequisiteTaskIds;
+                }
+            }
+
+            var questPools = BuildQuestPoolCatalog(preparedDefinitions, unnamedBridgePrereqs);
+
             var prerequisiteGroupsByTaskId = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase);
             foreach (var prepared in preparedDefinitions)
             {
                 var definition = prepared.Definition;
+                if (unnamedBridgePrereqs.ContainsKey(definition.TaskId))
+                {
+                    continue;
+                }
                 if (prepared.SerializedStartConditions is not null && !string.IsNullOrWhiteSpace(definition.TaskId))
                 {
                     prerequisiteGroupsByTaskId[definition.TaskId] =
@@ -273,6 +291,21 @@ public sealed partial class TaskIndexBuilder
                         definition,
                         diagnostics.UnknownConditionTypes,
                         prepared.SerializedStartConditions);
+                    if (unnamedBridgePrereqs.Count > 0)
+                    {
+                        prerequisites = BridgeUnnamedPrerequisites(prerequisites, unnamedBridgePrereqs);
+                    }
+                    var (questPool, poolStartReqs) = ResolveTaskQuestPool(
+                        definition,
+                        prepared.SerializedStartConditions,
+                        questPools);
+                    if (poolStartReqs.Count > 0)
+                    {
+                        prerequisites = prerequisites with
+                        {
+                            StartRequirements = prerequisites.StartRequirements.Concat(poolStartReqs).Distinct().ToArray(),
+                        };
+                    }
                     if (taskConfig.HiddenVariableGates.TryGetValue(definition.TaskId, out var hidden))
                     {
                         var extra = TaskConditionTreeScanner.HiddenRequirements(hidden, profileSide,
@@ -301,6 +334,7 @@ public sealed partial class TaskIndexBuilder
                         ChainId = chainInfo.Id,
                         ChainName = chainInfo.Name,
                         Description = _displayNameResolver.TaskDescriptionOrNull(definition.TaskId),
+                        QuestPool = questPool,
                     };
 
                     mapResolutionCounters.MergeFrom(taskMapCounters);
@@ -374,6 +408,386 @@ public sealed partial class TaskIndexBuilder
 
             return new TaskIndexBuildResult(dto, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), false, dto.IndexVersion);
         }
+    }
+
+    private bool IsUnnamedInternalBridgeQuest(TaskDefinitionBuildModel definition)
+    {
+        var taskId = definition.TaskId;
+        if (string.IsNullOrWhiteSpace(taskId) || taskId.Length != 24 || !taskId.All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        if (!string.Equals(definition.DisplayTaskName, taskId, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var internalName = (definition.InternalTaskName ?? string.Empty).Trim();
+        var hasMeaningfulInternalName = !string.IsNullOrWhiteSpace(internalName)
+            && !string.Equals(internalName, taskId, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(internalName, $"{taskId} name", StringComparison.OrdinalIgnoreCase);
+        if (hasMeaningfulInternalName)
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(_displayNameResolver.TaskDescriptionOrNull(taskId));
+    }
+
+    internal static TaskPrerequisiteBuildModel BridgeUnnamedPrerequisites(
+        TaskPrerequisiteBuildModel prerequisites,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
+    {
+        if (unnamedBridgePrereqs.Count == 0)
+        {
+            return prerequisites;
+        }
+
+        IReadOnlyList<string> ResolveVisibleAncestors(string hiddenTaskId)
+        {
+            var resolved = new List<string>();
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { hiddenTaskId };
+            var queue = new Queue<string>();
+            queue.Enqueue(hiddenTaskId);
+
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                if (!unnamedBridgePrereqs.TryGetValue(current, out var parents))
+                {
+                    continue;
+                }
+
+                foreach (var parent in parents)
+                {
+                    if (string.IsNullOrWhiteSpace(parent) || !visited.Add(parent))
+                    {
+                        continue;
+                    }
+
+                    if (unnamedBridgePrereqs.ContainsKey(parent))
+                    {
+                        queue.Enqueue(parent);
+                    }
+                    else
+                    {
+                        resolved.Add(parent);
+                    }
+                }
+            }
+
+            return resolved;
+        }
+
+        var linksChanged = false;
+        var nextLinks = new List<TaskLinkDto>(prerequisites.Links.Count);
+        var linkDedupe = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddLink(TaskLinkDto link)
+        {
+            var key = link.TargetStatuses is null
+                ? $"{link.Kind}:{link.TargetTaskId}"
+                : $"{link.Kind}:{link.TargetTaskId}:{string.Join(',', link.TargetStatuses)}";
+            if (linkDedupe.Add(key))
+            {
+                nextLinks.Add(link);
+            }
+        }
+
+        foreach (var link in prerequisites.Links)
+        {
+            if (string.Equals(link.Kind, TaskLinkKinds.Prerequisite, StringComparison.OrdinalIgnoreCase)
+                && unnamedBridgePrereqs.ContainsKey(link.TargetTaskId))
+            {
+                linksChanged = true;
+                foreach (var ancestor in ResolveVisibleAncestors(link.TargetTaskId))
+                {
+                    AddLink(link with { TargetTaskId = ancestor });
+                }
+            }
+            else
+            {
+                AddLink(link);
+            }
+        }
+
+        var reqsChanged = false;
+        var nextReqs = new List<TaskStartRequirementDto>(prerequisites.StartRequirements.Count);
+        foreach (var req in prerequisites.StartRequirements)
+        {
+            if (string.Equals(req.Kind, "Task", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(req.TaskId)
+                && unnamedBridgePrereqs.ContainsKey(req.TaskId))
+            {
+                reqsChanged = true;
+                foreach (var ancestor in ResolveVisibleAncestors(req.TaskId))
+                {
+                    nextReqs.Add(req with { TaskId = ancestor });
+                }
+            }
+            else
+            {
+                nextReqs.Add(req);
+            }
+        }
+
+        if (!linksChanged && !reqsChanged)
+        {
+            return prerequisites;
+        }
+
+        return prerequisites with
+        {
+            Links = nextLinks,
+            StartRequirements = nextReqs.Distinct().ToArray(),
+        };
+    }
+
+    private sealed record QuestPoolMeta(
+        string PoolId,
+        string TraderId,
+        int LoyaltyLevel,
+        HashSet<string> MemberTaskIds);
+
+    private sealed record QuestPoolCatalog(
+        Dictionary<string, QuestPoolMeta> PoolById,
+        Dictionary<string, QuestPoolMeta> PoolByMemberTaskId);
+
+    private QuestPoolCatalog BuildQuestPoolCatalog(
+        IReadOnlyList<TaskPreparedDefinitionBuildModel> preparedDefinitions,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
+    {
+        var poolById = new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase);
+        var poolByMember = new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase);
+        if (_templates?.QuestVariables is null)
+        {
+            return new QuestPoolCatalog(poolById, poolByMember);
+        }
+
+        var preparedById = new Dictionary<string, TaskPreparedDefinitionBuildModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prepared in preparedDefinitions)
+        {
+            if (!unnamedBridgePrereqs.ContainsKey(prepared.Definition.TaskId))
+            {
+                preparedById.TryAdd(prepared.Definition.TaskId, prepared);
+            }
+        }
+
+        JsonElement root;
+        try
+        {
+            root = SerializeToJsonElement(_templates.QuestVariables);
+        }
+        catch
+        {
+            return new QuestPoolCatalog(poolById, poolByMember);
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return new QuestPoolCatalog(poolById, poolByMember);
+        }
+
+        foreach (var entry in root.EnumerateObject())
+        {
+            var poolId = entry.Name.Trim();
+            if (string.IsNullOrWhiteSpace(poolId) || entry.Value.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (!entry.Value.TryGetProperty("quests", out var questsProp) || questsProp.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var traderCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var questEntry in questsProp.EnumerateObject())
+            {
+                var qid = questEntry.Name.Trim();
+                if (!preparedById.TryGetValue(qid, out var prepared))
+                {
+                    continue;
+                }
+
+                members.Add(qid);
+                var traderId = prepared.Definition.TraderId;
+                if (!string.IsNullOrWhiteSpace(traderId))
+                {
+                    traderCounts[traderId] = traderCounts.GetValueOrDefault(traderId) + 1;
+                }
+            }
+
+            // Skip empty/singleton pools or multi-trader story scratch pools.
+            if (members.Count < 2 || traderCounts.Count != 1)
+            {
+                continue;
+            }
+
+            var ownerTraderId = traderCounts.Keys.First();
+            var loyaltyLevel = 1;
+            foreach (var qid in members)
+            {
+                var startRoots = preparedById[qid].SerializedStartConditions;
+                if (startRoots is null)
+                {
+                    continue;
+                }
+
+                var hasPoolGate = ReadGlobalVariableStartConditions(startRoots)
+                    .Any(c => string.Equals(c.TargetId, poolId, StringComparison.OrdinalIgnoreCase));
+                if (hasPoolGate)
+                {
+                    continue;
+                }
+
+                foreach (var rootCond in startRoots)
+                {
+                    TaskConditionTreeScanner.ScanForStartRequirements(rootCond, req =>
+                    {
+                        if (string.Equals(req.Kind, "TraderLoyalty", StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(req.TraderId, ownerTraderId, StringComparison.OrdinalIgnoreCase)
+                            && req.Value is >= 2 and <= 4)
+                        {
+                            loyaltyLevel = Math.Max(loyaltyLevel, (int)Math.Round(req.Value.Value));
+                        }
+                    });
+                }
+            }
+
+            var meta = new QuestPoolMeta(poolId, ownerTraderId, loyaltyLevel, members);
+            poolById[poolId] = meta;
+            foreach (var qid in members)
+            {
+                poolByMember.TryAdd(qid, meta);
+            }
+        }
+
+        return new QuestPoolCatalog(poolById, poolByMember);
+    }
+
+    private (TaskQuestPoolDto? QuestPool, IReadOnlyList<TaskStartRequirementDto> PoolStartRequirements) ResolveTaskQuestPool(
+        TaskDefinitionBuildModel definition,
+        IReadOnlyList<JsonElement>? serializedStartConditions,
+        QuestPoolCatalog catalog)
+    {
+        if (catalog.PoolById.Count == 0)
+        {
+            return (null, Array.Empty<TaskStartRequirementDto>());
+        }
+
+        var gvvConditions = serializedStartConditions is null
+            ? []
+            : ReadGlobalVariableStartConditions(serializedStartConditions);
+
+        var startReqs = new List<TaskStartRequirementDto>();
+        QuestPoolMeta? sameTraderGatedPool = null;
+        var sameTraderWaveThreshold = 0;
+
+        foreach (var cond in gvvConditions)
+        {
+            if (!catalog.PoolById.TryGetValue(cond.TargetId, out var pool))
+            {
+                continue;
+            }
+
+            var threshold = Math.Max(1, (int)Math.Round(cond.Value));
+            var traderName = _traderLocale.GetNickname(pool.TraderId);
+            if (string.IsNullOrWhiteSpace(traderName))
+            {
+                traderName = pool.TraderId;
+            }
+
+            var label = $"Complete {threshold} {traderName} LL{pool.LoyaltyLevel} {(threshold == 1 ? "task" : "tasks")}";
+            startReqs.Add(new TaskStartRequirementDto(
+                Kind: "GlobalVariableValue",
+                CompareMethod: cond.CompareMethod,
+                Value: threshold,
+                TraderId: pool.TraderId,
+                TargetId: pool.PoolId,
+                Label: label));
+
+            if (string.Equals(definition.TraderId, pool.TraderId, StringComparison.OrdinalIgnoreCase))
+            {
+                sameTraderGatedPool = pool;
+                sameTraderWaveThreshold = Math.Max(sameTraderWaveThreshold, threshold);
+            }
+        }
+
+        if (catalog.PoolByMemberTaskId.TryGetValue(definition.TaskId, out var memberPool))
+        {
+            var waveThreshold = 0;
+            foreach (var cond in gvvConditions)
+            {
+                if (string.Equals(cond.TargetId, memberPool.PoolId, StringComparison.OrdinalIgnoreCase))
+                {
+                    waveThreshold = Math.Max(waveThreshold, (int)Math.Round(cond.Value));
+                }
+            }
+
+            return (new TaskQuestPoolDto(
+                PoolId: memberPool.PoolId,
+                TraderId: memberPool.TraderId,
+                LoyaltyLevel: memberPool.LoyaltyLevel,
+                WaveThreshold: waveThreshold,
+                PoolTaskCount: memberPool.MemberTaskIds.Count), startReqs);
+        }
+
+        if (sameTraderGatedPool is not null)
+        {
+            return (new TaskQuestPoolDto(
+                PoolId: sameTraderGatedPool.PoolId,
+                TraderId: sameTraderGatedPool.TraderId,
+                LoyaltyLevel: sameTraderGatedPool.LoyaltyLevel,
+                WaveThreshold: sameTraderWaveThreshold,
+                PoolTaskCount: sameTraderGatedPool.MemberTaskIds.Count), startReqs);
+        }
+
+        return (null, startReqs);
+    }
+
+    private static List<(string TargetId, string? CompareMethod, double Value)> ReadGlobalVariableStartConditions(
+        IReadOnlyList<JsonElement> startRoots)
+    {
+        var results = new List<(string, string?, double)>();
+        void Scan(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                var ct = TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "conditionType");
+                if (string.Equals(ct, "GlobalVariableValue", StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "target");
+                    var val = TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(element, "value");
+                    if (!string.IsNullOrWhiteSpace(target) && val.HasValue)
+                    {
+                        var cmp = TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "compareMethod");
+                        results.Add((target.Trim(), string.IsNullOrWhiteSpace(cmp) ? null : cmp.Trim(), val.Value));
+                    }
+                }
+
+                foreach (var prop in element.EnumerateObject())
+                {
+                    Scan(prop.Value);
+                }
+                return;
+            }
+
+            if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray())
+                {
+                    Scan(item);
+                }
+            }
+        }
+
+        foreach (var root in startRoots)
+        {
+            Scan(root);
+        }
+        return results;
     }
 
     internal sealed class BuildDiagnostics
