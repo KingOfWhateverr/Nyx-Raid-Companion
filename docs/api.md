@@ -15,13 +15,13 @@ https://127.0.0.1:6969/raidboard
 - `/raidboard/api/index` is GET-only. `/raidboard/api/admin/rebuild` is POST-only and returns
   `405 Method Not Allowed` for GET.
 - Responses containing live profile or index state use `Cache-Control: no-store`.
-- Embedded SPA assets (`app.css`, `app.js`) use immutable caching when the `v` query parameter matches the asset
-  ETag. Other bundle requests and image requests use `Cache-Control: public, max-age=300, must-revalidate`.
-  Images (`/raidboard/assets/traders/*`, `/raidboard/assets/maps/*`, `/raidboard/assets/handbook/*`,
-  `/raidboard/assets/achievements/*`, etc.) provide `Last-Modified` and RFC-compliant weak `W/"..."` `ETag`
-  validators derived from `(Length, LastWriteUtc)`.
-- All versioned HTTP API responses (`index`, `status`, `items`, `hideout`, `skills`, `achievements`) report the
-  unified contract `apiVersion: "1.1.0"` (`RaidBoardVersions.ApiVersion`).
+- Embedded SPA assets (`app.css`, `app.js`) are served with immutable caching and `ETag` / `304` validation. Image
+  requests (`/raidboard/assets/traders/*`, `/raidboard/assets/maps/*`, `/raidboard/assets/handbook/*`,
+  `/raidboard/assets/achievements/*`, `/raidboard/assets/prestige/*`, etc.) use
+  `Cache-Control: public, max-age=300, must-revalidate` with `Last-Modified` and weak `W/"..."` `ETag` validators
+  derived from `(Length, LastWriteUtc)`.
+- All versioned HTTP API responses (`index`, `status`, `items`, `hideout`, `skills`, `achievements`, `story/index`,
+  `story/status`) report the unified contract `apiVersion: "1.1.0"` (`RaidBoardVersions.ApiVersion`).
 
 ## Main routes
 
@@ -52,7 +52,7 @@ https://127.0.0.1:6969/raidboard
 | GET | `/raidboard/api/achievements` | Read achievement progress (supports `?knownAchievementsVersion=`). |
 | GET | `/raidboard/api/story/index` | Read the EFT 1.0 storyline catalog (chapters, endings, forks, evidence, tapes, advisories). |
 | GET | `/raidboard/api/story/status` | Read live storyline status, ending viability, and active hazards (supports `?knownStoryStatusVersion=`). |
-| GET/POST | `/raidboard/api/settings/task-visibility` | Read or update event and Arena task visibility. |
+| GET/POST | `/raidboard/api/settings/task-visibility` | Read or update event and Arena task visibility (legacy alias `/raidboard/api/settings/quest-visibility` also supported). |
 | GET/POST | `/raidboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
 | GET/POST | `/raidboard/api/settings/pins` | Read or update per-profile pins in `data/pins.json`. |
 | GET/POST | `/raidboard/api/settings/notes` | Read or update per-profile task notes in `data/notes.json`. |
@@ -75,8 +75,8 @@ accept their corresponding `known*Version` query parameter and return `unchanged
 
 ## Cold-build and error statuses
 
-- `/raidboard/api/meta`, `/raidboard/api/versions`, `/raidboard/api/index`, and progress endpoints
-  (`/raidboard/api/status`, `/raidboard/api/items`, `/raidboard/api/hideout`, `/raidboard/api/skills`,
+- `/raidboard/api/meta`, `/raidboard/api/versions`, `/raidboard/api/index`, `/raidboard/api/story/*`, and progress
+  endpoints (`/raidboard/api/status`, `/raidboard/api/items`, `/raidboard/api/hideout`, `/raidboard/api/skills`,
   `/raidboard/api/achievements`) return `503 Service Unavailable` (`index_unavailable_building`) during cold index
   build or database initialization, and `500 Internal Server Error` (`index_build_failed`) on uncached build failures.
 
@@ -118,23 +118,23 @@ Shared error responses for profile-scoped settings endpoints (`/raidboard/api/se
   index rebuild (`"manual"`), and returns `202` with `{ ok: true, started, state }`.
 - **GET `/raidboard/api/admin/rebuild/status`** returns `{ ok: true, state }` (`Cache-Control: no-store`).
 
-### Pinned tasks, Hideout stages, and crafts (`/raidboard/api/settings/pins`)
+### Pinned tasks, Hideout stages, crafts, and watched items (`/raidboard/api/settings/pins`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, initialized }`
+  returns `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized }`
   (`Cache-Control: no-store`). The `initialized` flag records whether pins have been saved for the profile,
   including an explicitly empty selection.
 - **POST** accepts `{ "pinnedTaskIds"?: string[], "pinnedHideoutTargets"?: string[], "pinnedCraftIds"?: string[],
-  "profileId"?: string }` (accepting legacy `pinnedQuestIds` as an input alias; defaulting `profileId` to the resolved
-  selected profile when omitted; at least one of `pinnedTaskIds`, `pinnedHideoutTargets`, or `pinnedCraftIds` must be
-  supplied, and omitting any array preserves the existing list for that profile). `pinnedTaskIds` and `pinnedCraftIds`
-  are trimmed and deduplicated case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept
+  "pinnedItemTpls"?: string[], "profileId"?: string }` (accepting legacy `pinnedQuestIds` as an input alias; defaulting
+  `profileId` to the resolved selected profile when omitted; at least one pin array must be supplied, and omitting any
+  array preserves the existing list for that profile). `pinnedTaskIds`, `pinnedCraftIds`, and `pinnedItemTpls` are
+  trimmed and deduplicated case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept
   `"<areaType>:<level>"` strings (`areaType >= 0`, `level >= 1`), trimmed, normalized, deduplicated, and capped at 500
   per profile. Persists `data/pins.json` and returns
-  `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, initialized: true }`.
-  Invalid JSON (`invalid_json`), invalid `pinnedTaskIds` or missing all three arrays (`invalid_pinned_task_ids`),
-  invalid `pinnedHideoutTargets`
-  (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or an unresolved profile
+  `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized: true }`.
+  Invalid JSON (`invalid_json`), invalid `pinnedTaskIds` or missing all four arrays (`invalid_pinned_task_ids`),
+  invalid `pinnedHideoutTargets` (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds`
+  (`invalid_pinned_craft_ids`), invalid `pinnedItemTpls` (`invalid_pinned_item_tpls`), or an unresolved profile
   (`no_profile_selected`) return `400`.
 
 ### Client settings backup (`nyx-raid-companion-backup` v1)

@@ -167,6 +167,8 @@ Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` b
   (`areaType >= 0`, `level >= 1`). Keys are trimmed, deduplicated, and capped at `500` per profile.
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs.
   IDs are trimmed, deduplicated case-insensitively, and capped at `500` per profile.
+- `itemsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` watched item template IDs
+  (`pinnedItemTpls`), trimmed, deduplicated case-insensitively, and capped at `500` per profile.
 - `MaxProfiles = 64`: stores cap persisted profile entries at `64` profiles.
 
 A saved empty pin list or notes map still sets `initialized` in the corresponding settings response.
@@ -381,8 +383,8 @@ Inventory readiness uses objective state and progress before reporting remaining
 - A physical inventory unit is allocated at most once. Found-in-raid requirements reserve matching FiR stock first;
   standard requirements prefer non-FiR stock and then use unreserved FiR stock. Within each class, the allocator
   processes requirements with fewer eligible buckets, more qualifiers, and fewer accepted templates first, with
-  stable source/key tie-breakers. This greedy policy is deterministic and deliberately conservative for overlapping
-  any-of item sets.
+  stable source/key tie-breakers, and resolves overlapping `AnyOf` categories via a capacity-aware Edmonds-Karp
+  bottleneck bipartite flow solver (`BipartiteFlowSolver`, see [architecture.md](architecture.md)).
 
 Each item's detail pane reports its own total needed, matching stash quantity, needed-soon quantity, and already
 handed-in quantity. "Needed soon" includes each trader branch's nearest incomplete task plus two dependent steps,

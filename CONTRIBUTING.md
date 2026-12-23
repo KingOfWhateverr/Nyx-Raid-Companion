@@ -4,14 +4,16 @@
 
 This repo uses the following long-lived branches:
 
-- `4.1`: SPT 4.1.x maintenance and release branch
+- `development-5.0`: SPT 5.0 development and beta branch (`v2.x`)
+- `spt-4.1`: SPT 4.1.x maintenance and release branch (`v1.x`)
 - `main`: stable releases and tagged snapshots
 
 Validation:
 
-- GitHub Actions validates pull requests and pushes targeting `main` and `4.1`.
+- GitHub Actions validates pull requests and pushes targeting `main`, `development-5.0`, and `spt-4.1`.
 - Pushing a `v*` tag triggers the release workflow. It verifies that the tag matches the mod version and that the
-  commit belongs to `main` or `4.1`, then builds, validates, and uploads `dist/*.zip` and `dist/*.sha256`.
+  commit belongs to `main`, `development-5.0`, or `spt-4.1`, then builds, validates, and uploads `dist/*.zip` and
+  `dist/*.sha256`.
 
 ## Pull requests
 
@@ -31,10 +33,12 @@ pwsh -File .\scripts\tasks.ps1 -Task ci
 
 That runs:
 
-- Version consistency validation (`Directory.Build.props` vs `build.json`)
+- Version consistency validation (`Directory.Build.props`, `build.json`, `package.json`, `package-lock.json`,
+  `packages.lock.json`, and `THIRD-PARTY-NOTICES.txt`)
 - NuGet restore, using locked mode when `packages.lock.json` is present
 - C# formatting via `dotnet format --verify-no-changes`
 - PowerShell syntax checks via `Parser::ParseFile` across `scripts/*.ps1` (and `PSScriptAnalyzer` when installed)
+- Web SPA i18n consistency checks across all 17 locales via `scripts/check-i18n-consistency.ps1`
 - Markdown linting via `markdownlint-cli2`
 - Web SPA checks via Biome (`npm run lint`), `npm run typecheck`, Vitest (`npm test`), and `npm run build`
 - Release .NET build (`-NoDeploy -WarningsAsErrors`) and `dotnet test`

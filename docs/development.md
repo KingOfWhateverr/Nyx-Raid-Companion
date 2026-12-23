@@ -92,10 +92,10 @@ pwsh -File .\scripts\smoke-live-server.ps1
 pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -SkipRebuild
 ```
 
-`scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and immutable `ETag` / `304`
-asset caching, `/raidboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
-`/raidboard/api/index` (`apiVersion: "1.1.0"` and *Burning Rubber* `exitName`), and conditional version checks across
-all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/raidboard/api/settings/pins`
+`scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and `ETag` / `304` asset
+caching, `/raidboard/api/meta`, `/raidboard/api/story/index`, `/raidboard/api/index` (`apiVersion: "1.1.0"` and
+*Burning Rubber* `exitName`), all 13 playable map banners and prestige icons, conditional + full payload checks across
+all six versioned endpoints (`story/status`, `status`, `items`, `hideout`, `skills`, `achievements`), pins and notes
 round-trip with cleanup restore, and an optional `/raidboard/api/admin/rebuild` completion check.
 
 ## Plain JSON in tooling
@@ -133,14 +133,14 @@ into `dist/`. Release packaging validates the generated zip against required ass
 
 ## Branches and releases
 
-- `development-5.0` targets the SPT 5.0 prerelease SDK (`v2.x`). See [migration notes](spt-5-0-migration.md).
+- `development-5.0`: SPT 5.0 development and beta branch (`v2.x`). See [migration notes](spt-5-0-migration.md).
 - `spt-4.1`: SPT 4.1.x maintenance and release branch (`v1.x`)
 - `main`: stable releases and tagged snapshots
 
 Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` tag triggers
-`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main` or `spt-4.1` and the tag matches the
-mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a GitHub Release.
-Tags containing `-`, such as `v2.0.0-pre.1`, are marked as prereleases.
+`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main`, `development-5.0`, or `spt-4.1`
+and the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a
+GitHub Release. Tags containing `-`, such as `v2.0.0-beta.2`, are marked as prereleases.
 
 ## Raid Board operational notes
 
@@ -149,18 +149,17 @@ Tags containing `-`, such as `v2.0.0-pre.1`, are marked as prereleases.
   **Safe to Sell** verdicts protect active raid gear.
 - **Daily/Weekly operational triage:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
   rewards, and objective status across Dashboard and Tasks/Task Tree.
-- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v2 JSON export
-  (and v1 import), and pressing `?` in the SPA opens the keyboard-shortcuts reference.
+- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v1 JSON export/import,
+  and pressing `?` in the SPA opens the keyboard-shortcuts reference.
 
 ## Runtime data files
 
 At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:
 
-- `data/task-visibility.json` - 3-state event and Arena task visibility settings (schema v2 with v1 auto-migration from
-  legacy `data/quest-visibility.json`)
+- `data/task-visibility.json` - 3-state event and Arena task visibility settings (`schemaVersion: 1`)
 - `data/locale.json` - persisted display locale code
 - `data/profile-selection.json` - persisted selected PMC profile ID
-- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, and craft recipe IDs
+- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, craft recipe IDs, and watched item TPLs
 - `data/notes.json` - per-profile personal task notes
 - `data/event-tasks.json` - event task gate overrides and category overrides
 

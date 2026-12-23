@@ -1,13 +1,13 @@
 # SPT 5.0 Migration Notes (`development-5.0`)
 
-This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and the SPT 5.0 prerelease SDK
-(`SPTushonka.*` `5.0.0-pre.202612220019` on branch `development-5.0`) so merges between branches preserve compatibility.
+This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and SPT `5.0.0`
+(`SPTushonka.*` `5.0.0` on branch `development-5.0`) so merges between branches preserve compatibility.
 
 ## Package and namespace details
 
 - NuGet package IDs use `SPTushonka.Common`, `SPTushonka.DI`, `SPTushonka.Server.Core`, and `SPTushonka.Server.Web` on
   `nuget.org`.
-- Both `4.1.6` and `5.0.0-pre.202612220019` continue to ship `SPTarkov.*` assemblies and C# namespaces.
+- Both `4.1.6` and `5.0.0` continue to ship `SPTarkov.*` assemblies and C# namespaces.
 - **`packages.lock.json` per branch:** Each branch maintains its own `packages.lock.json` files because SPT 5.0
   packages resolve a different transitive dependency graph than SPT 4.1.6. After cherry-picking fixes from `spt-4.1`
   into `development-5.0`, re-evaluate the 5.0 lockfiles instead of keeping 4.1 lockfile entries:
@@ -46,14 +46,14 @@ This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and 
   `MainQuestNotes`, `QuestChains`, `QuestVariables`, `VariableGroups`, `Dialogue`, `Endings`, and `Tapes`, indexed
   separately under `/raidboard/api/story/index` and `/raidboard/api/story/status`.
 
-## Moving to stable SPT 5.0.0
+## Maintaining SPT 5.0.x version pins
 
-Once stable `5.0.0` packages are published:
+When bumping `<NyxModVersion>` or `<NyxSptVersion>` for a new `5.0.x` patch release:
 
-1. Update `<NyxModVersion>` and `<NyxSptVersion>5.0.0</NyxSptVersion>` in `Directory.Build.props`.
+1. Update `<NyxModVersion>` and `<NyxSptVersion>` in `Directory.Build.props`.
 2. Update `info.version` and `info.spt` in `build.json`, `src/NyxRaidCompanion.Web/package.json`, and
-   `src/NyxRaidCompanion.Web/package-lock.json`, plus the prerequisite version in `README.md`.
-3. Regenerate lockfiles and verify:
+   `src/NyxRaidCompanion.Web/package-lock.json`, plus the SPT version note in `README.md`.
+3. Regenerate NuGet lockfiles and verify (`scripts/validate-version-consistency.ps1` enforces all lockfile pins):
 
 ```powershell
 dotnet restore NyxRaidCompanion.sln --force-evaluate

@@ -52,9 +52,5 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## Change delivery
 
-Prefer either:
-
-- a focused patch zip with the modified files in place, or
-- small replacement snippets when only a file or two changed
-
-Avoid full-repo rewrites unless the task explicitly asks for them.
+Keep changes focused, well-scoped, and easy to review in standard commits or pull requests. Avoid full-repo rewrites
+unless the task explicitly asks for them.
