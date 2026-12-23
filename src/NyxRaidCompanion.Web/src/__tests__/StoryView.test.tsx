@@ -781,7 +781,7 @@ describe("StoryView & Storyline tabs", () => {
     expect(card.textContent).toContain("3 Warnings");
 
     const badge = container.querySelector('[data-testid="overview-story-ending-badge"]')!;
-    expect(badge.textContent).toContain("Hidden (Safe Mode)");
+    expect(badge.textContent).toContain("Hidden (Spoiler-Free)");
     expect(badge.textContent).not.toContain("Savior");
 
     act(() => findButtonByText(card, "Open Story").click());

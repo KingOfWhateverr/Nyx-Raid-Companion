@@ -387,12 +387,18 @@
 }
 .nrc-skill-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 12px;
 }
 .nrc-skill-card {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.nrc-skill-chip.is-task {
+  border-color: var(--nrc-status-available-border);
+}
+.nrc-skill-chip.is-hideout {
+  border-color: var(--nrc-gold-border);
 }
 .nrc-forecast-card {
   min-width: 0;

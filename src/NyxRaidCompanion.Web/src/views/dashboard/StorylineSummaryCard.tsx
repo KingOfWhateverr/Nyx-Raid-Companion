@@ -14,6 +14,7 @@ import { TaskStatus } from "../../types/api";
 import {
   getEndingStateCssClass,
   getEndingStateLabel,
+  isStoryEvidenceRevealed,
   resolveActiveStoryChapter,
 } from "../story/storyHelpers";
 import { clampPercent } from "./dashboardUtils";
@@ -136,11 +137,17 @@ export function StorylineSummaryCard({
   const majorTotal = storyIndex.evidenceCatalog?.majorItems?.length || 9;
   const majorLost = storyStatus.majorEvidenceLost ?? 0;
 
+  const evidenceRevealed =
+    spoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
   const isEndingSpoilerGuarded =
     spoilerMode === "progressive" && leadingEnding?.state !== "Achieved";
 
   const hazards = Array.isArray(storyStatus.activeHazards) ? storyStatus.activeHazards : [];
   const criticalHazardCount = hazards.filter((h) => h.severity === "Critical").length;
+  const hazardsLabel = t("story.activeHazardsPill", { count: hazards.length }).replace(
+    /^1\s+Warnings$/i,
+    "1 Warning"
+  );
 
   return (
     <section
@@ -168,7 +175,7 @@ export function StorylineSummaryCard({
               onClick={() => appStore.setStoryTab("watchlist")}
             >
               <IconAlert size={12} />
-              <span>{t("story.activeHazardsPill", { count: hazards.length })}</span>
+              <span>{hazardsLabel}</span>
             </button>
           )}
           <button
@@ -206,48 +213,50 @@ export function StorylineSummaryCard({
           </div>
         </div>
 
-        <div class="nrc-tag-row nrc-story-summary-pills">
-          <button
-            type="button"
-            class="nrc-story-stat-pill is-compact"
-            onClick={() => appStore.setStoryTab("evidence")}
-          >
-            <span class="nrc-mono">
-              {t("overview.storyMajorEvidence", {
-                delivered: formatNumber(majorDelivered, locale),
-                required: formatNumber(majorRequired, locale),
-                total: formatNumber(majorTotal, locale),
-              })}
-            </span>
-          </button>
-
-          {majorLost > 0 && (
-            <span class="nrc-tag is-danger nrc-mono">
-              {t("story.evidenceLostCount", { count: formatNumber(majorLost, locale) })}
-            </span>
-          )}
-
-          {leadingEnding && (
+        {evidenceRevealed && (
+          <div class="nrc-tag-row nrc-story-summary-pills">
             <button
               type="button"
-              class={`nrc-story-ending-pill ${isEndingSpoilerGuarded ? "" : getEndingStateCssClass(leadingEnding.state)}`}
-              onClick={() => appStore.setStoryTab("endings")}
-              data-testid="overview-story-ending-badge"
+              class="nrc-story-stat-pill is-compact"
+              onClick={() => appStore.setStoryTab("evidence")}
             >
-              <span class="nrc-story-ending-pill-name">
-                {leadingEnding.state === "Achieved"
-                  ? t("overview.storyEndingAchievedLabel")
-                  : t("overview.storyEndingLabel")}
-                :
-              </span>
-              <span class="nrc-story-ending-pill-state">
-                {isEndingSpoilerGuarded
-                  ? t("overview.storyEndingHidden")
-                  : `${leadingEnding.ending.title} · ${getEndingStateLabel(leadingEnding.state, t)}`}
+              <span class="nrc-mono">
+                {t("overview.storyMajorEvidence", {
+                  delivered: formatNumber(majorDelivered, locale),
+                  required: formatNumber(majorRequired, locale),
+                  total: formatNumber(majorTotal, locale),
+                })}
               </span>
             </button>
-          )}
-        </div>
+
+            {majorLost > 0 && (
+              <span class="nrc-tag is-danger nrc-mono">
+                {t("story.evidenceLostCount", { count: formatNumber(majorLost, locale) })}
+              </span>
+            )}
+
+            {leadingEnding && (
+              <button
+                type="button"
+                class={`nrc-story-ending-pill ${isEndingSpoilerGuarded ? "" : getEndingStateCssClass(leadingEnding.state)}`}
+                onClick={() => appStore.setStoryTab("endings")}
+                data-testid="overview-story-ending-badge"
+              >
+                <span class="nrc-story-ending-pill-name">
+                  {leadingEnding.state === "Achieved"
+                    ? t("overview.storyEndingAchievedLabel")
+                    : t("overview.storyEndingLabel")}
+                  :
+                </span>
+                <span class="nrc-story-ending-pill-state">
+                  {isEndingSpoilerGuarded
+                    ? t("overview.storyEndingHidden")
+                    : `${leadingEnding.ending.title} · ${getEndingStateLabel(leadingEnding.state, t)}`}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

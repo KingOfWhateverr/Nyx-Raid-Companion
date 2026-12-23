@@ -1205,7 +1205,7 @@ const en = {
   "overview.storyMajorEvidence": "Kerman Evidence: {delivered} / {required} (of {total})",
   "overview.storyEndingLabel": "Leading Ending",
   "overview.storyEndingAchievedLabel": "Achieved Ending",
-  "overview.storyEndingHidden": "Hidden (Safe Mode)",
+  "overview.storyEndingHidden": "Hidden (Spoiler-Free)",
   "overview.openStory": "Open Story",
   "detail.chainBadge": "Chain: {chain}",
   "detail.chainBadgeTitle": "Official BSG task chain: {chain}",

@@ -1568,7 +1568,7 @@
 }
 
 .nrc-story-summary-card {
-  border-left: 3px solid var(--nrc-gold);
+  border-color: var(--nrc-gold-border);
 }
 
 .nrc-story-summary-metrics {

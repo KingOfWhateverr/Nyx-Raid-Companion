@@ -427,6 +427,21 @@ export function OverviewTab({
               style={{ width: `${summary.overallPct}%` }}
             />
           </div>
+          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+            <span>
+              {formatNumber(Math.max(0, summary.total - summary.complete), locale)}{" "}
+              {t("dashboard.remaining").toLowerCase()}
+            </span>
+          </div>
+          <div class="nrc-kpi-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.navigate({ view: "tasks", mode: "trader" })}
+            >
+              {t("dashboard.browseTasksBtn")}
+            </button>
+          </div>
         </div>
 
         <div class="nrc-kpi-card">
@@ -644,48 +659,10 @@ export function OverviewTab({
                     </span>
                   </div>
                 ))}
-                {nextTier.rewards && nextTier.rewards.length > 0 && (
-                  <div class="nrc-prestige-rewards">
-                    <span class="nrc-text-muted nrc-text-xs">
-                      {t("overview.prestigeRewardsHeading")}
-                    </span>
-                    <div class="nrc-tag-row">
-                      {nextTier.rewards.map((reward, idx) => (
-                        <span
-                          key={`${nextTier.id}-reward-${idx}`}
-                          class="nrc-tag nrc-tag-kappa is-compact"
-                        >
-                          {reward.amount && reward.amount > 1
-                            ? `${formatNumber(reward.amount, locale)}× `
-                            : ""}
-                          {reward.label}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </>
             )}
             {prestigeAllTiers.length > 0 && (
               <div class="nrc-prestige-ladder">
-                <div class="nrc-tag-row nrc-mono">
-                  {prestigeAllTiers.map((tier) => {
-                    const isEarned = tier.level <= prestigeLevel;
-                    const isNext = tier.level === prestigeLevel + 1;
-                    return (
-                      <span
-                        key={tier.id}
-                        class={`nrc-tag is-compact ${
-                          isEarned ? "nrc-tag-synergy" : isNext ? "nrc-tag-kappa" : ""
-                        }`}
-                      >
-                        {tier.iconUrl && <img src={tier.iconUrl} width={14} height={14} alt="" />}
-                        {isEarned ? "✓ " : ""}
-                        {tier.title || t("overview.prestigeLevel", { level: tier.level })}
-                      </span>
-                    );
-                  })}
-                </div>
                 <details class="nrc-prestige-ladder-details">
                   <summary class="nrc-prestige-ladder-summary nrc-text-xs nrc-text-secondary">
                     {t("overview.prestigeAllTiersToggle", { count: prestigeAllTiers.length })}
@@ -693,10 +670,20 @@ export function OverviewTab({
                   <div class="nrc-prestige-tier-list">
                     {prestigeAllTiers.map((tier) => {
                       const isEarned = tier.level <= prestigeLevel;
+                      const tierRewards =
+                        nextTier && tier.level === nextTier.level && nextTier.rewards?.length
+                          ? nextTier.rewards
+                          : tier.rewards;
                       return (
                         <div key={`detail-${tier.id}`} class="nrc-prestige-tier-row">
                           <div class="nrc-forecast-head nrc-text-sm">
-                            <span class={isEarned ? "nrc-ok-text" : ""}>
+                            <span
+                              class={isEarned ? "nrc-ok-text" : ""}
+                              style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
+                            >
+                              {tier.iconUrl && (
+                                <img src={tier.iconUrl} width={14} height={14} alt="" />
+                              )}
                               {isEarned ? "✓ " : "○ "}
                               <strong>
                                 {tier.title || t("overview.prestigeLevel", { level: tier.level })}
@@ -708,9 +695,9 @@ export function OverviewTab({
                               })}
                             </span>
                           </div>
-                          {tier.rewards && tier.rewards.length > 0 && (
+                          {tierRewards && tierRewards.length > 0 && (
                             <div class="nrc-tag-row">
-                              {tier.rewards.map((reward, rIdx) => (
+                              {tierRewards.map((reward, rIdx) => (
                                 <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
                                   {reward.amount && reward.amount > 1
                                     ? `${formatNumber(reward.amount, locale)}× `
@@ -757,23 +744,12 @@ export function OverviewTab({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  {card.tasks.length > 0 && (
-                    <span class="nrc-text-xs nrc-text-muted">
-                      {card.tasks.length === 1
-                        ? translateWithFallback(
-                            t,
-                            "dashboard.questRequirementOne",
-                            "1 task requirement"
-                          )
-                        : t("dashboard.questRequirementsCount", { count: card.tasks.length })}
-                    </span>
-                  )}
                   <div class="nrc-tag-row">
                     {card.tasks.map((req) => (
                       <button
                         type="button"
                         key={req.taskId + req.objectiveId}
-                        class="nrc-link-chip"
+                        class="nrc-link-chip nrc-skill-chip is-task"
                         title={req.traderName}
                         onClick={() => appStore.openTaskDrawer(req.taskId)}
                       >
@@ -785,7 +761,7 @@ export function OverviewTab({
                         <button
                           type="button"
                           key={areaType + label}
-                          class="nrc-link-chip"
+                          class="nrc-link-chip nrc-skill-chip is-hideout"
                           onClick={() => appStore.openHideoutStation(areaType)}
                         >
                           {label} · {t("common.levelShort", { level })}
