@@ -279,9 +279,8 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
 
     const { container } = mountComponent(<DetailHarness />);
 
-    expect(
-      container.querySelector<HTMLImageElement>(".nrc-task-briefing-photo")?.getAttribute("src")
-    ).toBe("/raidboard/assets/tasks/q-check");
+    // Briefing photo is collapsed inside Show Trader Briefing so Objectives stay above the fold
+    expect(container.querySelector(".nrc-task-briefing-photo")).toBeNull();
     expect(container.textContent).toContain("Required Keys (1)");
     expect(container.textContent).toContain("Therapist");
 
@@ -296,6 +295,9 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
       buttons[0].click();
       buttons[1].click();
     });
+    expect(
+      container.querySelector<HTMLImageElement>(".nrc-task-briefing-photo")?.getAttribute("src")
+    ).toBe("/raidboard/assets/tasks/q-check");
     expect(container.querySelector(".nrc-task-briefing-text")?.textContent).toContain(
       "Eliminate threats near the fuel tankers"
     );

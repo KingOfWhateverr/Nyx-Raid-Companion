@@ -805,6 +805,8 @@ select {
 .nrc-detail-pane {
   border-right: none;
   background: var(--nrc-bg-base);
+  container-type: inline-size;
+  container-name: task-detail;
 }
 .nrc-panel-head {
   padding: 10px 12px;
@@ -828,6 +830,9 @@ select {
 }
 .nrc-detail-pane-scroll {
   padding: 18px;
+}
+.nrc-detail-pane-scroll > .nrc-detail-content {
+  max-width: 920px;
 }
 
 .nrc-trader-rail-item {
@@ -891,6 +896,18 @@ select {
   border-bottom: 1px solid var(--nrc-border-subtle);
   display: grid;
   gap: 8px;
+}
+.nrc-filter-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.nrc-filter-search-row > .nrc-input {
+  min-width: 0;
+}
+.nrc-filter-search-row > .nrc-select {
+  max-width: 132px;
 }
 .nrc-filter-toggles {
   display: flex;

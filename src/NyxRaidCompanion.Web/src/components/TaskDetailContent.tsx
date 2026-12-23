@@ -1140,362 +1140,21 @@ export function TaskDetailContent({
             </a>
           )}
         </div>
-
-        {!imgFailed && (
-          <div class="nrc-task-banner-wrap nrc-task-briefing-photo-wrap">
-            <img
-              src={`/raidboard/assets/tasks/${encodeURIComponent(task.taskId)}`}
-              alt={title}
-              class="nrc-task-banner nrc-task-briefing-photo"
-              loading="lazy"
-              onError={() => setImgFailed(true)}
-            />
-          </div>
-        )}
       </div>
 
-      {(briefing || !showNote) && (
-        <div class="nrc-detail-toggle-row nrc-note-toggle-row nrc-tag-row">
-          {briefing && (
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              aria-expanded={briefingExpanded}
-              onClick={() => setBriefingExpanded((v) => !v)}
-            >
-              {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
-            </button>
-          )}
-          {!showNote && (
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              onClick={() => setIsNoteExpanded(true)}
-            >
-              {t("notes.addPrompt")}
-            </button>
-          )}
-        </div>
-      )}
-
-      {briefing && briefingExpanded && (
-        <section class="nrc-detail-section nrc-task-briefing-section">
-          <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">{briefing}</p>
-        </section>
-      )}
-
-      {showNote && (
-        <section class="nrc-detail-section nrc-note-panel">
-          <div class="nrc-detail-key-main">
-            <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
-            {noteStatus && (
-              <span
-                class={`nrc-text-xs ${noteStatus.kind === "saved" ? "nrc-ok-text" : "nrc-warn-text"}`}
-                role={noteStatus.kind === "error" ? "alert" : "status"}
-              >
-                {noteStatus.message}
-              </span>
-            )}
+      {/* Objectives immediately below compact hero */}
+      <section class="nrc-detail-section">
+        <h3 class="nrc-section-heading">
+          {t("detail.objectivesHeading", { count: trackable.length })}
+        </h3>
+        {trackable.length === 0 ? (
+          <p class="nrc-text-muted nrc-text-sm">{t("detail.noObjectives")}</p>
+        ) : (
+          <div class="nrc-obj-list">
+            {trackable.map((obj, idx) => renderObjectiveItem(obj, idx))}
           </div>
-          <textarea
-            class="nrc-note-textarea"
-            maxLength={1000}
-            rows={3}
-            placeholder={t("notes.placeholder")}
-            value={noteDraft}
-            onInput={(e) => {
-              setNoteDraft(e.currentTarget.value);
-              setNoteStatus(null);
-            }}
-          />
-          <div class="nrc-note-footer">
-            <span class="nrc-mono nrc-text-xs nrc-text-muted">
-              {t("notes.charCount", {
-                count: formatNumber(noteDraft.length, locale),
-                max: formatNumber(1000, locale),
-              })}
-            </span>
-            <div class="nrc-tag-row">
-              {(savedNote || noteDraft.trim()) && (
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => {
-                    const saveContext = `${state.selectedProfileId}::${task.taskId}`;
-                    savingNoteRef.current = true;
-                    setNoteStatus(null);
-                    void (async () => {
-                      const res = await appStore.setTaskNote(task.taskId, "");
-                      if (latestContextKeyRef.current !== saveContext) {
-                        return;
-                      }
-                      savingNoteRef.current = false;
-                      if (res.ok) {
-                        setNoteDraft("");
-                        setIsNoteExpanded(false);
-                        setNoteStatus(null);
-                      } else {
-                        setNoteStatus({
-                          kind: "error",
-                          message:
-                            res.error === "note_limit_reached"
-                              ? translate(locale, "notes.limitReached")
-                              : translate(locale, "notes.saveFailed"),
-                        });
-                      }
-                    })();
-                  }}
-                >
-                  {t("notes.clear")}
-                </button>
-              )}
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-primary nrc-btn-xs"
-                disabled={noteStatus?.kind !== "error" && noteDraft.trim() === savedNote.trim()}
-                onClick={() => {
-                  const trimmed = noteDraft.trim();
-                  const saveContext = `${state.selectedProfileId}::${task.taskId}`;
-                  savingNoteRef.current = true;
-                  setNoteDraft(trimmed);
-                  setNoteStatus(null);
-                  void (async () => {
-                    const res = await appStore.setTaskNote(task.taskId, trimmed);
-                    if (latestContextKeyRef.current !== saveContext) {
-                      return;
-                    }
-                    savingNoteRef.current = false;
-                    if (res.ok) {
-                      if (!trimmed) {
-                        setIsNoteExpanded(false);
-                        setNoteStatus(null);
-                      } else {
-                        setNoteStatus({
-                          kind: "saved",
-                          message: translate(locale, "notes.saved"),
-                        });
-                      }
-                    } else {
-                      setIsNoteExpanded(true);
-                      setNoteStatus({
-                        kind: "error",
-                        message:
-                          res.error === "note_limit_reached"
-                            ? translate(locale, "notes.limitReached")
-                            : translate(locale, "notes.saveFailed"),
-                      });
-                    }
-                  })();
-                }}
-              >
-                {t("notes.save")}
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Shortest-Path Cost strip when Locked */}
-      {pathCost && (
-        <section class="nrc-detail-section nrc-path-cost-strip">
-          <h3 class="nrc-section-heading">{t("pathCost.heading")}</h3>
-          <div class="nrc-chip-wrap nrc-mono">
-            <span class="nrc-tag">
-              {tr(t, "pathCost.summaryNoDelay", "{count} remaining · Lv {level}", {
-                count: pathCost.remainingTaskCount,
-                level: pathCost.maxMinLevel || playerLevel,
-              })}
-            </span>
-            {pathCost.levelDelta > 0 && (
-              <span class="nrc-tag nrc-tag-timegate">
-                {t("pathCost.levelDelta", { delta: pathCost.levelDelta })}
-              </span>
-            )}
-            {pathCost.criticalPathTimeGateSeconds > 0 && (
-              <span class="nrc-tag nrc-tag-timegate">
-                ~{formatDurationSeconds(pathCost.criticalPathTimeGateSeconds)}
-              </span>
-            )}
-            {pathCost.unmetTraderRequirements.map((req) => (
-              <span key={`${req.traderId}-${req.kind}`} class="nrc-tag nrc-tag-derank">
-                {req.kind === "loyalty"
-                  ? t("pathCost.unmetTraderLl", {
-                      trader: req.traderName,
-                      current: req.currentValue,
-                      required: req.requiredValue,
-                    })
-                  : t("pathCost.unmetTraderRep", {
-                      trader: req.traderName,
-                      current: req.currentValue.toFixed(2),
-                      required: req.requiredValue.toFixed(2),
-                    })}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Storyline Impact Warning Banner */}
-      <StoryImpactBanner impacts={task.storyImpacts} />
-
-      {/* LL Drop Risk Warning Panel */}
-      {derankRisks.length > 0 && (
-        <section class="nrc-detail-section nrc-derank-panel">
-          <h3 class="nrc-section-heading nrc-derank-title">
-            <IconAlert size={13} /> {t("derank.panelTitle")}
-          </h3>
-          <div class="nrc-derank-list">
-            {derankRisks.map((risk) => (
-              <div key={`${risk.source}-${risk.traderId}`} class="nrc-derank-item">
-                <div class="nrc-derank-item-head">
-                  <span class="nrc-fail-badge">
-                    {risk.source === "reward" ? t("derank.sourceReward") : t("derank.sourceFail")}
-                  </span>
-                  <span class="nrc-mono">
-                    {t("derank.shiftDetail", {
-                      trader: risk.traderName,
-                      fromRep: risk.currentStanding.toFixed(2),
-                      toRep: risk.projectedStanding.toFixed(2),
-                      delta: risk.standingDelta.toFixed(2),
-                      fromLl: risk.currentLoyaltyLevel,
-                      toLl: risk.projectedLoyaltyLevel,
-                      minRep: risk.requiredMinStanding.toFixed(2),
-                    })}
-                  </span>
-                </div>
-                {risk.recoveryTaskIds.length > 0 && (
-                  <div class="nrc-derank-recovery">
-                    <span class="nrc-text-muted nrc-text-xs">{t("derank.recoveryLabel")}</span>
-                    {risk.recoveryTaskIds.map((rid) => {
-                      const rq = taskIndex.taskById.get(rid);
-                      return (
-                        <button
-                          key={rid}
-                          type="button"
-                          class="nrc-link-chip"
-                          onClick={() => onSelectTask(rid)}
-                        >
-                          {rq ? getTaskDisplayTitle(rq) : rid}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Choice Fork Comparison */}
-      {choiceFork && choiceFork.options.length > 1 && (
-        <section class="nrc-detail-section">
-          <h3 class="nrc-section-heading">{t("fork.heading")}</h3>
-          <div class="nrc-fork-grid">
-            {choiceFork.options.map((opt) => {
-              const isCurrent = opt.taskId === task.taskId;
-              return (
-                <button
-                  key={opt.taskId}
-                  type="button"
-                  class={`nrc-fork-card ${isCurrent ? "is-current" : ""}`}
-                  style={{ borderTopColor: opt.traderColor }}
-                  onClick={() => onSelectTask(opt.taskId)}
-                >
-                  <div class="nrc-fork-card-head">
-                    <strong class="nrc-fork-title">{opt.title}</strong>
-                    {isCurrent && <span class="nrc-tag nrc-tag-kappa">{t("fork.current")}</span>}
-                  </div>
-                  <div class="nrc-fork-card-meta">
-                    <span style={{ color: opt.traderColor }}>{opt.traderName}</span>
-                    <TaskStatusBadge status={opt.status} compact />
-                    <DerankRiskBadge risks={opt.derankRisks} compact />
-                  </div>
-                  {opt.standingDeltas.length > 0 && (
-                    <div class="nrc-fork-deltas nrc-mono">
-                      {opt.standingDeltas.map((sd) => (
-                        <span
-                          key={sd.traderId}
-                          class={sd.delta < 0 ? "nrc-warn-text" : "nrc-ok-text"}
-                        >
-                          {sd.traderName}{" "}
-                          {sd.delta > 0 ? `+${sd.delta.toFixed(2)}` : sd.delta.toFixed(2)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div class="nrc-fork-foot nrc-mono nrc-text-muted">
-                    <span>{t("fork.rewardsCount", { count: opt.rewards.length })}</span>
-                    <span>
-                      {opt.unlocksTaskIds.length > 0
-                        ? t("fork.downstreamUnlocks", { count: opt.unlocksTaskIds.length })
-                        : t("fork.noDownstream")}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {nonTaskStartReqs.length > 0 && (
-        <section class="nrc-detail-section">
-          <h3 class="nrc-section-heading">{t("detail.startRequirements")}</h3>
-          <div class="nrc-inline-meta-list">
-            {nonTaskStartReqs.map((req, idx) => {
-              const trimmedLabel = req.label?.trim() ?? "";
-              const reqDelay =
-                req.kind === "UnlockRequirement"
-                  ? formatDurationSeconds(
-                      req.availableAfterSecondsMin ?? req.availableAfterSecondsMax
-                    )
-                  : null;
-              const label =
-                req.kind === "Level"
-                  ? t("detail.playerLevelReq", {
-                      op: req.compareMethod ?? ">=",
-                      value: req.value ?? "",
-                    })
-                  : req.kind === "TraderLoyalty"
-                    ? t("detail.traderLlReq", {
-                        trader:
-                          taskIndex.traderById.get(req.traderId ?? "")?.name ?? req.traderId ?? "",
-                        op: req.compareMethod ?? ">=",
-                        value: req.value ?? "",
-                      })
-                    : req.kind === "TraderStanding"
-                      ? t("detail.traderRepReq", {
-                          trader:
-                            taskIndex.traderById.get(req.traderId ?? "")?.name ??
-                            req.traderId ??
-                            "",
-                          op: req.compareMethod ?? ">=",
-                          value: req.value ?? "",
-                        })
-                      : trimmedLabel
-                        ? reqDelay
-                          ? `${trimmedLabel} · ${t("detail.delay", { duration: reqDelay })}`
-                          : trimmedLabel
-                        : req.kind === "UnlockRequirement"
-                          ? reqDelay
-                            ? t("tree.availableAfter", { duration: reqDelay })
-                            : t("status.locked")
-                          : `${req.kind} ${req.value ?? ""}`.trim();
-              return (
-                <span key={idx} class="nrc-inline-meta-item">
-                  {idx > 0 && (
-                    <span class="nrc-meta-sep" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <span>{label}</span>
-                </span>
-              );
-            })}
-          </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {task.requiredKeys && task.requiredKeys.length > 0 && (
         <section class="nrc-detail-section">
@@ -1633,18 +1292,107 @@ export function TaskDetailContent({
         </section>
       )}
 
-      <section class="nrc-detail-section">
-        <h3 class="nrc-section-heading">
-          {t("detail.objectivesHeading", { count: trackable.length })}
-        </h3>
-        {trackable.length === 0 ? (
-          <p class="nrc-text-muted nrc-text-sm">{t("detail.noObjectives")}</p>
-        ) : (
-          <div class="nrc-obj-list">
-            {trackable.map((obj, idx) => renderObjectiveItem(obj, idx))}
+      {/* Critical Warnings: Story Impact, LL Drop Risk, Choice Fork, Fail Rules */}
+      <StoryImpactBanner impacts={task.storyImpacts} />
+
+      {derankRisks.length > 0 && (
+        <section class="nrc-detail-section nrc-derank-panel">
+          <h3 class="nrc-section-heading nrc-derank-title">
+            <IconAlert size={13} /> {t("derank.panelTitle")}
+          </h3>
+          <div class="nrc-derank-list">
+            {derankRisks.map((risk) => (
+              <div key={`${risk.source}-${risk.traderId}`} class="nrc-derank-item">
+                <div class="nrc-derank-item-head">
+                  <span class="nrc-fail-badge">
+                    {risk.source === "reward" ? t("derank.sourceReward") : t("derank.sourceFail")}
+                  </span>
+                  <span class="nrc-mono">
+                    {t("derank.shiftDetail", {
+                      trader: risk.traderName,
+                      fromRep: risk.currentStanding.toFixed(2),
+                      toRep: risk.projectedStanding.toFixed(2),
+                      delta: risk.standingDelta.toFixed(2),
+                      fromLl: risk.currentLoyaltyLevel,
+                      toLl: risk.projectedLoyaltyLevel,
+                      minRep: risk.requiredMinStanding.toFixed(2),
+                    })}
+                  </span>
+                </div>
+                {risk.recoveryTaskIds.length > 0 && (
+                  <div class="nrc-derank-recovery">
+                    <span class="nrc-text-muted nrc-text-xs">{t("derank.recoveryLabel")}</span>
+                    {risk.recoveryTaskIds.map((rid) => {
+                      const rq = taskIndex.taskById.get(rid);
+                      return (
+                        <button
+                          key={rid}
+                          type="button"
+                          class="nrc-link-chip"
+                          onClick={() => onSelectTask(rid)}
+                        >
+                          {rq ? getTaskDisplayTitle(rq) : rid}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      {choiceFork && choiceFork.options.length > 1 && (
+        <section class="nrc-detail-section">
+          <h3 class="nrc-section-heading">{t("fork.heading")}</h3>
+          <div class="nrc-fork-grid">
+            {choiceFork.options.map((opt) => {
+              const isCurrent = opt.taskId === task.taskId;
+              return (
+                <button
+                  key={opt.taskId}
+                  type="button"
+                  class={`nrc-fork-card ${isCurrent ? "is-current" : ""}`}
+                  style={{ borderTopColor: opt.traderColor }}
+                  onClick={() => onSelectTask(opt.taskId)}
+                >
+                  <div class="nrc-fork-card-head">
+                    <strong class="nrc-fork-title">{opt.title}</strong>
+                    {isCurrent && <span class="nrc-tag nrc-tag-kappa">{t("fork.current")}</span>}
+                  </div>
+                  <div class="nrc-fork-card-meta">
+                    <span style={{ color: opt.traderColor }}>{opt.traderName}</span>
+                    <TaskStatusBadge status={opt.status} compact />
+                    <DerankRiskBadge risks={opt.derankRisks} compact />
+                  </div>
+                  {opt.standingDeltas.length > 0 && (
+                    <div class="nrc-fork-deltas nrc-mono">
+                      {opt.standingDeltas.map((sd) => (
+                        <span
+                          key={sd.traderId}
+                          class={sd.delta < 0 ? "nrc-warn-text" : "nrc-ok-text"}
+                        >
+                          {sd.traderName}{" "}
+                          {sd.delta > 0 ? `+${sd.delta.toFixed(2)}` : sd.delta.toFixed(2)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div class="nrc-fork-foot nrc-mono nrc-text-muted">
+                    <span>{t("fork.rewardsCount", { count: opt.rewards.length })}</span>
+                    <span>
+                      {opt.unlocksTaskIds.length > 0
+                        ? t("fork.downstreamUnlocks", { count: opt.unlocksTaskIds.length })
+                        : t("fork.noDownstream")}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {(task.failRules.length > 0 || task.failConditions.length > 0) && (
         <section class="nrc-detail-section">
@@ -1678,6 +1426,104 @@ export function TaskDetailContent({
                 </li>
               ))}
           </ul>
+        </section>
+      )}
+
+      {/* Unlock Path & Requirements */}
+      {pathCost && (
+        <section class="nrc-detail-section nrc-path-cost-strip">
+          <h3 class="nrc-section-heading">{t("pathCost.heading")}</h3>
+          <div class="nrc-chip-wrap nrc-mono">
+            <span class="nrc-tag">
+              {tr(t, "pathCost.summaryNoDelay", "{count} remaining · Lv {level}", {
+                count: pathCost.remainingTaskCount,
+                level: pathCost.maxMinLevel || playerLevel,
+              })}
+            </span>
+            {pathCost.levelDelta > 0 && (
+              <span class="nrc-tag nrc-tag-timegate">
+                {t("pathCost.levelDelta", { delta: pathCost.levelDelta })}
+              </span>
+            )}
+            {pathCost.criticalPathTimeGateSeconds > 0 && (
+              <span class="nrc-tag nrc-tag-timegate">
+                ~{formatDurationSeconds(pathCost.criticalPathTimeGateSeconds)}
+              </span>
+            )}
+            {pathCost.unmetTraderRequirements.map((req) => (
+              <span key={`${req.traderId}-${req.kind}`} class="nrc-tag nrc-tag-derank">
+                {req.kind === "loyalty"
+                  ? t("pathCost.unmetTraderLl", {
+                      trader: req.traderName,
+                      current: req.currentValue,
+                      required: req.requiredValue,
+                    })
+                  : t("pathCost.unmetTraderRep", {
+                      trader: req.traderName,
+                      current: req.currentValue.toFixed(2),
+                      required: req.requiredValue.toFixed(2),
+                    })}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {nonTaskStartReqs.length > 0 && (
+        <section class="nrc-detail-section">
+          <h3 class="nrc-section-heading">{t("detail.startRequirements")}</h3>
+          <div class="nrc-inline-meta-list">
+            {nonTaskStartReqs.map((req, idx) => {
+              const trimmedLabel = req.label?.trim() ?? "";
+              const reqDelay =
+                req.kind === "UnlockRequirement"
+                  ? formatDurationSeconds(
+                      req.availableAfterSecondsMin ?? req.availableAfterSecondsMax
+                    )
+                  : null;
+              const label =
+                req.kind === "Level"
+                  ? t("detail.playerLevelReq", {
+                      op: req.compareMethod ?? ">=",
+                      value: req.value ?? "",
+                    })
+                  : req.kind === "TraderLoyalty"
+                    ? t("detail.traderLlReq", {
+                        trader:
+                          taskIndex.traderById.get(req.traderId ?? "")?.name ?? req.traderId ?? "",
+                        op: req.compareMethod ?? ">=",
+                        value: req.value ?? "",
+                      })
+                    : req.kind === "TraderStanding"
+                      ? t("detail.traderRepReq", {
+                          trader:
+                            taskIndex.traderById.get(req.traderId ?? "")?.name ??
+                            req.traderId ??
+                            "",
+                          op: req.compareMethod ?? ">=",
+                          value: req.value ?? "",
+                        })
+                      : trimmedLabel
+                        ? reqDelay
+                          ? `${trimmedLabel} · ${t("detail.delay", { duration: reqDelay })}`
+                          : trimmedLabel
+                        : req.kind === "UnlockRequirement"
+                          ? reqDelay
+                            ? t("tree.availableAfter", { duration: reqDelay })
+                            : t("status.locked")
+                          : `${req.kind} ${req.value ?? ""}`.trim();
+              return (
+                <span key={idx} class="nrc-inline-meta-item">
+                  {idx > 0 && (
+                    <span class="nrc-meta-sep" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <span>{label}</span>
+                </span>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -1801,6 +1647,161 @@ export function TaskDetailContent({
           onSelectTask={onSelectTask}
         />
       </section>
+
+      {/* Personal Note & Collapsible Trader Briefing (photo + dialogue) */}
+      {(briefing || !imgFailed || !showNote) && (
+        <div class="nrc-detail-toggle-row nrc-note-toggle-row nrc-tag-row">
+          {(briefing || !imgFailed) && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              aria-expanded={briefingExpanded}
+              onClick={() => setBriefingExpanded((v) => !v)}
+            >
+              {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
+            </button>
+          )}
+          {!showNote && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => setIsNoteExpanded(true)}
+            >
+              {t("notes.addPrompt")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {(briefing || !imgFailed) && briefingExpanded && (
+        <section class="nrc-detail-section nrc-task-briefing-section">
+          {!imgFailed && (
+            <div class="nrc-task-banner-wrap nrc-task-briefing-photo-wrap">
+              <img
+                src={`/raidboard/assets/tasks/${encodeURIComponent(task.taskId)}`}
+                alt={title}
+                class="nrc-task-banner nrc-task-briefing-photo"
+                loading="lazy"
+                onError={() => setImgFailed(true)}
+              />
+            </div>
+          )}
+          {briefing && (
+            <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">{briefing}</p>
+          )}
+        </section>
+      )}
+
+      {showNote && (
+        <section class="nrc-detail-section nrc-note-panel">
+          <div class="nrc-detail-key-main">
+            <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
+            {noteStatus && (
+              <span
+                class={`nrc-text-xs ${noteStatus.kind === "saved" ? "nrc-ok-text" : "nrc-warn-text"}`}
+                role={noteStatus.kind === "error" ? "alert" : "status"}
+              >
+                {noteStatus.message}
+              </span>
+            )}
+          </div>
+          <textarea
+            class="nrc-note-textarea"
+            maxLength={1000}
+            rows={3}
+            placeholder={t("notes.placeholder")}
+            value={noteDraft}
+            onInput={(e) => {
+              setNoteDraft(e.currentTarget.value);
+              setNoteStatus(null);
+            }}
+          />
+          <div class="nrc-note-footer">
+            <span class="nrc-mono nrc-text-xs nrc-text-muted">
+              {t("notes.charCount", {
+                count: formatNumber(noteDraft.length, locale),
+                max: formatNumber(1000, locale),
+              })}
+            </span>
+            <div class="nrc-tag-row">
+              {(savedNote || noteDraft.trim()) && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => {
+                    const saveContext = `${state.selectedProfileId}::${task.taskId}`;
+                    savingNoteRef.current = true;
+                    setNoteStatus(null);
+                    void (async () => {
+                      const res = await appStore.setTaskNote(task.taskId, "");
+                      if (latestContextKeyRef.current !== saveContext) {
+                        return;
+                      }
+                      savingNoteRef.current = false;
+                      if (res.ok) {
+                        setNoteDraft("");
+                        setIsNoteExpanded(false);
+                        setNoteStatus(null);
+                      } else {
+                        setNoteStatus({
+                          kind: "error",
+                          message:
+                            res.error === "note_limit_reached"
+                              ? translate(locale, "notes.limitReached")
+                              : translate(locale, "notes.saveFailed"),
+                        });
+                      }
+                    })();
+                  }}
+                >
+                  {t("notes.clear")}
+                </button>
+              )}
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-primary nrc-btn-xs"
+                disabled={noteStatus?.kind !== "error" && noteDraft.trim() === savedNote.trim()}
+                onClick={() => {
+                  const trimmed = noteDraft.trim();
+                  const saveContext = `${state.selectedProfileId}::${task.taskId}`;
+                  savingNoteRef.current = true;
+                  setNoteDraft(trimmed);
+                  setNoteStatus(null);
+                  void (async () => {
+                    const res = await appStore.setTaskNote(task.taskId, trimmed);
+                    if (latestContextKeyRef.current !== saveContext) {
+                      return;
+                    }
+                    savingNoteRef.current = false;
+                    if (res.ok) {
+                      if (!trimmed) {
+                        setIsNoteExpanded(false);
+                        setNoteStatus(null);
+                      } else {
+                        setNoteStatus({
+                          kind: "saved",
+                          message: translate(locale, "notes.saved"),
+                        });
+                      }
+                    } else {
+                      setIsNoteExpanded(true);
+                      setNoteStatus({
+                        kind: "error",
+                        message:
+                          res.error === "note_limit_reached"
+                            ? translate(locale, "notes.limitReached")
+                            : translate(locale, "notes.saveFailed"),
+                      });
+                    }
+                  })();
+                }}
+              >
+                {t("notes.save")}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

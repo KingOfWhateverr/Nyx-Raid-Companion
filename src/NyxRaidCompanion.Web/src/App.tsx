@@ -8,6 +8,8 @@ import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { BootScreen } from "./components/StatusViews";
 import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
+import { useMinWidth } from "./components/useMinWidth";
+import { DOCKED_TREE_INSPECTOR_MIN_WIDTH } from "./domain/breakpoints";
 import { translateWithFallback as tr } from "./i18n";
 import { useTranslation } from "./i18n/useTranslation";
 import type { AppView } from "./state/router";
@@ -34,10 +36,16 @@ export function App(): JSX.Element {
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const isDesktopTreeWidth = useMinWidth(DOCKED_TREE_INSPECTOR_MIN_WIDTH);
   const activeDrawerTaskId = state.route.task;
   const hasOpenDrawer = Boolean(
     activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
   );
+  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
+  const isTreeInspectorDocked = Boolean(
+    !isInRaidHudActive && state.route.view === "tree" && isDesktopTreeWidth && hasOpenDrawer
+  );
+  const hasModalDrawer = hasOpenDrawer && !isTreeInspectorDocked;
 
   useEffect(() => {
     appStore.start();
@@ -109,7 +117,7 @@ export function App(): JSX.Element {
         return;
       }
 
-      if (recapOpen || hasOpenDrawer) {
+      if (recapOpen || hasModalDrawer) {
         return;
       }
 
@@ -121,7 +129,7 @@ export function App(): JSX.Element {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, shortcutsOpen, recapOpen, hasOpenDrawer]);
+  }, [searchOpen, shortcutsOpen, recapOpen, hasModalDrawer]);
 
   if (state.bootPhase !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
@@ -132,8 +140,6 @@ export function App(): JSX.Element {
     state.profiles.length === 0 ||
     !state.activeProfile?.profileId ||
     !state.activeProfile.side?.trim();
-
-  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
 
   return (
     <div class="nrc-app-shell">
@@ -247,7 +253,9 @@ export function App(): JSX.Element {
                 selectedTraderId={route.trader}
                 focusTaskId={route.focus}
                 selectedDrawerTaskId={route.task}
-                suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
+                dockedInspector={isDesktopTreeWidth}
+                suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasModalDrawer}
+                suppressInspectorEscape={searchOpen || recapOpen || shortcutsOpen}
                 onOpenSearch={() => {
                   setShortcutsOpen(false);
                   setSearchOpen(true);
@@ -269,7 +277,7 @@ export function App(): JSX.Element {
       </main>
 
       <TaskDetailDrawer
-        taskId={route.task}
+        taskId={isTreeInspectorDocked ? null : route.task}
         taskIndex={taskIndex}
         statusMaps={statusMaps}
         suppressEscape={searchOpen || shortcutsOpen}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import { addCatalogLabels, WatchItemButton } from "../../components/CommandSearchModal";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
+import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
   evaluateGroupKeepVerdict,
   findCraftSuggestionsForTpls,
@@ -816,7 +817,7 @@ export function RequiredItemsTab({
     setSelectedZeroDemandTpl(null);
     setRepeatableFallbackGroup(null);
     setSelectedKey(groupKey);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     }
   }, []);

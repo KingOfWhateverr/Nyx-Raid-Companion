@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
-import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { type BuiltTaskIndex, getTaskDisplayTitle, type LiveStatusMaps } from "../domain/taskIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { useDialogFocusTrap } from "./focusTrap";
@@ -26,6 +26,7 @@ export function TaskDetailDrawer({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const prevTaskIdRef = useRef<string | null>(null);
+  const [showHeaderTitle, setShowHeaderTitle] = useState(false);
 
   useDialogFocusTrap(Boolean(task), drawerRef, closeBtnRef);
 
@@ -33,6 +34,7 @@ export function TaskDetailDrawer({
     const currentId = task?.taskId ?? null;
     const prevId = prevTaskIdRef.current;
     prevTaskIdRef.current = currentId;
+    setShowHeaderTitle(false);
     if (!currentId) {
       return;
     }
@@ -81,7 +83,14 @@ export function TaskDetailDrawer({
     >
       <aside ref={drawerRef} tabIndex={-1} class="nrc-drawer">
         <div class="nrc-drawer-topbar">
-          <span class="nrc-drawer-kicker">{t("detail.kicker")}</span>
+          <div class="nrc-drawer-topbar-lead">
+            <span class="nrc-drawer-kicker">{t("detail.kicker")}</span>
+            {showHeaderTitle && (
+              <span class="nrc-drawer-title" title={getTaskDisplayTitle(task)}>
+                {getTaskDisplayTitle(task)}
+              </span>
+            )}
+          </div>
           <button
             ref={closeBtnRef}
             type="button"
@@ -93,7 +102,16 @@ export function TaskDetailDrawer({
             <IconClose size={16} />
           </button>
         </div>
-        <div ref={scrollRef} class="nrc-drawer-scroll">
+        <div
+          ref={scrollRef}
+          class="nrc-drawer-scroll"
+          onScroll={(e) => {
+            const scrolled = e.currentTarget.scrollTop > 48;
+            if (scrolled !== showHeaderTitle) {
+              setShowHeaderTitle(scrolled);
+            }
+          }}
+        >
           <TaskDetailContent
             task={task}
             taskIndex={taskIndex}

@@ -104,10 +104,18 @@
   font-size: 12px;
 }
 
+.nrc-tree-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
 .nrc-tree-viewport {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   background:
     radial-gradient(circle at 1px 1px, var(--nrc-status-locked-bg) 1px, transparent 0) 0 0 / 24px
@@ -116,6 +124,15 @@
   cursor: grab;
   user-select: none;
   touch-action: none;
+}
+.nrc-tree-inspector {
+  width: clamp(380px, 32vw, 460px);
+  flex: 0 0 auto;
+  min-height: 0;
+  background: var(--nrc-bg-base);
+  border-left: 1px solid var(--nrc-border-strong);
+  display: flex;
+  flex-direction: column;
 }
 .nrc-tree-viewport.is-panning {
   cursor: grabbing;
@@ -391,16 +408,52 @@
   position: absolute;
   bottom: 12px;
   left: 12px;
+  z-index: 12;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 10px;
+  gap: 10px;
+  padding: 5px 10px;
   border-radius: var(--nrc-radius-md);
   border: 1px solid var(--nrc-border-default);
   background: color-mix(in srgb, var(--nrc-bg-surface) 96%, transparent);
   font-size: 11px;
   color: var(--nrc-text-secondary);
-  pointer-events: none;
+  pointer-events: auto;
+}
+.nrc-tree-legend.is-collapsed {
+  padding: 3px 8px;
+}
+.nrc-tree-legend-toggle {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--nrc-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nrc-tree-legend-toggle:hover {
+  color: var(--nrc-gold-bright);
+}
+.nrc-tree-camera-hud {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: color-mix(in srgb, var(--nrc-bg-surface) 96%, transparent);
+  pointer-events: auto;
+}
+.nrc-tree-camera-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--nrc-border-subtle);
+  margin: 0 2px;
 }
 .nrc-legend-item {
   display: inline-flex;
@@ -464,16 +517,34 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 16px;
   background: var(--nrc-bg-surface);
   border-bottom: 1px solid var(--nrc-border-default);
 }
+.nrc-drawer-topbar-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
 .nrc-drawer-kicker {
+  flex: 0 0 auto;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--nrc-gold);
+}
+.nrc-drawer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nrc-text-heading);
 }
 .nrc-drawer-scroll {
   flex: 1 1 auto;

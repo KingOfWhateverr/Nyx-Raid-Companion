@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
+import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
   computeHideoutUpgradeChain,
   evaluateCraftReadiness,
@@ -323,7 +324,7 @@ export function HideoutTab({
 
   const handleSelectStation = (areaType: number) => {
     setSelectedType(areaType);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     }
   };

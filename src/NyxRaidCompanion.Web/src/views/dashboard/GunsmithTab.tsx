@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
+import { isStackedSplitViewport } from "../../domain/breakpoints";
 import { findCraftSuggestionsForTpls } from "../../domain/hideoutIntel";
 import {
   computeGunsmithReadiness,
@@ -285,7 +286,7 @@ export function GunsmithTab({
 
   const handleSelectTask = (taskId: string) => {
     setSelectedId(taskId);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     }
   };

@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { IconClock, IconCrosshair, IconLock, IconSearch } from "../components/Icons";
+import { IconClock, IconClose, IconCrosshair, IconLock, IconSearch } from "../components/Icons";
 import {
   DerankRiskBadge,
   PinTaskButton,
@@ -8,6 +8,7 @@ import {
   TimeGateBadge,
 } from "../components/StatusViews";
 import { StoryImpactBadge } from "../components/StoryImpactBadge";
+import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import {
   type CrossTraderPortalChip,
@@ -51,7 +52,9 @@ interface TaskTreeViewProps {
   selectedTraderId: string | null;
   focusTaskId: string | null;
   selectedDrawerTaskId: string | null;
+  dockedInspector?: boolean;
   suppressHotkeys?: boolean;
+  suppressInspectorEscape?: boolean;
   onOpenSearch: () => void;
 }
 
@@ -71,7 +74,9 @@ export function TaskTreeView({
   selectedTraderId,
   focusTaskId,
   selectedDrawerTaskId,
+  dockedInspector = false,
   suppressHotkeys = false,
+  suppressInspectorEscape = false,
   onOpenSearch,
 }: TaskTreeViewProps): JSX.Element {
   const { locale, t } = useTranslation();
@@ -95,7 +100,20 @@ export function TaskTreeView({
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 0.85 });
   const [isPanning, setIsPanning] = useState(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(false);
+  const inspectorScrollRef = useRef<HTMLDivElement>(null);
   const treeHighlightedTaskId = state.treeHighlightedTaskId;
+  const dockedTask =
+    dockedInspector && selectedDrawerTaskId
+      ? (taskIndex.taskById.get(selectedDrawerTaskId) ?? null)
+      : null;
+  const hasBlockingDrawer = Boolean(selectedDrawerTaskId && !dockedTask);
+
+  useEffect(() => {
+    if (dockedTask && inspectorScrollRef.current) {
+      inspectorScrollRef.current.scrollTop = 0;
+    }
+  }, [dockedTask?.taskId]);
 
   // Clear pinned preset automatically if all pins are removed
   useEffect(() => {
@@ -439,7 +457,13 @@ export function TaskTreeView({
   // Keyboard shortcuts: +, -, F, C, Esc
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (selectedDrawerTaskId || suppressHotkeys) return;
+      if (e.key === "Escape" && dockedTask && !suppressInspectorEscape) {
+        e.preventDefault();
+        e.stopPropagation();
+        appStore.closeTaskDrawer();
+        return;
+      }
+      if (hasBlockingDrawer || suppressHotkeys) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -473,7 +497,9 @@ export function TaskTreeView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    selectedDrawerTaskId,
+    dockedTask,
+    suppressInspectorEscape,
+    hasBlockingDrawer,
     suppressHotkeys,
     mode,
     fitToViewport,
@@ -498,7 +524,7 @@ export function TaskTreeView({
   }, []);
 
   const handleViewportKeyDown = (e: KeyboardEvent) => {
-    if (selectedDrawerTaskId || suppressHotkeys) return;
+    if (hasBlockingDrawer || suppressHotkeys) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (
@@ -558,7 +584,7 @@ export function TaskTreeView({
   const handlePointerDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest("button, a, input, select")) return;
+    if (target?.closest("button, a, input, select, .nrc-tree-camera-hud, .nrc-tree-legend")) return;
 
     const el = viewportRef.current;
     if (activePointersRef.current.size >= 2) return;
@@ -1358,49 +1384,6 @@ export function TaskTreeView({
               {t("tree.resetFilters")}
             </button>
           )}
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={fitToViewport}
-            title={t("tree.fitTitle")}
-          >
-            {t("tree.fitWholeTree")}
-          </button>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={resetZoom100}
-            title={t("tree.zoom100Title")}
-          >
-            100%
-          </button>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={centerOnActive}
-            title={t("tree.centerActiveTitle")}
-          >
-            {t("tree.centerActive")}
-          </button>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={() => zoomAroundCenter(1 / 1.18)}
-            title={t("tree.zoomOutTitle")}
-            aria-label={t("tree.zoomOutAria")}
-          >
-            −
-          </button>
-          <span class="nrc-mono nrc-zoom-readout">{Math.round(transform.k * 100)}%</span>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={() => zoomAroundCenter(1.18)}
-            title={t("tree.zoomInTitle")}
-            aria-label={t("tree.zoomInAria")}
-          >
-            +
-          </button>
         </div>
       </div>
 
@@ -1419,179 +1402,280 @@ export function TaskTreeView({
         </div>
       )}
 
-      {/* Interactive Pan/Zoom Stage */}
-      <div
-        ref={viewportRef}
-        role="region"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-pannable/zoomable DAG canvas viewport
-        tabIndex={0}
-        aria-label={translateWithFallback(t, "tree.viewportAria", "Task tree graph canvas")}
-        class={`nrc-tree-viewport ${isPanning ? "is-panning" : ""}`}
-        style={{ touchAction: "none" }}
-        onKeyDown={handleViewportKeyDown}
-        onWheel={handleWheel}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerLeave={(e) => {
-          if (e.pointerType === "mouse" && !dragRef.current.captured) handlePointerUp(e);
-        }}
-        onLostPointerCapture={handlePointerUp}
-      >
-        {layout.nodes.length === 0 ? (
-          <div class="nrc-empty-state">
-            <strong>{t("tree.emptyTitle")}</strong>
-            <p>{mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}</p>
-            <div class="nrc-tag-row">
-              {mode === "focus" && focusScope === "remaining" && (
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => setFocusScope("all")}
-                >
-                  {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
-                </button>
-              )}
-              {hasActiveFilters && (
-                <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
-                  {t("tree.resetFilters")}
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div
-            class="nrc-tree-stage"
-            style={{
-              width: `${layout.width}px`,
-              height: `${layout.height}px`,
-              transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.k})`,
-            }}
-          >
-            <svg
-              class="nrc-tree-svg"
-              aria-hidden="true"
-              width={layout.width}
-              height={layout.height}
-              viewBox={`0 0 ${layout.width} ${layout.height}`}
-            >
-              <defs>
-                <marker
-                  id="nrc-arrow-complete"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                </marker>
-                <marker
-                  id="nrc-arrow-accept"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                </marker>
-                <marker
-                  id="nrc-arrow-fail"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                </marker>
-                <marker
-                  id="nrc-arrow-highlight"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="7"
-                  markerHeight="7"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
-                </marker>
-              </defs>
-
-              {layout.edges.map((edge) => {
-                const targetFocus = hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId;
-                const isEdgeHighlighted =
-                  targetFocus !== null &&
-                  (edge.sourceTaskId === targetFocus || edge.targetTaskId === targetFocus);
-
-                const srcNode = layout.nodeById.get(edge.sourceTaskId);
-                const isCompletedEdge =
-                  dimCompleted && srcNode?.status === TaskStatus.Success && !isEdgeHighlighted;
-                const isDimmedEdge =
-                  (highlightedIds !== null && !isEdgeHighlighted) || isCompletedEdge;
-
-                const markerId = isEdgeHighlighted
-                  ? "url(#nrc-arrow-highlight)"
-                  : edge.styleKind === "accept"
-                    ? "url(#nrc-arrow-accept)"
-                    : edge.styleKind === "fail"
-                      ? "url(#nrc-arrow-fail)"
-                      : "url(#nrc-arrow-complete)";
-
-                return (
-                  <g
-                    key={edge.id}
-                    class={`nrc-edge-group is-${edge.styleKind} ${isEdgeHighlighted ? "is-highlighted" : ""} ${isDimmedEdge ? "is-dimmed" : ""}`}
+      {/* Interactive Pan/Zoom Stage + Optional Docked Desktop Inspector */}
+      <div class={`nrc-tree-workspace ${dockedTask ? "has-inspector" : ""}`}>
+        <div
+          ref={viewportRef}
+          role="region"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-pannable/zoomable DAG canvas viewport
+          tabIndex={0}
+          aria-label={translateWithFallback(t, "tree.viewportAria", "Task tree graph canvas")}
+          class={`nrc-tree-viewport ${isPanning ? "is-panning" : ""}`}
+          style={{ touchAction: "none" }}
+          onKeyDown={handleViewportKeyDown}
+          onWheel={handleWheel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse" && !dragRef.current.captured) handlePointerUp(e);
+          }}
+          onLostPointerCapture={handlePointerUp}
+        >
+          {layout.nodes.length === 0 ? (
+            <div class="nrc-empty-state">
+              <strong>{t("tree.emptyTitle")}</strong>
+              <p>{mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}</p>
+              <div class="nrc-tag-row">
+                {mode === "focus" && focusScope === "remaining" && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => setFocusScope("all")}
                   >
-                    <path d={edge.pathD} class="nrc-edge-path" marker-end={markerId} />
-                  </g>
-                );
-              })}
-            </svg>
+                    {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                  </button>
+                )}
+                {hasActiveFilters && (
+                  <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
+                    {t("tree.resetFilters")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              class="nrc-tree-stage"
+              style={{
+                width: `${layout.width}px`,
+                height: `${layout.height}px`,
+                transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.k})`,
+              }}
+            >
+              <svg
+                class="nrc-tree-svg"
+                aria-hidden="true"
+                width={layout.width}
+                height={layout.height}
+                viewBox={`0 0 ${layout.width} ${layout.height}`}
+              >
+                <defs>
+                  <marker
+                    id="nrc-arrow-complete"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                  <marker
+                    id="nrc-arrow-accept"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                  <marker
+                    id="nrc-arrow-fail"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                  <marker
+                    id="nrc-arrow-highlight"
+                    viewBox="0 0 10 10"
+                    refX="8.5"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
+                  </marker>
+                </defs>
 
-            {/* Timegate edge pills rendered crisply in HTML layer */}
-            {layout.edges
-              .filter((edge) => Boolean(edge.timegateLabel))
-              .map((edge) => (
-                <div
-                  key={`tg-${edge.id}`}
-                  class="nrc-edge-timegate"
-                  style={{
-                    left: `${edge.labelPoint.x}px`,
-                    top: `${edge.labelPoint.y}px`,
-                  }}
-                  title={t("tree.availableAfter", { duration: edge.timegateLabel })}
-                >
-                  <IconClock size={10} />
-                  <span>{edge.timegateLabel}</span>
-                </div>
-              ))}
+                {layout.edges.map((edge) => {
+                  const targetFocus =
+                    hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId;
+                  const isEdgeHighlighted =
+                    targetFocus !== null &&
+                    (edge.sourceTaskId === targetFocus || edge.targetTaskId === targetFocus);
 
-            {/* HTML Quest Cards */}
-            {layout.nodes.map(renderNodeCard)}
+                  const srcNode = layout.nodeById.get(edge.sourceTaskId);
+                  const isCompletedEdge =
+                    dimCompleted && srcNode?.status === TaskStatus.Success && !isEdgeHighlighted;
+                  const isDimmedEdge =
+                    (highlightedIds !== null && !isEdgeHighlighted) || isCompletedEdge;
+
+                  const markerId = isEdgeHighlighted
+                    ? "url(#nrc-arrow-highlight)"
+                    : edge.styleKind === "accept"
+                      ? "url(#nrc-arrow-accept)"
+                      : edge.styleKind === "fail"
+                        ? "url(#nrc-arrow-fail)"
+                        : "url(#nrc-arrow-complete)";
+
+                  return (
+                    <g
+                      key={edge.id}
+                      class={`nrc-edge-group is-${edge.styleKind} ${isEdgeHighlighted ? "is-highlighted" : ""} ${isDimmedEdge ? "is-dimmed" : ""}`}
+                    >
+                      <path d={edge.pathD} class="nrc-edge-path" marker-end={markerId} />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Timegate edge pills rendered crisply in HTML layer */}
+              {layout.edges
+                .filter((edge) => Boolean(edge.timegateLabel))
+                .map((edge) => (
+                  <div
+                    key={`tg-${edge.id}`}
+                    class="nrc-edge-timegate"
+                    style={{
+                      left: `${edge.labelPoint.x}px`,
+                      top: `${edge.labelPoint.y}px`,
+                    }}
+                    title={t("tree.availableAfter", { duration: edge.timegateLabel })}
+                  >
+                    <IconClock size={10} />
+                    <span>{edge.timegateLabel}</span>
+                  </div>
+                ))}
+
+              {/* HTML Quest Cards */}
+              {layout.nodes.map(renderNodeCard)}
+            </div>
+          )}
+
+          {/* Edge Legend Overlay (collapsible) */}
+          <section
+            class={`nrc-tree-legend ${legendCollapsed ? "is-collapsed" : ""}`}
+            aria-label={t("tree.legendAria")}
+          >
+            <button
+              type="button"
+              class="nrc-tree-legend-toggle"
+              aria-expanded={!legendCollapsed}
+              onClick={() => setLegendCollapsed((prev) => !prev)}
+            >
+              {legendCollapsed ? "Legend ▸" : "Legend ▾"}
+            </button>
+            {!legendCollapsed && (
+              <>
+                <span class="nrc-legend-item">
+                  <span class="nrc-legend-line is-complete" /> {t("trigger.onComplete")}
+                </span>
+                <span class="nrc-legend-item">
+                  <span class="nrc-legend-line is-accept" /> {t("trigger.onAccept")}
+                </span>
+                <span class="nrc-legend-item">
+                  <span class="nrc-legend-line is-fail" /> {t("trigger.onFail")}
+                </span>
+                <span class="nrc-legend-item">
+                  <IconClock size={11} /> {t("tree.legendTimegate")}
+                </span>
+              </>
+            )}
+          </section>
+
+          {/* Floating Camera Controls HUD */}
+          <div
+            class="nrc-tree-camera-hud"
+            role="toolbar"
+            aria-label={translateWithFallback(t, "tree.cameraControlsAria", "Tree camera controls")}
+            onWheel={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={fitToViewport}
+              title={t("tree.fitTitle")}
+            >
+              {t("tree.fitWholeTree")}
+            </button>
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={resetZoom100}
+              title={t("tree.zoom100Title")}
+            >
+              100%
+            </button>
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={centerOnActive}
+              title={t("tree.centerActiveTitle")}
+            >
+              {t("tree.centerActive")}
+            </button>
+            <span class="nrc-tree-camera-sep" aria-hidden="true" />
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => zoomAroundCenter(1 / 1.18)}
+              title={t("tree.zoomOutTitle")}
+              aria-label={t("tree.zoomOutAria")}
+            >
+              −
+            </button>
+            <span class="nrc-mono nrc-zoom-readout">{Math.round(transform.k * 100)}%</span>
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => zoomAroundCenter(1.18)}
+              title={t("tree.zoomInTitle")}
+              aria-label={t("tree.zoomInAria")}
+            >
+              +
+            </button>
           </div>
-        )}
+        </div>
 
-        {/* Edge Legend Overlay */}
-        <section class="nrc-tree-legend" aria-label={t("tree.legendAria")}>
-          <span class="nrc-legend-item">
-            <span class="nrc-legend-line is-complete" /> {t("trigger.onComplete")}
-          </span>
-          <span class="nrc-legend-item">
-            <span class="nrc-legend-line is-accept" /> {t("trigger.onAccept")}
-          </span>
-          <span class="nrc-legend-item">
-            <span class="nrc-legend-line is-fail" /> {t("trigger.onFail")}
-          </span>
-          <span class="nrc-legend-item">
-            <IconClock size={11} /> {t("tree.legendTimegate")}
-          </span>
-        </section>
+        {dockedTask && (
+          <aside class="nrc-tree-inspector" aria-label={t("detail.dialogAria")}>
+            <div class="nrc-drawer-topbar">
+              <div class="nrc-drawer-topbar-lead">
+                <span class="nrc-drawer-kicker">{t("detail.kicker")}</span>
+                <span class="nrc-drawer-title" title={getTaskDisplayTitle(dockedTask)}>
+                  {getTaskDisplayTitle(dockedTask)}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="nrc-icon-btn"
+                onClick={() => appStore.closeTaskDrawer()}
+                aria-label={t("detail.closeAria")}
+                title={t("detail.closeTitle")}
+              >
+                <IconClose size={16} />
+              </button>
+            </div>
+            <div ref={inspectorScrollRef} class="nrc-drawer-scroll">
+              <TaskDetailContent
+                task={dockedTask}
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                onSelectTask={(nextId) => appStore.openTaskDrawer(nextId)}
+              />
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

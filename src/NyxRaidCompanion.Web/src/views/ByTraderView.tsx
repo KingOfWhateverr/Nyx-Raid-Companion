@@ -14,6 +14,7 @@ import {
 import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
+import { isStackedSplitViewport } from "../domain/breakpoints";
 import { OPERATIONAL_SECTION_SENTINEL } from "../domain/eftIds";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
@@ -89,6 +90,7 @@ export function ByTraderView({
   const taskNotes = state.taskNotes;
   const playerLevel = state.activeProfile?.level ?? 1;
   const selectedOperationalTaskId = state.selectedOperationalTaskId;
+  const selectedTraderTaskId = state.selectedTraderTaskId;
 
   const traderCountsAndTasks = useMemo(() => {
     const countsMap = new Map<string, { total: number; complete: number; active: number }>();
@@ -306,6 +308,53 @@ export function ByTraderView({
     hideLocked,
   ]);
 
+  // Deep-link into a specific task when jumping across traders from task details
+  useEffect(() => {
+    if (!selectedTraderTaskId) return;
+    const target = taskIndex.taskById.get(selectedTraderTaskId);
+    if (!target || target.traderId !== activeTraderId) {
+      return;
+    }
+
+    const status = getTaskStatus(selectedTraderTaskId, statusMaps);
+    const category = getTaskStatusCategory(status);
+    const nextStatusFilter = statusFilter === category ? statusFilter : "all";
+    if (statusFilter !== nextStatusFilter) setStatusFilter(nextStatusFilter);
+    if (hideCompleted && status === TaskStatus.Success && nextStatusFilter !== "complete") {
+      setHideCompleted(false);
+    }
+    if (hideLocked && status === TaskStatus.Locked && nextStatusFilter !== "locked") {
+      setHideLocked(false);
+    }
+    if (kappaOnly && !taskIndex.kappaRequiredIds.has(selectedTraderTaskId)) setKappaOnly(false);
+    if (moddedOnly && !target.isModded) setModdedOnly(false);
+    if (hasNoteOnly && !taskNotes[selectedTraderTaskId]) setHasNoteOnly(false);
+    const query = search.trim().toLowerCase();
+    if (
+      query &&
+      !getTaskDisplayTitle(target).toLowerCase().includes(query) &&
+      !selectedTraderTaskId.toLowerCase().includes(query) &&
+      !(target.chainName ?? "").toLowerCase().includes(query)
+    ) {
+      setSearch("");
+    }
+    setSelectedTaskId(selectedTraderTaskId);
+    appStore.clearSelectedTraderTask();
+  }, [
+    selectedTraderTaskId,
+    activeTraderId,
+    taskIndex,
+    statusMaps,
+    statusFilter,
+    hideCompleted,
+    hideLocked,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+    taskNotes,
+    search,
+  ]);
+
   // Keep selectedTaskId valid inside active trader list
   useEffect(() => {
     if (selectedTaskId && filteredTasks.some((q) => q.taskId === selectedTaskId)) {
@@ -400,7 +449,7 @@ export function ByTraderView({
 
   const handleSelectTask = (taskId: string) => {
     setSelectedTaskId(taskId);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       window.requestAnimationFrame(() => {
         detailPaneRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
@@ -415,8 +464,12 @@ export function ByTraderView({
     const visibleFamilyId = family
       ? (resolveBtrActiveFamilyMember(family, statusMaps) ?? family.summaryTaskId)
       : taskId;
-    if (!target || target.traderId !== activeTraderId || taskId !== visibleFamilyId) {
+    if (!target || taskId !== visibleFamilyId) {
       appStore.openTaskDrawer(taskId);
+      return;
+    }
+    if (target.traderId !== activeTraderId) {
+      appStore.openTaskInTrader(target.traderId, taskId);
       return;
     }
 
@@ -645,26 +698,28 @@ export function ByTraderView({
         )}
 
         <div class="nrc-filter-bar">
-          <input
-            type="search"
-            class="nrc-input"
-            placeholder={t("traders.filterPlaceholder")}
-            value={search}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-          />
-          <select
-            class="nrc-select"
-            aria-label={t("traders.statusAria")}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.currentTarget.value as StatusFilter)}
-          >
-            <option value="all">{t("traders.allStatuses")}</option>
-            <option value="active">{t("status.active")}</option>
-            <option value="available">{t("status.available")}</option>
-            <option value="locked">{t("status.locked")}</option>
-            <option value="complete">{t("status.completed")}</option>
-            <option value="failed">{t("status.failed")}</option>
-          </select>
+          <div class="nrc-filter-search-row">
+            <input
+              type="search"
+              class="nrc-input"
+              placeholder={t("traders.filterPlaceholder")}
+              value={search}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+            <select
+              class="nrc-select"
+              aria-label={t("traders.statusAria")}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.currentTarget.value as StatusFilter)}
+            >
+              <option value="all">{t("traders.allStatuses")}</option>
+              <option value="active">{t("status.active")}</option>
+              <option value="available">{t("status.available")}</option>
+              <option value="locked">{t("status.locked")}</option>
+              <option value="complete">{t("status.completed")}</option>
+              <option value="failed">{t("status.failed")}</option>
+            </select>
+          </div>
           <div class="nrc-filter-toggles">
             <label class="nrc-toggle-chip">
               <input

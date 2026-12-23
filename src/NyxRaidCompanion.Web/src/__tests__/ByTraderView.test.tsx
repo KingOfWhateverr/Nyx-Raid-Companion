@@ -503,7 +503,7 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     expect(appMount.container.querySelector(".nrc-onboarding-banner")).toBeNull();
   });
 
-  it("auto-clears conflicting filters for same-trader prerequisites vs opens TaskDrawer for cross-trader prerequisites", () => {
+  it("auto-clears conflicting filters for same-trader and cross-trader prerequisites inside ByTraderView", () => {
     const qPraporPre = makeTask({
       taskId: "q-prapor-pre",
       title: "Debut",
@@ -565,13 +565,20 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
 
     const openDrawerSpy = vi.spyOn(appStore, "openTaskDrawer");
 
+    function ReactiveByTrader() {
+      const route = useAppStore().route;
+      return (
+        <ByTraderView
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          traderStatusById={traderStatusById}
+          selectedTraderId={route.trader ?? TEST_TRADER_IDS.PRAPOR}
+        />
+      );
+    }
+
     const { container } = renderWithStore(
-      <ByTraderView
-        taskIndex={taskIndex}
-        statusMaps={statusMaps}
-        traderStatusById={traderStatusById}
-        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
-      />,
+      <ReactiveByTrader />,
       {
         meta,
         taskIndex,
@@ -601,19 +608,32 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     const detailPane = mustQuery(container, ".nrc-detail-pane");
     expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Checking");
 
-    // 1. Clicking cross-trader prerequisite ("Shortage", Therapist) opens TaskDrawer instead of switching detail pane
-    const crossTraderBtn = findButtonByText(detailPane, /Shortage/);
-    act(() => crossTraderBtn.click());
-    expect(openDrawerSpy).toHaveBeenCalledWith("q-therapist-pre");
-
-    // 2. Clicking same-trader prerequisite ("Debut", Prapor) auto-clears conflicting filters & selects it in detail pane
-    openDrawerSpy.mockClear();
+    // 1. Clicking same-trader prerequisite ("Debut", Prapor) auto-clears conflicting filters & selects it in detail pane
     const sameTraderBtn = findButtonByText(detailPane, /Debut/);
     act(() => sameTraderBtn.click());
     expect(openDrawerSpy).not.toHaveBeenCalled();
     expect(searchInput.value).toBe("");
     expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Debut");
     expect(container.querySelectorAll(".nrc-task-row")).toHaveLength(2);
+
+    // Re-select Checking and re-apply hideCompleted to test cross-trader jump into ByTraderView
+    act(() => {
+      const checkingRow = Array.from(container.querySelectorAll<HTMLElement>(".nrc-task-row")).find(
+        (row) => row.textContent?.includes("Checking")
+      )!;
+      checkingRow.click();
+    });
+    const hideCompletedLabel = Array.from(container.querySelectorAll("label.nrc-toggle-chip")).find(
+      (lbl) => lbl.textContent?.includes("Hide Completed")
+    )!;
+    act(() => hideCompletedLabel.querySelector<HTMLInputElement>("input")?.click());
+
+    // 2. Clicking cross-trader prerequisite ("Shortage", Therapist) switches trader & selects it right in detail pane
+    const crossTraderBtn = findButtonByText(detailPane, /Shortage/);
+    act(() => crossTraderBtn.click());
+    expect(openDrawerSpy).not.toHaveBeenCalled();
+    expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.THERAPIST);
+    expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Shortage");
   });
 
   it("auto-clears conflicting filters when deep-linking to an operational task via selectedOperationalTaskId", () => {

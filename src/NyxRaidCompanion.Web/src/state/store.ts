@@ -202,6 +202,7 @@ export interface AppStoreState {
   selectedHideoutAreaType: number | null;
   selectedAchievementId: string | null;
   selectedOperationalTaskId: string | null;
+  selectedTraderTaskId: string | null;
   treeHighlightedTaskId: string | null;
 
   pinnedTaskIds: Set<string>;
@@ -767,6 +768,7 @@ type EmptyProfileStatePatch = Pick<
   | "activeProfile"
   | "discoveredProfileBannerNickname"
   | "selectedOperationalTaskId"
+  | "selectedTraderTaskId"
   | "statusVersion"
   | "itemsVersion"
   | "hideoutVersion"
@@ -801,6 +803,7 @@ function createEmptyProfileStatePatch(): EmptyProfileStatePatch {
     activeProfile: null,
     discoveredProfileBannerNickname: null,
     selectedOperationalTaskId: null,
+    selectedTraderTaskId: null,
     statusVersion: "",
     itemsVersion: "",
     hideoutVersion: "",
@@ -930,6 +933,7 @@ function createInitialAppStoreState(): AppStoreState {
     selectedHideoutAreaType: null,
     selectedAchievementId: null,
     selectedOperationalTaskId: null,
+    selectedTraderTaskId: null,
     treeHighlightedTaskId: null,
     pinnedTaskIds: new Set(),
     pinnedHideoutTargets: new Set(),
@@ -2806,6 +2810,26 @@ export class AppStore {
   clearSelectedOperationalTask(): void {
     if (this.state.selectedOperationalTaskId !== null) {
       this.setState({ selectedOperationalTaskId: null });
+    }
+  }
+
+  openTaskInTrader(traderId: string, taskId: string): void {
+    const trimmedTrader = traderId.trim();
+    const trimmedTask = taskId.trim();
+    if (!trimmedTrader || !trimmedTask) return;
+    this.setState({ selectedTraderTaskId: trimmedTask });
+    this.navigate({
+      view: "tasks",
+      mode: "trader",
+      trader: trimmedTrader,
+      task: null,
+      focus: null,
+    });
+  }
+
+  clearSelectedTraderTask(): void {
+    if (this.state.selectedTraderTaskId !== null) {
+      this.setState({ selectedTraderTaskId: null });
     }
   }
 
