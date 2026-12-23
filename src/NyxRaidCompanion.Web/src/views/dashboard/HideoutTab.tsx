@@ -60,12 +60,6 @@ function formatStationProgressLabel(
   });
 }
 
-function getChainStageTagClass(canUpgradeNow: boolean, isConstructing: boolean): string {
-  if (canUpgradeNow) return "nrc-tag-handin";
-  if (isConstructing) return "nrc-tag-timegate";
-  return "";
-}
-
 function renderActiveCraftStatusBadge(
   isPaused: boolean,
   pausedRemaining: string,
@@ -869,15 +863,13 @@ export function HideoutTab({
                       { nowUnix }
                     );
                     const showUpgradeChain =
-                      chain.stagesToBuild.length > 1 ||
-                      (chain.stagesToBuild.length === 1 && stageIdx > 0);
+                      chain.items.length > 0 &&
+                      (chain.stagesToBuild.length > 1 ||
+                        (chain.stagesToBuild.length === 1 && stageIdx > 0));
                     const chainExpanded = Boolean(expandedChains[pinKey]);
                     const allChainPinned =
                       chain.stagesToBuild.length > 0 &&
                       chain.stagesToBuild.every((s) => state.pinnedHideoutTargets.has(s.pinKey));
-                    const totalChainDuration = formatDurationSeconds(
-                      chain.totalConstructionTimeSeconds
-                    );
 
                     return (
                       <section
@@ -1004,16 +996,12 @@ export function HideoutTab({
                                 onClick={() => toggleChainExpanded(pinKey)}
                               >
                                 <span>{chainExpanded ? "▾" : "▸"}</span>
-                                <strong>
-                                  {t("hideout.fullChainTitle", {
-                                    count: chain.stagesToBuild.length,
+                                <strong>{t("hideout.chainItemsHeading")}</strong>
+                                <span class="nrc-tag nrc-mono">
+                                  {t("globalLoot.itemsCount", {
+                                    count: formatNumber(chain.items.length, locale),
                                   })}
-                                </strong>
-                                {totalChainDuration && (
-                                  <span class="nrc-tag nrc-mono">
-                                    {t("hideout.totalBuildTime", { duration: totalChainDuration })}
-                                  </span>
-                                )}
+                                </span>
                               </button>
 
                               <button
@@ -1037,143 +1025,54 @@ export function HideoutTab({
 
                             {chainExpanded && (
                               <div class="nrc-hideout-chain-body">
-                                <div>
-                                  <div class="nrc-hideout-chain-subhead">
-                                    {t("hideout.chainStagesHeading")}
-                                  </div>
-                                  <div class="nrc-tag-row">
-                                    {chain.stagesToBuild.map((s, idx) => {
-                                      const sDur = formatDurationSeconds(s.constructionTimeSeconds);
-                                      return (
-                                        <span
-                                          key={s.pinKey}
-                                          class={`nrc-tag ${getChainStageTagClass(s.canUpgradeNow, s.isConstructing)}`}
+                                <div class="nrc-table-wrap">
+                                  <table class="nrc-table">
+                                    <thead>
+                                      <tr>
+                                        <th>{t("globalLoot.colItem")}</th>
+                                        <th class="nrc-text-right">{t("globalLoot.colNeeded")}</th>
+                                        <th class="nrc-text-right">{t("globalLoot.colInStash")}</th>
+                                        <th class="nrc-text-right">
+                                          {t("globalLoot.colShortage")}
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {chain.items.map((item) => (
+                                        <tr
+                                          key={`${item.templateId}-${item.requiresFoundInRaid ? 1 : 0}`}
                                         >
-                                          <span class="nrc-mono">{idx + 1}.</span>
-                                          <span>
-                                            {s.areaName}{" "}
-                                            {t("hideout.craftLevelTag", { level: s.level })}
-                                          </span>
-                                          {s.canUpgradeNow && <span>✓</span>}
-                                          {s.isConstructing && (
-                                            <span class="nrc-mono">
-                                              {t("dashboard.constructing")}
-                                            </span>
-                                          )}
-                                          {sDur && !s.isConstructing && (
-                                            <span class="nrc-mono nrc-text-muted">({sDur})</span>
-                                          )}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
+                                          <td>
+                                            {item.label}
+                                            {item.requiresFoundInRaid && (
+                                              <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                                                {" "}
+                                                {t("common.fir")}
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {formatNumber(item.needed, locale)}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {formatNumber(item.owned, locale)}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {item.shortage === 0 ? (
+                                              <span class="nrc-covered-badge">
+                                                {t("globalLoot.shortageDone")}
+                                              </span>
+                                            ) : (
+                                              <span class="nrc-shortage-badge">
+                                                -{formatNumber(item.shortage, locale)}
+                                              </span>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
                                 </div>
-
-                                {(chain.unmetTraderRequirements.length > 0 ||
-                                  chain.unmetSkillRequirements.length > 0) && (
-                                  <div>
-                                    <div class="nrc-hideout-chain-subhead">
-                                      {t("hideout.chainGateRequirements")}
-                                    </div>
-                                    <div class="nrc-tag-row">
-                                      {chain.unmetTraderRequirements.map((gap) => (
-                                        <span
-                                          key={`trader-${gap.areaType}-${gap.level}-${gap.display}`}
-                                          class="nrc-tag nrc-tag-derank"
-                                        >
-                                          {gap.current !== null && gap.required !== null
-                                            ? t("hideout.chainGateProgress", {
-                                                display: gap.display,
-                                                current: gap.current,
-                                                required: gap.required,
-                                              })
-                                            : gap.display}{" "}
-                                          · {gap.areaName}{" "}
-                                          {t("hideout.craftLevelTag", { level: gap.level })}
-                                        </span>
-                                      ))}
-                                      {chain.unmetSkillRequirements.map((gap) => (
-                                        <span
-                                          key={`skill-${gap.areaType}-${gap.level}-${gap.display}`}
-                                          class="nrc-tag nrc-tag-timegate"
-                                        >
-                                          {gap.current !== null && gap.required !== null
-                                            ? t("hideout.chainGateProgress", {
-                                                display: gap.display,
-                                                current: gap.current,
-                                                required: gap.required,
-                                              })
-                                            : gap.display}{" "}
-                                          · {gap.areaName}{" "}
-                                          {t("hideout.craftLevelTag", { level: gap.level })}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-
-                                {chain.items.length > 0 && (
-                                  <div>
-                                    <div class="nrc-hideout-chain-subhead">
-                                      {t("hideout.chainItemsHeading")}
-                                    </div>
-                                    <div class="nrc-table-wrap">
-                                      <table class="nrc-table">
-                                        <thead>
-                                          <tr>
-                                            <th>{t("globalLoot.colItem")}</th>
-                                            <th class="nrc-text-right">
-                                              {t("globalLoot.colNeeded")}
-                                            </th>
-                                            <th class="nrc-text-right">
-                                              {t("globalLoot.colInStash")}
-                                            </th>
-                                            <th class="nrc-text-right">
-                                              {t("globalLoot.colShortage")}
-                                            </th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {chain.items.map((item) => (
-                                            <tr
-                                              key={`${item.templateId}-${item.requiresFoundInRaid ? 1 : 0}`}
-                                            >
-                                              <td>
-                                                {item.label}
-                                                {item.requiresFoundInRaid && (
-                                                  <span
-                                                    class="nrc-fir-badge"
-                                                    title={t("tooltip.fir")}
-                                                  >
-                                                    {" "}
-                                                    {t("common.fir")}
-                                                  </span>
-                                                )}
-                                              </td>
-                                              <td class="nrc-mono nrc-text-right">
-                                                {formatNumber(item.needed, locale)}
-                                              </td>
-                                              <td class="nrc-mono nrc-text-right">
-                                                {formatNumber(item.owned, locale)}
-                                              </td>
-                                              <td class="nrc-mono nrc-text-right">
-                                                {item.shortage === 0 ? (
-                                                  <span class="nrc-covered-badge">
-                                                    {t("globalLoot.shortageDone")}
-                                                  </span>
-                                                ) : (
-                                                  <span class="nrc-shortage-badge">
-                                                    -{formatNumber(item.shortage, locale)}
-                                                  </span>
-                                                )}
-                                              </td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  </div>
-                                )}
                               </div>
                             )}
                           </div>
