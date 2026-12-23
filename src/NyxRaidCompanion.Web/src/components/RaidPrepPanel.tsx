@@ -1701,7 +1701,11 @@ export function RaidPrepPanel({
                 class="nrc-btn nrc-btn-xs"
                 onClick={() =>
                   activeMapLockInfo.chapterId
-                    ? appStore.openStoryChapter(activeMapLockInfo.chapterId, "chapters")
+                    ? appStore.openStoryChapter(
+                        activeMapLockInfo.chapterId,
+                        "chapters",
+                        activeMapLockInfo.sourceId
+                      )
                     : appStore.setView("story")
                 }
               >

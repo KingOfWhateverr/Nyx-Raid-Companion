@@ -371,6 +371,7 @@ const fr: TranslationDictionary = {
   "settings.visMortar": "Quêtes Frappes de mortier",
   "settings.visOtherEvents": "Autres quêtes d'événements non saisonniers",
   "settings.visArena": "Afficher les quêtes Arena",
+  "settings.visArchivedAchievements": "Afficher les succès d'événements archivés",
   "settings.modeAuto": "Auto (SPT)",
   "settings.modeShow": "Toujours afficher",
   "settings.modeHide": "Toujours masquer",

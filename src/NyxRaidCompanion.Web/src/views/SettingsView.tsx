@@ -340,6 +340,11 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     )
   );
   const expandSeasonalByDefault = hasActiveOrOverriddenEvents || hasEventTasksInCatalog;
+  const archivedAchievementCount = (state.achievementsProgress?.achievements ?? []).filter(
+    (a) => a.isUnobtainable && !a.isUnlocked
+  ).length;
+  const showArchivedAchievementsControl =
+    archivedAchievementCount > 0 || state.showArchivedAchievements;
 
   const buildStateRaw = rebuild?.state ?? "Ready";
   const buildStateLabel = (() => {
@@ -470,6 +475,20 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               />
               <span>{t("settings.visArena")}</span>
             </label>
+
+            {showArchivedAchievementsControl && (
+              <label class="nrc-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={state.showArchivedAchievements}
+                  onChange={(e) => appStore.setShowArchivedAchievements(e.currentTarget.checked)}
+                />
+                <span>
+                  {tr(t, "settings.visArchivedAchievements", "Show Archived Event Achievements")}
+                  {archivedAchievementCount > 0 ? ` (${archivedAchievementCount})` : ""}
+                </span>
+              </label>
+            )}
 
             <details class="nrc-visibility-seasonal" open={expandSeasonalByDefault}>
               <summary class="nrc-label" style={{ cursor: "pointer", padding: "4px 0" }}>

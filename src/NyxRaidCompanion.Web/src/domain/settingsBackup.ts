@@ -30,6 +30,7 @@ export interface RaidBoardBackupPayload {
     includeRepeatablesInItems: boolean;
     autoFocusRaidMap?: boolean;
     autoInRaidHud?: boolean;
+    showArchivedAchievements?: boolean;
     storySpoilerMode?: "progressive" | "full";
   };
   taskVisibility?: UpdateTaskVisibilityRequestDto | null;
@@ -63,6 +64,7 @@ export interface BuildSettingsBackupInput {
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
   autoInRaidHud?: boolean;
+  showArchivedAchievements?: boolean;
   storySpoilerMode?: "progressive" | "full";
   taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
   taskNotes?: Record<string, string>;
@@ -207,6 +209,9 @@ export function buildSettingsBackupPayload(
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
       ...(state.autoFocusRaidMap !== undefined && { autoFocusRaidMap: state.autoFocusRaidMap }),
       ...(state.autoInRaidHud !== undefined && { autoInRaidHud: state.autoInRaidHud }),
+      ...(state.showArchivedAchievements !== undefined && {
+        showArchivedAchievements: state.showArchivedAchievements,
+      }),
       ...(state.storySpoilerMode !== undefined && {
         storySpoilerMode: state.storySpoilerMode === "full" ? "full" : "progressive",
       }),
@@ -287,11 +292,15 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const { autoFocusRaidMap, autoInRaidHud, storySpoilerMode } = parsed.preferences;
+  const { autoFocusRaidMap, autoInRaidHud, showArchivedAchievements, storySpoilerMode } =
+    parsed.preferences;
   if (autoFocusRaidMap !== undefined && typeof autoFocusRaidMap !== "boolean") {
     return { ok: false, error: "invalid_payload" };
   }
   if (autoInRaidHud !== undefined && typeof autoInRaidHud !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (showArchivedAchievements !== undefined && typeof showArchivedAchievements !== "boolean") {
     return { ok: false, error: "invalid_payload" };
   }
   if (
@@ -354,6 +363,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         includeRepeatablesInItems: rawIncludeRepeatables,
         ...(autoFocusRaidMap !== undefined && { autoFocusRaidMap }),
         ...(autoInRaidHud !== undefined && { autoInRaidHud }),
+        ...(showArchivedAchievements !== undefined && { showArchivedAchievements }),
         ...(storySpoilerMode !== undefined && { storySpoilerMode }),
       },
       ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),

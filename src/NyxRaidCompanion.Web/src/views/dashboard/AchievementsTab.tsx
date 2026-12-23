@@ -6,7 +6,7 @@ import { formatDateTime, formatNumber, type Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { appStore, useAppStore } from "../../state/store";
 import type { AchievementEntryDto, AchievementProgressResponseDto } from "../../types/api";
-import { clampPercent } from "./dashboardUtils";
+import { clampPercent, filterVisibleAchievements } from "./dashboardUtils";
 
 export interface AchievementsTabProps {
   achievementsProgress?: AchievementProgressResponseDto | null;
@@ -106,22 +106,16 @@ export function AchievementsTab({
     setCustomOnly(false);
   };
 
-  const summary = achievementsProgress?.summary ?? {
-    total: 0,
-    unlocked: 0,
-    commonTotal: 0,
-    commonUnlocked: 0,
-    rareTotal: 0,
-    rareUnlocked: 0,
-    legendaryTotal: 0,
-    legendaryUnlocked: 0,
-  };
+  const { achievements: visibleBaseAchievements, summary } = useMemo(
+    () => filterVisibleAchievements(achievementsProgress, state.showArchivedAchievements),
+    [achievementsProgress, state.showArchivedAchievements]
+  );
 
   const allAchievements = useMemo(() => {
-    const list = [...(achievementsProgress?.achievements ?? [])];
+    const list = [...visibleBaseAchievements];
     list.sort((a, b) => a.index - b.index || a.name.localeCompare(b.name));
     return list;
-  }, [achievementsProgress]);
+  }, [visibleBaseAchievements]);
 
   useEffect(() => {
     const targetId = state.selectedAchievementId;
@@ -534,6 +528,12 @@ export function AchievementsTab({
                             typeLower === "questunlock") &&
                           Boolean(taskTpl) &&
                           taskIndex.taskById.has(taskTpl ?? "");
+                        const labelStartsWithType =
+                          Boolean(disp.typeLabel) &&
+                          disp.label
+                            .trim()
+                            .toLowerCase()
+                            .startsWith(disp.typeLabel.trim().toLowerCase());
                         return isTaskUnlock && taskTpl ? (
                           <button
                             key={`${reward.type}-${idx}`}
@@ -541,12 +541,17 @@ export function AchievementsTab({
                             class="nrc-link-chip nrc-ach-reward-pill"
                             onClick={() => appStore.openTaskDrawer(taskTpl)}
                           >
-                            {disp.typeLabel}: {amt ? `${amt} ` : ""}
+                            {!labelStartsWithType && `${disp.typeLabel}: `}
+                            {amt ? `${amt} ` : ""}
                             {disp.label}
                           </button>
                         ) : (
                           <span key={`${reward.type}-${idx}`} class="nrc-tag nrc-ach-reward-pill">
-                            <span class="nrc-text-muted">{disp.typeLabel}:</span>{" "}
+                            {!labelStartsWithType && (
+                              <>
+                                <span class="nrc-text-muted">{disp.typeLabel}:</span>{" "}
+                              </>
+                            )}
                             {amt ? `${amt} ` : ""}
                             {disp.label}
                           </span>

@@ -1883,4 +1883,104 @@ describe("itemAllocation engine", () => {
       expect(group.shortageTotal).toBeGreaterThanOrEqual(0);
     }
   });
+
+  it("includes unlocked traders' current Loyalty Tier pool tasks and 1-hop chain follow-ups in currentTasksOnly (Now) while excluding higher LL tiers", () => {
+    const ll1Tpl = "tpl-ll1-wave2";
+    const ll2Tpl = "tpl-ll2-future";
+    const chainNextTpl = "tpl-chain-hop1";
+    const chainLaterTpl = "tpl-chain-hop2";
+
+    const qActive = makeTask({
+      taskId: "q-ll1-start",
+      title: "First in Line",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 2,
+      },
+      objectives: [makeHandoverObjective("q-ll1-start", 0, [SALEWA_TPL], ["Salewa"], 1, true)],
+    });
+    const qLl1Upcoming = makeTask({
+      taskId: "q-ll1-wave2",
+      title: "Shortage",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 2,
+      },
+      objectives: [makeHandoverObjective("q-ll1-wave2", 0, [ll1Tpl], ["Medkit LL1"], 2, true)],
+    });
+    const qLl2Future = makeTask({
+      taskId: "q-ll2-future",
+      title: "LL2 Future Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll2",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+      },
+      objectives: [makeHandoverObjective("q-ll2-future", 0, [ll2Tpl], ["LL2 Item"], 1, true)],
+    });
+    const qChainHop1 = makeTask({
+      taskId: "q-chain-hop1",
+      title: "Chain Follow-Up 1",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-ll1-start"],
+      objectives: [
+        makeHandoverObjective("q-chain-hop1", 0, [chainNextTpl], ["Chain Hop 1 Item"], 1, true),
+      ],
+    });
+    const qChainHop2 = makeTask({
+      taskId: "q-chain-hop2",
+      title: "Chain Follow-Up 2",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-chain-hop1"],
+      objectives: [
+        makeHandoverObjective("q-chain-hop2", 0, [chainLaterTpl], ["Chain Hop 2 Item"], 1, true),
+      ],
+    });
+
+    const { built } = makeTestIndex([qActive, qLl1Upcoming, qLl2Future, qChainHop1, qChainHop2]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-ll1-start",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new Map([
+      [
+        THERAPIST_ID,
+        {
+          traderId: THERAPIST_ID,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const nowAlloc = buildItemAllocations(built, statusMaps, [], null, {
+      currentTasksOnly: true,
+      traderStatusById,
+    });
+    const trackedTpls = nowAlloc.itemGroups.flatMap((g) => g.targetItemTpls);
+    expect(trackedTpls).toContain(SALEWA_TPL); // Active
+    expect(trackedTpls).toContain(ll1Tpl); // Same unlocked LL1 pool
+    expect(trackedTpls).toContain(chainNextTpl); // Direct 1-hop follow-up of Active task
+    expect(trackedTpls).not.toContain(ll2Tpl); // Higher LL2 tier excluded
+    expect(trackedTpls).not.toContain(chainLaterTpl); // 2-hop chain excluded
+  });
 });

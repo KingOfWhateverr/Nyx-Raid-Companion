@@ -1266,6 +1266,13 @@ describe("DashboardView & dashboard tabs", () => {
         isUnlocked: true,
         unlockedAtUnix: 1_700_000_000,
         progressPercent: 100,
+        rewards: [
+          {
+            type: "CustomizationDirect",
+            label: "Hideout Customization: Predator Upper",
+            amount: null,
+          },
+        ],
       }),
       makeAchievementEntry({
         achievementId: "ach-old",
@@ -1298,6 +1305,13 @@ describe("DashboardView & dashboard tabs", () => {
       btn.textContent?.includes("Closest to Complete")
     ).length;
     expect(sortButtonsCount).toBe(1);
+    // Archived Event achievements are hidden by default until enabled in Settings
+    expect(container.textContent).not.toContain("Winter Miracle");
+    // No redundant double "Hideout: Hideout Customization:" prefix
+    expect(container.textContent).not.toContain("Hideout: Hideout");
+
+    act(() => appStore.setShowArchivedAchievements(true));
+    expect(container.textContent).toContain("Winter Miracle");
     expect(container.textContent).toContain("Archived Event");
   });
 });

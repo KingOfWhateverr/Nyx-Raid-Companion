@@ -113,6 +113,7 @@ export interface ItemAllocationOptions {
   storyIndex?: StoryIndexResponseDto | null;
   storyStatus?: StoryStatusResponseDto | null;
   currentTasksOnly?: boolean;
+  traderStatusById?: ReadonlyMap<string, import("../types/api").TaskStatusTraderInfoDto>;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
@@ -1680,15 +1681,62 @@ export function buildItemAllocations(
   }
 
   // Hidden locked tasks must not reserve stock ahead of visible hideout upgrades.
+  // In "Now" mode, include Active/Available/Pinned tasks PLUS uncompleted tasks inside
+  // unlocked traders' current Loyalty Tier pools and direct 1-hop chain follow-ups so
+  // players can loot ahead for their active trader tier without drowning in endgame items.
   if (options.currentTasksOnly) {
+    const activeOrAvailableTaskIds = new Set<string>();
+    const currentTierLookaheadIds = new Set<string>();
+
+    for (const task of index.allTasks) {
+      const st = getTaskStatus(task.taskId, statusMaps);
+      if (isTaskActiveStatus(st) || isTaskAvailableStatus(st)) {
+        activeOrAvailableTaskIds.add(task.taskId);
+        continue;
+      }
+      if (st === TaskStatus.Success) continue;
+
+      const pool = task.questPool;
+      if (pool && options.traderStatusById) {
+        const traderInfo = options.traderStatusById.get(pool.traderId);
+        if (
+          traderInfo?.unlocked &&
+          !traderInfo.disabled &&
+          pool.loyaltyLevel <= Math.max(1, traderInfo.loyaltyLevel)
+        ) {
+          currentTierLookaheadIds.add(task.taskId);
+        }
+      }
+    }
+
+    // 1-hop follow-ups for linear Quest -> Quest chains and specialist traders.
+    if (options.traderStatusById && activeOrAvailableTaskIds.size > 0) {
+      for (const task of index.allTasks) {
+        if (currentTierLookaheadIds.has(task.taskId) || activeOrAvailableTaskIds.has(task.taskId)) {
+          continue;
+        }
+        const st = getTaskStatus(task.taskId, statusMaps);
+        if (st === TaskStatus.Success) continue;
+        const traderInfo = options.traderStatusById.get(task.traderId);
+        if (traderInfo && (!traderInfo.unlocked || traderInfo.disabled)) continue;
+        const hasActiveOrAvailPrereq =
+          (task.prerequisiteTaskIds ?? []).some((pid) => activeOrAvailableTaskIds.has(pid)) ||
+          (task.unlockedBy ?? []).some((link) => activeOrAvailableTaskIds.has(link.sourceTaskId));
+        if (hasActiveOrAvailPrereq) {
+          currentTierLookaheadIds.add(task.taskId);
+        }
+      }
+    }
+
     for (const [key, meta] of groupMetaByKey) {
       meta.commitments = meta.commitments.filter(
         (c) =>
           c.tier === "active" ||
           c.tier === "available" ||
           (c.taskId !== null &&
-            options.pinnedTaskIds?.has(c.taskId) &&
-            c.taskStatus !== TaskStatus.Success)
+            c.taskStatus !== TaskStatus.Success &&
+            (Boolean(options.pinnedTaskIds?.has(c.taskId)) ||
+              currentTierLookaheadIds.has(c.taskId)))
       );
       if (!meta.commitments.length) groupMetaByKey.delete(key);
     }

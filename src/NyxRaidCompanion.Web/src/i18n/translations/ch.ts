@@ -368,6 +368,7 @@ const ch: TranslationDictionary = {
   "settings.visMortar": "迫击炮打击活动任务",
   "settings.visOtherEvents": "其他非季节性活动任务",
   "settings.visArena": "显示竞技场任务",
+  "settings.visArchivedAchievements": "显示往期活动成就",
   "settings.modeAuto": "自动 (SPT)",
   "settings.modeShow": "始终显示",
   "settings.modeHide": "始终隐藏",

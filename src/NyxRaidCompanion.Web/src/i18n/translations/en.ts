@@ -367,6 +367,7 @@ const en = {
   "settings.visMortar": "Mortar Strikes Event Tasks",
   "settings.visOtherEvents": "Other Non-Seasonal Event Tasks",
   "settings.visArena": "Show Arena Tasks",
+  "settings.visArchivedAchievements": "Show Archived Event Achievements",
   "settings.modeAuto": "Auto (SPT)",
   "settings.modeShow": "Always Show",
   "settings.modeHide": "Always Hide",

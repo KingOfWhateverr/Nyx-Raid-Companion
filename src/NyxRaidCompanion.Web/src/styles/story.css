@@ -1571,6 +1571,11 @@
   border-color: var(--nrc-gold-border);
 }
 
+.nrc-story-step-card.is-focused-target {
+  border-color: var(--nrc-gold);
+  box-shadow: 0 0 0 2px var(--nrc-gold-dim);
+}
+
 .nrc-story-summary-metrics {
   display: flex;
   flex-direction: column;

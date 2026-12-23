@@ -98,6 +98,7 @@ import {
   INDEX_CACHE_PREFIX,
   RECAP_BASELINE_PREFIX,
   RECAP_FEED_PREFIX,
+  SHOW_ARCHIVED_ACHIEVEMENTS_KEY,
   SHOW_INTERNAL_IDS_KEY,
   STORY_INDEX_CACHE_PREFIX,
   STORY_SPOILER_MODE_KEY,
@@ -139,6 +140,8 @@ function writePreference(key: string, value: string): void {
 export interface AppStoreState {
   theme: Theme;
   showInternalIds: boolean;
+  showArchivedAchievements: boolean;
+  focusedStoryStepId: string | null;
   inRaid: boolean;
   inRaidLocation: string | null;
   inRaidCharacter: "pmc" | "scav" | null;
@@ -863,6 +866,8 @@ function createInitialAppStoreState(): AppStoreState {
   return {
     theme: theme === "light" || theme === "system" ? theme : "dark",
     showInternalIds: readPreference(SHOW_INTERNAL_IDS_KEY) === "true",
+    showArchivedAchievements: readPreference(SHOW_ARCHIVED_ACHIEVEMENTS_KEY) === "true",
+    focusedStoryStepId: null,
     bootPhase: "connecting",
     bootMessage: "Connecting to Nyx Raid Companion…",
     bootError: null,
@@ -2674,8 +2679,14 @@ export class AppStore {
     });
   }
 
-  openStoryChapter(chapterId: string, storyTab: StoryTab = "chapters"): void {
+  openStoryChapter(
+    chapterId: string,
+    storyTab: StoryTab = "chapters",
+    stepId?: string | null
+  ): void {
     const trimmed = chapterId.trim();
+    const trimmedStep = stepId?.trim() || null;
+    this.setState({ focusedStoryStepId: trimmedStep });
     this.navigate({
       view: "story",
       storyTab,
@@ -2683,6 +2694,17 @@ export class AppStore {
       task: null,
       focus: null,
     });
+  }
+
+  clearFocusedStoryStep(): void {
+    if (this.state.focusedStoryStepId !== null) {
+      this.setState({ focusedStoryStepId: null });
+    }
+  }
+
+  setShowArchivedAchievements(enabled: boolean): void {
+    writePreference(SHOW_ARCHIVED_ACHIEVEMENTS_KEY, String(enabled));
+    this.setState({ showArchivedAchievements: enabled });
   }
 
   setAutoFocusRaidMap(enabled: boolean): void {
@@ -3369,6 +3391,9 @@ export class AppStore {
       }
       if (payload.preferences.autoInRaidHud !== undefined) {
         this.setAutoInRaidHud(payload.preferences.autoInRaidHud);
+      }
+      if (payload.preferences.showArchivedAchievements !== undefined) {
+        this.setShowArchivedAchievements(payload.preferences.showArchivedAchievements);
       }
       if (payload.preferences.storySpoilerMode !== undefined) {
         this.setStorySpoilerMode(payload.preferences.storySpoilerMode);

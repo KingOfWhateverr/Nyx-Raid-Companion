@@ -11,8 +11,7 @@ import {
 } from "../../domain/taskIndex";
 import { formatNumber, type Translator, translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { StorySpoilerMode } from "../../state/store";
-import { appStore } from "../../state/store";
+import { appStore, type StorySpoilerMode, useAppStore } from "../../state/store";
 import type {
   StoryChapterLiveStatusDto,
   StoryFieldAdvisoryDto,
@@ -60,6 +59,8 @@ export function StoryChaptersTab({
   spoilerMode,
 }: StoryChaptersTabProps): JSX.Element {
   const { locale, t } = useTranslation();
+  const { focusedStoryStepId } = useAppStore();
+  const focusedStepLower = focusedStoryStepId?.trim().toLowerCase() || null;
 
   const orderedChapters = useMemo(
     () => [...storyIndex.chapters].sort((a, b) => a.order - b.order),
@@ -145,6 +146,19 @@ export function StoryChaptersTab({
   useEffect(() => {
     setExpandedCompletedSteps(new Set());
   }, [activeChapter?.chapterId]);
+
+  useEffect(() => {
+    if (!focusedStepLower) return;
+    const matchedStep = orderedSteps.find(
+      (s) => s.stepId.trim().toLowerCase() === focusedStepLower
+    );
+    if (!matchedStep) return;
+    const raf = window.requestAnimationFrame(() => {
+      const target = stepRefs.current.get(matchedStep.stepId);
+      target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusedStepLower, orderedSteps]);
 
   const currentActiveStepId = useMemo(() => {
     for (const step of orderedSteps) {
@@ -269,12 +283,16 @@ export function StoryChaptersTab({
                   if (adv) stepAdvisories.push(adv);
                 }
 
+                const isFocusedStep =
+                  focusedStepLower !== null &&
+                  step.stepId.trim().toLowerCase() === focusedStepLower;
                 const hasSafetyWarnings = step.failTriggers.length > 0 || stepAdvisories.length > 0;
                 const hideInProgressive =
                   spoilerMode === "progressive" &&
                   step.isHidden &&
                   stepStatus === TaskStatusEnum.Locked &&
-                  !hasSafetyWarnings;
+                  !hasSafetyWarnings &&
+                  !isFocusedStep;
 
                 if (hideInProgressive) {
                   return null;
@@ -288,7 +306,8 @@ export function StoryChaptersTab({
                 const hasInlineMeta =
                   Boolean(displayTrader) || stepMapIds.length > 0 || Boolean(stepMapLabel);
                 const isCompletedStep = stepStatus === TaskStatusEnum.Success;
-                const isCollapsed = isCompletedStep && !expandedCompletedSteps.has(step.stepId);
+                const isCollapsed =
+                  isCompletedStep && !isFocusedStep && !expandedCompletedSteps.has(step.stepId);
 
                 if (isCollapsed) {
                   return (
@@ -332,7 +351,7 @@ export function StoryChaptersTab({
                       if (el) stepRefs.current.set(step.stepId, el);
                       else stepRefs.current.delete(step.stepId);
                     }}
-                    class={`nrc-story-step-card ${getStoryStepStatusClass(stepStatus)}`}
+                    class={`nrc-story-step-card ${getStoryStepStatusClass(stepStatus)} ${isFocusedStep ? "is-focused-target" : ""}`}
                     data-step-id={step.stepId}
                   >
                     <div class="nrc-story-step-head">

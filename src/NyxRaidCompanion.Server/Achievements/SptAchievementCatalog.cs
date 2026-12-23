@@ -350,13 +350,8 @@ public sealed class SptAchievementCatalog
         {
             if (reward.Type is "CustomizationOffer" or "CustomizationDirect")
             {
-                var label = reward.Label;
-                var type = reward.Type;
-                if (type == "CustomizationOffer")
-                {
-                    label = CleanClothingRewardLabel(label);
-                    type = "CustomizationUnlock";
-                }
+                var label = CleanClothingRewardLabel(reward.Label);
+                var type = reward.Type == "CustomizationOffer" ? "CustomizationUnlock" : reward.Type;
 
                 if (!string.IsNullOrWhiteSpace(label) && !customizationLabels.Add(label))
                 {

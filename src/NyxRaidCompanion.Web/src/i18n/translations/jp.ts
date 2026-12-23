@@ -371,6 +371,7 @@ const jp: TranslationDictionary = {
   "settings.visMortar": "迫撃砲攻撃イベントタスク",
   "settings.visOtherEvents": "その他の非季節イベントタスク",
   "settings.visArena": "Arena タスクを表示",
+  "settings.visArchivedAchievements": "終了済みイベントの実績を表示",
   "settings.modeAuto": "自動 (SPT)",
   "settings.modeShow": "常に表示",
   "settings.modeHide": "常に非表示",

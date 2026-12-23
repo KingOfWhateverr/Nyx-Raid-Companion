@@ -39,7 +39,7 @@ import type {
   TaskStatusProfileDto,
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
-import { clampPercent } from "./dashboardUtils";
+import { clampPercent, filterVisibleAchievements } from "./dashboardUtils";
 import { StorylineSummaryCard } from "./StorylineSummaryCard";
 
 export interface OverviewTabProps {
@@ -224,16 +224,10 @@ export function OverviewTab({
     };
   }, [taskIndex, statusMaps, kappaReadiness]);
 
-  const achSummary = achievementsProgress?.summary ?? {
-    total: 0,
-    unlocked: 0,
-    commonTotal: 0,
-    commonUnlocked: 0,
-    rareTotal: 0,
-    rareUnlocked: 0,
-    legendaryTotal: 0,
-    legendaryUnlocked: 0,
-  };
+  const { summary: achSummary } = useMemo(
+    () => filterVisibleAchievements(achievementsProgress, state.showArchivedAchievements),
+    [achievementsProgress, state.showArchivedAchievements]
+  );
   const achPct = clampPercent(achSummary.unlocked, achSummary.total);
 
   const xpForecast = useMemo(

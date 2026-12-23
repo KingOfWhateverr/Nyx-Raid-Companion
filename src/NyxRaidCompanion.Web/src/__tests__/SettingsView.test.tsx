@@ -637,5 +637,50 @@ describe("SettingsView", () => {
       "details.nrc-visibility-seasonal"
     );
     expect(openDetails.open).toBe(true);
+
+    // Show Archived Event Achievements hides when 0 archived achievements exist, and appears when present
+    expect(withOverrides.container.textContent).not.toContain("Show Archived Event Achievements");
+    appStore.resetForTest({
+      achievementsProgress: {
+        apiVersion: "1.1.0",
+        achievementsVersion: "ach-1",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        profile: { profileId: "p-1", nickname: "Nyx", side: "Usec", level: 1 },
+        summary: {
+          total: 1,
+          unlocked: 0,
+          commonTotal: 0,
+          commonUnlocked: 0,
+          rareTotal: 0,
+          rareUnlocked: 0,
+          legendaryTotal: 1,
+          legendaryUnlocked: 0,
+        },
+        achievements: [
+          {
+            achievementId: "ach-archived",
+            name: "One Last Ride",
+            description: "Legacy wipe",
+            rarity: "Legendary",
+            side: "All",
+            hidden: false,
+            isCustom: false,
+            index: 1,
+            imageUrl: null,
+            isUnlocked: false,
+            unlockedAtUnix: null,
+            progressPercent: 0,
+            showConditions: false,
+            showProgress: false,
+            progressBarEnabled: false,
+            conditions: [],
+            rewards: [],
+            isUnobtainable: true,
+          },
+        ],
+      },
+    });
+    const withArchived = mountComponent(<SettingsView state={appStore.getState()} />);
+    expect(withArchived.container.textContent).toContain("Show Archived Event Achievements (1)");
   });
 });
