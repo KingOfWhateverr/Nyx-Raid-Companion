@@ -58,5 +58,6 @@ public sealed class ProgressionMetadataTests
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         Assert.Equal(25, doc.RootElement.GetProperty("fleaMarketMinLevel").GetInt32());
         Assert.True(doc.RootElement.GetProperty("traderPurchasesAreFoundInRaid").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("traderPurchasesAreFir").GetBoolean());
     }
 }

@@ -387,6 +387,7 @@ const pl: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnostyka skopiowana do schowka.",
   "settings.indexTitle": "Zarządzanie indeksem zadań",
   "settings.buildState": "Stan budowania",
+  "settings.stateNotStarted": "Nie rozpoczęto",
   "settings.stateBuilding": "Budowanie",
   "settings.stateReady": "Gotowy",
   "settings.stateError": "Błąd",

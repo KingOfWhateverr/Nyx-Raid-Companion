@@ -384,6 +384,7 @@ const ch: TranslationDictionary = {
   "settings.diagnosticsCopied": "诊断信息已复制到剪贴板。",
   "settings.indexTitle": "任务索引管理",
   "settings.buildState": "构建状态",
+  "settings.stateNotStarted": "未开始",
   "settings.stateBuilding": "构建中",
   "settings.stateReady": "就绪",
   "settings.stateError": "错误",

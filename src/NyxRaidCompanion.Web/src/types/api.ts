@@ -986,6 +986,7 @@ export interface UpdateTaskVisibilityRequestDto {
 export interface TaskVisibilityUpdateResponseDto {
   ok: boolean;
   kicked: boolean;
+  /** Legacy wrapper kept optional for backward compatibility; server emits flat top-level fields. */
   settings?: TaskVisibilitySettingsDto;
   christmasMode?: EventVisibilityMode;
   halloweenMode?: EventVisibilityMode;
@@ -1026,8 +1027,10 @@ export interface TaskNotesResponseDto {
   notes: Record<string, string>;
 }
 
+export type IndexBuildState = "NotStarted" | "Building" | "Ready" | "Failed" | "Error" | string;
+
 export interface IndexBuildStateSnapshotDto {
-  state: string;
+  state: IndexBuildState;
   startedUtc: string | null;
   completedUtc: string | null;
   lastError: string | null;
@@ -1287,7 +1290,7 @@ export interface StoryLocationUnlockDto {
 
 export interface StoryFieldAdvisoryDto {
   advisoryId: string;
-  chapterId: string;
+  chapterId: string | null;
   stepIds: string[];
   mapId: string | null;
   severity: StoryAdvisorySeverity;
@@ -1325,8 +1328,8 @@ export interface StoryActiveHazardDto {
   hazardId: string;
   severity: StoryAdvisorySeverity;
   category: string;
-  chapterId: string;
-  chapterName: string;
+  chapterId: string | null;
+  chapterName: string | null;
   stepId: string | null;
   mapId: string | null;
   relatedSideTaskId: string | null;

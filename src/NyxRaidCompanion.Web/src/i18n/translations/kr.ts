@@ -386,6 +386,7 @@ const kr: TranslationDictionary = {
   "settings.diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다.",
   "settings.indexTitle": "임무 인덱스 관리",
   "settings.buildState": "구축 상태",
+  "settings.stateNotStarted": "시작되지 않음",
   "settings.stateBuilding": "구축 중",
   "settings.stateReady": "준비됨",
   "settings.stateError": "오류",

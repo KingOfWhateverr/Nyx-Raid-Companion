@@ -387,6 +387,7 @@ const ru: TranslationDictionary = {
   "settings.diagnosticsCopied": "Диагностика скопирована в буфер обмена.",
   "settings.indexTitle": "Управление индексом заданий",
   "settings.buildState": "Состояние сборки",
+  "settings.stateNotStarted": "Не запущено",
   "settings.stateBuilding": "Сборка",
   "settings.stateReady": "Готово",
   "settings.stateError": "Ошибка",

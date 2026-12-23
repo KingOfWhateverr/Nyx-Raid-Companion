@@ -387,6 +387,7 @@ const jp: TranslationDictionary = {
   "settings.diagnosticsCopied": "診断情報をクリップボードにコピーしました。",
   "settings.indexTitle": "タスクインデックス管理",
   "settings.buildState": "構築状態",
+  "settings.stateNotStarted": "未開始",
   "settings.stateBuilding": "構築中",
   "settings.stateReady": "準備完了",
   "settings.stateError": "エラー",

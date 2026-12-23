@@ -386,6 +386,7 @@ const en = {
   "settings.diagnosticsCopied": "Diagnostics copied to clipboard.",
   "settings.indexTitle": "Task Index Management",
   "settings.buildState": "Build State",
+  "settings.stateNotStarted": "Not Started",
   "settings.stateBuilding": "Building",
   "settings.stateReady": "Ready",
   "settings.stateError": "Error",

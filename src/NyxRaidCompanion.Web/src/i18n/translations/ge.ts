@@ -388,6 +388,7 @@ const ge: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnose in die Zwischenablage kopiert.",
   "settings.indexTitle": "Aufgabenindex verwalten",
   "settings.buildState": "Erstellungsstatus",
+  "settings.stateNotStarted": "Nicht gestartet",
   "settings.stateBuilding": "Wird erstellt",
   "settings.stateReady": "Bereit",
   "settings.stateError": "Fehler",

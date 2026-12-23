@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -24,15 +25,26 @@ public sealed class StoryAdvisoriesCatalog(ISptLogger<StoryAdvisoriesCatalog>? l
             return [];
         }
 
+        StoryFieldAdvisoryDto[] entries;
         try
         {
-            return JsonSerializer.Deserialize<StoryFieldAdvisoryDto[]>(File.ReadAllBytes(path)) ?? [];
+            entries = JsonSerializer.Deserialize<StoryFieldAdvisoryDto[]>(File.ReadAllBytes(path)) ?? [];
         }
         catch (Exception ex)
         {
             logger?.Warning($"[Nyx Raid Companion] Failed to load storyline advisories catalog from '{path}': {ex.Message}");
             return [];
         }
+
+        foreach (var entry in entries)
+        {
+            if (!StoryAdvisoryValues.IsSeverity(entry.Severity))
+                throw new InvalidDataException($"Advisory '{entry.AdvisoryId}' has unknown severity '{entry.Severity}'.");
+            if (!StoryAdvisoryValues.IsCategory(entry.Category))
+                throw new InvalidDataException($"Advisory '{entry.AdvisoryId}' has unknown category '{entry.Category}'.");
+        }
+
+        return entries;
     }
 
     private static string ResolveAdvisoriesFilePath()

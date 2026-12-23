@@ -387,6 +387,7 @@ const fr: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnostics copiés dans le presse-papiers.",
   "settings.indexTitle": "Gestion de l'index des quêtes",
   "settings.buildState": "État de compilation",
+  "settings.stateNotStarted": "Non démarré",
   "settings.stateBuilding": "Construction",
   "settings.stateReady": "Prêt",
   "settings.stateError": "Erreur",

@@ -387,6 +387,7 @@ const ro: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnosticarea a fost copiată în clipboard.",
   "settings.indexTitle": "Administrare index sarcini",
   "settings.buildState": "Stare compilare",
+  "settings.stateNotStarted": "Nepornit",
   "settings.stateBuilding": "Se construiește",
   "settings.stateReady": "Gata",
   "settings.stateError": "Eroare",

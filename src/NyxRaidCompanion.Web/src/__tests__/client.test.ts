@@ -35,12 +35,26 @@ describe("api/client", () => {
   });
 
   describe("ApiError.isWarmingUp", () => {
-    it("returns true for HTTP 503 responses regardless of error code", () => {
+    it("returns true for HTTP 503 warming/generic responses and false for settings_store_unavailable", () => {
+      const building503 = new ApiError(
+        "index_unavailable_building (HTTP 503)",
+        503,
+        "index_unavailable_building"
+      );
       const warmingCode = new ApiError("index_warming_up (HTTP 503)", 503, "index_warming_up");
       const generic503 = new ApiError("Service Unavailable", 503);
+      const emptyCode503 = new ApiError("Service Unavailable", 503, "");
+      const settingsStore503 = new ApiError(
+        "settings_store_unavailable (HTTP 503)",
+        503,
+        "settings_store_unavailable"
+      );
 
+      expect(building503.isWarmingUp).toBe(true);
       expect(warmingCode.isWarmingUp).toBe(true);
       expect(generic503.isWarmingUp).toBe(true);
+      expect(emptyCode503.isWarmingUp).toBe(true);
+      expect(settingsStore503.isWarmingUp).toBe(false);
     });
 
     it("returns true when errorCode is index_unavailable_building or indexState is Building", () => {

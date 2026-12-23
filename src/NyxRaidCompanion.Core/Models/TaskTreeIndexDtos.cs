@@ -198,8 +198,37 @@ public sealed record TaskRewardDto
     }
 }
 
+public sealed record IndexBuildStateSnapshotDto(
+    [property: JsonPropertyName("state")] string State,
+    [property: JsonPropertyName("startedUtc")] string? StartedUtc,
+    [property: JsonPropertyName("completedUtc")] string? CompletedUtc,
+    [property: JsonPropertyName("lastError")] string? LastError);
+
+public sealed record RaidBoardTraderDto(string TraderId, string Name, string Slug, int Order,
+    string? AvatarUrl, IReadOnlyList<TraderLoyaltyThresholdDto> LoyaltyThresholds);
+
+public sealed record RaidBoardMapDto(string MapId, string Name, int Order, string? BannerUrl,
+    bool IsSynthetic, IReadOnlyList<MapExfilDto> Exfils);
+
+public sealed record RaidBoardHandbookItemDto(string? Icon, string? IconUrl, double PriceRub);
+
 public sealed record RaidBoardMetaDto(
-    [property: JsonPropertyName("traderPurchasesAreFir")] bool TraderPurchasesAreFir = false,
-    [property: JsonPropertyName("tarkovTimeAcceleration")] double TarkovTimeAcceleration = 7,
-    [property: JsonPropertyName("serverTimeUtcMs")] long ServerTimeUtcMs = 0,
-    [property: JsonPropertyName("mapBossSpawns")] IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns = null);
+    string ModVersion,
+    string IndexVersion,
+    string LocaleCode,
+    IndexBuildStateSnapshotDto IndexState,
+    string CollectorTaskId,
+    int FleaMarketMinLevel,
+    bool TraderPurchasesAreFoundInRaid,
+    IReadOnlyList<long> PmcLevelCumulativeXp,
+    IReadOnlyList<RaidBoardTraderDto> Traders,
+    IReadOnlyList<RaidBoardMapDto> Maps,
+    IReadOnlyList<string> SpecialItemTpls,
+    IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> TraderOffers,
+    IReadOnlyDictionary<string, RaidBoardHandbookItemDto> ItemHandbook)
+{
+    public bool TraderPurchasesAreFir => TraderPurchasesAreFoundInRaid;
+    public double TarkovTimeAcceleration { get; init; } = 7;
+    public IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns { get; init; }
+    public long ServerTimeUtcMs { get; init; }
+}

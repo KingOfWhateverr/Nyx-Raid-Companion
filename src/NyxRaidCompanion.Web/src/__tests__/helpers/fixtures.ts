@@ -241,7 +241,7 @@ export function makeTestIndex(
   );
 
   const index: TaskTreeIndexResponseDto = {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     indexVersion,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -301,7 +301,7 @@ export function makeHideoutSnapshot(
   overrides: Partial<HideoutProgressResponseDto> = {}
 ): HideoutProgressResponseDto {
   return {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     hideoutVersion: "ho-test-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     profile: { ...DEFAULT_TEST_PROFILE },
@@ -409,7 +409,7 @@ export function makeStoryFixture(overrides: StoryFixtureOverrides = {}): StoryFi
   });
 
   const storyIndex: StoryIndexResponseDto = {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     storyIndexVersion,
     locale: "en",
     generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -442,7 +442,7 @@ export function makeStoryFixture(overrides: StoryFixtureOverrides = {}): StoryFi
   };
 
   const storyStatus: StoryStatusResponseDto = {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     storyIndexVersion,
     storyStatusVersion: "story-st-1",
     profileId: DEFAULT_TEST_PROFILE.profileId,
@@ -502,7 +502,7 @@ export function makeTaskStatusSnapshot(
 ): TaskStatusResponseDto {
   const tasks = overrides.tasks ?? [];
   return {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     indexVersion: "idx-test-1",
     statusVersion: "st-test-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -525,7 +525,7 @@ export function makeVersionsResponse(
   overrides: Partial<RaidBoardVersionsResponseDto> = {}
 ): RaidBoardVersionsResponseDto {
   return {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     indexVersion: "idx-test-1",
     profileId: DEFAULT_TEST_PROFILE.profileId,
     statusVersion: "st-test-1",
@@ -568,7 +568,7 @@ export function makeHandoverObjective(
         targetItemLabels: labels,
         quantity,
         foundInRaid,
-        targetMatch: tpls.length > 1 ? "AnyOf" : "Single",
+        targetMatch: tpls.length > 1 ? "AnyOf" : "Exact",
       },
     ],
   });
@@ -635,7 +635,7 @@ export function makeAchievementsSnapshot(
 ): AchievementProgressResponseDto {
   const unlocked = achievements.filter((a) => a.isUnlocked).length;
   return {
-    apiVersion: "2.0.0",
+    apiVersion: "1.1.0",
     achievementsVersion: "ach-test-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     profile: { ...DEFAULT_TEST_PROFILE },

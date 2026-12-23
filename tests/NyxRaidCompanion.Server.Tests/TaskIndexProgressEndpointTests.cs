@@ -32,7 +32,7 @@ namespace NyxRaidCompanion.Server.Tests;
 [Collection("MetadataCache")]
 public sealed class TaskIndexProgressEndpointTests : IDisposable
 {
-    private const string ProfileAId = "111111111111111111111111";
+    internal const string ProfileAId = "111111111111111111111111";
     private const string ProfileBId = "222222222222222222222222";
     private const string SalewaTpl = "544fb45d4bdc2dee738b4568";
 
@@ -116,6 +116,10 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
     private readonly ISptLogger<NyxRaidCompanionMod> logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
     public void Dispose() => tempDir.Dispose();
     private ServiceProvider CreateServices(out TaskIndexBuilder indexBuilder, bool includeHideoutTasks = true)
+        => CreateProgressServices(tempDir, logger, out indexBuilder, includeHideoutTasks);
+
+    internal static ServiceProvider CreateProgressServices(TempTestDirectory tempDir, ISptLogger<NyxRaidCompanionMod> logger,
+        out TaskIndexBuilder indexBuilder, bool includeHideoutTasks = true)
     {
         var jsonUtil = CreateJsonUtil();
         var profileResolver = CreateProfileResolver(out var saves,
@@ -269,6 +273,11 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
 
         return new ServiceCollection()
                         .AddSingleton(saves)
+                        .AddSingleton(mapLocale)
+                        .AddSingleton(traderLocale)
+                        .AddSingleton(displayNames)
+                        .AddSingleton(new TraderAvatarResolver(new TradersTable(), new ImageRouterService(), new FileUtil()))
+                        .AddSingleton(new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)))
                         .AddSingleton(profileResolver)
                         .AddSingleton(indexProvider)
                         .AddSingleton(statusProvider)

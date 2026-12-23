@@ -54,7 +54,7 @@ export class ApiError extends Error {
 
   get isWarmingUp(): boolean {
     return (
-      this.status === 503 ||
+      (this.status === 503 && this.errorCode !== "settings_store_unavailable") ||
       this.errorCode === "index_unavailable_building" ||
       this.indexState?.state === "Building"
     );

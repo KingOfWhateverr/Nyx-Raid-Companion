@@ -2227,7 +2227,7 @@ describe("hideoutIntel domain engine", () => {
               targetItemLabels: ["USEC Dogtag"],
               quantity: 1,
               foundInRaid: true,
-              targetMatch: "Single",
+              targetMatch: "Exact",
               dogtagLevel: 15,
             },
           ],

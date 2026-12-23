@@ -1,7 +1,5 @@
 using System;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -244,18 +242,15 @@ internal static class RaidBoardUiEndpoints
                 locations: context.RequestServices.GetService<LocationTable>(),
                 storyIndex: storyIndex);
 
-            var traderConfig = context.RequestServices.GetService<TraderConfig>();
-            var weatherConfig = context.RequestServices.GetService<WeatherConfig>();
-            var mapBossCatalog = context.RequestServices.GetService<SptMapBossCatalog>();
-            var jsonOptions = RaidBoardEndpointUtilities.JsonOptions;
-            var response = (JsonObject)JsonSerializer.SerializeToNode(payload, jsonOptions)!;
-            response["traderPurchasesAreFir"] = traderConfig?.PurchasesAreFoundInRaid ?? false;
-            response["tarkovTimeAcceleration"] = weatherConfig?.Acceleration ?? 7;
-            response["mapBossSpawns"] = JsonSerializer.SerializeToNode(mapBossCatalog?.GetBossSpawnsByMap(), jsonOptions);
-            response["serverTimeUtcMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var response = payload with
+            {
+                TarkovTimeAcceleration = context.RequestServices.GetService<WeatherConfig>()?.Acceleration ?? 7,
+                MapBossSpawns = context.RequestServices.GetService<SptMapBossCatalog>()?.GetBossSpawnsByMap(),
+                ServerTimeUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
 
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(response, jsonOptions);
+            await context.Response.WriteAsJsonAsync(response, RaidBoardEndpointUtilities.JsonOptions);
         }
         catch (Exception ex)
         {

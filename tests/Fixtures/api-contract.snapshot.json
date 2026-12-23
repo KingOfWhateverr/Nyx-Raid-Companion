@@ -1,0 +1,901 @@
+{
+  "meta": {
+    "modVersion": "2.0.0-beta.2",
+    "indexVersion": "contract",
+    "localeCode": "en",
+    "indexState": {
+      "state": "Ready",
+      "startedUtc": null,
+      "completedUtc": "2026-01-01T00:00:01.0000000Z",
+      "lastError": null
+    },
+    "collectorTaskId": "5c51aac186f77432ea65c552",
+    "fleaMarketMinLevel": 15,
+    "traderPurchasesAreFoundInRaid": false,
+    "pmcLevelCumulativeXp": [],
+    "traders": [
+      {
+        "traderId": "54cb50c76803fa8b248b4571",
+        "name": "Prapor",
+        "slug": "prapor",
+        "order": 0,
+        "avatarUrl": null,
+        "loyaltyThresholds": []
+      }
+    ],
+    "maps": [
+      {
+        "mapId": "any_location",
+        "name": "Any Location",
+        "order": 0,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "skill_progress",
+        "name": "Skills",
+        "order": 1,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "__task__",
+        "name": "Task",
+        "order": 2,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "loyalty_progress",
+        "name": "Loyalty",
+        "order": 3,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "gunsmith_progress",
+        "name": "Gunsmith",
+        "order": 4,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "sell_progress",
+        "name": "Sell",
+        "order": 5,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "equipment_progress",
+        "name": "Equipment",
+        "order": 6,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "hideout",
+        "name": "Hideout",
+        "order": 7,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "hand_in",
+        "name": "Hand In",
+        "order": 8,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "sandbox",
+        "name": "Ground Zero",
+        "order": 100,
+        "bannerUrl": "/raidboard/assets/maps/sandbox",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "bigmap",
+        "name": "Customs",
+        "order": 101,
+        "bannerUrl": "/raidboard/assets/maps/bigmap",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "factory4_day",
+        "name": "Factory",
+        "order": 102,
+        "bannerUrl": "/raidboard/assets/maps/factory4_day",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "woods",
+        "name": "Woods",
+        "order": 103,
+        "bannerUrl": "/raidboard/assets/maps/woods",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "shoreline",
+        "name": "Shoreline",
+        "order": 104,
+        "bannerUrl": "/raidboard/assets/maps/shoreline",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "interchange",
+        "name": "Interchange",
+        "order": 105,
+        "bannerUrl": "/raidboard/assets/maps/interchange",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "tarkovstreets",
+        "name": "Streets of Tarkov",
+        "order": 106,
+        "bannerUrl": "/raidboard/assets/maps/tarkovstreets",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "rezervbase",
+        "name": "Reserve",
+        "order": 107,
+        "bannerUrl": "/raidboard/assets/maps/rezervbase",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "lighthouse",
+        "name": "Lighthouse",
+        "order": 108,
+        "bannerUrl": "/raidboard/assets/maps/lighthouse",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "laboratory",
+        "name": "The Lab",
+        "order": 109,
+        "bannerUrl": "/raidboard/assets/maps/laboratory",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "terminal",
+        "name": "Terminal",
+        "order": 110,
+        "bannerUrl": null,
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "labyrinth",
+        "name": "Labyrinth",
+        "order": 111,
+        "bannerUrl": "/raidboard/assets/maps/labyrinth",
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "icebreaker",
+        "name": "Icebreaker",
+        "order": 112,
+        "bannerUrl": null,
+        "isSynthetic": false,
+        "exfils": []
+      },
+      {
+        "mapId": "arena",
+        "name": "Arena",
+        "order": 113,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      },
+      {
+        "mapId": "no_map",
+        "name": "No Location",
+        "order": 1000,
+        "bannerUrl": null,
+        "isSynthetic": true,
+        "exfils": []
+      }
+    ],
+    "specialItemTpls": [],
+    "traderOffers": {},
+    "itemHandbook": {},
+    "traderPurchasesAreFir": false,
+    "tarkovTimeAcceleration": 7,
+    "mapBossSpawns": null,
+    "serverTimeUtcMs": 1767225601000
+  },
+  "versions": {
+    "apiVersion": "1.1.0",
+    "indexVersion": "contract",
+    "profileId": "111111111111111111111111",
+    "statusVersion": "88bdb9992631359b6ee24964c7159f1d2fb65675dca5371bc7f3accaa1148a32",
+    "itemsVersion": "938207c4e7d9e7075d6d9ccd4c57db555e8632ed0be2edd4bd68feda5cc522d1",
+    "hideoutVersion": "86f0192d2ab61dc95e77e0af167a23e2d7f6cc2b2333710b52edc43e9bf8a0df",
+    "skillsVersion": "ec037074791464443ad4f8301a15241171c0cb8cefcc420c40a79bece3884ece",
+    "achievementsVersion": "61cedd681da4f849fa9ca81523e12f5c344a3f748440870cd9cee7c05b88f17c",
+    "settingsVersion": "67eedacc3b91db0069e178c304d4655fd3dc8a555775ec60721740bd5bd41764",
+    "inRaid": true,
+    "inRaidLocation": "factory4_day",
+    "inRaidCharacter": "scav"
+  },
+  "index": {
+    "apiVersion": "1.1.0",
+    "indexVersion": "contract",
+    "generatedAtUtc": "2026-01-01T00:00:00Z",
+    "buildDurationMs": 1,
+    "stats": {
+      "traderCount": 1,
+      "taskCount": 1,
+      "leafCount": 2,
+      "unresolvedLeafCount": 2
+    },
+    "traders": [
+      {
+        "traderId": "54cb50c76803fa8b248b4571",
+        "name": "Prapor",
+        "tasks": [
+          {
+            "taskId": "6600000000000000000000bb",
+            "taskName": "Usec Exclusive Task",
+            "title": "Usec Exclusive Task",
+            "traderId": "54cb50c76803fa8b248b4571",
+            "minLevel": 1,
+            "requiredSide": "any",
+            "prerequisiteTaskIds": [],
+            "startRequirements": [],
+            "rewards": [],
+            "startingItems": [],
+            "failRewards": [],
+            "completionState": "Unknown",
+            "acceptDelaySecondsMin": null,
+            "acceptDelaySecondsMax": null,
+            "leadsTo": [],
+            "unlockedBy": [],
+            "linkedOtherTraderTasks": [],
+            "objectives": [
+              {
+                "objectiveId": "choice",
+                "conditionId": "choice",
+                "rootConditionId": "choice",
+                "taskId": "6600000000000000000000bb",
+                "map": {
+                  "id": null,
+                  "name": null,
+                  "source": "Unresolved",
+                  "ids": null,
+                  "names": null
+                },
+                "taskType": "HandoverItem",
+                "targetTaskId": null,
+                "conditionText": null,
+                "requiredCount": 2,
+                "requiredItems": [
+                  {
+                    "targetItemTpls": [
+                      "544fb45d4bdc2dee738b4568",
+                      "544fb25a4bdc2dfb738b4567"
+                    ],
+                    "targetItemLabels": null,
+                    "quantity": 2,
+                    "foundInRaid": false,
+                    "targetMatch": "AnyOf",
+                    "isTaskItem": null,
+                    "dogtagLevel": null,
+                    "minDurability": null,
+                    "maxDurability": null,
+                    "isEncoded": null
+                  }
+                ],
+                "completionState": "Unknown",
+                "conditionIndex": null,
+                "parentId": null,
+                "visibilityConditionTargets": [],
+                "children": [],
+                "weaponAssembly": null
+              },
+              {
+                "objectiveId": "single",
+                "conditionId": "single",
+                "rootConditionId": "single",
+                "taskId": "6600000000000000000000bb",
+                "map": {
+                  "id": null,
+                  "name": null,
+                  "source": "Unresolved",
+                  "ids": null,
+                  "names": null
+                },
+                "taskType": "HandoverItem",
+                "targetTaskId": null,
+                "conditionText": null,
+                "requiredCount": 1,
+                "requiredItems": [
+                  {
+                    "targetItemTpls": [
+                      "544fb45d4bdc2dee738b4568"
+                    ],
+                    "targetItemLabels": null,
+                    "quantity": 1,
+                    "foundInRaid": false,
+                    "targetMatch": "Exact",
+                    "isTaskItem": null,
+                    "dogtagLevel": null,
+                    "minDurability": null,
+                    "maxDurability": null,
+                    "isEncoded": null
+                  }
+                ],
+                "completionState": "Unknown",
+                "conditionIndex": null,
+                "parentId": null,
+                "visibilityConditionTargets": [],
+                "children": [],
+                "weaponAssembly": null
+              }
+            ],
+            "failConditions": [],
+            "failRules": [],
+            "event": null
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "apiVersion": "1.1.0",
+    "indexVersion": "contract",
+    "statusVersion": "88bdb9992631359b6ee24964c7159f1d2fb65675dca5371bc7f3accaa1148a32",
+    "generatedAtUtc": "2026-01-01T00:00:01.0000000Z",
+    "stats": {
+      "taskCount": 1,
+      "objectiveCount": 2,
+      "completeObjectiveCount": 0,
+      "inProgressObjectiveCount": 0,
+      "unknownObjectiveCount": 2
+    },
+    "profile": {
+      "profileId": "111111111111111111111111",
+      "nickname": "UsecAlpha",
+      "side": "Usec",
+      "level": 25,
+      "experience": 1000,
+      "prestigeLevel": 0,
+      "prestige": null
+    },
+    "traders": [],
+    "tasks": [
+      {
+        "taskId": "6600000000000000000000bb",
+        "status": 0,
+        "completedConditionIds": [],
+        "objectives": [
+          {
+            "objectiveId": "choice",
+            "conditionId": "choice",
+            "state": 2,
+            "progress": {
+              "current": 0,
+              "required": 2,
+              "percent": 0
+            },
+            "quantity": {
+              "current": 0,
+              "required": 2
+            }
+          },
+          {
+            "objectiveId": "single",
+            "conditionId": "single",
+            "state": 2,
+            "progress": {
+              "current": 0,
+              "required": 1,
+              "percent": 0
+            },
+            "quantity": {
+              "current": 0,
+              "required": 1
+            }
+          }
+        ]
+      }
+    ],
+    "repeatableTasks": []
+  },
+  "items": {
+    "apiVersion": "1.1.0",
+    "indexVersion": "contract",
+    "itemsVersion": "938207c4e7d9e7075d6d9ccd4c57db555e8632ed0be2edd4bd68feda5cc522d1",
+    "generatedAtUtc": "2026-01-01T00:00:01.0000000Z",
+    "profile": {
+      "profileId": "111111111111111111111111",
+      "nickname": "UsecAlpha",
+      "side": "Usec",
+      "level": 25,
+      "experience": 1000,
+      "prestigeLevel": 0,
+      "prestige": null
+    },
+    "trackedTemplateCount": 2,
+    "items": [],
+    "loadout": {
+      "equippedWeapons": [],
+      "equippedGear": [],
+      "carriedItems": [],
+      "taskRaidItems": [],
+      "taskStashItems": []
+    },
+    "ownedKeys": [],
+    "cashBalances": {
+      "rub": 0,
+      "usd": 0,
+      "eur": 0
+    },
+    "scavItems": [],
+    "categoryMatchedItemNames": {},
+    "stashWeaponDurabilities": []
+  },
+  "hideout": {
+    "apiVersion": "1.1.0",
+    "hideoutVersion": "86f0192d2ab61dc95e77e0af167a23e2d7f6cc2b2333710b52edc43e9bf8a0df",
+    "generatedAtUtc": "2026-01-01T00:00:01.0000000Z",
+    "profile": {
+      "profileId": "111111111111111111111111",
+      "nickname": "UsecAlpha",
+      "side": "Usec",
+      "level": 25,
+      "experience": 0,
+      "prestigeLevel": 0,
+      "prestige": null
+    },
+    "areas": [
+      {
+        "type": 10,
+        "name": "Area 10",
+        "currentLevel": 0,
+        "maxLevel": 1,
+        "progress01": 0,
+        "isConstructing": false,
+        "currentStageDescription": "",
+        "nextStage": {
+          "level": 1,
+          "description": "",
+          "requirements": [
+            {
+              "kind": "TaskComplete",
+              "display": "Usec Exclusive Task",
+              "required": null,
+              "current": null,
+              "isMet": false,
+              "requiresFoundInRaid": false,
+              "templateId": null
+            }
+          ]
+        },
+        "upcomingStages": [
+          {
+            "level": 1,
+            "description": "",
+            "requirements": [
+              {
+                "kind": "TaskComplete",
+                "display": "Usec Exclusive Task",
+                "required": null,
+                "current": null,
+                "isMet": false,
+                "requiresFoundInRaid": false,
+                "templateId": null
+              }
+            ]
+          }
+        ],
+        "canUpgradeNow": false
+      }
+    ],
+    "hideoutFirPolicy": "non_fir",
+    "activeCrafts": []
+  },
+  "skills": {
+    "apiVersion": "1.1.0",
+    "indexVersion": "contract",
+    "skillsVersion": "ec037074791464443ad4f8301a15241171c0cb8cefcc420c40a79bece3884ece",
+    "generatedAtUtc": "2026-01-01T00:00:01.0000000Z",
+    "profile": {
+      "profileId": "111111111111111111111111",
+      "nickname": "UsecAlpha",
+      "side": "Usec",
+      "level": 25,
+      "experience": 0,
+      "prestigeLevel": 0,
+      "prestige": null
+    },
+    "groups": []
+  },
+  "achievements": {
+    "apiVersion": "1.1.0",
+    "achievementsVersion": "61cedd681da4f849fa9ca81523e12f5c344a3f748440870cd9cee7c05b88f17c",
+    "generatedAtUtc": "2026-01-01T00:00:01.0000000Z",
+    "profile": {
+      "profileId": "111111111111111111111111",
+      "nickname": "UsecAlpha",
+      "side": "Usec",
+      "level": 25,
+      "experience": 1000,
+      "prestigeLevel": 0,
+      "prestige": null
+    },
+    "summary": {
+      "total": 0,
+      "unlocked": 0,
+      "commonTotal": 0,
+      "commonUnlocked": 0,
+      "rareTotal": 0,
+      "rareUnlocked": 0,
+      "legendaryTotal": 0,
+      "legendaryUnlocked": 0
+    },
+    "achievements": []
+  },
+  "storyIndex": {
+    "apiVersion": "1.1.0",
+    "storyIndexVersion": "story",
+    "locale": "en",
+    "generatedAtUtc": "1970-01-01T00:00:00+00:00",
+    "chapters": [
+      {
+        "chapterId": "68da36cf7cff54fc6109874a",
+        "order": 0,
+        "name": "68da36cf7cff54fc6109874a",
+        "description": "",
+        "noteCount": 0,
+        "failPointCount": 1,
+        "majorEvidenceIds": [
+          "v"
+        ],
+        "steps": [
+          {
+            "stepId": "679cdee4ce3a208fee0ad657",
+            "order": 0,
+            "chapterId": "68da36cf7cff54fc6109874a",
+            "traderId": "",
+            "traderName": "",
+            "map": null,
+            "isFinisher": false,
+            "isHidden": false,
+            "isOptional": false,
+            "title": "68da36cf7cff54fc6109874a",
+            "objectives": [
+              {
+                "conditionId": "listen",
+                "conditionType": "CompletableItem",
+                "text": "tape",
+                "hintText": "",
+                "targetId": "tape",
+                "targetName": "tape",
+                "requiredCount": 1,
+                "isCompletableItem": true,
+                "isTape": true,
+                "variableGroupId": null,
+                "noteId": null,
+                "parentId": null,
+                "map": null,
+                "requiredItems": [
+                  {
+                    "targetItemTpls": [
+                      "tape"
+                    ],
+                    "targetItemLabels": [
+                      "tape"
+                    ],
+                    "quantity": 1,
+                    "foundInRaid": false,
+                    "targetMatch": "Exact",
+                    "isTaskItem": null,
+                    "dogtagLevel": null,
+                    "minDurability": null,
+                    "maxDurability": null,
+                    "isEncoded": null
+                  }
+                ]
+              }
+            ],
+            "startRequirements": [],
+            "failTriggers": [
+              {
+                "conditionId": "",
+                "triggerKind": "LightkeeperTrust",
+                "severity": "EvidenceLoss",
+                "sourceStepId": "679cdee4ce3a208fee0ad657",
+                "targetId": "6391d90f4ed9512be67647df",
+                "targetLabel": "the linked step",
+                "summary": "Completing the linked step closes this step in 68da36cf7cff54fc6109874a.",
+                "affectedEndingIds": [],
+                "affectedEvidenceIds": [
+                  "v"
+                ]
+              }
+            ],
+            "notes": [],
+            "decisionForkId": "Warning_Sky_05",
+            "advisoryIds": [
+              "case"
+            ]
+          }
+        ]
+      }
+    ],
+    "endings": [
+      {
+        "endingId": "68a6e8f1a7455e5e23099ad8",
+        "systemName": "rescue",
+        "title": "Savior",
+        "subtitle": "",
+        "finaleStepId": "679cdee4ce3a208fee0ad657",
+        "consequences": [],
+        "rewards": []
+      }
+    ],
+    "evidenceCatalog": {
+      "majorGroupId": "68e7f5b31005ee5e080a9809",
+      "majorRequiredCount": 8,
+      "minorGroupId": "68f0179b10c4d133d6e4b439",
+      "majorItems": [
+        {
+          "variableId": "v",
+          "itemTpl": "tape",
+          "name": "tape",
+          "tier": "Major",
+          "isTape": true,
+          "chapterId": "68da36cf7cff54fc6109874a",
+          "chapterName": "68da36cf7cff54fc6109874a",
+          "sourceStepId": "679cdee4ce3a208fee0ad657",
+          "missableWarning": "Finish this step before its branch closes."
+        }
+      ],
+      "minorItems": []
+    },
+    "tapes": [
+      {
+        "tapeId": "tape",
+        "name": "tape",
+        "chapterId": "68da36cf7cff54fc6109874a",
+        "chapterName": "68da36cf7cff54fc6109874a",
+        "stepIds": [
+          "679cdee4ce3a208fee0ad657"
+        ],
+        "isKermanEvidence": true,
+        "evidenceTier": "Major",
+        "hazardSeverity": null,
+        "hazardNote": null,
+        "subtitles": []
+      }
+    ],
+    "decisionForks": [
+      {
+        "forkId": "Warning_Sky_05",
+        "chapterId": "68da36cf7cff54fc6109874a",
+        "stepId": "679cdee4ce3a208fee0ad657",
+        "traderId": "Kerman",
+        "traderName": "",
+        "title": "68da36cf7cff54fc6109874a",
+        "isPointOfNoReturn": true,
+        "options": [
+          {
+            "optionId": "accept",
+            "label": "accept",
+            "confirmationText": "accept",
+            "variableId": null,
+            "variableValue": null,
+            "outcomeSummary": "accept",
+            "leadsToEndingIds": [],
+            "locksOutEndingIds": []
+          },
+          {
+            "optionId": "refuse",
+            "label": "refuse",
+            "confirmationText": "refuse",
+            "variableId": null,
+            "variableValue": null,
+            "outcomeSummary": "refuse",
+            "leadsToEndingIds": [],
+            "locksOutEndingIds": []
+          }
+        ]
+      }
+    ],
+    "sideTaskImpacts": [
+      {
+        "sideTaskId": "6391d90f4ed9512be67647df",
+        "sideTaskTitle": "the linked step",
+        "impactKind": "FailsStoryStep",
+        "severity": "Critical",
+        "chapterId": "68da36cf7cff54fc6109874a",
+        "chapterName": "68da36cf7cff54fc6109874a",
+        "affectedStepId": "679cdee4ce3a208fee0ad657",
+        "affectedEndingIds": [],
+        "summary": "Completing the linked step closes this step in 68da36cf7cff54fc6109874a."
+      }
+    ],
+    "traderUnlocks": [],
+    "locationUnlocks": [],
+    "advisories": [
+      {
+        "advisoryId": "case",
+        "chapterId": null,
+        "stepIds": [
+          "679cdee4ce3a208fee0ad657"
+        ],
+        "mapId": null,
+        "severity": "Warning",
+        "category": "TapeOrder",
+        "title": "Tape order",
+        "message": "Listen first."
+      }
+    ]
+  },
+  "storyStatus": {
+    "apiVersion": "1.1.0",
+    "storyIndexVersion": "story",
+    "storyStatusVersion": "0ff6c3959c952b61816f30a913edd4d064f5db82c656fc479bf13db3e64913f7",
+    "profileId": "111111111111111111111111",
+    "unchanged": false,
+    "chapters": [
+      {
+        "chapterId": "68da36cf7cff54fc6109874a",
+        "status": 0,
+        "completedSteps": 0,
+        "activeSteps": 1,
+        "failedSteps": 0,
+        "totalSteps": 1
+      }
+    ],
+    "stepStatuses": {
+      "679cdee4ce3a208fee0ad657": {
+        "stepId": "679cdee4ce3a208fee0ad657",
+        "status": 2,
+        "completedConditionIds": [],
+        "conditionProgress": {
+          "listen": {
+            "current": 0,
+            "target": 1
+          }
+        }
+      }
+    },
+    "variables": {},
+    "completableItems": {
+      "tape": "Missing"
+    },
+    "unlockedNoteIds": [],
+    "unlockedLocations": [],
+    "endingStates": [
+      {
+        "endingId": "68a6e8f1a7455e5e23099ad8",
+        "systemName": "rescue",
+        "state": "LockedOut",
+        "reasons": [
+          "Too few major pieces of evidence remain."
+        ],
+        "estimatedRoubleCost": null,
+        "majorEvidenceMargin": -7
+      }
+    ],
+    "evidenceStates": {
+      "v": "Missing"
+    },
+    "tapeStates": {
+      "tape": "Missing"
+    },
+    "activeHazards": [
+      {
+        "hazardId": "case",
+        "severity": "Warning",
+        "category": "TapeOrder",
+        "chapterId": null,
+        "chapterName": "General",
+        "stepId": "679cdee4ce3a208fee0ad657",
+        "mapId": null,
+        "relatedSideTaskId": null,
+        "title": "Tape order",
+        "message": "Listen first."
+      }
+    ],
+    "majorEvidenceDelivered": 0,
+    "majorEvidenceLost": 0,
+    "majorEvidenceRequired": 8,
+    "minorEvidenceDelivered": 0,
+    "armoredCaseChoice": "Undecided",
+    "intelCenterLevel": 0,
+    "fenceStanding": 0,
+    "btrStanding": 0
+  },
+  "taskVisibilityGet": {
+    "christmasMode": "auto",
+    "halloweenMode": "auto",
+    "mortarStrikesMode": "auto",
+    "otherEventsMode": "auto",
+    "showArenaTasks": true,
+    "effective": {
+      "christmas": false,
+      "halloween": false,
+      "mortarStrikes": false,
+      "otherEvents": false,
+      "arena": true
+    },
+    "sptState": {
+      "automaticDetectionEnabled": false,
+      "christmasActive": false,
+      "halloweenActive": false,
+      "showNonSeasonalEventTasks": false
+    }
+  },
+  "taskVisibilityPost": {
+    "ok": true,
+    "kicked": false,
+    "christmasMode": "auto",
+    "halloweenMode": "auto",
+    "mortarStrikesMode": "auto",
+    "otherEventsMode": "auto",
+    "showArenaTasks": false,
+    "effective": {
+      "christmas": false,
+      "halloween": false,
+      "mortarStrikes": false,
+      "otherEvents": false,
+      "arena": false
+    },
+    "sptState": {
+      "automaticDetectionEnabled": false,
+      "christmasActive": false,
+      "halloweenActive": false,
+      "showNonSeasonalEventTasks": false
+    }
+  },
+  "rebuildStates": [
+    {
+      "state": "NotStarted",
+      "startedUtc": null,
+      "completedUtc": null,
+      "lastError": null
+    },
+    {
+      "state": "Building",
+      "startedUtc": "2026-01-01T00:00:00.0000000Z",
+      "completedUtc": null,
+      "lastError": null
+    },
+    {
+      "state": "Ready",
+      "startedUtc": "2026-01-01T00:00:00.0000000Z",
+      "completedUtc": "2026-01-01T00:00:01.0000000Z",
+      "lastError": null
+    },
+    {
+      "state": "Failed",
+      "startedUtc": "2026-01-01T00:00:00.0000000Z",
+      "completedUtc": "2026-01-01T00:00:01.0000000Z",
+      "lastError": "Build failed"
+    }
+  ]
+}

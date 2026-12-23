@@ -1,6 +1,7 @@
 import { type MockInstance, vi } from "vitest";
 import type {
   AchievementProgressResponseDto,
+  EventVisibilityMode,
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
@@ -216,7 +217,7 @@ function createDefaultApiState(
       profile,
     }),
     items: {
-      apiVersion: "2.0.0",
+      apiVersion: "1.1.0",
       indexVersion: meta.indexVersion,
       itemsVersion: versions.itemsVersion,
       generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -233,7 +234,7 @@ function createDefaultApiState(
       profile,
     }),
     skills: {
-      apiVersion: "2.0.0",
+      apiVersion: "1.1.0",
       indexVersion: meta.indexVersion,
       skillsVersion: versions.skillsVersion,
       generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -241,7 +242,7 @@ function createDefaultApiState(
       groups: [],
     },
     achievements: {
-      apiVersion: "2.0.0",
+      apiVersion: "1.1.0",
       achievementsVersion: versions.achievementsVersion,
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile,
@@ -265,6 +266,19 @@ function createDefaultApiState(
       mortarStrikesMode: "auto",
       otherEventsMode: "auto",
       showArenaTasks: true,
+      effective: {
+        christmas: false,
+        halloween: false,
+        mortarStrikes: false,
+        otherEvents: false,
+        arena: true,
+      },
+      sptState: {
+        automaticDetectionEnabled: true,
+        christmasActive: false,
+        halloweenActive: false,
+        showNonSeasonalEventTasks: false,
+      },
     },
     localeSettings: {
       ok: true,
@@ -376,11 +390,42 @@ export function installMockRaidBoardApi(
               ...(body as Partial<TaskVisibilitySettingsDto>),
             };
           }
+          const sptState = state.taskVisibility.sptState ?? {
+            automaticDetectionEnabled: true,
+            christmasActive: false,
+            halloweenActive: false,
+            showNonSeasonalEventTasks: false,
+          };
+          const resolveEff = (mode: EventVisibilityMode | undefined, sptActive: boolean) =>
+            mode === "show" ? true : mode === "hide" ? false : sptActive;
+          const effective = {
+            christmas: resolveEff(state.taskVisibility.christmasMode, sptState.christmasActive),
+            halloween: resolveEff(state.taskVisibility.halloweenMode, sptState.halloweenActive),
+            mortarStrikes: resolveEff(
+              state.taskVisibility.mortarStrikesMode,
+              sptState.showNonSeasonalEventTasks
+            ),
+            otherEvents: resolveEff(
+              state.taskVisibility.otherEventsMode,
+              sptState.showNonSeasonalEventTasks
+            ),
+            arena: state.taskVisibility.showArenaTasks,
+          };
+          state.taskVisibility = {
+            ...state.taskVisibility,
+            effective,
+            sptState,
+          };
           const res: TaskVisibilityUpdateResponseDto = {
             ok: true,
             kicked: true,
-            settings: state.taskVisibility,
-            ...state.taskVisibility,
+            christmasMode: state.taskVisibility.christmasMode ?? "auto",
+            halloweenMode: state.taskVisibility.halloweenMode ?? "auto",
+            mortarStrikesMode: state.taskVisibility.mortarStrikesMode ?? "auto",
+            otherEventsMode: state.taskVisibility.otherEventsMode ?? "auto",
+            showArenaTasks: state.taskVisibility.showArenaTasks,
+            effective,
+            sptState,
           };
           return jsonResponse(res);
         }

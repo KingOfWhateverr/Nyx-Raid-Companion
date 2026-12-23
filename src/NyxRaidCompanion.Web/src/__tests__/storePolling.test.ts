@@ -896,7 +896,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
             ...api.state.taskVisibility,
             showArenaTasks: Boolean(body.showArenaTasks ?? true),
           };
-          return { ok: true, kicked: false, settings: api.state.taskVisibility };
+          return { ok: true, kicked: false, ...api.state.taskVisibility };
         },
       },
     });
@@ -1321,7 +1321,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
       state: {
         profiles: { selectedProfileId: "", profiles: [] },
         status: {
-          apiVersion: "2.0.0",
+          apiVersion: "1.1.0",
           indexVersion: "idx-test-1",
           statusVersion: "",
           generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -1437,7 +1437,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
             ...api.state.taskVisibility,
             ...body,
           };
-          return { ok: true, kicked: visKicked, settings: api.state.taskVisibility };
+          return { ok: true, kicked: visKicked, ...api.state.taskVisibility };
         },
         "POST admin/rebuild": {
           ok: true,
@@ -1541,13 +1541,11 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
           return {
             ok: true,
             kicked: false,
-            settings: {
-              christmasMode: "show",
-              halloweenMode: "auto",
-              mortarStrikesMode: "auto",
-              otherEventsMode: "auto",
-              showArenaTasks: false,
-            },
+            christmasMode: "show",
+            halloweenMode: "auto",
+            mortarStrikesMode: "auto",
+            otherEventsMode: "auto",
+            showArenaTasks: false,
           };
         },
       },

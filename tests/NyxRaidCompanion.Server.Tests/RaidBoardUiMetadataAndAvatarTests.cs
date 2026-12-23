@@ -239,9 +239,8 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
                 global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.ModVersion, tree,
                 indexState with { State = "Building", CompletedUtc = null },
                 mapLocale, traderLocale, traderAvatars, displayNameResolver);
-            var mapsProperty = payloadObj.GetType().GetProperty("maps")!;
-            Assert.Same(mapsProperty.GetValue(payloadObj), mapsProperty.GetValue(rebuilding));
-            var liveState = JsonSerializer.SerializeToElement(rebuilding).GetProperty("indexState");
+            Assert.Same(payloadObj.Maps, rebuilding.Maps);
+            var liveState = JsonSerializer.SerializeToElement(rebuilding, RaidBoardEndpointUtilities.JsonOptions).GetProperty("indexState");
             Assert.Equal("Building", liveState.GetProperty("state").GetString());
             Assert.Equal(JsonValueKind.Null, liveState.GetProperty("completedUtc").ValueKind);
 

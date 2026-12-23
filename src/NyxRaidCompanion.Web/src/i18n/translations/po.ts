@@ -388,6 +388,7 @@ const po: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnóstico copiado para a área de transferência.",
   "settings.indexTitle": "Gerenciamento do índice",
   "settings.buildState": "Estado da compilação",
+  "settings.stateNotStarted": "Não iniciado",
   "settings.stateBuilding": "Construindo",
   "settings.stateReady": "Pronto",
   "settings.stateError": "Erro",

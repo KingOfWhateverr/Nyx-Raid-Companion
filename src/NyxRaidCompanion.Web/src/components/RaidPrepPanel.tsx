@@ -1622,32 +1622,35 @@ export function RaidPrepPanel({
                     count: formatNumber(storyMapItems.hazards.length, locale),
                   })}
                 </div>
-                {storyMapItems.hazards.map((hazard) => (
-                  <div
-                    key={hazard.hazardId}
-                    class={`nrc-story-warning-banner ${getSeverityCssClass(hazard.severity)}`}
-                    role={hazard.severity === "Critical" ? "alert" : "note"}
-                    data-hazard-id={hazard.hazardId}
-                  >
-                    <div class="nrc-story-warning-head">
-                      <IconAlert size={14} />
-                      <strong>{hazard.title}</strong>
-                      <span class="nrc-story-severity-pill is-compact">
-                        {getSeverityLabel(hazard.severity, t)}
-                      </span>
-                      {hazard.chapterId && hazard.chapterId.toLowerCase() !== "general" && (
-                        <button
-                          type="button"
-                          class="nrc-btn nrc-btn-xs"
-                          onClick={() => appStore.openStoryChapter(hazard.chapterId, "chapters")}
-                        >
-                          {hazard.chapterName || t("story.jumpToChapter")}
-                        </button>
-                      )}
+                {storyMapItems.hazards.map((hazard) => {
+                  const chapterId = hazard.chapterId;
+                  return (
+                    <div
+                      key={hazard.hazardId}
+                      class={`nrc-story-warning-banner ${getSeverityCssClass(hazard.severity)}`}
+                      role={hazard.severity === "Critical" ? "alert" : "note"}
+                      data-hazard-id={hazard.hazardId}
+                    >
+                      <div class="nrc-story-warning-head">
+                        <IconAlert size={14} />
+                        <strong>{hazard.title}</strong>
+                        <span class="nrc-story-severity-pill is-compact">
+                          {getSeverityLabel(hazard.severity, t)}
+                        </span>
+                        {chapterId && chapterId.toLowerCase() !== "general" && (
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs"
+                            onClick={() => appStore.openStoryChapter(chapterId, "chapters")}
+                          >
+                            {hazard.chapterName || t("story.jumpToChapter")}
+                          </button>
+                        )}
+                      </div>
+                      <p class="nrc-story-warning-body">{hazard.message}</p>
                     </div>
-                    <p class="nrc-story-warning-body">{hazard.message}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

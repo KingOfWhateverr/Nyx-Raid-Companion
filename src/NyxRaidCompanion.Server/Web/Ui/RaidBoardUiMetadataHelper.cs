@@ -111,12 +111,12 @@ internal static class RaidBoardUiMetadataHelper
     private sealed record MetadataProjection(
         MetadataKey Key,
         FrozenSet<string> BaseTrackedTpls,
-        IReadOnlyList<object> Traders,
-        IReadOnlyList<object> Maps,
+        IReadOnlyList<RaidBoardTraderDto> Traders,
+        IReadOnlyList<RaidBoardMapDto> Maps,
         IReadOnlyList<string> SpecialItemTpls,
         IReadOnlyList<long> PmcLevelCumulativeXp,
         IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> TraderOffers,
-        IReadOnlyDictionary<string, object> ItemHandbook,
+        IReadOnlyDictionary<string, RaidBoardHandbookItemDto> ItemHandbook,
         int FleaMarketMinLevel,
         bool TraderPurchasesAreFoundInRaid);
 
@@ -128,7 +128,7 @@ internal static class RaidBoardUiMetadataHelper
         }
     }
 
-    internal static object BuildMetaPayload(
+    internal static RaidBoardMetaDto BuildMetaPayload(
         string modVersion,
         TaskTreeIndexResponseDto tree,
         TaskIndexProvider.IndexBuildStateSnapshot indexState,
@@ -237,7 +237,7 @@ internal static class RaidBoardUiMetadataHelper
                     var extraHandbook = BuildItemHandbookMetadata(repeatableTpls, handbookCatalog);
                     if (extraHandbook.Count > 0)
                     {
-                        var mergedHandbook = new Dictionary<string, object>(
+                        var mergedHandbook = new Dictionary<string, RaidBoardHandbookItemDto>(
                             projection.ItemHandbook.Count + extraHandbook.Count,
                             StringComparer.OrdinalIgnoreCase);
                         foreach (var (tpl, entry) in projection.ItemHandbook)
@@ -256,35 +256,19 @@ internal static class RaidBoardUiMetadataHelper
             }
         }
 
-        return new
-        {
-            modVersion,
-            indexVersion = tree.IndexVersion,
-            localeCode,
-            indexState = new
-            {
-                state = indexState.State,
-                startedUtc = indexState.StartedUtc,
-                completedUtc = indexState.CompletedUtc,
-                lastError = indexState.LastError,
-            },
-            collectorTaskId = CollectorTaskId,
-            fleaMarketMinLevel = projection.FleaMarketMinLevel,
-            traderPurchasesAreFoundInRaid = projection.TraderPurchasesAreFoundInRaid,
-            pmcLevelCumulativeXp = projection.PmcLevelCumulativeXp,
-            traders = projection.Traders,
-            maps = projection.Maps,
-            specialItemTpls = projection.SpecialItemTpls,
-            traderOffers,
-            itemHandbook,
-        };
+        return new RaidBoardMetaDto(
+            modVersion, tree.IndexVersion, localeCode,
+            RaidBoardEndpointUtilities.ToIndexBuildStateSnapshot(indexState),
+            CollectorTaskId, projection.FleaMarketMinLevel, projection.TraderPurchasesAreFoundInRaid,
+            projection.PmcLevelCumulativeXp, projection.Traders, projection.Maps,
+            projection.SpecialItemTpls, traderOffers, itemHandbook);
     }
 
-    private static Dictionary<string, object> BuildItemHandbookMetadata(
+    private static Dictionary<string, RaidBoardHandbookItemDto> BuildItemHandbookMetadata(
         HashSet<string> trackedTpls,
         HandbookAssetAndPriceCatalog? handbookCatalog)
     {
-        var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, RaidBoardHandbookItemDto>(StringComparer.OrdinalIgnoreCase);
         if (handbookCatalog is null || trackedTpls.Count == 0)
         {
             return result;
@@ -303,14 +287,12 @@ internal static class RaidBoardUiMetadataHelper
                 continue;
             }
 
-            result[tpl] = new
-            {
-                icon = iconFile,
-                iconUrl = iconFile is not null
+            result[tpl] = new RaidBoardHandbookItemDto(
+                iconFile,
+                iconFile is not null
                     ? $"{RaidBoardRoutes.UiRoot}/assets/handbook/{Uri.EscapeDataString(iconFile)}"
                     : null,
-                priceRub = meta.PriceRub,
-            };
+                meta.PriceRub);
         }
 
         return result;
@@ -476,7 +458,7 @@ internal static class RaidBoardUiMetadataHelper
             : FallbackLocationOrderBase + registryOrder;
     }
 
-    private static IReadOnlyList<object> BuildTraderMetadataList(
+    private static IReadOnlyList<RaidBoardTraderDto> BuildTraderMetadataList(
         TaskTreeIndexResponseDto tree,
         TraderLocaleResolver traderLocale,
         TraderAvatarResolver traderAvatars,
@@ -505,24 +487,15 @@ internal static class RaidBoardUiMetadataHelper
                 var loyaltyThresholds = progressionMetadata?.GetTraderLoyaltyThresholds(t.TraderId)
                     ?? Array.Empty<TraderLoyaltyThresholdDto>();
 
-                return new
-                {
-                    traderId = t.TraderId,
-                    name,
-                    slug,
-                    order,
-                    avatarUrl,
-                    loyaltyThresholds,
-                };
+                return new RaidBoardTraderDto(t.TraderId, name, slug, order, avatarUrl, loyaltyThresholds);
             })
-            .OrderBy(t => t.order)
-            .ThenBy(t => t.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(t => t.traderId, StringComparer.OrdinalIgnoreCase)
-            .Cast<object>()
+            .OrderBy(t => t.Order)
+            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.TraderId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 
-    private static IReadOnlyList<object> BuildMapMetadataList(
+    private static IReadOnlyList<RaidBoardMapDto> BuildMapMetadataList(
         TaskTreeIndexResponseDto tree,
         MapLocaleResolver mapLocale,
         SptMapExfilCatalog? mapExfilCatalog = null, LocationTable? locations = null)
@@ -570,20 +543,11 @@ internal static class RaidBoardUiMetadataHelper
                     ? Array.Empty<MapExfilDto>()
                     : (mapExfilCatalog?.GetExfilsForMap(mapId) ?? Array.Empty<MapExfilDto>());
 
-                return new
-                {
-                    mapId,
-                    name,
-                    order,
-                    bannerUrl,
-                    isSynthetic,
-                    exfils,
-                };
+                return new RaidBoardMapDto(mapId, name, order, bannerUrl, isSynthetic, exfils);
             })
-            .OrderBy(m => m.order)
-            .ThenBy(m => m.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(m => m.mapId, StringComparer.OrdinalIgnoreCase)
-            .Cast<object>()
+            .OrderBy(m => m.Order)
+            .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(m => m.MapId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 

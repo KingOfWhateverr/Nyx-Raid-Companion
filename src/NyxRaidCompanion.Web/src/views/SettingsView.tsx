@@ -326,15 +326,23 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     },
   ];
 
+  const buildStateRaw = rebuild?.state ?? "Ready";
   const buildStateLabel = (() => {
-    const raw = rebuild?.state ?? "Ready";
-    if (raw === "Building") return t("settings.stateBuilding");
-    if (raw === "Failed" || raw === "Error") return t("settings.stateError");
-    if (raw === "Ready") return t("settings.stateReady");
-    return raw;
+    if (buildStateRaw === "NotStarted") return t("settings.stateNotStarted");
+    if (buildStateRaw === "Building") return t("settings.stateBuilding");
+    if (buildStateRaw === "Failed" || buildStateRaw === "Error") return t("settings.stateError");
+    if (buildStateRaw === "Ready") return t("settings.stateReady");
+    return buildStateRaw;
   })();
   const isBuildFailed =
     rebuild?.state === "Failed" || rebuild?.state === "Error" || Boolean(rebuild?.lastError);
+  const buildStateBadgeClass = isBuilding
+    ? "is-active"
+    : isBuildFailed
+      ? "is-failed"
+      : buildStateRaw === "Ready"
+        ? "is-complete"
+        : "is-locked";
 
   return (
     <div class="nrc-settings-view">
@@ -662,9 +670,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.buildState")}</span>
-                <span
-                  class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : isBuildFailed ? "is-failed" : "is-complete"}`}
-                >
+                <span class={`nrc-status-badge is-compact ${buildStateBadgeClass}`}>
                   {buildStateLabel}
                 </span>
               </div>

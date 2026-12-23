@@ -54,7 +54,7 @@ public sealed class TaskAuditIntegrityTests : IDisposable
             """);
         Write("templates/variableGroups.json", """[{"id":"68e7f5b31005ee5e080a9809","variables":["x","x"]}]""");
         Write("storyline-advisories.json", """
-            [{"chapterId":"chapter","stepIds":["valid","badStep"]},{"chapterId":"badChapter","stepId":"missingStep"},{"chapterId":"general","stepIds":[]}]
+            [{"chapterId":"chapter","stepIds":["valid","badStep"]},{"severity":"Warnn","category":"TpaeOrder","chapterId":"badChapter","stepId":"missingStep"},{"chapterId":"general","stepIds":[]}]
             """);
         Write("task-keys.json", """{"tasks":{"valid":[],"stale":[]}}""");
         Write("locations/lighthouse/base.json", """
@@ -67,7 +67,7 @@ public sealed class TaskAuditIntegrityTests : IDisposable
         Assert.Equal(1, audit.Report.IntegrityCounts["Lighthouse Rogues present"]);
         Assert.Equal(["lighthouse"], audit.LocationSignals.ExtractToMaps["LH_TRANSIT"]);
         var issues = string.Join(" ", audit.Report.IntegrityIssues);
-        foreach (var token in new[] { "badChapter", "badStep", "missingStep", "stale", "missing.jpg", "two", "repeated variable", "Prestige tiers" })
+        foreach (var token in new[] { "Warnn", "TpaeOrder", "badChapter", "badStep", "missingStep", "stale", "missing.jpg", "two", "repeated variable", "Prestige tiers" })
             Assert.Contains(token, issues, StringComparison.Ordinal);
         Assert.DoesNotContain("'valid'", issues, StringComparison.Ordinal);
         Assert.DoesNotContain("'general'", issues, StringComparison.Ordinal);

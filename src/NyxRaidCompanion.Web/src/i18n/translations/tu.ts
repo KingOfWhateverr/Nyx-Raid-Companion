@@ -386,6 +386,7 @@ const tu: TranslationDictionary = {
   "settings.diagnosticsCopied": "Tanılama panoya kopyalandı.",
   "settings.indexTitle": "Görev İndeksi Yönetimi",
   "settings.buildState": "Oluşturma Durumu",
+  "settings.stateNotStarted": "Başlatılmadı",
   "settings.stateBuilding": "Oluşturuluyor",
   "settings.stateReady": "Hazır",
   "settings.stateError": "Hata",

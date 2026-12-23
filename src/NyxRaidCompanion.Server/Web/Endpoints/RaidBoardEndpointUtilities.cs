@@ -3,10 +3,10 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
+using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Indexing;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -223,12 +223,6 @@ internal static class RaidBoardEndpointUtilities
         public int SuppressedCount { get; set; }
     }
 }
-
-internal sealed record IndexBuildStateSnapshotDto(
-    [property: JsonPropertyName("state")] string State,
-    [property: JsonPropertyName("startedUtc")] string? StartedUtc,
-    [property: JsonPropertyName("completedUtc")] string? CompletedUtc,
-    [property: JsonPropertyName("lastError")] string? LastError);
 
 internal enum JsonBodyReadStatus
 {

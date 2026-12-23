@@ -388,6 +388,7 @@ const es: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnóstico copiado al portapapeles.",
   "settings.indexTitle": "Gestión del índice de misiones",
   "settings.buildState": "Estado de compilación",
+  "settings.stateNotStarted": "Sin iniciar",
   "settings.stateBuilding": "Construyendo",
   "settings.stateReady": "Listo",
   "settings.stateError": "Error",

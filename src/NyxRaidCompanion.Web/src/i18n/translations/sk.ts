@@ -385,6 +385,7 @@ const sk: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnostika skopírovaná do schránky.",
   "settings.indexTitle": "Správa indexu úloh",
   "settings.buildState": "Stav zostavenia",
+  "settings.stateNotStarted": "Nespustené",
   "settings.stateBuilding": "Zostavovanie",
   "settings.stateReady": "Pripravený",
   "settings.stateError": "Chyba",

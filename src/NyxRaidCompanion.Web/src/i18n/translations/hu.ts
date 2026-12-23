@@ -387,6 +387,7 @@ const hu: TranslationDictionary = {
   "settings.diagnosticsCopied": "A diagnosztika vágólapra másolva.",
   "settings.indexTitle": "Feladatindex kezelése",
   "settings.buildState": "Építési állapot",
+  "settings.stateNotStarted": "Nem indult el",
   "settings.stateBuilding": "Építés",
   "settings.stateReady": "Kész",
   "settings.stateError": "Hiba",

@@ -385,6 +385,7 @@ const cz: TranslationDictionary = {
   "settings.diagnosticsCopied": "Diagnostika zkopírována do schránky.",
   "settings.indexTitle": "Správa indexu úkolů",
   "settings.buildState": "Stav sestavení",
+  "settings.stateNotStarted": "Nespuštěno",
   "settings.stateBuilding": "Sestavování",
   "settings.stateReady": "Připraven",
   "settings.stateError": "Chyba",

@@ -127,8 +127,14 @@ public static partial class TaskDatabaseAuditAnalyzer
         foreach (var row in advisories)
         {
             var name = TryGetString(row, "advisoryId");
+            var severity = TryGetString(row, "severity");
+            var category = TryGetString(row, "category");
+            if (!StoryAdvisoryValues.IsSeverity(severity))
+                issues.Add($"Advisory '{name}' has unknown severity '{severity}'.");
+            if (!StoryAdvisoryValues.IsCategory(category))
+                issues.Add($"Advisory '{name}' has unknown category '{category}'.");
             var chapter = TryGetString(row, "chapterId");
-            if (chapter != "general" && (chapter == null || !chapters.Contains(chapter)))
+            if (chapter is not null and not "general" && !chapters.Contains(chapter))
                 issues.Add($"Advisory '{name}' references unknown chapter '{chapter}'.");
             var mapId = TryGetString(row, "mapId");
             if (!string.IsNullOrWhiteSpace(mapId) && !s_concreteRaidMapIds.Contains(mapId, StringComparer.Ordinal))

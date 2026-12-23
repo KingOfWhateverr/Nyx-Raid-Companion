@@ -522,6 +522,32 @@ describe("SettingsView", () => {
     expect(statusBadge.classList.contains("is-failed")).toBe(true);
   });
 
+  it('localizes rebuild state "NotStarted" in non-English locales and uses neutral badge styling (not is-complete)', () => {
+    appStore.resetForTest({
+      localeSettings: {
+        ok: true,
+        currentLocaleCode: "ru",
+        availableLocaleCodes: ["en", "ru"],
+        enabledLocaleCodes: ["en", "ru"],
+      },
+      rebuildState: {
+        state: "NotStarted",
+        startedUtc: null,
+        completedUtc: null,
+        lastError: null,
+      },
+    });
+
+    const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
+    const statusBadge = mustQuery(container, ".nrc-status-badge");
+    expect(statusBadge.textContent?.trim()).toBe("Не запущено");
+    expect(statusBadge.textContent?.trim()).not.toBe("NotStarted");
+    expect(statusBadge.classList.contains("is-complete")).toBe(false);
+    expect(statusBadge.classList.contains("is-active")).toBe(false);
+    expect(statusBadge.classList.contains("is-failed")).toBe(false);
+    expect(statusBadge.classList.contains("is-locked")).toBe(true);
+  });
+
   it("displays non-zero watched item count in pin summary when only items are pinned", () => {
     appStore.resetForTest({
       pinnedTaskIds: new Set(),

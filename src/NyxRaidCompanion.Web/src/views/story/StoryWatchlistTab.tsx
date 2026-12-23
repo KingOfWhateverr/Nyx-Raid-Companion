@@ -46,9 +46,8 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
               ? (taskIndex.mapById.get(normalizedMapId)?.name ?? normalizedMapId)
               : null;
             const canOpenMap = Boolean(normalizedMapId && !isNonRaidMapId(normalizedMapId));
-            const canOpenChapter = Boolean(
-              hazard.chapterId && hazard.chapterId.toLowerCase() !== "general"
-            );
+            const chapterId = hazard.chapterId;
+            const canOpenChapter = Boolean(chapterId && chapterId.toLowerCase() !== "general");
             const canOpenSideTask = Boolean(
               hazard.relatedSideTaskId && taskIndex.taskById.has(hazard.relatedSideTaskId)
             );
@@ -69,11 +68,11 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                     <span class="nrc-tag">{getAdvisoryCategoryLabel(hazard.category, t)}</span>
                   </div>
                   <div class="nrc-tag-row">
-                    {canOpenChapter && hazard.chapterId && (
+                    {canOpenChapter && chapterId && (
                       <button
                         type="button"
                         class="nrc-btn nrc-btn-xs"
-                        onClick={() => appStore.openStoryChapter(hazard.chapterId, "chapters")}
+                        onClick={() => appStore.openStoryChapter(chapterId, "chapters")}
                       >
                         {hazard.chapterName || t("story.jumpToChapter")}
                       </button>
