@@ -549,7 +549,8 @@ select {
   padding: 8px 20px;
   flex-wrap: wrap;
 }
-.nrc-onboarding-banner {
+.nrc-onboarding-banner,
+.nrc-discovered-profile-banner {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -561,9 +562,35 @@ select {
   color: var(--nrc-text-primary);
   font-size: 12px;
 }
-.nrc-onboarding-banner strong {
+.nrc-discovered-profile-banner {
+  background: var(--nrc-status-complete-bg);
+  border-bottom-color: var(--nrc-status-complete-border);
+}
+.nrc-onboarding-banner strong,
+.nrc-discovered-profile-banner strong {
   color: var(--nrc-gold-bright);
   font-weight: 700;
+}
+.nrc-settings-trigger {
+  color: var(--nrc-text-secondary);
+}
+.nrc-settings-trigger.is-active {
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-gold-bright);
+}
+.nrc-in-raid-badge {
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+  color: var(--nrc-status-active-fg);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nrc-in-raid-badge:hover:not(:disabled),
+.nrc-in-raid-badge.is-active {
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 22%, var(--nrc-bg-base));
+  border-color: var(--nrc-status-active-fg);
+  color: var(--nrc-text-heading);
 }
 .nrc-topbar-left,
 .nrc-topbar-right {
@@ -912,7 +939,8 @@ select {
   padding: 8vh 16px 16px;
 }
 .nrc-command-modal {
-  width: min(640px, 100%);
+  width: min(760px, 100%);
+  max-height: 85dvh;
   border-radius: var(--nrc-radius-lg);
   border: 1px solid var(--nrc-border-strong);
   background: var(--nrc-bg-surface);
@@ -944,8 +972,46 @@ select {
 .nrc-command-input:focus-visible {
   outline: none;
 }
+.nrc-command-scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+.nrc-command-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nrc-command-scope-pill:hover {
+  border-color: var(--nrc-border-default);
+  color: var(--nrc-text-heading);
+}
+.nrc-command-scope-pill.is-active {
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-gold-bright);
+  font-weight: 600;
+}
+.nrc-command-more-row {
+  display: flex;
+  justify-content: center;
+  padding: 6px 8px 10px;
+}
 .nrc-command-results {
-  max-height: 420px;
+  max-height: clamp(280px, 60dvh, 760px);
+  min-height: 0;
   overflow-y: auto;
   padding: 6px;
 }
@@ -975,9 +1041,20 @@ select {
   align-items: center;
   gap: 8px;
 }
+.nrc-command-item-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.nrc-command-item-meta {
+  flex: 0 0 auto;
+}
 .nrc-command-title {
   font-weight: 600;
   color: var(--nrc-text-heading);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nrc-command-footer {
   display: flex;
@@ -991,7 +1068,6 @@ select {
 
 /* By Map View */
 .nrc-maps-view,
-.nrc-catalog-view,
 .nrc-settings-view {
   flex: 1 1 auto;
   min-height: 0;
@@ -1001,10 +1077,21 @@ select {
   flex-direction: column;
   gap: 16px;
 }
+.nrc-catalog-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .nrc-maps-view > *,
-.nrc-catalog-view > *,
 .nrc-settings-view > *,
 .nrc-overview-tab > * {
+  flex-shrink: 0;
+}
+.nrc-catalog-view > :not(.nrc-table-wrap) {
   flex-shrink: 0;
 }
 .nrc-nowrap {
@@ -1061,6 +1148,11 @@ select {
   border-radius: var(--nrc-radius-md);
   border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
+  overflow: auto;
+}
+.nrc-catalog-view > .nrc-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
 }
 .nrc-table {

@@ -134,6 +134,9 @@ export function resolveSearchItemKeepVerdict(
   return evaluateItemKeepVerdict(tpl, fullAllocation, inventoryStacks, resolvedOptions);
 }
 
+type SearchScope = "all" | "tasks" | "items" | "hideout" | "unlocks" | "ops";
+const ALL_SCOPE_TASK_CAP = 8;
+
 export function CommandSearchModal({
   open,
   taskIndex,
@@ -143,6 +146,8 @@ export function CommandSearchModal({
   const { locale, t } = useTranslation();
   const state = useAppStore();
   const [query, setQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [showAllTasksInAllScope, setShowAllTasksInAllScope] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [keyboardNavSeq, setKeyboardNavSeq] = useState(0);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -156,6 +161,8 @@ export function CommandSearchModal({
     if (open && !wasOpenRef.current) {
       wasOpenRef.current = true;
       setQuery("");
+      setSearchScope("all");
+      setShowAllTasksInAllScope(false);
       setActiveIndex(0);
       setKeyboardNavSeq(0);
     } else if (!open && wasOpenRef.current) {
@@ -657,17 +664,59 @@ export function CommandSearchModal({
     return topItemScore > comparableTaskScore;
   }, [query, itemMatches, taskSearchResults.topScore]);
 
+  const hasNonTaskMatches =
+    operationalMatches.length > 0 ||
+    hideoutMatches.length > 0 ||
+    itemMatches.length > 0 ||
+    unlockMatches.length > 0;
+  const effectiveScope: SearchScope =
+    searchScope === "tasks" && matches.length === 0
+      ? "all"
+      : searchScope === "items" && itemMatches.length === 0
+        ? "all"
+        : searchScope === "hideout" && hideoutMatches.length === 0
+          ? "all"
+          : searchScope === "unlocks" && unlockMatches.length === 0
+            ? "all"
+            : searchScope === "ops" && operationalMatches.length === 0
+              ? "all"
+              : searchScope;
+
+  const taskCapActive =
+    effectiveScope === "all" &&
+    hasNonTaskMatches &&
+    !showAllTasksInAllScope &&
+    matches.length > ALL_SCOPE_TASK_CAP;
+  const visibleTasks =
+    effectiveScope === "all" || effectiveScope === "tasks"
+      ? taskCapActive
+        ? matches.slice(0, ALL_SCOPE_TASK_CAP)
+        : matches
+      : [];
+  const visibleOperational =
+    effectiveScope === "all" || effectiveScope === "ops" ? operationalMatches : [];
+  const visibleHideout =
+    effectiveScope === "all" || effectiveScope === "hideout" ? hideoutMatches : [];
+  const visibleItems = effectiveScope === "all" || effectiveScope === "items" ? itemMatches : [];
+  const visibleUnlocks =
+    effectiveScope === "all" || effectiveScope === "unlocks" ? unlockMatches : [];
+  const visibleNav = effectiveScope === "all" ? navMatches : [];
+
   const totalItems =
-    matches.length +
-    operationalMatches.length +
-    hideoutMatches.length +
-    itemMatches.length +
-    unlockMatches.length +
-    navMatches.length;
+    visibleTasks.length +
+    visibleOperational.length +
+    visibleHideout.length +
+    visibleItems.length +
+    visibleUnlocks.length +
+    visibleNav.length;
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [totalItems, query]);
+  }, [totalItems, query, effectiveScope]);
+
+  useEffect(() => {
+    setShowAllTasksInAllScope(false);
+  }, [query]);
 
   if (!open) return null;
 
@@ -700,13 +749,13 @@ export function CommandSearchModal({
 
   const itemsStartIndex = promoteItemsFirst
     ? 0
-    : matches.length + operationalMatches.length + hideoutMatches.length;
-  const tasksStartIndex = promoteItemsFirst ? itemMatches.length : 0;
-  const operationalStartIndex = tasksStartIndex + matches.length;
-  const hideoutStartIndex = operationalStartIndex + operationalMatches.length;
+    : visibleTasks.length + visibleOperational.length + visibleHideout.length;
+  const tasksStartIndex = promoteItemsFirst ? visibleItems.length : 0;
+  const operationalStartIndex = tasksStartIndex + visibleTasks.length;
+  const hideoutStartIndex = operationalStartIndex + visibleOperational.length;
   const unlocksStartIndex =
-    matches.length + operationalMatches.length + hideoutMatches.length + itemMatches.length;
-  const navStartIndex = unlocksStartIndex + unlockMatches.length;
+    visibleTasks.length + visibleOperational.length + visibleHideout.length + visibleItems.length;
+  const navStartIndex = unlocksStartIndex + visibleUnlocks.length;
 
   const clampedActiveIndex =
     totalItems > 0 ? Math.min(Math.max(0, activeIndex), totalItems - 1) : 0;
@@ -716,39 +765,39 @@ export function CommandSearchModal({
     if (totalItems === 0) return null;
     if (
       clampedActiveIndex >= itemsStartIndex &&
-      clampedActiveIndex < itemsStartIndex + itemMatches.length
+      clampedActiveIndex < itemsStartIndex + visibleItems.length
     ) {
-      const item = itemMatches[clampedActiveIndex - itemsStartIndex];
+      const item = visibleItems[clampedActiveIndex - itemsStartIndex];
       return item ? { kind: "item", tpl: item.tpl } : null;
     }
     if (
       clampedActiveIndex >= tasksStartIndex &&
-      clampedActiveIndex < tasksStartIndex + matches.length
+      clampedActiveIndex < tasksStartIndex + visibleTasks.length
     ) {
       return {
         kind: "task",
-        taskId: matches[clampedActiveIndex - tasksStartIndex]?.taskId ?? "",
+        taskId: visibleTasks[clampedActiveIndex - tasksStartIndex]?.taskId ?? "",
       };
     }
     if (
       clampedActiveIndex >= operationalStartIndex &&
-      clampedActiveIndex < operationalStartIndex + operationalMatches.length
+      clampedActiveIndex < operationalStartIndex + visibleOperational.length
     ) {
-      const op = operationalMatches[clampedActiveIndex - operationalStartIndex];
+      const op = visibleOperational[clampedActiveIndex - operationalStartIndex];
       return op ? { kind: "operational", task: op.task, primaryMapId: op.primaryMapId } : null;
     }
     if (
       clampedActiveIndex >= hideoutStartIndex &&
-      clampedActiveIndex < hideoutStartIndex + hideoutMatches.length
+      clampedActiveIndex < hideoutStartIndex + visibleHideout.length
     ) {
-      const ho = hideoutMatches[clampedActiveIndex - hideoutStartIndex];
+      const ho = visibleHideout[clampedActiveIndex - hideoutStartIndex];
       return ho ? { kind: "hideout", areaType: ho.areaType } : null;
     }
     if (
       clampedActiveIndex >= unlocksStartIndex &&
-      clampedActiveIndex < unlocksStartIndex + unlockMatches.length
+      clampedActiveIndex < unlocksStartIndex + visibleUnlocks.length
     ) {
-      const unlock = unlockMatches[clampedActiveIndex - unlocksStartIndex];
+      const unlock = visibleUnlocks[clampedActiveIndex - unlocksStartIndex];
       return unlock
         ? {
             kind: "unlock",
@@ -760,9 +809,9 @@ export function CommandSearchModal({
     }
     if (
       clampedActiveIndex >= navStartIndex &&
-      clampedActiveIndex < navStartIndex + navMatches.length
+      clampedActiveIndex < navStartIndex + visibleNav.length
     ) {
-      const nav = navMatches[clampedActiveIndex - navStartIndex];
+      const nav = visibleNav[clampedActiveIndex - navStartIndex];
       return nav ? { kind: "nav", action: nav.action } : null;
     }
     return null;
@@ -857,11 +906,11 @@ export function CommandSearchModal({
   };
 
   const renderItemsSection = () => {
-    if (itemMatches.length === 0) return null;
+    if (visibleItems.length === 0) return null;
     return (
       <>
         <div class="nrc-command-section-head">{t("search.itemsHeading")}</div>
-        {itemMatches.map((item, iIdx) => {
+        {visibleItems.map((item, iIdx) => {
           const combinedIdx = itemsStartIndex + iIdx;
           const active = combinedIdx === clampedActiveIndex;
           return (
@@ -977,6 +1026,66 @@ export function CommandSearchModal({
           <kbd class="nrc-kbd">Esc</kbd>
         </div>
 
+        {query.trim().length > 0 && hasNonTaskMatches && (
+          <div class="nrc-command-scope-bar" role="group" aria-label={t("search.dialogAria")}>
+            {(
+              [
+                {
+                  id: "all" as const,
+                  label: tr(t, "search.scopeAll", "All"),
+                  count:
+                    matches.length +
+                    itemMatches.length +
+                    hideoutMatches.length +
+                    unlockMatches.length +
+                    operationalMatches.length,
+                },
+                {
+                  id: "tasks" as const,
+                  label: tr(t, "search.scopeTasks", "Tasks"),
+                  count: matches.length,
+                },
+                {
+                  id: "items" as const,
+                  label: tr(t, "search.scopeItems", "Items"),
+                  count: itemMatches.length,
+                },
+                {
+                  id: "hideout" as const,
+                  label: tr(t, "search.scopeHideout", "Hideout"),
+                  count: hideoutMatches.length,
+                },
+                {
+                  id: "unlocks" as const,
+                  label: tr(t, "search.scopeUnlocks", "Unlocks"),
+                  count: unlockMatches.length,
+                },
+                {
+                  id: "ops" as const,
+                  label: tr(t, "search.scopeOps", "Dailies"),
+                  count: operationalMatches.length,
+                },
+              ] as const
+            )
+              .filter((scope) => scope.id === "all" || scope.count > 0)
+              .map((scope) => (
+                <button
+                  key={scope.id}
+                  type="button"
+                  class={`nrc-command-scope-pill ${effectiveScope === scope.id ? "is-active" : ""}`}
+                  aria-pressed={effectiveScope === scope.id}
+                  onClick={() => {
+                    setSearchScope(scope.id);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <span>{scope.label}</span>
+                  <span class="nrc-mono">{formatNumber(scope.count, locale)}</span>
+                </button>
+              ))}
+          </div>
+        )}
+
         <div id="nrc-command-listbox" class="nrc-command-results" role="listbox" ref={listRef}>
           {totalItems === 0 ? (
             <div class="nrc-empty-inline">
@@ -988,11 +1097,11 @@ export function CommandSearchModal({
             <>
               {promoteItemsFirst && renderItemsSection()}
 
-              {promoteItemsFirst && matches.length > 0 && (
+              {promoteItemsFirst && visibleTasks.length > 0 && (
                 <div class="nrc-command-section-head">{t("topbar.navTasks")}</div>
               )}
 
-              {matches.map((task, idx) => {
+              {visibleTasks.map((task, idx) => {
                 const trader = taskIndex.traderById.get(task.traderId);
                 const color = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
                 const status = getTaskStatus(task.taskId, statusMaps);
@@ -1061,10 +1170,27 @@ export function CommandSearchModal({
                 );
               })}
 
-              {operationalMatches.length > 0 && (
+              {taskCapActive && (
+                <div class="nrc-command-more-row">
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => {
+                      setShowAllTasksInAllScope(true);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {tr(t, "search.showAllTasks", "Show all {count} tasks", {
+                      count: formatNumber(matches.length, locale),
+                    })}
+                  </button>
+                </div>
+              )}
+
+              {visibleOperational.length > 0 && (
                 <>
                   <div class="nrc-command-section-head">{t("search.operationalHeading")}</div>
-                  {operationalMatches.map((op, oIdx) => {
+                  {visibleOperational.map((op, oIdx) => {
                     const combinedIdx = operationalStartIndex + oIdx;
                     const active = combinedIdx === clampedActiveIndex;
                     return (
@@ -1105,10 +1231,10 @@ export function CommandSearchModal({
                 </>
               )}
 
-              {hideoutMatches.length > 0 && (
+              {visibleHideout.length > 0 && (
                 <>
                   <div class="nrc-command-section-head">{t("search.hideoutHeading")}</div>
-                  {hideoutMatches.map((ho, hIdx) => {
+                  {visibleHideout.map((ho, hIdx) => {
                     const combinedIdx = hideoutStartIndex + hIdx;
                     const active = combinedIdx === clampedActiveIndex;
                     return (
@@ -1153,10 +1279,10 @@ export function CommandSearchModal({
 
               {!promoteItemsFirst && renderItemsSection()}
 
-              {unlockMatches.length > 0 && (
+              {visibleUnlocks.length > 0 && (
                 <>
                   <div class="nrc-command-section-head">{t("search.unlocksHeading")}</div>
-                  {unlockMatches.map((unlock, uIdx) => {
+                  {visibleUnlocks.map((unlock, uIdx) => {
                     const combinedIdx = unlocksStartIndex + uIdx;
                     const active = combinedIdx === clampedActiveIndex;
                     const color = taskIndex.traderColorById.get(unlock.traderId) ?? "#64748b";
@@ -1240,10 +1366,10 @@ export function CommandSearchModal({
                   })}
                 </>
               )}
-              {navMatches.length > 0 && (
+              {visibleNav.length > 0 && (
                 <>
                   <div class="nrc-command-section-head">{t("topbar.navLabel")}</div>
-                  {navMatches.map((nav, nIdx) => {
+                  {visibleNav.map((nav, nIdx) => {
                     const combinedIdx = navStartIndex + nIdx;
                     const active = combinedIdx === clampedActiveIndex;
                     return (

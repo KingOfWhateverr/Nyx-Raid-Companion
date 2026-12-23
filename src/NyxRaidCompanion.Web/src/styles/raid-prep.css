@@ -456,28 +456,29 @@
 /* Live In-Raid Task Pouch Alerts */
 .nrc-live-alert-bar {
   flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
   background: var(--nrc-status-active-bg);
   border-bottom: 1px solid var(--nrc-status-active-border);
 }
-.nrc-live-alert-head {
+.nrc-live-alert-inner {
+  max-width: 1760px;
+  width: 100%;
+  margin: 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  padding: 6px 20px;
 }
 .nrc-live-alert-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   color: var(--nrc-status-active-fg);
-  font-size: 13px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .nrc-live-alert-dismiss {
+  margin-left: auto;
   border-color: var(--nrc-status-active-border);
   background: var(--nrc-bg-base);
   color: var(--nrc-status-active-fg);
@@ -488,8 +489,11 @@
 }
 .nrc-live-alert-items {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .nrc-live-alert-item {
   display: inline-flex;

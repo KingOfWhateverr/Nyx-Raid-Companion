@@ -370,15 +370,10 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     const topBar = mountComponent(<TopBarWrap />);
     expect(
       Array.from(topBar.container.querySelectorAll(".nrc-nav-tab"), (el) => el.textContent?.trim())
-    ).toEqual([
-      "Raid Prep",
-      "Story",
-      "Tasks",
-      "Task Tree",
-      "Stash & Hideout",
-      "Profile",
-      "Settings",
-    ]);
+    ).toEqual(["Raid Prep", "Story", "Tasks", "Task Tree", "Stash & Hideout", "Profile"]);
+    expect(
+      topBar.container.querySelector(".nrc-settings-trigger")?.getAttribute("aria-label")
+    ).toBe("Settings");
     expect(
       topBar.container
         .querySelector<HTMLImageElement>(".nrc-profile-faction-crest")

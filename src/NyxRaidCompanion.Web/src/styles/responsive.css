@@ -7,6 +7,15 @@
   }
 }
 
+/* Progressive TopBar telemetry diet so primary nav stays single-row on 1080p @ 125% & 1440px */
+@media (max-width: 1440px) {
+  .nrc-brand-text,
+  .nrc-profile-cash-strip,
+  .nrc-topbar-cash-divider {
+    display: none;
+  }
+}
+
 /* Laptop / 1180px-1366px Single-Row TopBar & Split Sizing */
 @media (max-width: 1366px) {
   .nrc-topbar-inner {
@@ -87,19 +96,27 @@
 }
 
 @media (max-width: 1280px) {
-  .nrc-brand-text {
-    display: none;
-  }
   .nrc-search-trigger .nrc-kbd {
     display: none;
   }
   .nrc-search-trigger {
     max-width: 122px;
   }
+  .nrc-recap-trigger-label {
+    display: none;
+  }
 }
 
 /* Vertical 1080x1920 Side Monitor / Tablet */
 @media (max-width: 1080px) {
+  .nrc-recap-popover {
+    position: fixed;
+    top: 54px;
+    right: 12px;
+    left: auto;
+    width: min(420px, calc(100vw - 24px));
+    max-height: 75vh;
+  }
   .nrc-topbar-inner {
     flex-wrap: wrap;
     padding: 8px 12px;

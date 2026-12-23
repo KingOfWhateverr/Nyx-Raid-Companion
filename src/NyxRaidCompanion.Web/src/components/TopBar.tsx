@@ -62,11 +62,6 @@ const NAV_ITEMS: Array<{
     labelKey: "topbar.navDossier",
     renderIcon: () => <IconTrophy size={15} />,
   },
-  {
-    view: "settings",
-    labelKey: "topbar.navSettings",
-    renderIcon: () => <IconSettings size={15} />,
-  },
 ];
 
 function resolveSyncLabel(isRebuilding: boolean, syncHealth: SyncHealth, t: Translator): string {
@@ -228,6 +223,17 @@ export function TopBar({
             </button>
           )}
 
+          <button
+            type="button"
+            class={`nrc-icon-btn nrc-settings-trigger ${route.view === "settings" ? "is-active" : ""}`}
+            aria-current={route.view === "settings" ? "page" : undefined}
+            aria-label={t("topbar.navSettings")}
+            title={t("topbar.navSettings")}
+            onClick={() => appStore.setView("settings")}
+          >
+            <IconSettings size={15} />
+          </button>
+
           <div class="nrc-profile-box">
             <select
               class="nrc-select nrc-profile-select"
@@ -282,7 +288,7 @@ export function TopBar({
                 </div>
               )}
               {activeProfile && state.cashBalances !== null && (
-                <span class="nrc-topbar-divider" aria-hidden="true" />
+                <span class="nrc-topbar-divider nrc-topbar-cash-divider" aria-hidden="true" />
               )}
               {state.cashBalances !== null && (
                 <div

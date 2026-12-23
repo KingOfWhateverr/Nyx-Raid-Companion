@@ -50,11 +50,72 @@ export function LiveAlertsBar({ state }: { state: AppStoreState }): JSX.Element 
 
   return (
     <div class="nrc-live-alert-bar" role="alert">
-      <div class="nrc-live-alert-head">
+      <div class="nrc-live-alert-inner">
         <span class="nrc-live-alert-title">
-          <IconAlert size={15} />
+          <IconAlert size={14} />
           <strong>{t("alert.questPouchTitle", { count: analysis.atRiskCount })}</strong>
         </span>
+
+        <div class="nrc-live-alert-items">
+          {analysis.raidItems.map((item) => {
+            const primaryTask = item.linkedTasks[0] ?? null;
+            const canOpenDrawer = Boolean(
+              primaryTask &&
+                !primaryTask.isRepeatable &&
+                state.taskIndex?.taskById.has(primaryTask.taskId)
+            );
+            const repTraderId = primaryTask?.isRepeatable
+              ? primaryTask.traderId ||
+                state.repeatableTasks.find((rq) => rq.taskId === primaryTask.taskId)?.traderId ||
+                ""
+              : "";
+            const canOpenOperational = Boolean(primaryTask?.isRepeatable && repTraderId);
+            const actionLabel = formatTaskInventoryActionLabel(
+              item.recommendedAction,
+              primaryTask,
+              t,
+              true
+            );
+
+            return (
+              <div key={item.itemId || item.templateId} class="nrc-live-alert-item">
+                <span class="nrc-live-alert-item-label">{item.label}</span>
+                <span class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}>
+                  {actionLabel}
+                </span>
+                {primaryTask &&
+                  (canOpenDrawer ? (
+                    <button
+                      type="button"
+                      class="nrc-link-chip nrc-live-alert-task-btn"
+                      onClick={() => appStore.openTaskDrawer(primaryTask.taskId)}
+                    >
+                      {primaryTask.taskTitle}
+                      {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
+                      {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
+                    </button>
+                  ) : canOpenOperational ? (
+                    <button
+                      type="button"
+                      class="nrc-link-chip nrc-live-alert-task-btn"
+                      onClick={() => appStore.openOperationalTask(repTraderId, primaryTask.taskId)}
+                    >
+                      {primaryTask.taskTitle}
+                      {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
+                      {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
+                    </button>
+                  ) : (
+                    <span class="nrc-tag">
+                      {primaryTask.taskTitle}
+                      {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
+                      {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
+                    </span>
+                  ))}
+              </div>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           class="nrc-btn nrc-btn-xs nrc-live-alert-dismiss"
@@ -63,66 +124,6 @@ export function LiveAlertsBar({ state }: { state: AppStoreState }): JSX.Element 
           <IconClose size={12} />
           <span>{t("alert.dismiss")}</span>
         </button>
-      </div>
-
-      <div class="nrc-live-alert-items">
-        {analysis.raidItems.map((item) => {
-          const primaryTask = item.linkedTasks[0] ?? null;
-          const canOpenDrawer = Boolean(
-            primaryTask &&
-              !primaryTask.isRepeatable &&
-              state.taskIndex?.taskById.has(primaryTask.taskId)
-          );
-          const repTraderId = primaryTask?.isRepeatable
-            ? primaryTask.traderId ||
-              state.repeatableTasks.find((rq) => rq.taskId === primaryTask.taskId)?.traderId ||
-              ""
-            : "";
-          const canOpenOperational = Boolean(primaryTask?.isRepeatable && repTraderId);
-          const actionLabel = formatTaskInventoryActionLabel(
-            item.recommendedAction,
-            primaryTask,
-            t,
-            true
-          );
-
-          return (
-            <div key={item.itemId || item.templateId} class="nrc-live-alert-item">
-              <span class="nrc-live-alert-item-label">{item.label}</span>
-              <span class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}>
-                {actionLabel}
-              </span>
-              {primaryTask &&
-                (canOpenDrawer ? (
-                  <button
-                    type="button"
-                    class="nrc-link-chip nrc-live-alert-task-btn"
-                    onClick={() => appStore.openTaskDrawer(primaryTask.taskId)}
-                  >
-                    {primaryTask.taskTitle}
-                    {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
-                    {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
-                  </button>
-                ) : canOpenOperational ? (
-                  <button
-                    type="button"
-                    class="nrc-link-chip nrc-live-alert-task-btn"
-                    onClick={() => appStore.openOperationalTask(repTraderId, primaryTask.taskId)}
-                  >
-                    {primaryTask.taskTitle}
-                    {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
-                    {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
-                  </button>
-                ) : (
-                  <span class="nrc-tag">
-                    {primaryTask.taskTitle}
-                    {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
-                    {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
-                  </span>
-                ))}
-            </div>
-          );
-        })}
       </div>
     </div>
   );
