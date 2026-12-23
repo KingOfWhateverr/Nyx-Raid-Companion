@@ -102,13 +102,96 @@ export function isHideoutNextStageAvailable(
 ): boolean {
   if (!area.nextStage) return false;
   return area.nextStage.requirements.every((req) => {
-    if (req.kind !== "area" || req.isMet) return true;
-    const level = req.required;
-    return (
-      level != null &&
-      allAreas.some((other) => other.type === req.areaType && other.currentLevel >= level)
-    );
+    if (req.isMet) return true;
+    const kindLower = req.kind.trim().toLowerCase();
+    if (kindLower === "area") {
+      const level = req.required;
+      return (
+        level != null &&
+        allAreas.some((other) => other.type === req.areaType && other.currentLevel >= level)
+      );
+    }
+    if (kindLower === "gameversion" || kindLower === "prestigelevel") {
+      return false;
+    }
+    return true;
   });
+}
+
+export interface UnlockedHideoutLootItem {
+  key: string;
+  templateId: string;
+  label: string;
+  need: number;
+  have: number;
+  fir: boolean;
+  stationLabels: string[];
+}
+
+/**
+ * Returns non-currency item shortages for currently unlocked next Hideout stages
+ * (stations whose prerequisite stations are already built), sorted with multi-station
+ * staples first. Used to give first-raid / unpinned PMCs an actionable starter loot list.
+ */
+export function buildUnlockedHideoutLootList(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[],
+  hideoutProgress: HideoutProgressResponseDto | null | undefined
+): UnlockedHideoutLootItem[] {
+  const areas = hideoutProgress?.areas ?? [];
+  if (!hideoutProgress || areas.length === 0) {
+    return [];
+  }
+  const availableAreas = areas.filter((area) => isHideoutNextStageAvailable(area, areas));
+  if (availableAreas.length === 0) {
+    return [];
+  }
+  const alloc = buildItemAllocations(
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    { ...hideoutProgress, areas: availableAreas },
+    { sourceFilter: "hideout", nextHideoutStageOnly: true }
+  );
+
+  const items: UnlockedHideoutLootItem[] = [];
+  for (const group of alloc.itemGroups) {
+    if (group.shortageTotal <= 0) continue;
+    const tpl = (group.targetItemTpls[0] ?? "").trim();
+    const tplLower = tpl.toLowerCase();
+    if (!tplLower || isCurrencyTemplateId(tplLower)) continue;
+
+    const stationSet = new Set<string>();
+    let requiresFir = false;
+    for (const commitment of group.commitments) {
+      if (commitment.shortage <= 0 || commitment.source !== "hideout") continue;
+      if (commitment.foundInRaid) requiresFir = true;
+      if (commitment.taskTitle) stationSet.add(commitment.taskTitle);
+    }
+    if (stationSet.size === 0) continue;
+
+    items.push({
+      key: tplLower,
+      templateId: tpl,
+      label: group.title,
+      need: group.shortageTotal,
+      have: group.inStashTotal,
+      fir: requiresFir,
+      stationLabels: Array.from(stationSet),
+    });
+  }
+
+  items.sort((a, b) => {
+    if (b.stationLabels.length !== a.stationLabels.length) {
+      return b.stationLabels.length - a.stationLabels.length;
+    }
+    if (a.fir !== b.fir) {
+      return a.fir ? -1 : 1;
+    }
+    return a.label.localeCompare(b.label);
+  });
+  return items;
 }
 
 function getAreaUpcomingStages(area: HideoutAreaProgressDto): HideoutNextStageDto[] {

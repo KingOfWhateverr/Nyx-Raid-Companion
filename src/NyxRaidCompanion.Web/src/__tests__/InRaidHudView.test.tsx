@@ -490,4 +490,119 @@ describe("InRaidHudView", () => {
     expect(appStore.getState().route.view).toBe("raid-prep");
     expect(appStore.getState().route.map).toBe("bigmap");
   });
+
+  it("populates PMC Loot to Grab with unlocked starter Hideout upgrades on first raid when no quest or pinned loot exists", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [
+          {
+            mapId: "sandbox",
+            name: "Ground Zero",
+            order: 0,
+            bannerUrl: null,
+            isSynthetic: false,
+            exfils: [{ exitName: "Emercom Checkpoint", displayName: "Emercom Checkpoint" }],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+    const workbenchStage1 = {
+      level: 1,
+      constructionTimeSeconds: 0,
+      description: "",
+      requirements: [
+        {
+          kind: "Item",
+          display: "Bolts",
+          templateId: TEST_ITEM_TPLS.BOLTS,
+          current: 0,
+          required: 2,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+        {
+          kind: "Item",
+          display: "Roubles",
+          templateId: "5449016a4bdc2d6f028b456f",
+          current: 0,
+          required: 25000,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+      ],
+    };
+    const lockedGeneratorStage1 = {
+      level: 1,
+      constructionTimeSeconds: 0,
+      description: "",
+      requirements: [
+        {
+          kind: "Area",
+          display: "Security Lv.1",
+          areaType: 1,
+          current: 0,
+          required: 1,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+        {
+          kind: "Item",
+          display: "Spark plug",
+          templateId: "590a3c0a86f774385a33c450",
+          current: 0,
+          required: 1,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+      ],
+    };
+    const hideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 10,
+          name: "Workbench",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: workbenchStage1,
+          upcomingStages: [workbenchStage1],
+        }),
+        makeHideoutArea({
+          type: 4,
+          name: "Generator",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: lockedGeneratorStage1,
+          upcomingStages: [lockedGeneratorStage1],
+        }),
+      ],
+    });
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={hideout}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        hideoutProgress: hideout,
+        inRaid: true,
+        inRaidHudOpen: true,
+        inRaidLocation: "sandbox",
+        inRaidCharacter: "pmc",
+      },
+      { reset: true }
+    );
+
+    expect(container.textContent).toContain("Ground Zero");
+    expect(container.textContent).toContain("Items needed for your next unlocked Hideout upgrades");
+    expect(container.textContent).toContain("Bolts");
+    expect(container.textContent).toContain("Workbench Lv.1");
+    expect(container.textContent).not.toContain("Spark plug");
+    expect(container.textContent).not.toContain("Roubles");
+  });
 });

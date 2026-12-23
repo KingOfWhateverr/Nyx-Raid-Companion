@@ -19,6 +19,7 @@ import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { RequiredItemsTab } from "../views/dashboard/RequiredItemsTab";
 import {
   makeHandoverObjective,
+  makeHideoutArea,
   makeHideoutSnapshot,
   makeObjective,
   makeStoryFixture,
@@ -32,6 +33,7 @@ import {
 } from "./helpers/fixtures";
 import {
   cleanupMountedComponents,
+  findButtonByText,
   LEAKED_I18N_KEY_RE,
   mustQuery,
   renderWithStore,
@@ -888,5 +890,110 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     );
     expect(collapsedRail.container.querySelector(".nrc-global-loot-panel")).toBeNull();
     collapsedRail.unmount();
+  });
+
+  it("surfaces unlocked starter Hideout loot on Raid Prep when a map has no active trader tasks (first raid)", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [
+          {
+            mapId: "sandbox",
+            name: "Ground Zero",
+            order: 0,
+            bannerUrl: null,
+            isSynthetic: false,
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+    const workbenchStage1 = {
+      level: 1,
+      constructionTimeSeconds: 0,
+      description: "",
+      requirements: [
+        {
+          kind: "Item",
+          display: "Bolts",
+          templateId: TEST_ITEM_TPLS.BOLTS,
+          current: 0,
+          required: 2,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+      ],
+    };
+    const lockedGeneratorStage1 = {
+      level: 1,
+      constructionTimeSeconds: 0,
+      description: "",
+      requirements: [
+        {
+          kind: "Area",
+          display: "Security Lv.1",
+          areaType: 1,
+          current: 0,
+          required: 1,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+        {
+          kind: "Item",
+          display: "Spark plug",
+          templateId: "590a3c0a86f774385a33c450",
+          current: 0,
+          required: 1,
+          isMet: false,
+          requiresFoundInRaid: false,
+        },
+      ],
+    };
+    const hideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 10,
+          name: "Workbench",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: workbenchStage1,
+          upcomingStages: [workbenchStage1],
+        }),
+        makeHideoutArea({
+          type: 4,
+          name: "Generator",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: lockedGeneratorStage1,
+          upcomingStages: [lockedGeneratorStage1],
+        }),
+      ],
+    });
+
+    const { container } = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="sandbox"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      { meta, taskIndex, statusMaps, hideoutProgress: hideout, raidPrepMode: "pmc" },
+      { reset: true }
+    );
+
+    const card = mustQuery(container, '[data-testid="raidprep-unlocked-hideout-loot"]');
+    expect(card.textContent).toContain("Unlocked Hideout Loot (1)");
+    expect(card.textContent).toContain("Bolts");
+    expect(card.textContent).toContain("Workbench Lv.1");
+    expect(card.textContent).not.toContain("Spark plug");
+
+    // Clicking the item button opens it in Stash -> Items
+    const boltsBtn = findButtonByText(card, "Bolts");
+    act(() => boltsBtn.click());
+    expect(appStore.getState().route.view).toBe("stash");
+    expect(appStore.getState().selectedItemTpl).toBe(TEST_ITEM_TPLS.BOLTS);
   });
 });

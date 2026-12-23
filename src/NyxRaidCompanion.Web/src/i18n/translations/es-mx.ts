@@ -1277,6 +1277,9 @@ const esMx: TranslationDictionary = {
   "inRaid.noLootNeeded": "Por ahora no necesitas botín FIR seguido.",
   "raidPrep.loadoutReadySummary": "Equipo listo ({count})",
   "raidPrep.pinnedLootToggle": "Botín fijado ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Botín de escondite desbloqueado ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Objetos necesarios para tus siguientes mejoras desbloqueadas del escondite",
   "hideout.tabUpgrades": "Mejoras ({count})",
   "hideout.tabCrafts": "Fabricación ({count})",
   "hideout.activeCraftsSummary": "Fabricación: {ready} listas · {running} en curso",

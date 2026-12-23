@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { PLAYER_SELF_TRADER_ID, ROUBLES_TPL } from "../domain/eftIds";
+import { buildUnlockedHideoutLootList } from "../domain/hideoutIntel";
 import {
   isAcquisitionObjectiveType,
   isHandInObjectiveType,
@@ -1203,6 +1204,25 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
+  const unlockedHideoutLoot = useMemo(() => {
+    if (mode !== "pmc" || pinnedOnly || (raidPrep?.taskCount ?? 0) > 0) {
+      return [];
+    }
+    return buildUnlockedHideoutLootList(
+      taskIndex,
+      statusMaps,
+      inventoryStacks,
+      state.hideoutProgress
+    );
+  }, [
+    mode,
+    pinnedOnly,
+    raidPrep?.taskCount,
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    state.hideoutProgress,
+  ]);
   const exfilReadiness: readonly RaidPrepExfilReadinessItem[] = raidPrep?.exfilReadiness ?? [];
   const totalLootCount = (raidPrep?.taskItemsToExtract.length ?? 0) + firLootItems.length;
   const hasSynergyOrConflict = Boolean(
@@ -1781,39 +1801,108 @@ export function RaidPrepPanel({
             inventoryStacks={inventoryStacks}
           />
         ) : !raidPrep?.taskCount ? (
-          hasVisibleStoryForMap ? (
-            availableCount > 0 ? (
-              <div class="nrc-prep-card nrc-prep-available-hint">
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => onIncludeAvailableChange(true)}
-                >
-                  Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
-                </button>
+          <>
+            {hasVisibleStoryForMap ? (
+              availableCount > 0 ? (
+                <div class="nrc-prep-card nrc-prep-available-hint">
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => onIncludeAvailableChange(true)}
+                  >
+                    Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                  </button>
+                </div>
+              ) : null
+            ) : (
+              <div class="nrc-prep-card">
+                <p class="nrc-text-muted">
+                  {pinnedOnly
+                    ? "No pinned tasks"
+                    : availableCount
+                      ? "No active tasks"
+                      : "No active or available tasks"}{" "}
+                  on {activeMapName}
+                </p>
+                {availableCount > 0 && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => onIncludeAvailableChange(true)}
+                  >
+                    Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                  </button>
+                )}
               </div>
-            ) : null
-          ) : (
-            <div class="nrc-prep-card">
-              <p class="nrc-text-muted">
-                {pinnedOnly
-                  ? "No pinned tasks"
-                  : availableCount
-                    ? "No active tasks"
-                    : "No active or available tasks"}{" "}
-                on {activeMapName}
-              </p>
-              {availableCount > 0 && (
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => onIncludeAvailableChange(true)}
-                >
-                  Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
-                </button>
-              )}
-            </div>
-          )
+            )}
+            {unlockedHideoutLoot.length > 0 && (
+              <section
+                class="nrc-prep-card nrc-unlocked-hideout-card"
+                data-testid="raidprep-unlocked-hideout-loot"
+              >
+                <div class="nrc-story-briefing-head">
+                  <div class="nrc-unlocked-hideout-heading">
+                    <h3 class="nrc-prep-card-title">
+                      {tr(
+                        t,
+                        "raidPrep.unlockedHideoutLootHeading",
+                        "Unlocked Hideout Loot ({count})",
+                        {
+                          count: formatNumber(unlockedHideoutLoot.length, locale),
+                        }
+                      )}
+                    </h3>
+                    <span class="nrc-text-xs nrc-text-muted">
+                      {tr(
+                        t,
+                        "raidPrep.unlockedHideoutLootHint",
+                        "Items needed for your next unlocked Hideout upgrades"
+                      )}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => appStore.setDashboardTab("hideout")}
+                  >
+                    {t("dashboard.tabHideout")}
+                  </button>
+                </div>
+                <ul class="nrc-unlocked-hideout-grid">
+                  {unlockedHideoutLoot.map((item) => {
+                    const iconUrl = getHandbookIconUrl(handbookByLowerTpl, item.templateId);
+                    const stationTag =
+                      item.stationLabels.length > 1
+                        ? `${item.stationLabels[0]} +${item.stationLabels.length - 1}`
+                        : (item.stationLabels[0] ?? t("dashboard.sourceHideoutShort"));
+                    return (
+                      <li key={item.key} class="nrc-inraid-loot-row">
+                        <div class="nrc-global-loot-item-cell">
+                          {iconUrl && (
+                            <img class="nrc-item-icon" src={iconUrl} alt="" loading="lazy" />
+                          )}
+                          <button
+                            type="button"
+                            class="nrc-link-btn nrc-global-loot-item-name"
+                            onClick={() => appStore.openItemInStash(item.templateId)}
+                          >
+                            {item.label}
+                          </button>
+                          {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                          <span class="nrc-tag" title={item.stationLabels.join(", ")}>
+                            {stationTag}
+                          </span>
+                        </div>
+                        <span class="nrc-shortage-badge nrc-mono">
+                          {t("dashboard.needCount", { count: formatNumber(item.need, locale) })}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+          </>
         ) : (
           (() => {
             const hasRightPrepColumn =

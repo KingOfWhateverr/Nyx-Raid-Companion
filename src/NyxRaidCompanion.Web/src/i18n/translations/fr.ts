@@ -1279,6 +1279,9 @@ const fr: TranslationDictionary = {
   "inRaid.noLootNeeded": "Aucun butin FIR suivi requis pour le moment.",
   "raidPrep.loadoutReadySummary": "Équipement prêt ({count})",
   "raidPrep.pinnedLootToggle": "Butin épinglé ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Butin de planque débloqué ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Objets requis pour vos prochaines améliorations débloquées de la planque",
   "hideout.tabUpgrades": "Améliorations ({count})",
   "hideout.tabCrafts": "Crafts ({count})",
   "hideout.activeCraftsSummary": "Crafts : {ready} prêts · {running} en cours",

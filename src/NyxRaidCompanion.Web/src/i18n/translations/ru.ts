@@ -1270,6 +1270,8 @@ const ru: TranslationDictionary = {
   "inRaid.noLootNeeded": "Сейчас не требуется отслеживаемый лут (ГМ).",
   "raidPrep.loadoutReadySummary": "Снаряжение готово ({count})",
   "raidPrep.pinnedLootToggle": "Закреплённый лут ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Лут для открытого Убежища ({count})",
+  "raidPrep.unlockedHideoutLootHint": "Предметы для следующих доступных улучшений Убежища",
   "hideout.tabUpgrades": "Улучшения ({count})",
   "hideout.tabCrafts": "Крафт ({count})",
   "hideout.activeCraftsSummary": "Крафт: {ready} готово · {running} в работе",

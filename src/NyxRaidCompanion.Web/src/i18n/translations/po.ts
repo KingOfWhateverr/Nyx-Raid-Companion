@@ -1272,6 +1272,9 @@ const po: TranslationDictionary = {
   "inRaid.noLootNeeded": "Nenhum loot FIR rastreado necessário agora.",
   "raidPrep.loadoutReadySummary": "Equipamento pronto ({count})",
   "raidPrep.pinnedLootToggle": "Loot fixado ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Loot do esconderijo desbloqueado ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Itens necessários para as próximas melhorias desbloqueadas do esconderijo",
   "hideout.tabUpgrades": "Melhorias ({count})",
   "hideout.tabCrafts": "Produções ({count})",
   "hideout.activeCraftsSummary": "Produções: {ready} prontas · {running} em andamento",

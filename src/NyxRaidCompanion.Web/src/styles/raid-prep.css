@@ -1448,6 +1448,19 @@
   background: var(--nrc-bg-base);
   flex-wrap: wrap;
 }
+.nrc-unlocked-hideout-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nrc-unlocked-hideout-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+}
 @media (max-width: 760px) {
   .nrc-inraid-grid {
     grid-template-columns: 1fr;

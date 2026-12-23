@@ -1,7 +1,11 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
-import { buildGlobalPinnedLootList, isHideoutNextStageAvailable } from "../domain/hideoutIntel";
-import { buildItemAllocations } from "../domain/itemAllocation";
+import {
+  buildGlobalPinnedLootList,
+  buildUnlockedHideoutLootList,
+  isHideoutNextStageAvailable,
+} from "../domain/hideoutIntel";
+import { buildItemAllocations, isCurrencyTemplateId } from "../domain/itemAllocation";
 import { analyzeTaskInventory, buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildLowercaseRecordMap } from "../domain/lookup";
 import { buildRaidPrepSummary, extractActiveStoryMapItems } from "../domain/raidPrep";
@@ -140,8 +144,9 @@ export function InRaidHudView({
     return extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedMapId);
   }, [isScavRaid, normalizedMapId, state.storyIndex, state.storyStatus]);
 
-  const lootWatchlist = useMemo(() => {
+  const { lootWatchlist, isUnlockedHideoutFallback } = useMemo(() => {
     const byKey = new Map<string, LootWatchItem>();
+    let usingHideoutFallback = false;
 
     if (isScavRaid) {
       const areas = hideoutProgress?.areas ?? [];
@@ -160,6 +165,8 @@ export function InRaidHudView({
       });
       for (const group of alloc.itemGroups) {
         if (group.shortageTotal <= 0) continue;
+        const tplLower = (group.targetItemTpls[0] ?? "").trim().toLowerCase();
+        if (isCurrencyTemplateId(tplLower)) continue;
         const firTaskNeeded = group.commitments.some(
           (c) => c.shortage > 0 && c.foundInRaid && (c.source === "task" || c.source === "story")
         );
@@ -168,7 +175,6 @@ export function InRaidHudView({
         );
         if (!firTaskNeeded && !hideoutShortage) continue;
         const hasFirCommitment = group.commitments.some((c) => c.shortage > 0 && c.foundInRaid);
-        const tplLower = (group.targetItemTpls[0] ?? "").trim().toLowerCase();
         byKey.set(`alloc:${group.key}`, {
           key: `alloc:${group.key}`,
           label: group.title,
@@ -242,7 +248,38 @@ export function InRaidHudView({
       });
     }
 
-    return Array.from(byKey.values());
+    // First-raid / unpinned PMC fallback: surface items needed for currently unlocked Hideout upgrades
+    if (!isScavRaid && byKey.size === 0) {
+      const unlockedHideout = buildUnlockedHideoutLootList(
+        taskIndex,
+        statusMaps,
+        inventoryStacks,
+        hideoutProgress
+      );
+      if (unlockedHideout.length > 0) {
+        usingHideoutFallback = true;
+        for (const item of unlockedHideout) {
+          const stationTag =
+            item.stationLabels.length > 1
+              ? `${item.stationLabels[0]} +${item.stationLabels.length - 1}`
+              : (item.stationLabels[0] ?? t("dashboard.sourceHideoutShort"));
+          byKey.set(`hideout:${item.key}`, {
+            key: `hideout:${item.key}`,
+            label: item.label,
+            need: item.need,
+            have: item.have,
+            fir: item.fir,
+            sourceTag: stationTag,
+            iconUrl: handbookByLowerTpl.get(item.key)?.iconUrl ?? null,
+          });
+        }
+      }
+    }
+
+    return {
+      lootWatchlist: Array.from(byKey.values()),
+      isUnlockedHideoutFallback: usingHideoutFallback,
+    };
   }, [
     isScavRaid,
     hideoutProgress,
@@ -497,10 +534,21 @@ export function InRaidHudView({
         <div class="nrc-inraid-col">
           {!isScavRaid && (
             <section class="nrc-prep-card">
-              <h2 class="nrc-prep-card-title">
-                {tr(t, "inRaid.lootWatchlistHeading", "Loot to Grab")} (
-                {formatNumber(lootWatchlist.length, locale)})
-              </h2>
+              <div class="nrc-inraid-section-head">
+                <h2 class="nrc-prep-card-title">
+                  {tr(t, "inRaid.lootWatchlistHeading", "Loot to Grab")} (
+                  {formatNumber(lootWatchlist.length, locale)})
+                </h2>
+                {isUnlockedHideoutFallback && (
+                  <span class="nrc-text-xs nrc-text-muted">
+                    {tr(
+                      t,
+                      "raidPrep.unlockedHideoutLootHint",
+                      "Items needed for your next unlocked Hideout upgrades"
+                    )}
+                  </span>
+                )}
+              </div>
               {lootWatchlist.length === 0 ? (
                 <p class="nrc-text-muted nrc-text-sm">
                   {tr(t, "inRaid.noLootNeeded", "No tracked FIR loot needed right now.")}

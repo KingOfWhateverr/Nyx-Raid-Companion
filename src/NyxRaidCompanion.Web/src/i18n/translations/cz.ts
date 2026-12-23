@@ -1270,6 +1270,8 @@ const cz: TranslationDictionary = {
   "inRaid.noLootNeeded": "Momentálně nepotřebuješ žádnou sledovanou FIR kořist.",
   "raidPrep.loadoutReadySummary": "Výbava připravena ({count})",
   "raidPrep.pinnedLootToggle": "Připnutá kořist ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Kořist pro odemčenou skrýš ({count})",
+  "raidPrep.unlockedHideoutLootHint": "Předměty potřebné pro další odemčená vylepšení skrýše",
   "hideout.tabUpgrades": "Vylepšení ({count})",
   "hideout.tabCrafts": "Výroba ({count})",
   "hideout.activeCraftsSummary": "Výroba: {ready} hotovo · {running} běží",

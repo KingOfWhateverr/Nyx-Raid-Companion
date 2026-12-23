@@ -1269,6 +1269,8 @@ const tu: TranslationDictionary = {
   "inRaid.noLootNeeded": "Şu an takip edilen FIR ganimeti gerekmiyor.",
   "raidPrep.loadoutReadySummary": "Teçhizat hazır ({count})",
   "raidPrep.pinnedLootToggle": "Sabitli Ganimet ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Açık Sığınak Ganimeti ({count})",
+  "raidPrep.unlockedHideoutLootHint": "Bir sonraki açık Sığınak yükseltmeleri için gereken eşyalar",
   "hideout.tabUpgrades": "Yükseltmeler ({count})",
   "hideout.tabCrafts": "Üretimler ({count})",
   "hideout.activeCraftsSummary": "Üretimler: {ready} hazır · {running} sürüyor",

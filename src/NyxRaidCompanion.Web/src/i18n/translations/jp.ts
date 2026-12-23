@@ -1269,6 +1269,8 @@ const jp: TranslationDictionary = {
   "inRaid.noLootNeeded": "現在必要な追跡中の FIR アイテムはありません。",
   "raidPrep.loadoutReadySummary": "装備準備完了 ({count})",
   "raidPrep.pinnedLootToggle": "ピン留めルート ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "解放済みハイドアウト用アイテム ({count})",
+  "raidPrep.unlockedHideoutLootHint": "次に解放されたハイドアウトのアップグレードに必要なアイテム",
   "hideout.tabUpgrades": "アップグレード ({count})",
   "hideout.tabCrafts": "クラフト ({count})",
   "hideout.activeCraftsSummary": "クラフト: {ready} 完了 · {running} 進行中",

@@ -1278,6 +1278,9 @@ const hu: TranslationDictionary = {
   "inRaid.noLootNeeded": "Jelenleg nincs követett FIR zsákmányra szükség.",
   "raidPrep.loadoutReadySummary": "Felszerelés kész ({count})",
   "raidPrep.pinnedLootToggle": "Kitűzött zsákmány ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Feloldott rejtekhely-zsákmány ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "A következő feloldott rejtekhely-fejlesztésekhez szükséges tárgyak",
   "hideout.tabUpgrades": "Fejlesztések ({count})",
   "hideout.tabCrafts": "Gyártások ({count})",
   "hideout.activeCraftsSummary": "Gyártások: {ready} kész · {running} folyamatban",

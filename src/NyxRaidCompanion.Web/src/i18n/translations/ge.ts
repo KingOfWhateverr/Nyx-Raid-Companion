@@ -1280,6 +1280,9 @@ const ge: TranslationDictionary = {
   "inRaid.noLootNeeded": "Derzeit keine verfolgte FIR-Beute benötigt.",
   "raidPrep.loadoutReadySummary": "Ausrüstung bereit ({count})",
   "raidPrep.pinnedLootToggle": "Angepinnte Beute ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Freigeschaltete Versteck-Beute ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Gegenstände für deine nächsten freigeschalteten Versteck-Upgrades",
   "hideout.tabUpgrades": "Ausbau ({count})",
   "hideout.tabCrafts": "Herstellung ({count})",
   "hideout.activeCraftsSummary": "Herstellung: {ready} fertig · {running} aktiv",

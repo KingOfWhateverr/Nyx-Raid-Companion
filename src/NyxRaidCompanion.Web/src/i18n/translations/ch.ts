@@ -1247,6 +1247,8 @@ const ch: TranslationDictionary = {
   "inRaid.noLootNeeded": "当前暂无需要搜刮的带勾物品。",
   "raidPrep.loadoutReadySummary": "配装就绪 ({count})",
   "raidPrep.pinnedLootToggle": "置顶搜刮 ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "已解锁藏身处所需物资 ({count})",
+  "raidPrep.unlockedHideoutLootHint": "当前可升级的藏身处设施所需物品",
   "hideout.tabUpgrades": "升级 ({count})",
   "hideout.tabCrafts": "制造 ({count})",
   "hideout.activeCraftsSummary": "制造：{ready} 待领取 · {running} 进行中",

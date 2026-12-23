@@ -4,6 +4,7 @@ import { resolveSearchItemKeepVerdict } from "../components/CommandSearchModal";
 import {
   buildDashboardCraftingAvailability,
   buildGlobalPinnedLootList,
+  buildUnlockedHideoutLootList,
   computeHideoutUpgradeChain,
   evaluateCraftReadiness,
   evaluateGroupKeepVerdict,
@@ -2429,11 +2430,11 @@ describe("hideoutIntel domain engine", () => {
     ]);
     expect(isHideoutNextStageAvailable(vents, [vents])).toBe(true);
 
-    // Solar Power requires both Generator Lv.3 and Workbench Lv.3
+    // Solar Power requires both Generator Lv.3 and Workbench Lv.3 (verify server PascalCase "Area" too)
     const generator = makeNextArea(4, "Generator", 2);
     const workbench = makeNextArea(10, "Workbench", 2);
     const solar = makeNextArea(18, "Solar Power", 0, [
-      { ...unmetReq("area", "Generator", 3, 2), areaType: 4 },
+      { ...unmetReq("Area", "Generator", 3, 2), areaType: 4 },
       { ...unmetReq("area", "Workbench", 3, 2), areaType: 10 },
     ]);
     const gen3 = { ...generator, currentLevel: 3 };
@@ -2442,6 +2443,198 @@ describe("hideoutIntel domain engine", () => {
     expect(isHideoutNextStageAvailable(solar, [solar, gen3, workbench])).toBe(false);
     expect(isHideoutNextStageAvailable(solar, [solar, generator, wb3])).toBe(false);
     expect(isHideoutNextStageAvailable(solar, [solar, gen3, wb3])).toBe(true);
+
+    // Unmet GameVersion or PrestigeLevel requirements block availability
+    const prestigeArea = makeNextArea(28, "Prestige Stash", 0, [
+      unmetReq("PrestigeLevel", "Prestige level", 1, 0),
+    ]);
+    expect(isHideoutNextStageAvailable(prestigeArea, [prestigeArea])).toBe(false);
+
+    // buildUnlockedHideoutLootList surfaces only unlocked non-currency items, multi-station first
+    const emptyIdx = makeTestIndex([]);
+    const emptyStatus = buildLiveStatusMaps([]);
+    const starterHideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 10,
+          name: "Workbench",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Item",
+                display: "Bolts",
+                templateId: "57347c5b245977448d35f6e1",
+                current: 0,
+                required: 2,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Roubles",
+                templateId: "5449016a4bdc2d6f028b456f",
+                current: 0,
+                required: 25000,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Bolts",
+                  templateId: "57347c5b245977448d35f6e1",
+                  current: 0,
+                  required: 2,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Roubles",
+                  templateId: "5449016a4bdc2d6f028b456f",
+                  current: 0,
+                  required: 25000,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+        makeHideoutArea({
+          type: 6,
+          name: "Water Collector",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Item",
+                display: "Bolts",
+                templateId: "57347c5b245977448d35f6e1",
+                current: 0,
+                required: 5,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Duct tape",
+                templateId: "57347c1124597737fb1379e3",
+                current: 0,
+                required: 3,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Bolts",
+                  templateId: "57347c5b245977448d35f6e1",
+                  current: 0,
+                  required: 5,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Duct tape",
+                  templateId: "57347c1124597737fb1379e3",
+                  current: 0,
+                  required: 3,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+        makeHideoutArea({
+          type: 4,
+          name: "Generator",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Area",
+                display: "Security Lv.1",
+                areaType: 1,
+                current: 0,
+                required: 1,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Spark plug",
+                templateId: "590a3c0a86f774385a33c450",
+                current: 0,
+                required: 1,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Area",
+                  display: "Security Lv.1",
+                  areaType: 1,
+                  current: 0,
+                  required: 1,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Spark plug",
+                  templateId: "590a3c0a86f774385a33c450",
+                  current: 0,
+                  required: 1,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+    const starterLoot = buildUnlockedHideoutLootList(emptyIdx, emptyStatus, [], starterHideout);
+    expect(starterLoot.map((i) => i.label)).toEqual(["Bolts", "Duct tape"]);
+    expect(starterLoot[0].need).toBe(7);
+    expect(starterLoot[0].stationLabels).toEqual(["Water Collector Lv.1", "Workbench Lv.1"]);
 
     // 0-requirement next stage defaults canUpgradeNow: true when undefined, but respects explicit false
     const chainSnapshot = makeHideoutSnapshot({

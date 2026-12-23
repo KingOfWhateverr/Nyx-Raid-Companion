@@ -1255,6 +1255,8 @@ const en = {
   "inRaid.noLootNeeded": "No tracked FIR loot needed right now.",
   "raidPrep.loadoutReadySummary": "Loadout ready ({count})",
   "raidPrep.pinnedLootToggle": "Pinned Loot ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Unlocked Hideout Loot ({count})",
+  "raidPrep.unlockedHideoutLootHint": "Items needed for your next unlocked Hideout upgrades",
   "hideout.tabUpgrades": "Upgrades ({count})",
   "hideout.tabCrafts": "Crafts ({count})",
   "hideout.activeCraftsSummary": "Crafts: {ready} ready · {running} running",

@@ -1276,6 +1276,9 @@ const pl: TranslationDictionary = {
   "inRaid.noLootNeeded": "Obecnie nie potrzebujesz żadnego śledzonego łupu FIR.",
   "raidPrep.loadoutReadySummary": "Ekwipunek gotowy ({count})",
   "raidPrep.pinnedLootToggle": "Przypięty łup ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Łup dla odblokowanej kryjówki ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Przedmioty potrzebne do kolejnych odblokowanych ulepszeń kryjówki",
   "hideout.tabUpgrades": "Ulepszenia ({count})",
   "hideout.tabCrafts": "Wytwarzanie ({count})",
   "hideout.activeCraftsSummary": "Wytwarzanie: {ready} gotowe · {running} w toku",

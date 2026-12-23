@@ -1279,6 +1279,9 @@ const ro: TranslationDictionary = {
   "inRaid.noLootNeeded": "Nu ai nevoie de pradă FIR urmărită acum.",
   "raidPrep.loadoutReadySummary": "Echipament pregătit ({count})",
   "raidPrep.pinnedLootToggle": "Pradă fixată ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Pradă pentru ascunzătoarea deblocată ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Obiecte necesare pentru următoarele upgrade-uri deblocate ale ascunzătorii",
   "hideout.tabUpgrades": "Îmbunătățiri ({count})",
   "hideout.tabCrafts": "Producții ({count})",
   "hideout.activeCraftsSummary": "Producții: {ready} gata · {running} în curs",

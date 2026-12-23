@@ -1268,6 +1268,8 @@ const sk: TranslationDictionary = {
   "inRaid.noLootNeeded": "Momentálne nepotrebuješ žiadnu sledovanú FIR korisť.",
   "raidPrep.loadoutReadySummary": "Výbava pripravená ({count})",
   "raidPrep.pinnedLootToggle": "Pripnutá korisť ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Korisť pre odomknutú skrýšu ({count})",
+  "raidPrep.unlockedHideoutLootHint": "Predmety potrebné pre ďalšie odomknuté vylepšenia skrýše",
   "hideout.tabUpgrades": "Vylepšenia ({count})",
   "hideout.tabCrafts": "Výroba ({count})",
   "hideout.activeCraftsSummary": "Výroba: {ready} hotovo · {running} prebieha",

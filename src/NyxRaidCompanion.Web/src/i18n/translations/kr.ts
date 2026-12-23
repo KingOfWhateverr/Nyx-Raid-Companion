@@ -1260,6 +1260,8 @@ const kr: TranslationDictionary = {
   "inRaid.noLootNeeded": "지금 필요한 추적 중인 FIR 아이템이 없습니다.",
   "raidPrep.loadoutReadySummary": "장비 준비 완료 ({count})",
   "raidPrep.pinnedLootToggle": "고정 파밍 ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "해금된 은신처 파밍 ({count})",
+  "raidPrep.unlockedHideoutLootHint": "다음 해금된 은신처 업그레이드에 필요한 아이템",
   "hideout.tabUpgrades": "업그레이드 ({count})",
   "hideout.tabCrafts": "제작 ({count})",
   "hideout.activeCraftsSummary": "제작: {ready} 완료 · {running} 진행 중",

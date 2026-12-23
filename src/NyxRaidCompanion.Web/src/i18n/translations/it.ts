@@ -1279,6 +1279,9 @@ const it: TranslationDictionary = {
   "inRaid.noLootNeeded": "Nessun bottino FIR tracciato necessario ora.",
   "raidPrep.loadoutReadySummary": "Equipaggiamento pronto ({count})",
   "raidPrep.pinnedLootToggle": "Bottino fissato ({count})",
+  "raidPrep.unlockedHideoutLootHeading": "Bottino rifugio sbloccato ({count})",
+  "raidPrep.unlockedHideoutLootHint":
+    "Oggetti necessari per i prossimi potenziamenti sbloccati del rifugio",
   "hideout.tabUpgrades": "Potenziamenti ({count})",
   "hideout.tabCrafts": "Produzioni ({count})",
   "hideout.activeCraftsSummary": "Produzioni: {ready} pronte · {running} in corso",
