@@ -5,6 +5,33 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0-beta.2] - 2026-12-22 (SPT `5.0.0`)
+
+Targets stable **SPT `5.0.0`** (`~5.0.0`) with deterministic Release builds, privacy hardening, and resilience fixes.
+
+### SPT 5.0.0 Pinning, Naming & Release Hardening
+
+- **Stable SPT `5.0.0` SDK:** Bumped `SPTushonka.*` references and lockfiles from `5.0.0-pre.202612220019` to stable
+  `5.0.0`, and extended `scripts/validate-version-consistency.ps1` to validate all NuGet `packages.lock.json` pins.
+- **Deterministic Privacy-Safe Release Binaries:** Enabled `<Deterministic>`, `<ContinuousIntegrationBuild>`, and
+  `<PathMap>` on Release builds so compiled DLLs never embed local build-machine paths, backed by an automated PE path
+  scan in `scripts/package-mod.ps1`.
+- **Standardized Metadata & Naming:** Standardized author attribution to `KingOfWhateverr` and moved `ModGuid` to
+  standard lowercase reverse-DNS (`com.kingofwhateverr.nyxraidcompanion`).
+- **CI & Docs:** Upgraded GitHub Actions workflows to Node 24 actions (`checkout@v7`, `setup-dotnet@v6`,
+  `setup-node@v7`, `upload-artifact@v7`, `action-gh-release@v3`), enabled archive validation on all CI runs, resolved
+  the `glob@10.5.0` devDependency deprecation, and refreshed contributor/API/data-format docs.
+
+### Resilience & UX Fixes
+
+- **Store Retry Backoff & `503` Guards:** Added 5-second retry backoff on `PinnedTasksStore` and `TaskNotesStore` so
+  corrupt or locked files do not hammer disk on polling, mapped `UnauthorizedAccessException` to `503` across all
+  settings endpoints, and added cold-startup `503 index_unavailable_building` guards to `/raidboard/api/story/*`,
+  `/api/hideout`, and `/api/achievements`.
+- **Settings Diagnostics & Localization:** Redacted local user home paths from `rebuild.lastError` in **Copy
+  Diagnostics**, fixed localized `"Failed"` rebuild state rendering across all 17 locales, and added watched item pin
+  counts to the **Settings** pin summary.
+
 ## [2.0.0-beta.1] - 2026-12-22 (Branch `development-5.0` / SPT `5.0.0-pre`)
 
 First public beta for SPT 5.0 (`5.0.0-pre.202612220019` / EFT 1.X). SPT 4.1.x users should continue using
