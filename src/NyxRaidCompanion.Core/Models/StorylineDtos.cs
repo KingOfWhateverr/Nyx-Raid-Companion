@@ -59,7 +59,12 @@ public sealed record StoryObjectiveDto(
     [property: JsonPropertyName("noteId")] string? NoteId,
     [property: JsonPropertyName("parentId")] string? ParentId,
     [property: JsonPropertyName("map")] MapRefDto? Map,
-    [property: JsonPropertyName("requiredItems")] IReadOnlyList<TaskItemRequirementDto> RequiredItems);
+    [property: JsonPropertyName("requiredItems")] IReadOnlyList<TaskItemRequirementDto> RequiredItems,
+    [property: JsonPropertyName("compareMethod")] string? CompareMethod = null,
+    [property: JsonPropertyName("showCounter")] bool ShowCounter = true,
+    [property: JsonPropertyName("isOptional")] bool IsOptional = false,
+    [property: JsonPropertyName("requiredStatuses")] IReadOnlyList<int>? RequiredStatuses = null,
+    [property: JsonPropertyName("visibilityConditionIds")] IReadOnlyList<string>? VisibilityConditionIds = null);
 
 public sealed record StoryFailTriggerDto(
     [property: JsonPropertyName("conditionId")] string ConditionId,

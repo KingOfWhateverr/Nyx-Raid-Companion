@@ -617,7 +617,12 @@
                     "maxDurability": null,
                     "isEncoded": null
                   }
-                ]
+                ],
+                "compareMethod": null,
+                "showCounter": true,
+                "isOptional": false,
+                "requiredStatuses": null,
+                "visibilityConditionIds": null
               }
             ],
             "startRequirements": [],

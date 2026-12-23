@@ -1165,6 +1165,11 @@ export interface StoryObjectiveDto {
   parentId: string | null;
   map: MapRefDto | null;
   requiredItems?: TaskItemRequirementDto[] | null;
+  compareMethod?: string | null;
+  showCounter?: boolean;
+  isOptional?: boolean;
+  requiredStatuses?: number[] | null;
+  visibilityConditionIds?: string[] | null;
 }
 
 export interface StoryFailTriggerDto {

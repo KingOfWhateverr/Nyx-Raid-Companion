@@ -446,4 +446,83 @@ public sealed class StorylineEngineTests
         Assert.Equal(accepted, accept.LeadsToEndingIds);
         Assert.All(accepted, id => Assert.Contains(id, refuse.LocksOutEndingIds));
     }
+
+    [Fact]
+    public void LiveGlobalVariableQuestShowCounterOptionalAndVisibilityEvaluateAccurately()
+    {
+        const string varId = "68c15c231582be58295e06b6";
+        const string stepId = "6895bf0872e2151e9e0a59fa";
+        const string lockedStepId = "6895bf0872e2151e9e0a59fb";
+        const string helperQuestId = "69bd688f14c985e64208896a";
+        static JsonElement Node(string json) => JsonDocument.Parse(json).RootElement.Clone();
+        var data = new StoryData(new Dictionary<string, JsonElement>
+        {
+            ["ch"] = Node($$$"""{"localization":{"en":{"ch name":"Tour"}},"conditions":{"AvailableForFinish":[{"target":"{{{stepId}}}"},{"target":"{{{lockedStepId}}}"}]}}"""),
+            [stepId] = Node($$$"""
+            {
+              "location":"5714dbc024597771384a510d",
+              "conditions":{"AvailableForFinish":[
+                {"id":"talk","conditionType":"GlobalVariableValue","compareMethod":">=","target":"{{{varId}}}","value":1,"showCounter":false,"visibilityConditions":[]},
+                {"id":"recon","conditionType":"Quest","target":"{{{helperQuestId}}}","status":[5],"visibilityConditions":[{"conditionType":"CompleteCondition","target":"talk"}]},
+                {"id":"report","conditionType":"GlobalVariableValue","compareMethod":"==","target":"{{{varId}}}","value":3,"showCounter":false,"visibilityConditions":[{"conditionType":"CompleteCondition","target":"recon"}]},
+                {"id":"visit","conditionType":"CounterCreator","value":3,"isNecessary":false,"visibilityConditions":[{"conditionType":"CompleteCondition","target":"talk"}]}
+              ]},
+              "localization":{"en":{"talk":"Talk to Ragman","recon":"Survive Interchange or visit 3 times","report":"Tell Ragman what you found","visit":"Visit Interchange"}}
+            }
+            """),
+            [lockedStepId] = Node($$$"""
+            {
+              "location":"5714dbc024597771384a510d",
+              "conditions":{"AvailableForFinish":[
+                {"id":"future_talk","conditionType":"GlobalVariableValue","compareMethod":">=","target":"{{{varId}}}","value":1,"showCounter":false}
+              ]},
+              "localization":{"en":{"future_talk":"Future step"}}
+            }
+            """)
+        }, Node("""{"chapters":[{"ChapterId":"ch"}]}"""), default, [], default, [], default, []);
+
+        var index = new StoryIndexBuilder(_locale, new(_locale), _catalog).Build(data);
+        var step = Assert.Single(index.Chapters).Steps[0];
+        var talkObj = Assert.Single(step.Objectives, o => o.ConditionId == "talk");
+        var reconObj = Assert.Single(step.Objectives, o => o.ConditionId == "recon");
+        var reportObj = Assert.Single(step.Objectives, o => o.ConditionId == "report");
+        var visitObj = Assert.Single(step.Objectives, o => o.ConditionId == "visit");
+
+        Assert.Equal(">=", talkObj.CompareMethod);
+        Assert.False(talkObj.ShowCounter);
+        Assert.Equal([5], reconObj.RequiredStatuses);
+        Assert.Equal(["talk"], reconObj.VisibilityConditionIds);
+        Assert.Equal("==", reportObj.CompareMethod);
+        Assert.False(reportObj.ShowCounter);
+        Assert.Equal(["recon"], reportObj.VisibilityConditionIds);
+        Assert.True(visitObj.IsOptional);
+        Assert.True(visitObj.ShowCounter);
+
+        // Active step with variable == 1 and helper quest Started (2): talk is complete, recon/report are not, and report does NOT show 1/3.
+        var pmc = new PmcData
+        {
+            Quests =
+            [
+                new() { StartTime = 0, StatusTimers = [], QId = new(stepId), Status = QuestStatusEnum.Started, CompletedConditions = [] },
+                new() { StartTime = 0, StatusTimers = [], QId = new(helperQuestId), Status = QuestStatusEnum.Started, CompletedConditions = [] }
+            ],
+            Variables = new() { [new(varId)] = 1 }
+        };
+        var live = ProfileStoryStatusSnapshotProvider.Build(index, new((Tape, pmc)));
+        var stepLive = live.StepStatuses[stepId];
+        Assert.Contains("talk", stepLive.CompletedConditionIds);
+        Assert.DoesNotContain("recon", stepLive.CompletedConditionIds);
+        Assert.DoesNotContain("report", stepLive.CompletedConditionIds);
+        Assert.Equal(1, stepLive.ConditionProgress["talk"].Current);
+        Assert.Equal(1, stepLive.ConditionProgress["talk"].Target);
+        Assert.Equal(0, stepLive.ConditionProgress["report"].Current);
+        Assert.Equal(1, stepLive.ConditionProgress["report"].Target);
+        // Locked future step must NOT pre-check live variables.
+        Assert.DoesNotContain("future_talk", live.StepStatuses[lockedStepId].CompletedConditionIds);
+
+        // Once the hidden helper quest hits status 5 (Fail), recon completes live too.
+        pmc.Quests[1].Status = QuestStatusEnum.Fail;
+        var afterRecon = ProfileStoryStatusSnapshotProvider.Build(index, new((Tape, pmc)));
+        Assert.Contains("recon", afterRecon.StepStatuses[stepId].CompletedConditionIds);
+    }
 }

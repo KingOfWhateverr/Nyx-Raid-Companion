@@ -3,6 +3,7 @@ using System.Text;
 using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Status;
 using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Status;
@@ -10,6 +11,7 @@ using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
@@ -73,25 +75,90 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var counters = (pmc?.TaskConditionCounters ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value?.Value ?? 0, ids);
         var live = steps.ToDictionary(step => step.StepId, step =>
         {
+            var stepStatus = status.GetValueOrDefault(step.StepId);
+            // Only derive live condition completion once a step has started so locked future steps do not pre-check.
+            var canEvaluateLive = stepStatus is (int)TaskStatus.Started or (int)TaskStatus.AvailableForFinish or (int)TaskStatus.Success;
             var done = (tasks.GetValueOrDefault(step.StepId)?.CompletedConditions ?? []).ToHashSet(ids);
             var progress = step.Objectives.DistinctBy(objective => objective.ConditionId, ids).ToDictionary(objective => objective.ConditionId, objective =>
             {
-                var current = done.Contains(objective.ConditionId) ? objective.RequiredCount : objective.ConditionType switch
+                var displayTarget = objective.ShowCounter ? objective.RequiredCount : 1d;
+                if (done.Contains(objective.ConditionId))
                 {
-                    "GlobalVariableValue" when ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MajorGroupId) => evaluation.MajorEvidenceDelivered,
-                    "GlobalVariableValue" when ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MinorGroupId) => evaluation.MinorEvidenceDelivered,
-                    "GlobalVariableValue" when objective.TargetId != null => variables.GetValueOrDefault(objective.TargetId),
-                    "TraderStanding" when objective.TargetId != null => Standing(objective.TargetId),
-                    "CompletableItem" when objective.TargetId != null && complete.GetValueOrDefault(objective.TargetId) == "Completed" => 1,
-                    _ => counters.GetValueOrDefault(objective.ConditionId)
-                };
-                return new StoryConditionProgressDto(
-            Current: current,
-            Target: objective.RequiredCount);
+                    return new StoryConditionProgressDto(Current: displayTarget, Target: displayTarget);
+                }
+
+                // EFT evaluates GlobalVariableValue, Quest, CompletableItem, and TraderStanding live without mirroring them into CompletedConditions.
+                switch (objective.ConditionType)
+                {
+                    case "GlobalVariableValue":
+                        {
+                            double actual = ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MajorGroupId)
+                                ? evaluation.MajorEvidenceDelivered
+                                : ids.Equals(objective.VariableGroupId, index.EvidenceCatalog.MinorGroupId)
+                                    ? evaluation.MinorEvidenceDelivered
+                                    : objective.TargetId != null
+                                        ? variables.GetValueOrDefault(objective.TargetId)
+                                        : 0d;
+                            var eval = TaskLiveProgress.Evaluate(actual, objective.RequiredCount, objective.CompareMethod);
+                            if (canEvaluateLive && eval.IsComplete)
+                            {
+                                done.Add(objective.ConditionId);
+                            }
+                            var current = !canEvaluateLive
+                                ? 0d
+                                : objective.ShowCounter
+                                    ? eval.Current
+                                    : eval.IsComplete ? 1d : 0d;
+                            return new StoryConditionProgressDto(Current: current, Target: displayTarget);
+                        }
+                    case "Quest":
+                        {
+                            var linkedComplete = canEvaluateLive
+                                && objective.TargetId != null
+                                && tasks.TryGetValue(objective.TargetId, out var linked)
+                                && (objective.RequiredStatuses is { Count: > 0 }
+                                    ? objective.RequiredStatuses.Contains((int)linked.Status)
+                                    : linked.Status == QuestStatusEnum.Success);
+                            if (linkedComplete)
+                            {
+                                done.Add(objective.ConditionId);
+                            }
+                            return new StoryConditionProgressDto(Current: linkedComplete ? 1d : 0d, Target: 1d);
+                        }
+                    case "CompletableItem":
+                        {
+                            var itemComplete = canEvaluateLive
+                                && objective.TargetId != null
+                                && complete.GetValueOrDefault(objective.TargetId) == "Completed";
+                            if (itemComplete)
+                            {
+                                done.Add(objective.ConditionId);
+                            }
+                            return new StoryConditionProgressDto(Current: itemComplete ? 1d : 0d, Target: 1d);
+                        }
+                    case "TraderStanding":
+                        {
+                            var actual = objective.TargetId != null ? Standing(objective.TargetId) : 0d;
+                            var eval = TaskLiveProgress.Evaluate(actual, objective.RequiredCount, objective.CompareMethod);
+                            if (canEvaluateLive && eval.IsComplete)
+                            {
+                                done.Add(objective.ConditionId);
+                            }
+                            var current = objective.ShowCounter
+                                ? eval.Current
+                                : (canEvaluateLive && eval.IsComplete ? 1d : 0d);
+                            return new StoryConditionProgressDto(Current: current, Target: displayTarget);
+                        }
+                    default:
+                        {
+                            var current = objective.ShowCounter ? counters.GetValueOrDefault(objective.ConditionId) : 0d;
+                            return new StoryConditionProgressDto(Current: current, Target: displayTarget);
+                        }
+                }
             }, ids);
             return new StoryStepLiveStatusDto(
             StepId: step.StepId,
-            Status: status.GetValueOrDefault(step.StepId),
+            Status: stepStatus,
             CompletedConditionIds: done.Order(ids).ToArray(),
             ConditionProgress: progress);
         }, ids);

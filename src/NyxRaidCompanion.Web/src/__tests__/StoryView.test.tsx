@@ -909,4 +909,154 @@ describe("StoryView & Storyline tabs", () => {
     // Current step jump button is rendered in chapter hero
     expect(findButtonByText(container, "Current step")).toBeDefined();
   });
+
+  it("hides visibility-gated objectives in progressive mode, suppresses counters when showCounter is false, and tags optional objectives", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Tour",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-ragman",
+                order: 0,
+                chapterId: "tour",
+                title: "Talk to Ragman",
+                objectives: [
+                  {
+                    conditionId: "talk",
+                    conditionType: "GlobalVariableValue",
+                    text: "Talk to Ragman",
+                    hintText: null,
+                    targetId: "var-1",
+                    targetName: "var-1",
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                    showCounter: false,
+                  },
+                  {
+                    conditionId: "recon",
+                    conditionType: "Quest",
+                    text: "Survive and extract from Interchange",
+                    hintText: null,
+                    targetId: "helper-q",
+                    targetName: "helper-q",
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                    visibilityConditionIds: ["talk"],
+                  },
+                  {
+                    conditionId: "report",
+                    conditionType: "GlobalVariableValue",
+                    text: "Tell Ragman what you found during the recon",
+                    hintText: null,
+                    targetId: "var-1",
+                    targetName: "var-1",
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "LocationId" },
+                    showCounter: false,
+                    visibilityConditionIds: ["recon"],
+                  },
+                  {
+                    conditionId: "visit",
+                    conditionType: "CounterCreator",
+                    text: "Visit Interchange",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "interchange", name: "Interchange", source: "Target" },
+                    isOptional: true,
+                    showCounter: true,
+                    visibilityConditionIds: ["talk"],
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-ragman": {
+            stepId: "step-ragman",
+            status: TaskStatus.Started,
+            completedConditionIds: ["talk"],
+            conditionProgress: {
+              talk: { current: 1, target: 1 },
+              recon: { current: 0, target: 1 },
+              report: { current: 0, target: 1 },
+              visit: { current: 0, target: 3 },
+            },
+          },
+        },
+      },
+    });
+
+    const prog = renderWithStore(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="tour"
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+
+    const objList = prog.container.querySelector(".nrc-story-obj-list")!;
+    expect(objList.textContent).toContain("Talk to Ragman");
+    expect(objList.textContent).toContain("Survive and extract from Interchange");
+    expect(objList.textContent).toContain("Visit Interchange");
+    expect(objList.textContent).toContain("Optional");
+    expect(objList.textContent).toContain("0/3");
+    // Gated follow-up objective is hidden in progressive mode until recon completes
+    expect(objList.textContent).not.toContain("Tell Ragman what you found during the recon");
+    prog.unmount();
+
+    // Full Ending Planner mode shows gated objective without any bogus counter
+    const full = renderWithStore(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="tour"
+        spoilerMode="full"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+    const fullObjList = full.container.querySelector(".nrc-story-obj-list")!;
+    expect(fullObjList.textContent).toContain("Tell Ragman what you found during the recon");
+    expect(fullObjList.textContent).not.toContain("1/3");
+    full.unmount();
+  });
 });

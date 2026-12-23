@@ -454,74 +454,100 @@ export function StoryChaptersTab({
 
                     {step.objectives.length > 0 && (
                       <div class="nrc-story-obj-list">
-                        {step.objectives.map((obj, idx) => {
-                          const normCondId = obj.conditionId.trim().toLowerCase();
-                          const isComplete =
-                            stepStatus === TaskStatusEnum.Success ||
-                            completedCondSet.has(normCondId);
-                          const prog = conditionProgressByLower.get(normCondId);
-                          const normTargetId = (obj.targetId ?? "").trim().toLowerCase();
-                          const completableState = obj.isCompletableItem
-                            ? (completableItemsByLowerId.get(normTargetId) ??
-                              completableItemsByLowerId.get(normCondId) ??
-                              "Missing")
-                            : null;
+                        {step.objectives
+                          .filter((obj) => {
+                            const isActiveStep =
+                              stepStatus === TaskStatusEnum.Started ||
+                              stepStatus === TaskStatusEnum.AvailableForFinish;
+                            if (!isActiveStep || spoilerMode === "full") {
+                              return true;
+                            }
+                            const normCondId = obj.conditionId.trim().toLowerCase();
+                            if (completedCondSet.has(normCondId)) {
+                              return true;
+                            }
+                            const visIds = obj.visibilityConditionIds ?? [];
+                            return (
+                              visIds.length === 0 ||
+                              visIds.every((reqId) =>
+                                completedCondSet.has(reqId.trim().toLowerCase())
+                              )
+                            );
+                          })
+                          .map((obj, idx) => {
+                            const normCondId = obj.conditionId.trim().toLowerCase();
+                            const isComplete =
+                              stepStatus === TaskStatusEnum.Success ||
+                              completedCondSet.has(normCondId);
+                            const prog = conditionProgressByLower.get(normCondId);
+                            const normTargetId = (obj.targetId ?? "").trim().toLowerCase();
+                            const completableState = obj.isCompletableItem
+                              ? (completableItemsByLowerId.get(normTargetId) ??
+                                completableItemsByLowerId.get(normCondId) ??
+                                "Missing")
+                              : null;
 
-                          const objMapLabel = formatMapRefLabel(obj.map, taskIndex.mapById);
-                          const effectiveTarget = prog ? prog.target : (obj.requiredCount ?? 0);
-                          let effectiveCurrent = 0;
-                          if (prog) {
-                            effectiveCurrent = prog.current;
-                          } else if (isComplete) {
-                            effectiveCurrent = effectiveTarget;
-                          }
-                          const showProgressCounter = effectiveTarget > 1;
-                          const hasObjTags = Boolean(objMapLabel || completableState || obj.isTape);
+                            const objMapLabel = formatMapRefLabel(obj.map, taskIndex.mapById);
+                            const effectiveTarget = prog ? prog.target : (obj.requiredCount ?? 0);
+                            let effectiveCurrent = 0;
+                            if (prog) {
+                              effectiveCurrent = prog.current;
+                            } else if (isComplete) {
+                              effectiveCurrent = effectiveTarget;
+                            }
+                            const showProgressCounter =
+                              obj.showCounter !== false && effectiveTarget > 1;
+                            const hasObjTags = Boolean(
+                              objMapLabel || completableState || obj.isTape || obj.isOptional
+                            );
 
-                          return (
-                            <div
-                              key={obj.conditionId || idx}
-                              class={`nrc-story-obj-row ${isComplete ? "is-complete" : ""}`}
-                            >
-                              <span class={`nrc-obj-glyph ${isComplete ? "is-complete" : ""}`}>
-                                {isComplete ? "✓" : "·"}
-                              </span>
-                              <div class="nrc-story-obj-body">
-                                <div class="nrc-story-obj-text">{obj.text}</div>
-                                {obj.hintText && (
-                                  <div class="nrc-story-obj-hint">{obj.hintText}</div>
-                                )}
-                                {hasObjTags && (
-                                  <div class="nrc-tag-row">
-                                    {objMapLabel && <span class="nrc-tag">{objMapLabel}</span>}
-                                    {completableState && (
-                                      <span
-                                        class={`nrc-story-completable-pill is-${completableState.toLowerCase()}`}
-                                      >
-                                        {getCompletableStateLabel(completableState, t)}
-                                      </span>
-                                    )}
-                                    {obj.isTape && (
-                                      <button
-                                        type="button"
-                                        class="nrc-tag nrc-story-tape-chip"
-                                        onClick={() => appStore.setStoryTab("tapes")}
-                                      >
-                                        {t("story.evidenceTapeTag")}
-                                      </button>
-                                    )}
-                                  </div>
+                            return (
+                              <div
+                                key={obj.conditionId || idx}
+                                class={`nrc-story-obj-row ${isComplete ? "is-complete" : ""}`}
+                              >
+                                <span class={`nrc-obj-glyph ${isComplete ? "is-complete" : ""}`}>
+                                  {isComplete ? "✓" : "·"}
+                                </span>
+                                <div class="nrc-story-obj-body">
+                                  <div class="nrc-story-obj-text">{obj.text}</div>
+                                  {obj.hintText && (
+                                    <div class="nrc-story-obj-hint">{obj.hintText}</div>
+                                  )}
+                                  {hasObjTags && (
+                                    <div class="nrc-tag-row">
+                                      {obj.isOptional && (
+                                        <span class="nrc-tag">{t("story.stepOptional")}</span>
+                                      )}
+                                      {objMapLabel && <span class="nrc-tag">{objMapLabel}</span>}
+                                      {completableState && (
+                                        <span
+                                          class={`nrc-story-completable-pill is-${completableState.toLowerCase()}`}
+                                        >
+                                          {getCompletableStateLabel(completableState, t)}
+                                        </span>
+                                      )}
+                                      {obj.isTape && (
+                                        <button
+                                          type="button"
+                                          class="nrc-tag nrc-story-tape-chip"
+                                          onClick={() => appStore.setStoryTab("tapes")}
+                                        >
+                                          {t("story.evidenceTapeTag")}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                                {showProgressCounter && (
+                                  <span class="nrc-mono nrc-text-xs nrc-text-muted nrc-story-obj-progress">
+                                    {formatNumber(effectiveCurrent, locale)}/
+                                    {formatNumber(effectiveTarget, locale)}
+                                  </span>
                                 )}
                               </div>
-                              {showProgressCounter && (
-                                <span class="nrc-mono nrc-text-xs nrc-text-muted nrc-story-obj-progress">
-                                  {formatNumber(effectiveCurrent, locale)}/
-                                  {formatNumber(effectiveTarget, locale)}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
                       </div>
                     )}
                   </article>

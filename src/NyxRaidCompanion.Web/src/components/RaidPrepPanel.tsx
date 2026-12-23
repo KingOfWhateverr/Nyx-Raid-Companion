@@ -1769,13 +1769,16 @@ export function RaidPrepPanel({
                                       {formatObjectiveTypeLabel(obj.conditionType, locale)}
                                     </span>
                                   )}
+                                  {obj.isOptional && (
+                                    <span class="nrc-tag">{t("story.stepOptional")}</span>
+                                  )}
                                   <div class="nrc-checklist-obj-body">
                                     <span class="nrc-checklist-obj-text">{obj.text}</span>
                                     {obj.hintText && (
                                       <div class="nrc-story-obj-hint">{obj.hintText}</div>
                                     )}
                                   </div>
-                                  {obj.target > 1 && (
+                                  {obj.showCounter !== false && obj.target > 1 && (
                                     <span class="nrc-mono nrc-text-muted">
                                       {formatNumber(obj.current, locale)}/
                                       {formatNumber(obj.target, locale)}

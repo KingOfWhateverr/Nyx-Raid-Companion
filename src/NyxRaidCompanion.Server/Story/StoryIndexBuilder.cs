@@ -190,11 +190,37 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
         }
         var text = locale.Text(conditionId, task, label ?? (type == "Quest" ? "Complete the linked task" : type));
         var objectiveMap = ResolveConditionMap(context, id, condition, text, map);
+        var compareMethod = Empty(condition.Str("compareMethod"));
+        var showCounter = condition.Field("showCounter").ValueKind != JsonValueKind.False;
+        var isOptional = condition.Field("isNecessary").ValueKind == JsonValueKind.False;
+        int[]? requiredStatuses = null;
+        if (type == "Quest")
+        {
+            var statuses = condition.Rows("status")
+                .Where(value => value.ValueKind == JsonValueKind.Number)
+                .Select(value => value.GetInt32())
+                .Distinct()
+                .ToArray();
+            if (statuses.Length > 0) requiredStatuses = statuses;
+        }
+        var visRows = condition.Rows("visibilityConditions").ToArray();
+        if (visRows.Length == 0) visRows = condition.Field("props").Rows("visibilityConditions").ToArray();
+        var visibilityConditionIds = visRows
+            .Where(row => string.Equals(row.Str("conditionType"), "CompleteCondition", StringComparison.OrdinalIgnoreCase))
+            .Select(row => row.FirstTarget())
+            .Where(visTarget => !string.IsNullOrWhiteSpace(visTarget))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         if (IsSideCondition(context, condition))
             context.Impacts.Add(new(target!, label!, "RequiredForStory", "Info", chapter, name, id, [], $"{label} affects access to {name}."));
         return new(conditionId, type, text, locale.Text(conditionId + "_hint", task), target, label, count, type == "CompletableItem", target != null && context.TapeIds.Contains(target),
         target != null && context.Groups.Contains(target) ? target : null, Empty(note), Empty(condition.Str("parentId")), objectiveMap,
-        items && targets.Length > 0 ? [new(targets, targets.Select(template => Name(context, template)).ToArray(), (int)count, condition.Flag("onlyFoundInRaid"), targets.Length == 1 ? "Exact" : "AnyOf")] : []);
+        items && targets.Length > 0 ? [new(targets, targets.Select(template => Name(context, template)).ToArray(), (int)count, condition.Flag("onlyFoundInRaid"), targets.Length == 1 ? "Exact" : "AnyOf")] : [],
+        CompareMethod: compareMethod,
+        ShowCounter: showCounter,
+        IsOptional: isOptional,
+        RequiredStatuses: requiredStatuses,
+        VisibilityConditionIds: visibilityConditionIds.Length > 0 ? visibilityConditionIds : null);
     }
 
     private StoryFailTriggerDto BuildFailTrigger(BuildContext context, string chapter, string name, string id, JsonElement condition)

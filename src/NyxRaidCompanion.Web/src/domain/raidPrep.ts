@@ -3166,6 +3166,8 @@ export interface RaidPrepStoryObjectiveItem {
   target: number;
   isCompletableItem: boolean;
   isTape: boolean;
+  isOptional?: boolean;
+  showCounter?: boolean;
 }
 
 export interface RaidPrepStoryStepItem {
@@ -3255,6 +3257,10 @@ export function extractActiveStoryMapItems(
         if (condKey && completedIds.has(condKey)) {
           continue;
         }
+        const visIds = obj.visibilityConditionIds ?? [];
+        if (visIds.length > 0 && !visIds.every((id) => completedIds.has(id.trim().toLowerCase()))) {
+          continue;
+        }
         const objMapIds = extractMapIdsFromRef(obj.map);
         const objMatchesMap = objectiveMatchesMap(obj.map, normalizedTarget);
         if (objMatchesMap) {
@@ -3273,6 +3279,8 @@ export function extractActiveStoryMapItems(
             target,
             isCompletableItem: obj.isCompletableItem,
             isTape: obj.isTape,
+            isOptional: Boolean(obj.isOptional),
+            showCounter: obj.showCounter !== false,
           });
         }
       }
