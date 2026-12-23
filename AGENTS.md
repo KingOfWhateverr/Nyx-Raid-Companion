@@ -39,7 +39,7 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## Verification checks
 
-- C# formatting and analyzers: `dotnet format --verify-no-changes` and `dotnet build`
+- C# formatting and analyzers: `dotnet format whitespace --verify-no-changes` and `dotnet build`
 - Web SPA lint, typecheck, and tests: Biome (`npm run lint` / `npm run format`), `npm run typecheck`, `npm test`
 - PowerShell, i18n, and Markdown: `scripts/tasks.ps1 -Task lint` (`Parser::ParseFile`, optional `PSScriptAnalyzer`,
   `scripts/check-i18n-consistency.ps1`, `markdownlint-cli2`)

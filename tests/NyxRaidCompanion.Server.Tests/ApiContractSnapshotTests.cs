@@ -50,6 +50,8 @@ public sealed class ApiContractSnapshotTests
         }
 
         var meta = await Request("meta", RaidBoardUiEndpoints.WriteMetaAsync);
+        Assert.False(string.IsNullOrWhiteSpace(meta["modVersion"]?.GetValue<string>()));
+        meta["modVersion"] = "0.0.0-contract";
         Assert.True(meta["serverTimeUtcMs"]!.GetValue<long>() > 0);
         meta["serverTimeUtcMs"] = 1767225601000L;
         FreezeTimestamp(meta["indexState"]!, "completedUtc");

@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - .NET SDK 10.x
-- Node.js on `PATH` (for building/testing `src/NyxRaidCompanion.Web` and running Markdown linting via `npx`)
+- Node.js on `PATH` (for building/testing `src/NyxRaidCompanion.Web` and running the locked `markdownlint-cli2` devDependency)
 - An SPT server install matching `NyxSptVersion` in `Directory.Build.props`
 
 ## Build and task runner
@@ -22,8 +22,8 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 `scripts/tasks.ps1`:
 
 - `build`: checks version consistency, restores NuGet packages (locked mode when `packages.lock.json` is present),
-  verifies `dotnet format`, lints Markdown (`markdownlint-cli2`), runs Web SPA Biome (`npm run lint`, or
-  `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build` in `src/NyxRaidCompanion.Web`, and runs
+  verifies `dotnet format whitespace`, lints Markdown (`markdownlint-cli2`), runs Web SPA Biome (`npm run lint`, or
+  `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build:bundle` in `src/NyxRaidCompanion.Web`, and runs
   `dotnet build`.
 - `lint`: runs the same checks as `build` plus PowerShell syntax/lint checks across `scripts/` (with `PSScriptAnalyzer`
   when installed), `scripts/check-i18n-consistency.ps1`, and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#,
@@ -32,7 +32,7 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
   checks, `scripts/check-i18n-consistency.ps1`, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`,
   `npm test` (including `happy-dom` mounted UI component tests under `src/NyxRaidCompanion.Web/src/__tests__/`), and
   `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), `dotnet publish`, and
+- `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), Release `dotnet build`, and
   `scripts/package-mod.ps1` to write a validated mod zip and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
 
