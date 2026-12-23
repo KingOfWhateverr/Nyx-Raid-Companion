@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { findCraftSuggestionsForTpls } from "../domain/hideoutIntel";
+import { findCraftSuggestionsForTpls, type HideoutCraftSuggestion } from "../domain/hideoutIntel";
 import {
   computeGunsmithReadiness,
   evaluateGunsmithSpecPartRows,
@@ -53,7 +53,7 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
-import { IconAlert, IconClock, IconCrosshair, IconTree } from "./Icons";
+import { IconAlert, IconClock, IconCrosshair, IconLock, IconTree } from "./Icons";
 import {
   DerankRiskBadge,
   EventCategoryBadge,
@@ -168,6 +168,46 @@ function formatComparison(
   if (!comp) return "";
   const op = formatComparisonOp(comp.compareMethod, t);
   return `${op} ${comp.value}${suffix}`;
+}
+
+const MULTI_ITEM_TEXT_RE =
+  /(?:hand\s+over|find|locate|obtain|deliver|collect)\s+(?:any\s+)?(?:found\s+in\s+raid\s+|fir\s+)?(?:\d+\s+)?(.+?)(?:\s+(?:to|for|from|on|in|at)\s+.*|[.,!?]*$)/i;
+
+function deriveMultiItemCategoryLabel(
+  objectiveText: string | null | undefined,
+  fallback: string
+): string {
+  const raw = (objectiveText ?? "").trim();
+  if (!raw) return fallback;
+  const match = raw.match(MULTI_ITEM_TEXT_RE);
+  if (!match?.[1]) return fallback;
+  const candidate = match[1]
+    .replace(/^(?:any|the)\s+/i, "")
+    .replace(/^(?:found\s+in\s+raid|fir)\s+/i, "")
+    .replace(/\s+(?:in\s+raid|found\s+in\s+raid)$/i, "")
+    .replace(/^item(?:s)?\s+from\s+(?:the\s+)?/i, "")
+    .replace(/\s+category$/i, "")
+    .trim();
+  if (candidate.length < 3 || candidate.length > 48) return fallback;
+  return candidate;
+}
+
+function isCraftSuggestionLocked(craft: HideoutCraftSuggestion): boolean {
+  return !craft.stationReady || !craft.taskUnlocked || Boolean(craft.isLocked);
+}
+
+function pickPreferredCraft(
+  current: HideoutCraftSuggestion | undefined,
+  candidate: HideoutCraftSuggestion
+): HideoutCraftSuggestion {
+  if (!current) return candidate;
+  const curLocked = isCraftSuggestionLocked(current);
+  const nextLocked = isCraftSuggestionLocked(candidate);
+  if (curLocked !== nextLocked) return nextLocked ? current : candidate;
+  if (current.canCraftNow !== candidate.canCraftNow) {
+    return candidate.canCraftNow ? candidate : current;
+  }
+  return candidate.requiredAreaLevel < current.requiredAreaLevel ? candidate : current;
 }
 
 function buildTarkovWikiUrl(title: string): string {
@@ -849,29 +889,6 @@ export function TaskDetailContent({
             {obj.requiredItems.map((req, rIdx) => {
               const labels = req.targetItemLabels ?? [];
               const largeItemList = labels.length > 3;
-              const acceptedLabels = largeItemList
-                ? [
-                    ...new Set(
-                      labels
-                        .map((name) => name?.replace(RAW_ITEM_VARIANT_SUFFIX, "").trim())
-                        .filter((name): name is string => Boolean(name))
-                    ),
-                  ]
-                : [];
-              const acceptedCount = formatNumber(acceptedLabels.length, locale);
-              const more = acceptedLabels.length - 2;
-              const label =
-                acceptedLabels.length > 0
-                  ? [
-                      acceptedLabels.slice(0, 2).join(" / "),
-                      more > 0 ? t("common.moreCount", { count: formatNumber(more, locale) }) : "",
-                      tr(t, "detail.acceptedItemCount", "({count} accepted)", {
-                        count: acceptedCount,
-                      }),
-                    ]
-                      .filter(Boolean)
-                      .join(" ")
-                  : labels.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               let itemIconUrl: string | null = null;
               for (const tpl of req.targetItemTpls ?? []) {
                 const icon = handbookByTpl.get(tpl.trim().toLowerCase())?.iconUrl;
@@ -889,6 +906,51 @@ export function TaskDetailContent({
                       statusMaps
                     )
                   : [];
+              const bestCraftByLowerTpl = new Map<string, HideoutCraftSuggestion>();
+              for (const suggestion of craftSuggestions) {
+                const key = suggestion.endProductTpl.trim().toLowerCase();
+                if (!key) continue;
+                bestCraftByLowerTpl.set(
+                  key,
+                  pickPreferredCraft(bestCraftByLowerTpl.get(key), suggestion)
+                );
+              }
+              const acceptedEntries: Array<{
+                tpl: string;
+                name: string;
+                craft: HideoutCraftSuggestion | null;
+              }> = [];
+              if (largeItemList) {
+                const seenNames = new Set<string>();
+                const pairCount = Math.max(labels.length, req.targetItemTpls.length);
+                for (let i = 0; i < pairCount; i++) {
+                  const tpl = (req.targetItemTpls[i] ?? "").trim();
+                  const cleanName = (labels[i] ?? tpl).replace(RAW_ITEM_VARIANT_SUFFIX, "").trim();
+                  if (!cleanName || seenNames.has(cleanName.toLowerCase())) continue;
+                  seenNames.add(cleanName.toLowerCase());
+                  const craft = tpl ? (bestCraftByLowerTpl.get(tpl.toLowerCase()) ?? null) : null;
+                  acceptedEntries.push({ tpl: tpl || cleanName, name: cleanName, craft });
+                }
+                acceptedEntries.sort((a, b) => {
+                  const aRank = a.craft ? (isCraftSuggestionLocked(a.craft) ? 1 : 0) : 2;
+                  const bRank = b.craft ? (isCraftSuggestionLocked(b.craft) ? 1 : 0) : 2;
+                  if (aRank !== bRank) return aRank - bRank;
+                  return a.name.localeCompare(b.name);
+                });
+              }
+              const acceptedCount = formatNumber(acceptedEntries.length, locale);
+              const categoryLabel = largeItemList
+                ? deriveMultiItemCategoryLabel(
+                    obj.conditionText,
+                    tr(t, "detail.acceptedItemsGeneric", "accepted items")
+                  )
+                : "";
+              const label =
+                largeItemList && acceptedEntries.length > 0
+                  ? `${categoryLabel} ${tr(t, "detail.acceptedItemCount", "({count} accepted)", {
+                      count: acceptedCount,
+                    })}`
+                  : labels.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               const suppressOffers =
                 req.targetItemTpls.length > 3 && req.foundInRaid && !traderPurchasesAreFir;
               const traderOffers =
@@ -923,21 +985,58 @@ export function TaskDetailContent({
                     ) : null}
                     {req.isEncoded ? <span class="nrc-mono">{t("common.encoded")}</span> : null}
                   </span>
-                  {largeItemList && acceptedLabels.length > 0 && (
-                    <details class="nrc-text-xs" style={{ flexBasis: "100%" }}>
+                  {largeItemList && acceptedEntries.length > 0 && (
+                    <details
+                      class="nrc-text-xs nrc-accepted-items-details"
+                      style={{ flexBasis: "100%" }}
+                    >
                       <summary style={{ cursor: "pointer" }}>
                         {tr(t, "detail.showAcceptedItems", "Show accepted items ({count})", {
                           count: acceptedCount,
                         })}
                       </summary>
-                      <ul>
-                        {acceptedLabels.map((name) => (
-                          <li key={name}>{name}</li>
-                        ))}
+                      <ul class="nrc-accepted-items-list">
+                        {acceptedEntries.map((entry) => {
+                          const craft = entry.craft;
+                          const craftLocked = craft ? isCraftSuggestionLocked(craft) : false;
+                          const craftTooltip = craft
+                            ? craftLocked
+                              ? !craft.taskUnlocked && craft.missingTaskTitles.length > 0
+                                ? tr(t, "detail.craftLockedTask", "Locked — requires {task}", {
+                                    task: craft.missingTaskTitles[0],
+                                  })
+                                : tr(
+                                    t,
+                                    "detail.craftLockedStation",
+                                    "Locked — requires {station} Lv.{level}",
+                                    {
+                                      station: craft.areaName,
+                                      level: craft.requiredAreaLevel,
+                                    }
+                                  )
+                              : `${craft.areaName} Lv.${craft.requiredAreaLevel}`
+                            : undefined;
+                          return (
+                            <li key={entry.tpl} class="nrc-accepted-item-row">
+                              <span>{entry.name}</span>
+                              {craft && (
+                                <span
+                                  class={`nrc-accepted-craft-badge ${craftLocked ? "is-locked" : "is-ready"}`}
+                                  title={craftTooltip}
+                                >
+                                  {craftLocked && <IconLock size={10} />}
+                                  <span>
+                                    {craft.areaName} Lv.{craft.requiredAreaLevel}
+                                  </span>
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </details>
                   )}
-                  {craftSuggestions.length > 0 && (
+                  {!largeItemList && craftSuggestions.length > 0 && (
                     <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
                   )}
                   {traderOffers.length > 0 && (
@@ -1648,20 +1747,12 @@ export function TaskDetailContent({
         />
       </section>
 
-      {/* Personal Note & Collapsible Trader Briefing (photo + dialogue) */}
-      {(briefing || !imgFailed || !showNote) && (
-        <div class="nrc-detail-toggle-row nrc-note-toggle-row nrc-tag-row">
-          {(briefing || !imgFailed) && (
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              aria-expanded={briefingExpanded}
-              onClick={() => setBriefingExpanded((v) => !v)}
-            >
-              {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
-            </button>
-          )}
-          {!showNote && (
+      {/* Personal Note (independent from Trader Briefing) */}
+      <section class="nrc-detail-section nrc-note-panel">
+        <div class="nrc-detail-key-main">
+          {showNote ? (
+            <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
+          ) : (
             <button
               type="button"
               class="nrc-btn nrc-btn-xs"
@@ -1670,32 +1761,7 @@ export function TaskDetailContent({
               {t("notes.addPrompt")}
             </button>
           )}
-        </div>
-      )}
-
-      {(briefing || !imgFailed) && briefingExpanded && (
-        <section class="nrc-detail-section nrc-task-briefing-section">
-          {!imgFailed && (
-            <div class="nrc-task-banner-wrap nrc-task-briefing-photo-wrap">
-              <img
-                src={`/raidboard/assets/tasks/${encodeURIComponent(task.taskId)}`}
-                alt={title}
-                class="nrc-task-banner nrc-task-briefing-photo"
-                loading="lazy"
-                onError={() => setImgFailed(true)}
-              />
-            </div>
-          )}
-          {briefing && (
-            <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">{briefing}</p>
-          )}
-        </section>
-      )}
-
-      {showNote && (
-        <section class="nrc-detail-section nrc-note-panel">
-          <div class="nrc-detail-key-main">
-            <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
+          <div class="nrc-tag-row">
             {noteStatus && (
               <span
                 class={`nrc-text-xs ${noteStatus.kind === "saved" ? "nrc-ok-text" : "nrc-warn-text"}`}
@@ -1704,45 +1770,99 @@ export function TaskDetailContent({
                 {noteStatus.message}
               </span>
             )}
+            {showNote && !savedNote && !noteDraft.trim() && (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => setIsNoteExpanded(false)}
+              >
+                {tr(t, "story.collapseStep", "Hide")}
+              </button>
+            )}
           </div>
-          <textarea
-            class="nrc-note-textarea"
-            maxLength={1000}
-            rows={3}
-            placeholder={t("notes.placeholder")}
-            value={noteDraft}
-            onInput={(e) => {
-              setNoteDraft(e.currentTarget.value);
-              setNoteStatus(null);
-            }}
-          />
-          <div class="nrc-note-footer">
-            <span class="nrc-mono nrc-text-xs nrc-text-muted">
-              {t("notes.charCount", {
-                count: formatNumber(noteDraft.length, locale),
-                max: formatNumber(1000, locale),
-              })}
-            </span>
-            <div class="nrc-tag-row">
-              {(savedNote || noteDraft.trim()) && (
+        </div>
+        {showNote && (
+          <>
+            <textarea
+              class="nrc-note-textarea"
+              maxLength={1000}
+              rows={3}
+              placeholder={t("notes.placeholder")}
+              value={noteDraft}
+              onInput={(e) => {
+                setNoteDraft(e.currentTarget.value);
+                setNoteStatus(null);
+              }}
+            />
+            <div class="nrc-note-footer">
+              <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                {t("notes.charCount", {
+                  count: formatNumber(noteDraft.length, locale),
+                  max: formatNumber(1000, locale),
+                })}
+              </span>
+              <div class="nrc-tag-row">
+                {(savedNote || noteDraft.trim()) && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => {
+                      const saveContext = `${state.selectedProfileId}::${task.taskId}`;
+                      savingNoteRef.current = true;
+                      setNoteStatus(null);
+                      void (async () => {
+                        const res = await appStore.setTaskNote(task.taskId, "");
+                        if (latestContextKeyRef.current !== saveContext) {
+                          return;
+                        }
+                        savingNoteRef.current = false;
+                        if (res.ok) {
+                          setNoteDraft("");
+                          setIsNoteExpanded(false);
+                          setNoteStatus(null);
+                        } else {
+                          setNoteStatus({
+                            kind: "error",
+                            message:
+                              res.error === "note_limit_reached"
+                                ? translate(locale, "notes.limitReached")
+                                : translate(locale, "notes.saveFailed"),
+                          });
+                        }
+                      })();
+                    }}
+                  >
+                    {t("notes.clear")}
+                  </button>
+                )}
                 <button
                   type="button"
-                  class="nrc-btn nrc-btn-xs"
+                  class="nrc-btn nrc-btn-primary nrc-btn-xs"
+                  disabled={noteStatus?.kind !== "error" && noteDraft.trim() === savedNote.trim()}
                   onClick={() => {
+                    const trimmed = noteDraft.trim();
                     const saveContext = `${state.selectedProfileId}::${task.taskId}`;
                     savingNoteRef.current = true;
+                    setNoteDraft(trimmed);
                     setNoteStatus(null);
                     void (async () => {
-                      const res = await appStore.setTaskNote(task.taskId, "");
+                      const res = await appStore.setTaskNote(task.taskId, trimmed);
                       if (latestContextKeyRef.current !== saveContext) {
                         return;
                       }
                       savingNoteRef.current = false;
                       if (res.ok) {
-                        setNoteDraft("");
-                        setIsNoteExpanded(false);
-                        setNoteStatus(null);
+                        if (!trimmed) {
+                          setIsNoteExpanded(false);
+                          setNoteStatus(null);
+                        } else {
+                          setNoteStatus({
+                            kind: "saved",
+                            message: translate(locale, "notes.saved"),
+                          });
+                        }
                       } else {
+                        setIsNoteExpanded(true);
                         setNoteStatus({
                           kind: "error",
                           message:
@@ -1754,52 +1874,45 @@ export function TaskDetailContent({
                     })();
                   }}
                 >
-                  {t("notes.clear")}
+                  {t("notes.save")}
                 </button>
-              )}
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-primary nrc-btn-xs"
-                disabled={noteStatus?.kind !== "error" && noteDraft.trim() === savedNote.trim()}
-                onClick={() => {
-                  const trimmed = noteDraft.trim();
-                  const saveContext = `${state.selectedProfileId}::${task.taskId}`;
-                  savingNoteRef.current = true;
-                  setNoteDraft(trimmed);
-                  setNoteStatus(null);
-                  void (async () => {
-                    const res = await appStore.setTaskNote(task.taskId, trimmed);
-                    if (latestContextKeyRef.current !== saveContext) {
-                      return;
-                    }
-                    savingNoteRef.current = false;
-                    if (res.ok) {
-                      if (!trimmed) {
-                        setIsNoteExpanded(false);
-                        setNoteStatus(null);
-                      } else {
-                        setNoteStatus({
-                          kind: "saved",
-                          message: translate(locale, "notes.saved"),
-                        });
-                      }
-                    } else {
-                      setIsNoteExpanded(true);
-                      setNoteStatus({
-                        kind: "error",
-                        message:
-                          res.error === "note_limit_reached"
-                            ? translate(locale, "notes.limitReached")
-                            : translate(locale, "notes.saveFailed"),
-                      });
-                    }
-                  })();
-                }}
-              >
-                {t("notes.save")}
-              </button>
+              </div>
             </div>
+          </>
+        )}
+      </section>
+
+      {/* Collapsible Trader Briefing (photo + dialogue) */}
+      {(briefing || !imgFailed) && (
+        <section class="nrc-detail-section nrc-task-briefing-section">
+          <div class="nrc-detail-toggle-row">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              aria-expanded={briefingExpanded}
+              onClick={() => setBriefingExpanded((v) => !v)}
+            >
+              {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
+            </button>
           </div>
+          {briefingExpanded && (
+            <>
+              {!imgFailed && (
+                <div class="nrc-task-banner-wrap nrc-task-briefing-photo-wrap">
+                  <img
+                    src={`/raidboard/assets/tasks/${encodeURIComponent(task.taskId)}`}
+                    alt={title}
+                    class="nrc-task-banner nrc-task-briefing-photo"
+                    loading="lazy"
+                    onError={() => setImgFailed(true)}
+                  />
+                </div>
+              )}
+              {briefing && (
+                <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">{briefing}</p>
+              )}
+            </>
+          )}
         </section>
       )}
     </div>

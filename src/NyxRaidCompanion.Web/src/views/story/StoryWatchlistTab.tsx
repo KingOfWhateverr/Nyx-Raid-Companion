@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { type BuiltTaskIndex, isNonRaidMapId, normalizeMapBucketId } from "../../domain/taskIndex";
+import { translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type { StoryStatusResponseDto } from "../../types/api";
@@ -30,7 +31,16 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
   return (
     <div class="nrc-story-watchlist-tab">
       <div class="nrc-story-section-head">
-        <h2 class="nrc-section-heading">{t("story.watchlistHeading")}</h2>
+        <div>
+          <h2 class="nrc-section-heading">{t("story.watchlistHeading")}</h2>
+          <p class="nrc-text-xs nrc-text-muted">
+            {tr(
+              t,
+              "story.watchlistIntro",
+              "Monitors your active chapters for point-of-no-return choices, tape-order traps, and side tasks that can lock out endings."
+            )}
+          </p>
+        </div>
       </div>
 
       {sortedHazards.length === 0 ? (

@@ -314,6 +314,50 @@
   color: var(--nrc-text-muted);
 }
 
+.nrc-accepted-items-details {
+  margin-top: 2px;
+}
+.nrc-accepted-items-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.nrc-accepted-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--nrc-radius-xs);
+  background: var(--nrc-bg-base);
+  border: 1px solid var(--nrc-border-subtle);
+}
+.nrc-accepted-craft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-xs);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.nrc-accepted-craft-badge.is-ready {
+  background: var(--nrc-status-complete-bg);
+  border: 1px solid var(--nrc-status-complete-border);
+  color: var(--nrc-status-complete-fg);
+}
+.nrc-accepted-craft-badge.is-locked {
+  background: var(--nrc-status-locked-bg);
+  border: 1px solid var(--nrc-status-locked-border);
+  color: var(--nrc-text-secondary);
+}
+
 .nrc-dag-node-head {
   display: flex;
   align-items: center;

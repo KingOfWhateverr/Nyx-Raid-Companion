@@ -184,7 +184,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     act(() => toggle?.click());
     expect(details?.open).toBe(true);
     expect(Array.from(details?.querySelectorAll("li") ?? [], (li) => li.textContent)).toEqual(
-      labels
+      [...labels].sort((a, b) => a.localeCompare(b))
     );
 
     const rows = Array.from(container.querySelectorAll(".nrc-unlock-row"));
@@ -284,16 +284,15 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     expect(container.textContent).toContain("Required Keys (1)");
     expect(container.textContent).toContain("Therapist");
 
-    const buttons = container.querySelectorAll<HTMLButtonElement>(
-      ".nrc-detail-toggle-row > button"
-    );
-    expect(Array.from(buttons, (b) => b.textContent)).toEqual([
-      "Show Trader Briefing",
-      "Add Personal Note",
-    ]);
+    const briefingBtn = container.querySelector<HTMLButtonElement>(
+      ".nrc-task-briefing-section .nrc-detail-toggle-row > button"
+    )!;
+    const addNoteBtn = container.querySelector<HTMLButtonElement>(".nrc-note-panel button")!;
+    expect(briefingBtn.textContent).toBe("Show Trader Briefing");
+    expect(addNoteBtn.textContent).toBe("Add Personal Note");
     act(() => {
-      buttons[0].click();
-      buttons[1].click();
+      briefingBtn.click();
+      addNoteBtn.click();
     });
     expect(
       container.querySelector<HTMLImageElement>(".nrc-task-briefing-photo")?.getAttribute("src")
@@ -791,5 +790,133 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     expect(text).toContain("Insufficient Cash");
     expect(text).toContain("Needs LL3");
     expect(text).toContain("Cordura");
+  });
+
+  it("summarizes multi-item requirements by category, badges craftable station/lock inside accepted items, and decouples note from briefing", () => {
+    const qMeds = makeTask({
+      taskId: "q-meds-multi",
+      title: "First Aid",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      description: "Bring me any three found in raid medical items.",
+      objectives: [
+        makeObjective({
+          objectiveId: "o-meds",
+          conditionId: "c-meds",
+          taskId: "q-meds-multi",
+          taskType: "HandoverItem",
+          conditionText: "Hand over any found in raid medicine items",
+          requiredCount: 3,
+          requiredItems: [
+            {
+              targetItemTpls: ["tpl-salewa", "tpl-ifak", "tpl-cheese", "tpl-balm"],
+              targetItemLabels: ["Salewa", "IFAK", "AI-2 medkit", "Golden Star balm"],
+              quantity: 3,
+              foundInRaid: true,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qMeds]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-meds-multi",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const hideoutProgress = {
+      apiVersion: "1.1.0",
+      hideoutVersion: "h-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "p-1", nickname: "Tester", side: "Usec", level: 10 },
+      areas: [
+        {
+          type: 7,
+          name: "Medstation",
+          currentLevel: 1,
+          maxLevel: 3,
+          progress01: 0.33,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+        },
+      ],
+      craftRecipes: [
+        {
+          recipeId: "craft-salewa",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 1,
+          productionTimeSeconds: 1800,
+          endProductTpl: "tpl-salewa",
+          endProductLabel: "Salewa",
+          count: 1,
+          isLocked: false,
+          requiredTaskIds: [],
+          ingredients: [],
+        },
+        {
+          recipeId: "craft-ifak",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 2,
+          productionTimeSeconds: 2400,
+          endProductTpl: "tpl-ifak",
+          endProductLabel: "IFAK",
+          count: 1,
+          isLocked: false,
+          requiredTaskIds: [],
+          ingredients: [],
+        },
+      ],
+      activeCrafts: [],
+    };
+
+    const { container } = renderWithStore(
+      <TaskDetailContent
+        task={qMeds}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      { meta, taskIndex, statusMaps, hideoutProgress },
+      { reset: true }
+    );
+
+    const pill = container.querySelector(".nrc-item-pill")!;
+    expect(pill.textContent).toContain("3×");
+    expect(pill.textContent).toContain("medicine items");
+    expect(pill.textContent).toContain("(4 accepted)");
+    expect(pill.textContent).not.toContain("+2 more");
+    // No redundant bottom Craftable (N) pill for large multi-item dropdowns
+    expect(container.querySelector(".nrc-craft-pill")).toBeNull();
+
+    // Accepted items dropdown shows Medstation Lv.1 (ready) and Medstation Lv.2 (locked)
+    const rows = Array.from(container.querySelectorAll(".nrc-accepted-item-row"));
+    expect(rows).toHaveLength(4);
+    expect(rows[0].textContent).toContain("Salewa");
+    expect(rows[0].querySelector(".nrc-accepted-craft-badge.is-ready")?.textContent).toContain(
+      "Medstation Lv.1"
+    );
+    expect(rows[1].textContent).toContain("IFAK");
+    expect(rows[1].querySelector(".nrc-accepted-craft-badge.is-locked")?.textContent).toContain(
+      "Medstation Lv.2"
+    );
+
+    // Personal Note and Trader Briefing toggle independently with Hide button on empty note
+    const addNoteBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Add Personal Note")
+    )!;
+    act(() => addNoteBtn.click());
+    expect(container.querySelector(".nrc-note-textarea")).not.toBeNull();
+    const hideNoteBtn = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".nrc-note-panel button")
+    ).find((b) => b.textContent?.trim() === "Hide")!;
+    act(() => hideNoteBtn.click());
+    expect(container.querySelector(".nrc-note-textarea")).toBeNull();
   });
 });

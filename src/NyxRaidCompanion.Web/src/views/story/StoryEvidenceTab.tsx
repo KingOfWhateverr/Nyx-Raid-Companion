@@ -2,8 +2,9 @@ import type { JSX } from "preact";
 import { useCallback, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
-import type { Translator } from "../../i18n";
+import { type Translator, translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
+import type { StorySpoilerMode } from "../../state/store";
 import { appStore } from "../../state/store";
 import type {
   StoryEvidenceItemDto,
@@ -11,7 +12,11 @@ import type {
   StoryIndexResponseDto,
   StoryStatusResponseDto,
 } from "../../types/api";
-import { getEvidenceStateCssClass, getEvidenceStateLabel } from "./storyHelpers";
+import {
+  getEvidenceStateCssClass,
+  getEvidenceStateLabel,
+  isStoryEvidenceRevealed,
+} from "./storyHelpers";
 
 function formatEvidenceMarginLabel(margin: number, t: Translator): string {
   if (margin < 0) return t("story.evidenceMarginDeficit", { count: Math.abs(margin) });
@@ -40,15 +45,22 @@ function resolveEvidenceWarningText(
 interface StoryEvidenceTabProps {
   storyIndex: StoryIndexResponseDto;
   storyStatus: StoryStatusResponseDto | null;
+  spoilerMode?: StorySpoilerMode;
 }
 
 type EvidenceFilter = "all" | StoryEvidenceLiveState;
 type EvidenceTierFilter = "major" | "minor" | "all";
 
-export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabProps): JSX.Element {
+export function StoryEvidenceTab({
+  storyIndex,
+  storyStatus,
+  spoilerMode = "full",
+}: StoryEvidenceTabProps): JSX.Element {
   const { t } = useTranslation();
   const [tier, setTier] = useState<EvidenceTierFilter>("major");
   const [filter, setFilter] = useState<EvidenceFilter>("all");
+  const evidenceRevealed =
+    spoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
 
   const catalog = storyIndex.evidenceCatalog;
   const majorTotal = catalog.majorItems.length;
@@ -132,6 +144,36 @@ export function StoryEvidenceTab({ storyIndex, storyStatus }: StoryEvidenceTabPr
 
   const showMajor = tier === "major" || tier === "all";
   const showMinor = tier === "minor" || tier === "all";
+
+  if (!evidenceRevealed) {
+    return (
+      <div class="nrc-story-evidence-tab">
+        <div class="nrc-empty-state" data-testid="story-evidence-progressive-gate">
+          <strong>
+            {tr(
+              t,
+              "story.evidenceProgressiveTitle",
+              "Evidence tracking unlocks later in the story"
+            )}
+          </strong>
+          <p>
+            {tr(
+              t,
+              "story.evidenceProgressiveHint",
+              "Evidence items appear here automatically once you progress past Tour or find your first piece of evidence. Switch to Full Ending Planner to preview ahead."
+            )}
+          </p>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs nrc-btn-primary"
+            onClick={() => appStore.setStorySpoilerMode("full")}
+          >
+            {t("story.spoilerFull")}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div class="nrc-story-evidence-tab">

@@ -11,6 +11,7 @@ import type {
 import {
   getEndingStateCssClass,
   getEndingStateLabel,
+  isStoryEvidenceRevealed,
   resolveActiveStoryChapter,
 } from "./storyHelpers";
 
@@ -20,7 +21,11 @@ interface StoryHeaderBarProps {
   spoilerMode?: StorySpoilerMode;
 }
 
-export function StoryHeaderBar({ storyIndex, storyStatus }: StoryHeaderBarProps): JSX.Element {
+export function StoryHeaderBar({
+  storyIndex,
+  storyStatus,
+  spoilerMode = "full",
+}: StoryHeaderBarProps): JSX.Element {
   const { t } = useTranslation();
   const activeChapter = useMemo(
     () => resolveActiveStoryChapter(storyIndex, storyStatus),
@@ -55,6 +60,8 @@ export function StoryHeaderBar({ storyIndex, storyStatus }: StoryHeaderBarProps)
     return activeRouteMatch;
   }, [storyIndex.endings, storyStatus?.endingStates]);
 
+  const showEvidenceCounter =
+    spoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
   const majorDelivered = storyStatus?.majorEvidenceDelivered ?? 0;
   const majorRequired =
     storyStatus?.majorEvidenceRequired ?? storyIndex.evidenceCatalog.majorRequiredCount ?? 8;
@@ -98,16 +105,18 @@ export function StoryHeaderBar({ storyIndex, storyStatus }: StoryHeaderBarProps)
           </button>
         )}
 
-        <button
-          type="button"
-          class="nrc-story-telemetry-item nrc-mono"
-          onClick={() => appStore.setStoryTab("evidence")}
-        >
-          {t("story.majorEvidenceCounter", {
-            delivered: majorDelivered,
-            required: majorRequired,
-          })}
-        </button>
+        {showEvidenceCounter && (
+          <button
+            type="button"
+            class="nrc-story-telemetry-item nrc-mono"
+            onClick={() => appStore.setStoryTab("evidence")}
+          >
+            {t("story.majorEvidenceCounter", {
+              delivered: majorDelivered,
+              required: majorRequired,
+            })}
+          </button>
+        )}
 
         {armoredCaseLabel && (
           <button

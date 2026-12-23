@@ -222,3 +222,61 @@ export function resolveActiveStoryChapter(
 
   return ordered[0];
 }
+
+/**
+ * Returns true once the player has progressed past Tour / intro into evidence-bearing
+ * story chapters, made the Armored Case choice, or collected/delivered/lost any evidence
+ * or Kerman evidence tape. Used to avoid spoiling Mr. Kerman's evidence hunt at Level 1
+ * in Progressive Safe Mode.
+ */
+export function isStoryEvidenceRevealed(
+  storyIndex: StoryIndexResponseDto,
+  storyStatus: StoryStatusResponseDto | null
+): boolean {
+  if (!storyStatus) return false;
+  if (
+    storyStatus.armoredCaseChoice === "KeptForSelf" ||
+    storyStatus.armoredCaseChoice === "GaveToPrapor"
+  ) {
+    return true;
+  }
+  if (
+    (storyStatus.majorEvidenceDelivered ?? 0) > 0 ||
+    (storyStatus.minorEvidenceDelivered ?? 0) > 0 ||
+    (storyStatus.majorEvidenceLost ?? 0) > 0
+  ) {
+    return true;
+  }
+  for (const state of Object.values(storyStatus.evidenceStates ?? {})) {
+    if (state && state !== "Missing") return true;
+  }
+  const kermanTapeIds = new Set(
+    (storyIndex.tapes ?? [])
+      .filter((tape) => tape.isKermanEvidence)
+      .map((tape) => tape.tapeId.trim().toLowerCase())
+  );
+  for (const [tapeId, state] of Object.entries(storyStatus.tapeStates ?? {})) {
+    if (state && state !== "Missing" && kermanTapeIds.has(tapeId.trim().toLowerCase())) {
+      return true;
+    }
+  }
+  const chapterById = new Map(
+    (storyIndex.chapters ?? []).map((ch) => [ch.chapterId.trim().toLowerCase(), ch])
+  );
+  for (const chLive of storyStatus.chapters ?? []) {
+    const chMeta = chapterById.get(chLive.chapterId.trim().toLowerCase());
+    if (!chMeta) continue;
+    const isPostIntroChapter = chMeta.order >= 1 || (chMeta.majorEvidenceIds?.length ?? 0) > 0;
+    if (!isPostIntroChapter) continue;
+    if (
+      chLive.activeSteps > 0 ||
+      chLive.completedSteps > 0 ||
+      chLive.status === TaskStatus.Started ||
+      chLive.status === TaskStatus.AvailableForFinish ||
+      chLive.status === TaskStatus.Success
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

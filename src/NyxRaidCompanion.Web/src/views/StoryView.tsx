@@ -9,6 +9,7 @@ import { StoryEvidenceTab } from "./story/StoryEvidenceTab";
 import { StoryHeaderBar } from "./story/StoryHeaderBar";
 import { StoryTapesTab } from "./story/StoryTapesTab";
 import { StoryWatchlistTab } from "./story/StoryWatchlistTab";
+import { isStoryEvidenceRevealed } from "./story/storyHelpers";
 
 interface StoryViewProps {
   storyTab: StoryTab;
@@ -35,6 +36,8 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
   const hazardsCount = storyStatus?.activeHazards?.length ?? 0;
   const criticalCount =
     storyStatus?.activeHazards?.filter((h) => h.severity === "Critical").length ?? 0;
+  const showEvidenceCount =
+    storySpoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
 
   const tabs: Array<{ id: StoryTab; label: string; count?: number; critical?: boolean }> = [
     { id: "endings", label: t("story.tabEndings"), count: storyIndex.endings.length },
@@ -42,7 +45,7 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
     {
       id: "evidence",
       label: t("story.tabEvidence"),
-      count: storyIndex.evidenceCatalog.majorItems.length,
+      count: showEvidenceCount ? storyIndex.evidenceCatalog.majorItems.length : undefined,
     },
     { id: "tapes", label: t("story.tabTapes"), count: storyIndex.tapes.length },
     {
@@ -128,7 +131,11 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
             />
           )}
           {storyTab === "evidence" && (
-            <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} />
+            <StoryEvidenceTab
+              storyIndex={storyIndex}
+              storyStatus={storyStatus}
+              spoilerMode={storySpoilerMode}
+            />
           )}
           {storyTab === "tapes" && (
             <StoryTapesTab

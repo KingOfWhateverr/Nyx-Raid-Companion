@@ -1059,4 +1059,115 @@ describe("StoryView & Storyline tabs", () => {
     expect(fullObjList.textContent).not.toContain("1/3");
     full.unmount();
   });
+
+  it("gates Story Evidence during Tour in Progressive Safe Mode and reveals it in Full Ending Planner", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Tour",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [],
+          },
+          {
+            chapterId: "ticket",
+            order: 1,
+            name: "The Ticket",
+            description: "Ticket",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: ["ev-1"],
+            steps: [],
+          },
+        ],
+        evidenceCatalog: {
+          majorGroupId: "maj",
+          majorRequiredCount: 8,
+          minorGroupId: "min",
+          majorItems: [
+            {
+              variableId: "ev-1",
+              itemTpl: "tpl-ev-1",
+              name: "ARRS Specs",
+              tier: "Major",
+              isTape: false,
+              chapterId: "ticket",
+              chapterName: "The Ticket",
+              sourceStepId: null,
+              missableWarning: null,
+            },
+          ],
+          minorItems: [],
+        },
+      },
+      storyStatus: {
+        chapters: [
+          {
+            chapterId: "tour",
+            status: TaskStatus.Started,
+            completedSteps: 0,
+            activeSteps: 1,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+          {
+            chapterId: "ticket",
+            status: TaskStatus.Locked,
+            completedSteps: 0,
+            activeSteps: 0,
+            failedSteps: 0,
+            totalSteps: 1,
+          },
+        ],
+        armoredCaseChoice: "Undecided",
+        majorEvidenceDelivered: 0,
+        majorEvidenceLost: 0,
+        minorEvidenceDelivered: 0,
+        evidenceStates: { "ev-1": "Missing" },
+      },
+    });
+
+    // Progressive Safe Mode hides Major Evidence in HeaderBar and shows gate on Evidence tab
+    const header = renderWithStore(
+      <StoryHeaderBar
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+    expect(header.container.textContent).not.toContain("Major Evidence");
+    header.unmount();
+
+    const gated = renderWithStore(
+      <StoryEvidenceTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+    expect(
+      gated.container.querySelector('[data-testid="story-evidence-progressive-gate"]')
+    ).not.toBeNull();
+    expect(gated.container.textContent).not.toContain("ARRS Specs");
+    gated.unmount();
+
+    // Full Ending Planner reveals evidence items immediately
+    const fullEv = renderWithStore(
+      <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="full" />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+    expect(fullEv.container.textContent).toContain("ARRS Specs");
+    fullEv.unmount();
+  });
 });
