@@ -275,13 +275,17 @@ public sealed class StorylineEngineTests
         var pmc = new PmcData { Variables = new() { [new(id)] = 1 }, CompletableItems = new() { [new(id)] = true }, Ending = new() { Achieved = [StoryEndingViabilityEvaluator.Savior] } };
         var profiles = new Dictionary<MongoId, SptProfile> { [new(id)] = new() { CharacterData = new Characters { PmcData = pmc } } };
         using var temp = new TempTestDirectory();
-        var resolver = new SelectedPmcProfileResolver(new ProfileSelectionService(() => profiles, new ActiveProfileTracker(null!), new SelectedProfileStore(logger, temp.FilePath("profile.json"))));
+        var selection = new ProfileSelectionService(() => profiles, new ActiveProfileTracker(null!), new SelectedProfileStore(logger, temp.FilePath("profile.json")));
         var index = Provider();
-        var provider = new ProfileStoryStatusSnapshotProvider(index, new());
-        using var services = new ServiceCollection().AddSingleton(index).AddSingleton(provider).AddSingleton(resolver).BuildServiceProvider();
+        await using var services = new ServiceCollection()
+            .AddSingleton(index)
+            .AddScoped(_ => new ProfileStoryStatusSnapshotProvider(index, new()))
+            .AddScoped(_ => new SelectedPmcProfileResolver(selection))
+            .BuildServiceProvider(validateScopes: true);
         async Task<JsonElement> Call(bool status, string known = "")
         {
-            var context = CreateGetContext(services, $"?profileId={id}&knownStoryStatusVersion={known}");
+            await using var scope = services.CreateAsyncScope();
+            var context = CreateGetContext(scope.ServiceProvider, $"?profileId={id}&knownStoryStatusVersion={known}");
             var controller = new RaidBoardStoryController(logger) { ControllerContext = new ControllerContext { HttpContext = context } };
             if (status) await controller.GetStatusAsync(); else await controller.GetIndexAsync();
             Assert.Equal(200, context.Response.StatusCode);

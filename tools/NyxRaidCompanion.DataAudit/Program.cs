@@ -123,6 +123,12 @@ internal static class Program
             Console.WriteLine(markdown);
         }
 
+        if (result.Report.IntegrityIssues.Count > 0)
+        {
+            Console.Error.WriteLine($"Data audit failed with {result.Report.IntegrityIssues.Count} integrity issue(s).");
+            return 1;
+        }
+
         return 0;
     }
 

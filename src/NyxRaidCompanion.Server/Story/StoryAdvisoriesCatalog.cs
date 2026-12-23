@@ -8,7 +8,7 @@ using SPTarkov.Server.Core.Models.Utils;
 namespace NyxRaidCompanion.Server.Story;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class StoryAdvisoriesCatalog(ISptLogger<StoryAdvisoriesCatalog>? logger = null)
+public sealed class StoryAdvisoriesCatalog(ISptLogger<NyxRaidCompanionMod>? logger = null)
 {
     private StoryFieldAdvisoryDto[] _entries = Load(logger);
 
@@ -16,7 +16,7 @@ public sealed class StoryAdvisoriesCatalog(ISptLogger<StoryAdvisoriesCatalog>? l
 
     public void Invalidate() => System.Threading.Volatile.Write(ref _entries, Load(logger));
 
-    private static StoryFieldAdvisoryDto[] Load(ISptLogger<StoryAdvisoriesCatalog>? logger)
+    private static StoryFieldAdvisoryDto[] Load(ISptLogger<NyxRaidCompanionMod>? logger)
     {
         var path = ResolveAdvisoriesFilePath();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
