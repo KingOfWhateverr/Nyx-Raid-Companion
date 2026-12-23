@@ -40,8 +40,8 @@ function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVis
 }
 
 const HOME_DIR_PATTERNS: readonly RegExp[] = [
-  /[A-Za-z]:\\Users\\[^\\/\s"']+/gi,
-  /\/Users\/[^/\s"']+/gi,
+  /[A-Za-z]:\\Users\\(?:[^\\/:*?"<>|\r\n]+(?=\\)|[^\\/\s"']+)/gi,
+  /\/Users\/(?:[^/\r\n"']+(?=\/)|[^/\s"']+)/gi,
   /\/home\/[^/\s"']+/gi,
 ];
 

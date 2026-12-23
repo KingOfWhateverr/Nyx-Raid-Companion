@@ -20,7 +20,7 @@ This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and 
 
 - **Prerelease assembly versions (`src/NyxRaidCompanion.Server/NyxRaidCompanion.Server.csproj`):** `AssemblyVersion`
   and `FileVersion` strip any `-...` prerelease suffix from `NyxModVersion`, while `Version` (`InformationalVersion`)
-  retains the full SemVer string (`2.0.0-beta.1`) consumed by `NyxRaidCompanionMetadata`.
+  retains the full SemVer string (`2.0.0-beta.2`) consumed by `NyxRaidCompanionMetadata`.
 - **`Quest.QuestName` removal (`QuestIndexBuilder`, `QuestDefinitionProjector`):** SPT 5.0 removed the `QuestName`
   property from `SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest`. Indexing reads `QuestName` from `ExtensionData`
   when present in JSON and falls back to `Quest.Name` or `Quest.TemplateId`.
@@ -39,9 +39,9 @@ This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and 
   - allocating minimal test doubles via `RuntimeHelpers.GetUninitializedObject(typeof(...))` and setting only the tested
     properties via reflection (used in `SptMapExfilCatalogTests` for `TemplateTable`, `LocationBase`, and `Exit`).
 
-- **`QuestConfig` SPT 5.0 additions (`SptTaskConfigProvider`):** SPT 5.0 adds `WithheldQuests`, `RetiredQuests`
-  (added in `5.0.0-pre.202612220019`), `HiddenVariableGates`, `SharedAssortUnlocks`, `QuestLocationUnlocks`, and
-  `FixedRepeatableQuests`. Both `WithheldQuests` and `RetiredQuests` are excluded from side-task projection.
+- **`QuestConfig` SPT 5.0 additions (`SptTaskConfigProvider`):** SPT 5.0 adds `WithheldQuests`, `RetiredQuests`,
+  `HiddenVariableGates`, `SharedAssortUnlocks`, `QuestLocationUnlocks`, and `FixedRepeatableQuests`. Both
+  `WithheldQuests` and `RetiredQuests` are excluded from side-task projection.
 - **EFT 1.0 storyline tables (`StoryIndexProvider` / `StoryIndexBuilder`):** `TemplateTable` adds `MainQuests`,
   `MainQuestNotes`, `QuestChains`, `QuestVariables`, `VariableGroups`, `Dialogue`, `Endings`, and `Tapes`, indexed
   separately under `/raidboard/api/story/index` and `/raidboard/api/story/status`.

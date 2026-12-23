@@ -167,8 +167,8 @@ Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` b
   (`areaType >= 0`, `level >= 1`). Keys are trimmed, deduplicated, and capped at `500` per profile.
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs.
   IDs are trimmed, deduplicated case-insensitively, and capped at `500` per profile.
-- `itemsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` watched item template IDs
-  (`pinnedItemTpls`), trimmed, deduplicated case-insensitively, and capped at `500` per profile.
+- `pinnedItemTpls`: case-insensitive map of `profileId` to normalized `string[]` watched item template IDs, trimmed,
+  deduplicated case-insensitively, and capped at `500` per profile.
 - `MaxProfiles = 64`: stores cap persisted profile entries at `64` profiles.
 
 A saved empty pin list or notes map still sets `initialized` in the corresponding settings response.

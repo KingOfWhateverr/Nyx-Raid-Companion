@@ -483,14 +483,16 @@ describe("SettingsView", () => {
         startedUtc: "2026-01-01T00:00:00Z",
         completedUtc: "2026-01-01T00:00:05Z",
         lastError:
-          "Failed reading C:\\Users\\Alice\\Desktop\\SPT\\user\\mods, /Users/bob/Library/SPT/config.json, and /home/charlie/spt/db.json",
+          "Failed reading C:\\Users\\Alice Smith\\Desktop\\SPT\\user\\mods, /Users/Bob Jones/Library/SPT/config.json, and /home/charlie/spt/db.json",
       },
     });
 
     const report = buildRedactedDiagnosticsReport(appStore.getState());
     expect(report).toContain("Last Error:");
     expect(report).not.toContain("Alice");
-    expect(report).not.toContain("bob");
+    expect(report).not.toContain("Smith");
+    expect(report).not.toContain("Bob");
+    expect(report).not.toContain("Jones");
     expect(report).not.toContain("charlie");
     expect(report).toContain("<redacted-path>\\Desktop\\SPT\\user\\mods");
     expect(report).toContain("<redacted-path>/Library/SPT/config.json");

@@ -35,6 +35,7 @@ using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class RequiredItemsInventoryTests
 {
     [Fact]

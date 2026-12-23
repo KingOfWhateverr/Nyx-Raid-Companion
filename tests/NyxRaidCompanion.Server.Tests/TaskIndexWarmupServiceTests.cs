@@ -4,6 +4,7 @@ using Xunit;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class TaskIndexWarmupServiceTests
 {
     [Fact]

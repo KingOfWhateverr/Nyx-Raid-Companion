@@ -68,7 +68,7 @@ warnings when negative `TraderStanding` rewards would drop a trader below their 
 
 A per-profile user goal persisted via `/raidboard/api/settings/pins` across task IDs (`byProfileId`), Hideout
 `<areaType>:<level>` targets (`hideoutByProfileId`), Hideout craft recipe IDs (`craftsByProfileId`), and watched item
-template IDs (`itemsByProfileId`).
+template IDs (`pinnedItemTpls`).
 
 ## Profile snapshot
 

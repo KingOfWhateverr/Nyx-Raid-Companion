@@ -33,7 +33,7 @@ The web UI is split into seven views (`1`–`7` hotkeys):
 
 ## Requirements
 
-- **SPT:** `5.0.0` on `development-5.0` (use the `spt-4.1` branch for SPT 4.1.x)
+- **SPT:** `5.0.0` (`5.0.x`; use the `spt-4.1` branch for SPT 4.1.x)
 - **Dependencies:** None
 - **Client plugin:** None — runs entirely inside the SPT server and opens in any browser
 

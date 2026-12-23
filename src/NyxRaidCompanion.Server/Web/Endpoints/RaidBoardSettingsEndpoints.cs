@@ -33,6 +33,13 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(BuildVisibilityGetPayload(snapshot, includeLegacyKeys));
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility GET store unavailable", ex);
+            context.Response.StatusCode = 503;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility GET", ex);
@@ -167,6 +174,13 @@ internal static class RaidBoardSettingsEndpoints
                 enabledLocaleCodes = enabled,
                 languages = languages.Select(x => new { code = x.Code, name = x.Name }).ToArray()
             });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale GET store unavailable", ex);
+            context.Response.StatusCode = 503;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
         }
         catch (Exception ex)
         {
