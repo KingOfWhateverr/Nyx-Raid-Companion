@@ -921,6 +921,7 @@
   background: var(--nrc-bg-base);
   border-bottom: 1px solid var(--nrc-border-subtle);
   overflow-x: auto;
+  overflow-y: hidden;
   flex-wrap: nowrap;
   scrollbar-width: thin;
 }
@@ -954,6 +955,31 @@
 .nrc-raidprep-map-pill.is-dimmed:not(.is-active) {
   background: var(--nrc-bg-base);
   color: var(--nrc-text-muted);
+}
+.nrc-raidprep-map-pill.is-locked:not(.is-active) {
+  border-style: dashed;
+}
+.nrc-map-lock-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--nrc-text-muted);
+  flex-shrink: 0;
+}
+.nrc-raidprep-locked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-color: var(--nrc-gold-border);
+  background: color-mix(in srgb, var(--nrc-gold-dim) 55%, var(--nrc-bg-surface));
+  font-size: 12px;
+}
+.nrc-raidprep-locked-banner-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--nrc-text-primary);
 }
 .nrc-raidprep-map-name {
   font-weight: 600;

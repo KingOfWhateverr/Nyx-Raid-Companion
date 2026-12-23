@@ -3319,3 +3319,82 @@ export function extractActiveStoryMapItems(
     hazards,
   };
 }
+
+export interface MapLockInfo {
+  mapId: string;
+  sourceKind: string;
+  chapterId: string | null;
+  chapterName: string | null;
+  sourceId: string;
+  sourceTitle: string;
+}
+
+/**
+ * Returns currently locked playable maps (keyed by canonical lowercase mapId) with
+ * their Story/SideTask unlock source, based on live `storyStatus.unlockedLocations`
+ * and `activeProfile.unlockedLocations`. Ground Zero (`sandbox`) is always unlocked.
+ */
+export function buildLockedMapUnlockMap(
+  storyIndex: StoryIndexResponseDto | null | undefined,
+  storyStatus: StoryStatusResponseDto | null | undefined,
+  profileUnlockedLocations?: readonly string[] | null
+): Map<string, MapLockInfo> {
+  const locked = new Map<string, MapLockInfo>();
+  const unlocks = storyIndex?.locationUnlocks ?? [];
+  if (unlocks.length === 0) return locked;
+
+  const rawUnlocked = [
+    ...(storyStatus?.unlockedLocations ?? []),
+    ...(profileUnlockedLocations ?? []),
+  ];
+  const storyStarted = Boolean(
+    storyStatus?.chapters?.some(
+      (ch) =>
+        ch.activeSteps > 0 ||
+        ch.completedSteps > 0 ||
+        ch.status === TaskStatus.Started ||
+        ch.status === TaskStatus.AvailableForFinish ||
+        ch.status === TaskStatus.Success
+    )
+  );
+  // Avoid locking every map when no live Story or profile unlock data has been populated.
+  if (rawUnlocked.length === 0 && !storyStarted) {
+    return locked;
+  }
+
+  const unlockedSet = new Set<string>(["sandbox"]);
+  for (const raw of rawUnlocked) {
+    const norm = normalizeMapBucketId(raw);
+    if (norm) unlockedSet.add(norm);
+  }
+
+  const chapterNameById = new Map<string, string>();
+  for (const ch of storyIndex?.chapters ?? []) {
+    if (ch.chapterId) {
+      chapterNameById.set(ch.chapterId.trim().toLowerCase(), ch.name);
+    }
+  }
+
+  for (const unlock of unlocks) {
+    const normId = normalizeMapBucketId(unlock.mapId);
+    if (!normId || unlockedSet.has(normId)) continue;
+    const existing = locked.get(normId);
+    if (existing && existing.sourceKind === "StoryStep" && unlock.sourceKind !== "StoryStep") {
+      continue;
+    }
+    const chapterId = unlock.chapterId ?? null;
+    const chapterName = chapterId
+      ? (chapterNameById.get(chapterId.trim().toLowerCase()) ?? null)
+      : null;
+    locked.set(normId, {
+      mapId: normId,
+      sourceKind: unlock.sourceKind,
+      chapterId,
+      chapterName,
+      sourceId: unlock.sourceId,
+      sourceTitle: unlock.sourceTitle,
+    });
+  }
+
+  return locked;
+}

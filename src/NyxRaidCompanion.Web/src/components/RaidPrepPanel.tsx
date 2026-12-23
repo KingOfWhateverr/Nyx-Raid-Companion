@@ -22,6 +22,7 @@ import {
   getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
 import {
+  buildLockedMapUnlockMap,
   buildRaidPrepSummary,
   extractActiveStoryMapItems,
   objectiveMatchesMap,
@@ -59,7 +60,7 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { getSeverityCssClass, getSeverityLabel } from "../views/story/storyHelpers";
-import { IconAlert } from "./Icons";
+import { IconAlert, IconLock } from "./Icons";
 import { ScavRunPanel } from "./ScavRunPanel";
 import {
   ChoiceForkBadge,
@@ -1134,7 +1135,9 @@ export function RaidPrepPanel({
     );
   };
 
-  const overallLoadoutBadge = (evalResult: RaidLoadoutEvaluation) => {
+  const overallLoadoutBadge = (
+    evalResult: RaidLoadoutEvaluation
+  ): { label: string; cssClass: string; coversAlert?: "missing_keys" | "blocked_exfils" } => {
     let effectiveStatus = evalResult.overallStatus;
     if (effectiveStatus === "unavailable") {
       if (
@@ -1166,6 +1169,7 @@ export function RaidPrepPanel({
               count: formatNumber(effectiveReadinessCounts.missingMandatoryKeyCount, locale),
             }),
             cssClass: "is-missing",
+            coversAlert: "missing_keys",
           };
         }
         if (
@@ -1178,6 +1182,7 @@ export function RaidPrepPanel({
               count: formatNumber(effectiveReadinessCounts.blockedRequiredExfilCount, locale),
             }),
             cssClass: "is-missing",
+            coversAlert: "blocked_exfils",
           };
         }
         return { label: t("loadout.overallMissing"), cssClass: "is-missing" };
@@ -1204,6 +1209,20 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
+  const activeMapLockInfo = useMemo(() => {
+    if (!normalizedSelected) return null;
+    const locked = buildLockedMapUnlockMap(
+      state.storyIndex,
+      state.storyStatus,
+      state.activeProfile?.unlockedLocations
+    );
+    return locked.get(normalizedSelected) ?? null;
+  }, [
+    normalizedSelected,
+    state.storyIndex,
+    state.storyStatus,
+    state.activeProfile?.unlockedLocations,
+  ]);
   const unlockedHideoutLoot = useMemo(() => {
     if (mode !== "pmc" || pinnedOnly || (raidPrep?.taskCount ?? 0) > 0) {
       return [];
@@ -1653,6 +1672,51 @@ export function RaidPrepPanel({
         </div>
       </details>
       <div class="nrc-raidprep-body">
+        {activeMapLockInfo && (
+          <div
+            class="nrc-prep-card nrc-raidprep-locked-banner"
+            role="note"
+            data-testid="raidprep-map-locked-banner"
+          >
+            <div class="nrc-raidprep-locked-banner-main">
+              <IconLock size={14} />
+              <span>
+                {tr(
+                  t,
+                  "raidPrep.mapLockedBanner",
+                  "{map} is currently locked — unlock via {source}",
+                  {
+                    map: activeMapName,
+                    source: activeMapLockInfo.chapterName
+                      ? `${activeMapLockInfo.chapterName}: ${activeMapLockInfo.sourceTitle}`
+                      : activeMapLockInfo.sourceTitle,
+                  }
+                )}
+              </span>
+            </div>
+            {activeMapLockInfo.sourceKind === "StoryStep" ? (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() =>
+                  activeMapLockInfo.chapterId
+                    ? appStore.openStoryChapter(activeMapLockInfo.chapterId, "chapters")
+                    : appStore.setView("story")
+                }
+              >
+                {t("story.openInStory")}
+              </button>
+            ) : taskIndex.taskById.has(activeMapLockInfo.sourceId) ? (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => appStore.openTaskDrawer(activeMapLockInfo.sourceId)}
+              >
+                {activeMapLockInfo.sourceTitle}
+              </button>
+            ) : null}
+          </div>
+        )}
         {mode === "pmc" && showStory && hasStoryForMap && (
           <section
             class="nrc-prep-card nrc-story-briefing-card"
@@ -1759,9 +1823,10 @@ export function RaidPrepPanel({
                         {step.objectives.length > 0 && (
                           <ul class="nrc-checklist-objs">
                             {step.objectives.map((obj) => {
-                              const hideConditionType = /^(?:multi|countercreator)$/i.test(
-                                (obj.conditionType ?? "").trim()
-                              );
+                              const hideConditionType =
+                                /^(?:multi|countercreator|globalvariablevalue|quest)$/i.test(
+                                  (obj.conditionType ?? "").trim()
+                                );
                               return (
                                 <li key={obj.conditionId} class="nrc-checklist-obj">
                                   {!hideConditionType && obj.conditionType && (
@@ -1956,76 +2021,95 @@ export function RaidPrepPanel({
                     </details>
                   ) : (
                     <div class="nrc-prep-card nrc-prep-card-wide nrc-loadout-checker">
-                      <div class="nrc-loadout-head">
-                        {(() => {
-                          const badge = overallLoadoutBadge(loadoutEval);
-                          return (
+                      {(() => {
+                        const badge = overallLoadoutBadge(loadoutEval);
+                        const showMissingKeysChip =
+                          effectiveReadinessCounts.missingMandatoryKeyCount > 0 &&
+                          badge.coversAlert !== "missing_keys";
+                        const showStashKeysChip =
+                          effectiveReadinessCounts.stashMandatoryKeyCount > 0;
+                        const showBlockedExfilsChip =
+                          effectiveReadinessCounts.blockedRequiredExfilCount > 0 &&
+                          badge.coversAlert !== "blocked_exfils";
+                        const showStashExfilsChip =
+                          effectiveReadinessCounts.stashRequiredExfilCount > 0;
+                        const hasDistinctAlerts =
+                          showMissingKeysChip ||
+                          showStashKeysChip ||
+                          showBlockedExfilsChip ||
+                          showStashExfilsChip;
+                        return (
+                          <div class="nrc-loadout-head">
                             <span class={`nrc-loadout-overall-pill ${badge.cssClass}`}>
                               {badge.label}
                             </span>
-                          );
-                        })()}
-                      </div>
-
-                      {hasKeyOrExfilReadinessAlert && (
-                        <div class="nrc-loadout-readiness-alerts nrc-tag-row">
-                          {effectiveReadinessCounts.missingMandatoryKeyCount > 0 && (
-                            <span class="nrc-tag nrc-key-status-badge is-missing">
-                              {tr(
-                                t,
-                                "loadout.alertMissingKeys",
-                                "Missing mandatory keys: {count}",
-                                {
-                                  count: formatNumber(
-                                    effectiveReadinessCounts.missingMandatoryKeyCount,
-                                    locale
-                                  ),
-                                }
-                              )}
-                            </span>
-                          )}
-                          {effectiveReadinessCounts.stashMandatoryKeyCount > 0 && (
-                            <span class="nrc-tag nrc-key-status-badge is-stash">
-                              {tr(t, "loadout.alertStashKeys", "Mandatory keys in stash: {count}", {
-                                count: formatNumber(
-                                  effectiveReadinessCounts.stashMandatoryKeyCount,
-                                  locale
-                                ),
-                              })}
-                            </span>
-                          )}
-                          {effectiveReadinessCounts.blockedRequiredExfilCount > 0 && (
-                            <span class="nrc-tag nrc-exfil-status-badge is-blocked is-forbidden">
-                              {tr(
-                                t,
-                                "loadout.alertBlockedExfils",
-                                "Blocked/missing required exfils: {count}",
-                                {
-                                  count: formatNumber(
-                                    effectiveReadinessCounts.blockedRequiredExfilCount,
-                                    locale
-                                  ),
-                                }
-                              )}
-                            </span>
-                          )}
-                          {effectiveReadinessCounts.stashRequiredExfilCount > 0 && (
-                            <span class="nrc-tag nrc-exfil-status-badge is-in_stash is-pack is-stash">
-                              {tr(
-                                t,
-                                "loadout.alertStashExfils",
-                                "Required exfil items in stash: {count}",
-                                {
-                                  count: formatNumber(
-                                    effectiveReadinessCounts.stashRequiredExfilCount,
-                                    locale
-                                  ),
-                                }
-                              )}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                            {hasKeyOrExfilReadinessAlert && hasDistinctAlerts && (
+                              <div class="nrc-loadout-readiness-alerts nrc-tag-row">
+                                {showMissingKeysChip && (
+                                  <span class="nrc-tag nrc-key-status-badge is-missing">
+                                    {tr(
+                                      t,
+                                      "loadout.alertMissingKeys",
+                                      "Missing mandatory keys: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.missingMandatoryKeyCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                                {showStashKeysChip && (
+                                  <span class="nrc-tag nrc-key-status-badge is-stash">
+                                    {tr(
+                                      t,
+                                      "loadout.alertStashKeys",
+                                      "Mandatory keys in stash: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.stashMandatoryKeyCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                                {showBlockedExfilsChip && (
+                                  <span class="nrc-tag nrc-exfil-status-badge is-blocked is-forbidden">
+                                    {tr(
+                                      t,
+                                      "loadout.alertBlockedExfils",
+                                      "Blocked/missing required exfils: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.blockedRequiredExfilCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                                {showStashExfilsChip && (
+                                  <span class="nrc-tag nrc-exfil-status-badge is-in_stash is-pack is-stash">
+                                    {tr(
+                                      t,
+                                      "loadout.alertStashExfils",
+                                      "Required exfil items in stash: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.stashRequiredExfilCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {!loadoutEval.hasLoadoutData ? (
                         <p class="nrc-text-muted nrc-text-sm">{t("loadout.unavailableHint")}</p>

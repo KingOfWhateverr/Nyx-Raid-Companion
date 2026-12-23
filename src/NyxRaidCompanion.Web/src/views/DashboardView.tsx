@@ -1,18 +1,18 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
-import { IconAlert, IconClose } from "../components/Icons";
+import { IconAlert, IconClose, IconLock } from "../components/Icons";
 import { formatTaskInventoryActionLabel } from "../components/LiveAlertsBar";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { analyzeTaskInventory, findHandInReadyObjectives } from "../domain/liveLoadout";
-import { rankRecommendedRaidMaps } from "../domain/raidPrep";
+import { buildLockedMapUnlockMap, rankRecommendedRaidMaps } from "../domain/raidPrep";
 import {
   type BuiltTaskIndex,
   isNonRaidMapId,
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import type { DashboardTab, DossierTab, StashTab } from "../state/router";
 import { appStore, useAppStore } from "../state/store";
@@ -174,6 +174,11 @@ export function DashboardView({
       state.pinnedTaskIds.size + state.pinnedHideoutTargets.size + state.pinnedCraftIds.size;
     const hasPinnedLoot = pinnedGoalsCount > 0;
     const showPinnedRail = hasPinnedLoot && !state.pinnedRailCollapsed;
+    const lockedMapUnlocks = buildLockedMapUnlockMap(
+      state.storyIndex,
+      state.storyStatus,
+      state.activeProfile?.unlockedLocations
+    );
 
     return (
       <div class="nrc-dashboard-view nrc-raidprep-workspace-view">
@@ -183,21 +188,38 @@ export function DashboardView({
           class="nrc-raidprep-map-strip nrc-raidprep-ranked-strip"
           role="group"
           aria-label={t("dashboard.raidPrepMapStripAria")}
+          onWheel={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollWidth <= el.clientWidth) return;
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
+              e.preventDefault();
+              el.scrollLeft += e.deltaY;
+            }
+          }}
         >
           {rankedMaps.map((rec) => {
             const isActive = rec.mapId === effectiveRaidPrepMapId;
+            const lockInfo = lockedMapUnlocks.get(rec.mapId) ?? null;
             const isDimmed =
               rec.activeTaskCount === 0 &&
               rec.availableTaskCount === 0 &&
               rec.repeatableTaskCount === 0 &&
               (rec.storyCount ?? 0) === 0;
+            const lockTooltip = lockInfo
+              ? tr(t, "raidPrep.mapLockedTooltip", "Locked — unlock via {source}", {
+                  source: lockInfo.chapterName
+                    ? `${lockInfo.chapterName}: ${lockInfo.sourceTitle}`
+                    : lockInfo.sourceTitle,
+                })
+              : undefined;
 
             return (
               <button
                 key={rec.mapId}
                 type="button"
-                class={`nrc-raidprep-map-pill ${isActive ? "is-active" : ""} ${isDimmed ? "is-dimmed" : ""}`}
+                class={`nrc-raidprep-map-pill ${isActive ? "is-active" : ""} ${isDimmed ? "is-dimmed" : ""} ${lockInfo ? "is-locked" : ""}`}
                 aria-pressed={isActive}
+                title={lockTooltip}
                 onClick={() => appStore.selectMap(rec.mapId)}
               >
                 {rec.bannerUrl && (
@@ -210,6 +232,11 @@ export function DashboardView({
                       (e.currentTarget as HTMLImageElement).style.display = "none";
                     }}
                   />
+                )}
+                {lockInfo && (
+                  <span class="nrc-map-lock-icon" aria-hidden="true">
+                    <IconLock size={11} />
+                  </span>
                 )}
                 <span class="nrc-raidprep-map-name">{rec.mapName}</span>
                 <span class="nrc-raidprep-map-badges nrc-mono">

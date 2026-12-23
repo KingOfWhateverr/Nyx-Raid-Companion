@@ -996,4 +996,151 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     expect(appStore.getState().route.view).toBe("stash");
     expect(appStore.getState().selectedItemTpl).toBe(TEST_ITEM_TPLS.BOLTS);
   });
+
+  it("shows live locked-map unlock banner for locked maps, omits it for unlocked maps, and deduplicates Missing Keys pills", () => {
+    const qAquarius = makeTask({
+      taskId: "q-aquarius",
+      title: "Operation Aquarius",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      requiredKeys: [
+        {
+          templateId: "key-206",
+          label: "Dorm room 206 key",
+          mapId: "bigmap",
+          room: "2-story Dorms room 206",
+          optional: false,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-aq",
+          conditionId: "c-aq",
+          taskId: "q-aquarius",
+          taskType: "Exploration",
+          conditionText: "Locate the water stockpile",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qAquarius], {
+      meta: {
+        maps: [
+          { mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false },
+          {
+            mapId: "tarkovstreets",
+            name: "Streets of Tarkov",
+            order: 2,
+            bannerUrl: null,
+            isSynthetic: false,
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-aquarius",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Tour",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [],
+          },
+        ],
+        locationUnlocks: [
+          {
+            mapId: "bigmap",
+            mapName: "Customs",
+            sourceKind: "StoryStep",
+            chapterId: "tour",
+            sourceId: "step-ragman",
+            sourceTitle: "Talk to Ragman",
+          },
+          {
+            mapId: "tarkovstreets",
+            mapName: "Streets of Tarkov",
+            sourceKind: "StoryStep",
+            chapterId: "tour",
+            sourceId: "step-therapist",
+            sourceTitle: "Hand over the cash to Therapist",
+          },
+        ],
+      },
+      storyStatus: {
+        unlockedLocations: ["interchange", "tarkovstreets"],
+      },
+    });
+
+    const customs = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="bigmap"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        storyIndex,
+        storyStatus,
+        ownedKeys: [],
+        loadout: {
+          equippedWeapons: [],
+          equippedGear: [],
+          carriedItems: [],
+          taskRaidItems: [],
+          taskStashItems: [],
+        },
+        raidPrepMode: "pmc",
+      },
+      { reset: true }
+    );
+
+    // Customs is locked -> shows unlock banner with Story step
+    const lockBanner = mustQuery(customs.container, '[data-testid="raidprep-map-locked-banner"]');
+    expect(lockBanner.textContent).toContain("Customs is currently locked");
+    expect(lockBanner.textContent).toContain("Talk to Ragman");
+
+    // Loadout checker shows "Missing Keys (1)" without duplicate "Missing mandatory keys: 1"
+    const checker = mustQuery(customs.container, ".nrc-loadout-checker");
+    expect(checker.textContent).toContain("Missing Keys (1)");
+    expect(checker.textContent).not.toContain("Missing mandatory keys: 1");
+    customs.unmount();
+
+    // Streets of Tarkov is unlocked -> no locked banner
+    const streets = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="tarkovstreets"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus, raidPrepMode: "pmc" },
+      { reset: true }
+    );
+    expect(
+      streets.container.querySelector('[data-testid="raidprep-map-locked-banner"]')
+    ).toBeNull();
+    streets.unmount();
+  });
 });
