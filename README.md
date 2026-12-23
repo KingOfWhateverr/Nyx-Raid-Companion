@@ -1,6 +1,6 @@
 # Nyx Raid Companion
 
-By [KingofWhateverr](https://github.com/KingOfWhateverr/Nyx-Raid-Companion).
+By [KingOfWhateverr](https://github.com/KingOfWhateverr/Nyx-Raid-Companion).
 
 Nyx Raid Companion is a standalone SPT server mod written in C# (.NET 10) that serves a live raid-planning web UI at
 `https://127.0.0.1:6969/raidboard`. It reads task, storyline, Hideout, item, and profile data directly from SPT in
@@ -33,7 +33,7 @@ The web UI is split into seven views (`1`–`7` hotkeys):
 
 ## Requirements
 
-- **SPT:** `5.0.0-pre.202612220019` on `development-5.0` (use the `spt-4.1` branch for SPT 4.1.x)
+- **SPT:** `5.0.0` on `development-5.0` (use the `spt-4.1` branch for SPT 4.1.x)
 - **Dependencies:** None
 - **Client plugin:** None — runs entirely inside the SPT server and opens in any browser
 

@@ -17,9 +17,9 @@ public sealed class MetadataTests
         var targetRelease = global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.SptVersion.Split('-')[0];
         Assert.True(metadata.SptVersion.IsSatisfied(new SemanticVersioning.Version(targetRelease)));
         Assert.Equal("MIT", metadata.License);
-        Assert.Equal("com.KingofWhateverr.nyxraidcompanion", metadata.ModGuid);
+        Assert.Equal("com.kingofwhateverr.nyxraidcompanion", metadata.ModGuid);
         Assert.Equal("Nyx Raid Companion", metadata.Name);
-        Assert.Equal("KingofWhateverr", metadata.Author);
+        Assert.Equal("KingOfWhateverr", metadata.Author);
         Assert.Equal("https://github.com/KingOfWhateverr/Nyx-Raid-Companion", metadata.Url);
         Assert.False(metadata.HasPrepatcher);
         Assert.IsAssignableFrom<IModBlazorMetadata>(metadata);

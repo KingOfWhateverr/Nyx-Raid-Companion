@@ -9,11 +9,11 @@ namespace NyxRaidCompanion;
 
 public sealed record NyxRaidCompanionMetadata : IModMetadata, IModBlazorMetadata
 {
-    public string ModGuid { get; init; } = "com.KingofWhateverr.nyxraidcompanion";
+    public string ModGuid { get; init; } = "com.kingofwhateverr.nyxraidcompanion";
 
     public string Name { get; init; } = "Nyx Raid Companion";
 
-    public string Author { get; init; } = "KingofWhateverr";
+    public string Author { get; init; } = "KingOfWhateverr";
 
     public List<string>? Contributors { get; init; }
 

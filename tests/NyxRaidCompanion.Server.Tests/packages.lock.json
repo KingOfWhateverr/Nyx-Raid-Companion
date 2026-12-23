@@ -304,8 +304,8 @@
       },
       "SPTushonka.Common": {
         "type": "Transitive",
-        "resolved": "5.0.0-pre.202612220019",
-        "contentHash": "iv2vB/tHhCr1OCm4zoF7THfSQlaEpk7xvQpwD50WF0x8NegG9WkybefjH4kSLpcPRls34BstjIvQrzOnm0NKNw==",
+        "resolved": "5.0.0",
+        "contentHash": "vW135F7B2TUhZKiKxD0apUQSUE3qvhRECMaKfbm4Hfi97SxH+xalAb1dO3NP/CZuqcwJZTnH6znUr4fnN39GdQ==",
         "dependencies": {
           "SemanticVersioning": "3.0.0",
           "Spectre.Console": "0.57.2",
@@ -316,8 +316,8 @@
       },
       "SPTushonka.DI": {
         "type": "Transitive",
-        "resolved": "5.0.0-pre.202612220019",
-        "contentHash": "DRBgiFles0b/yYWf1gO7AKu0CT9CEBxRx1vLnDGabWNHTCSiGc/xHj9AqJPLoQfGw/K5EXFl4YmkoBn5AJ1DjQ==",
+        "resolved": "5.0.0",
+        "contentHash": "eAM13FlRjZF0yMgD2zm+b8O8oZWDNgHGZk7a1e2xzC0o00aAvUN+4y97VvGSQAUQbic+URXOtqwdLEvPYAkmWA==",
         "dependencies": {
           "JetBrains.Annotations": "2026.2.0",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.13",
@@ -326,23 +326,23 @@
       },
       "SPTushonka.Server.Core": {
         "type": "Transitive",
-        "resolved": "5.0.0-pre.202612220019",
-        "contentHash": "Nf4Ge3sLC2I9ceEXHvi5EliR4fpQlqkvde+g8zjddChOegeV3j2w6ssh5FNX6b/GvBAesWADEzjZpEgkg8pGJA==",
+        "resolved": "5.0.0",
+        "contentHash": "Yi3+RpNYVCLeSiN/mt8xKk7FbMexItATTJVwncB7wDrLJt+D/UQUQrFS16WOr0oopkc5GXDmPnkJFxc/CLrB1A==",
         "dependencies": {
           "FastCloner": "3.5.6",
-          "SPTushonka.Common": "5.0.0-pre.202612220019",
-          "SPTushonka.DI": "5.0.0-pre.202612220019",
+          "SPTushonka.Common": "5.0.0",
+          "SPTushonka.DI": "5.0.0",
           "System.IO.Hashing": "10.0.13"
         }
       },
       "SPTushonka.Server.Web": {
         "type": "Transitive",
-        "resolved": "5.0.0-pre.202612220019",
-        "contentHash": "+CVzZcTsfEVN1e6jJaB50hy539ZCZtbfwhJiGYSeFYkB8YWt1Fgn17bxy2GAV0I/PpKGbZu/aHD064Ah3tBwSQ==",
+        "resolved": "5.0.0",
+        "contentHash": "3zPftlaY5AqYXxAmjRBfYQzX+jEy2Zhwrz7S1/KvnYSiPvqaSb6abc0YjhxQNinqYsN6Wa9mFbfocst5WyjN0Q==",
         "dependencies": {
           "Argon2Sharp": "4.0.1",
           "MudBlazor": "9.11.0",
-          "SPTushonka.Server.Core": "5.0.0-pre.202612220019"
+          "SPTushonka.Server.Core": "5.0.0"
         }
       },
       "System.IO.Hashing": {
@@ -416,11 +416,11 @@
       "NyxRaidCompanion-Server": {
         "type": "Project",
         "dependencies": {
-          "NyxRaidCompanion-Core": "[2.0.0-pre.1, )",
-          "SPTushonka.Common": "[5.0.0-pre.202612220019, )",
-          "SPTushonka.DI": "[5.0.0-pre.202612220019, )",
-          "SPTushonka.Server.Core": "[5.0.0-pre.202612220019, )",
-          "SPTushonka.Server.Web": "[5.0.0-pre.202612220019, )"
+          "NyxRaidCompanion-Core": "[2.0.0-beta.1, )",
+          "SPTushonka.Common": "[5.0.0, )",
+          "SPTushonka.DI": "[5.0.0, )",
+          "SPTushonka.Server.Core": "[5.0.0, )",
+          "SPTushonka.Server.Web": "[5.0.0, )"
         }
       }
     }

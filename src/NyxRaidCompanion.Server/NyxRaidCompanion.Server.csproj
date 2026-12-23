@@ -19,7 +19,8 @@
     <FileVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</FileVersion>
     <Version>$(NyxModVersion)</Version>
     <Title>Nyx Raid Companion</Title>
-    <Authors>KingofWhateverr</Authors>
+    <Authors>KingOfWhateverr</Authors>
+    <RepositoryUrl>https://github.com/KingOfWhateverr/Nyx-Raid-Companion</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 

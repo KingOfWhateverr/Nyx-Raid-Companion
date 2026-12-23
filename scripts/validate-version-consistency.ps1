@@ -77,6 +77,47 @@ else {
   }
 }
 
+function Test-LockedRequest($name, $requested, $location) {
+  if ($name -like 'SPTushonka.*') {
+    $expected = $canonicalSptVersion
+  }
+  elseif ($name -in 'NyxRaidCompanion-Core', 'NyxRaidCompanion-Server') {
+    $expected = $canonicalModVersion
+  }
+  else {
+    return
+  }
+
+  if ($requested -cnotin $expected, "[$expected, )") {
+    "$location requested $name '$requested', expected '$expected' or '[$expected, )'."
+  }
+}
+
+$lockFiles = Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter packages.lock.json |
+  Where-Object { $_.FullName -notmatch '[\\/](bin|obj|node_modules)[\\/]' }
+foreach ($file in $lockFiles) {
+  $lock = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+  foreach ($framework in $lock.dependencies.GetEnumerator()) {
+    $location = "$($file.FullName) ($($framework.Key))"
+    foreach ($package in $framework.Value.GetEnumerator()) {
+      $name = $package.Key
+      $entry = $package.Value
+      if ($name -like 'SPTushonka.*' -and $entry['resolved'] -cne $canonicalSptVersion) {
+        $mismatches += "$location resolved $name '$($entry['resolved'])', expected '$canonicalSptVersion'."
+      }
+      if ($entry.Contains('requested') -or $entry['type'] -eq 'Direct') {
+        $mismatches += @(Test-LockedRequest $name $entry['requested'] $location)
+      }
+      # NuGet records project references and transitive requests under their parent.
+      if ($entry['dependencies']) {
+        foreach ($dependency in $entry['dependencies'].GetEnumerator()) {
+          $mismatches += @(Test-LockedRequest $dependency.Key $dependency.Value "$location $name")
+        }
+      }
+    }
+  }
+}
+
 if ($mismatches.Count -gt 0) {
   $mismatches | ForEach-Object { Write-Host $_ -ForegroundColor Red }
   exit 1

@@ -58,6 +58,18 @@ function Assert-ArchiveContentsValid {
       }
 
       $fileEntries.Add($entryPath)
+      if ($entryPath -like '*.dll') {
+        $reader = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::Latin1, $false)
+        try {
+          if ($reader.ReadToEnd() -match '[A-Za-z]:\\Users\\|/Users/|/home/') {
+            throw "Packaged DLL '$entryPath' contains a local user path. Rebuild with Release path mapping."
+          }
+          Write-Verbose "Checked '$entryPath' for local user paths."
+        }
+        finally {
+          $reader.Dispose()
+        }
+      }
     }
   }
   finally {
@@ -132,7 +144,13 @@ try {
   }
 
   Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
-  Assert-ArchiveContentsValid -ArchivePath $archivePath -ServerDestRoot ([string]$rawConfig.dest.server)
+  try {
+    Assert-ArchiveContentsValid -ArchivePath $archivePath -ServerDestRoot ([string]$rawConfig.dest.server)
+  }
+  catch {
+    Remove-Item -LiteralPath $archivePath -Force
+    throw
+  }
 
   $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
   $checksumPath = "$archivePath.sha256"
