@@ -13,6 +13,7 @@ using static NyxRaidCompanion.Server.Tests.TestSupport.TaskIndexFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class ProgressionMetadataTests
 {
     [Fact]

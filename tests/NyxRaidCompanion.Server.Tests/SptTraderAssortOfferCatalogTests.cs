@@ -30,6 +30,7 @@ using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class SptTraderAssortOfferCatalogTests
 {
     private const string PraporId = "54cb50c76803fa8b248b4571";

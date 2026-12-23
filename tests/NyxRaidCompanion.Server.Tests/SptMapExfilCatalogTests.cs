@@ -19,6 +19,7 @@ using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class SptMapExfilCatalogTests
 {
     private const string RoublesTpl = "5449016a4bdc2d6f028b456f";

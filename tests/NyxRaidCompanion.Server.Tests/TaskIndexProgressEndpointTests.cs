@@ -29,6 +29,7 @@ using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class TaskIndexProgressEndpointTests : IDisposable
 {
     private const string ProfileAId = "111111111111111111111111";

@@ -34,6 +34,7 @@ using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class MultiLocaleLocalizationTests
 {
     private const string TaskId = "111111111111111111111111";

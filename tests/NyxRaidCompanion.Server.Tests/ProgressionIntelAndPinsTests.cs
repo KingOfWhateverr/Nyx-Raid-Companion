@@ -39,6 +39,7 @@ using SptQuestStatus = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class ProgressionIntelAndPinsTests
 {
     private const string PraporId = "54cb50c76803fa8b248b4571";

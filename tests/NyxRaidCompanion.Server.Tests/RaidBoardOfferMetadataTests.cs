@@ -21,6 +21,7 @@ using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class RaidBoardOfferMetadataTests
 {
     private const string PraporId = "54cb50c76803fa8b248b4571";
