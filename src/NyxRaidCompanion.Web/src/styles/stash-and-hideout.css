@@ -1085,18 +1085,27 @@
 .nrc-gunsmith-sheet {
   display: grid;
   gap: 12px;
+  min-width: 0;
 }
 .nrc-gunsmith-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(260px, 340px);
   align-items: start;
   gap: 14px;
+  min-width: 0;
 }
 .nrc-gunsmith-specs-col {
   position: sticky;
   top: 0;
   display: grid;
   gap: 12px;
+  min-width: 0;
+}
+.nrc-gunsmith-specs-col .nrc-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 @container task-detail (max-width: 780px) {
   .nrc-gunsmith-workbench {
@@ -1142,6 +1151,7 @@
 .nrc-gunsmith-section {
   display: grid;
   gap: 8px;
+  min-width: 0;
   padding: 12px;
   border-radius: var(--nrc-radius-md);
   border: 1px solid var(--nrc-border-subtle);
@@ -1197,7 +1207,7 @@
 }
 .nrc-gunsmith-specs-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
   gap: 8px;
 }
 .nrc-gunsmith-spec-card {
@@ -1205,6 +1215,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   padding: 7px 10px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
