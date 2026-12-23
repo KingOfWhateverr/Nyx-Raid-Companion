@@ -16,13 +16,16 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -39,7 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: src/NyxRaidCompanion.Web/package-lock.json
 
@@ -65,3 +68,24 @@ jobs:
             dist/*.zip
             dist/*.sha256
           if-no-files-found: error
+
+      - name: Write CI summary
+        shell: pwsh
+        env:
+          NYX_REF_NAME: ${{ github.ref_name }}
+          NYX_SHA: ${{ github.sha }}
+        run: |
+          $zip = Get-ChildItem -Path dist -Filter '*.zip' -File | Select-Object -First 1
+          $shaFile = Get-ChildItem -Path dist -Filter '*.sha256' -File | Select-Object -First 1
+          $zipName = if ($zip) { $zip.Name } else { 'n/a' }
+          $shaValue = if ($shaFile) { (Get-Content -Raw -LiteralPath $shaFile.FullName).Trim() } else { 'n/a' }
+          @(
+            '### CI Summary'
+            ''
+            '| Field | Value |'
+            '| --- | --- |'
+            ('| Branch / Ref | `{0}` |' -f $env:NYX_REF_NAME)
+            ('| Commit | `{0}` |' -f $env:NYX_SHA)
+            ('| Package | `{0}` |' -f $zipName)
+            ('| SHA-256 | `{0}` |' -f $shaValue)
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
