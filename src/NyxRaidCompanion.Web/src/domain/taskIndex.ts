@@ -204,14 +204,16 @@ export function isNonRaidMapId(mapId: string | null | undefined): boolean {
   return NON_RAID_MAP_IDS.has(norm.toLowerCase());
 }
 
+const TRAILING_PVE_ZONE_RE = /\s*\[PVE\s+ZONE\]\s*$/i;
+
 export function getTaskDisplayTitle(
   task: Pick<TaskBranchDto, "taskId" | "title" | "taskName">
 ): string {
-  const title = task.title?.trim();
+  const title = task.title?.trim().replace(TRAILING_PVE_ZONE_RE, "").trim();
   if (title) {
     return title;
   }
-  const name = task.taskName?.trim();
+  const name = task.taskName?.trim().replace(TRAILING_PVE_ZONE_RE, "").trim();
   if (name) {
     return name;
   }
@@ -1087,8 +1089,21 @@ export function formatMapRefLabel(
   mapById?: Map<string, RaidBoardMetaMapDto>
 ): string {
   if (!map) return "";
+  const dedupeNames = (items: readonly string[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of items) {
+      const trimmed = raw?.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(trimmed);
+    }
+    return out;
+  };
   if (map.names && map.names.length > 0) {
-    const clean = map.names.filter(Boolean);
+    const clean = dedupeNames(map.names);
     if (clean.length > 0) return clean.join(" / ");
   }
   if (map.name?.trim()) {
@@ -1096,9 +1111,9 @@ export function formatMapRefLabel(
   }
   const ids = extractMapIdsFromRef(map);
   if (ids.length > 0 && mapById) {
-    return ids.map((id) => lookupMapCI(mapById, id)?.name ?? id).join(" / ");
+    return dedupeNames(ids.map((id) => lookupMapCI(mapById, id)?.name ?? id)).join(" / ");
   }
-  return ids.join(" / ");
+  return dedupeNames(ids).join(" / ");
 }
 
 /**

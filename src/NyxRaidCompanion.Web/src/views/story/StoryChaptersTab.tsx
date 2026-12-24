@@ -229,19 +229,29 @@ export function StoryChaptersTab({
   ]);
 
   const alternatePathStepIds = useMemo(() => {
-    const stepIdsInChapter = new Set(orderedSteps.map((s) => s.stepId.trim().toLowerCase()));
+    const stepById = new Map<string, StoryStepDto>();
+    for (const s of orderedSteps) {
+      stepById.set(s.stepId.trim().toLowerCase(), s);
+    }
     const alternates = new Set<string>();
     for (const step of orderedSteps) {
+      if (step.isOptional) continue;
       const selfLower = step.stepId.trim().toLowerCase();
       for (const trigger of step.failTriggers) {
         const targetLower = trigger.targetId?.trim().toLowerCase();
-        if (targetLower && targetLower !== selfLower && stepIdsInChapter.has(targetLower)) {
+        if (!targetLower || targetLower === selfLower) continue;
+        const targetStep = stepById.get(targetLower);
+        if (!targetStep || targetStep.isOptional) continue;
+        const isMutualFailure = targetStep.failTriggers.some(
+          (trItem) => trItem.targetId?.trim().toLowerCase() === selfLower
+        );
+        if (isMutualFailure || (step.isFinisher && targetStep.isFinisher)) {
           alternates.add(selfLower);
           alternates.add(targetLower);
         }
       }
     }
-    const finishers = orderedSteps.filter((s) => s.isFinisher);
+    const finishers = orderedSteps.filter((s) => s.isFinisher && !s.isOptional);
     if (finishers.length > 1) {
       for (const fin of finishers) {
         alternates.add(fin.stepId.trim().toLowerCase());
@@ -413,11 +423,18 @@ export function StoryChaptersTab({
       );
     }
 
-    // Curated advisories already explain step-specific hazards in plain language; only keep
-    // auto-generated EvidenceLoss triggers alongside them so cards never double-stack alerts.
+    // Curated advisories already explain step-specific hazards in plain language; suppress
+    // auto-generated EvidenceLoss triggers when a Warning/Critical advisory covers the step.
+    const hasCuratedWarningOrCritical = stepAdvisories.some(
+      (adv) => adv.severity === "Critical" || adv.severity === "Warning"
+    );
     const visibleFailTriggers =
       stepAdvisories.length > 0
-        ? step.failTriggers.filter((trigger) => trigger.severity === "EvidenceLoss")
+        ? step.failTriggers.filter(
+            (trigger) =>
+              trigger.severity === "EvidenceLoss" &&
+              (!hasCuratedWarningOrCritical || /\bevidence\b/i.test(trigger.summary))
+          )
         : step.failTriggers;
 
     const visibleObjectives = step.objectives.filter((obj) => {

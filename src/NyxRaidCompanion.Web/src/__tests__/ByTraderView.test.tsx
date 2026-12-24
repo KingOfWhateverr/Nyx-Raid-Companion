@@ -710,4 +710,94 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     expect(repCards[0].textContent).toContain("Completed Scav Patrol");
     expect(appStore.getState().selectedOperationalTaskId).toBeNull();
   });
+
+  it("trims [PVE ZONE] suffixes while keeping raw titles searchable, defaults to first unlocked trader, sorts naturally, and shows empty filter reset on locked traders", () => {
+    const qPraporLocked = makeTask({
+      taskId: "q-prapor-locked",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const qPart10 = makeTask({
+      taskId: "q-part-10",
+      title: "Easy Money - Part 10 [PVE ZONE]",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+    });
+    const qPart2 = makeTask({
+      taskId: "q-part-2",
+      title: "Easy Money - Part 2 [PVE ZONE]",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qPraporLocked, qPart10, qPart2], {
+      meta: {
+        traders: [
+          makeTrader({ traderId: TEST_TRADER_IDS.PRAPOR, name: "Prapor", order: 0 }),
+          makeTrader({ traderId: TEST_TRADER_IDS.THERAPIST, name: "Therapist", order: 1 }),
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-prapor-locked",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-part-10",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      { taskId: "q-part-2", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const traderStatusById = new Map([
+      [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR, { unlocked: false })],
+      [TEST_TRADER_IDS.THERAPIST, makeTraderStatus(TEST_TRADER_IDS.THERAPIST, { unlocked: true })],
+    ]);
+
+    const mounted = renderWithStore(
+      <ByTraderView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={traderStatusById}
+        selectedTraderId={null}
+      />,
+      { meta, taskIndex, statusMaps, traderStatusById },
+      { reset: true }
+    );
+
+    // Defaults to Therapist (first unlocked trader with active work), strips [PVE ZONE], and sorts Part 2 before Part 10
+    expect(
+      Array.from(mounted.container.querySelectorAll(".nrc-task-row-title"), (el) =>
+        el.textContent?.trim()
+      )
+    ).toEqual(["Easy Money - Part 2", "Easy Money - Part 10"]);
+
+    // Searching "PVE ZONE" still matches raw BSG title
+    const searchInput = mustQuery<HTMLInputElement>(
+      mounted.container,
+      '.nrc-filter-bar input[type="search"]'
+    );
+    act(() => {
+      searchInput.value = "pve zone";
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(mounted.container.querySelectorAll(".nrc-task-row")).toHaveLength(2);
+
+    // Switching explicitly to locked Prapor with an unmatched search shows "No tasks match filters" + Reset Filters
+    mounted.rerender(
+      <ByTraderView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={traderStatusById}
+        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+      />
+    );
+    act(() => {
+      searchInput.value = "nonexistent-search-xyz";
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(mounted.container.textContent).toContain("No tasks match filters");
+    expect(findButtonByText(mounted.container, "Reset Filters")).toBeDefined();
+  });
 });

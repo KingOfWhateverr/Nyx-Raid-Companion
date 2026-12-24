@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { IconLock } from "../components/Icons";
 import {
   EventCategoryBadge,
   PinTaskButton,
@@ -8,7 +9,7 @@ import {
 } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
-import { objectiveMatchesMap } from "../domain/raidPrep";
+import { buildLockedMapUnlockMap, objectiveMatchesMap } from "../domain/raidPrep";
 import { EXPIRING_SOON_THRESHOLD_SECONDS } from "../domain/repeatableTriage";
 import {
   type BuiltTaskIndex,
@@ -95,6 +96,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
         return (
           !query ||
           getTaskDisplayTitle(task).toLowerCase().includes(query) ||
+          (task.title ?? "").toLowerCase().includes(query) ||
           task.taskId.toLowerCase().includes(query) ||
           (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase().includes(query)
         );
@@ -324,6 +326,16 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     return matching;
   }, [eligibleRepeatables, normalizedSelected, pinnedTaskIds]);
 
+  const lockedMapUnlocks = useMemo(
+    () =>
+      buildLockedMapUnlockMap(
+        state.storyIndex,
+        state.storyStatus,
+        state.activeProfile?.unlockedLocations
+      ),
+    [state.storyIndex, state.storyStatus, state.activeProfile?.unlockedLocations]
+  );
+
   const renderMapCard = (m: RaidBoardMetaMapDto) => {
     const counts = mapTaskCounts.get(m.mapId);
     const active = m.mapId === normalizedSelected;
@@ -332,12 +344,20 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     const totalCount = counts?.totalTasks.size ?? 0;
     const pinnedCount = counts?.pinnedTasks.size ?? 0;
     const repCount = counts?.repeatableTasks.size ?? 0;
+    const normMapId = normalizeMapBucketId(m.mapId) ?? m.mapId;
+    const lockInfo = !m.isSynthetic ? lockedMapUnlocks.get(normMapId) : undefined;
+    const lockTitle = lockInfo
+      ? lockInfo.chapterName
+        ? `${lockInfo.chapterName}: ${lockInfo.sourceTitle}`
+        : lockInfo.sourceTitle
+      : undefined;
 
     return (
       <button
         key={m.mapId}
         type="button"
-        class={`nrc-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""}`}
+        class={`nrc-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""} ${lockInfo ? "is-locked-map" : ""}`}
+        title={lockTitle}
         onClick={() => appStore.selectMap(m.mapId)}
       >
         {m.bannerUrl && (
@@ -353,7 +373,10 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
         )}
         <div class="nrc-map-card-overlay">
           <div class="nrc-map-card-top">
-            <div class="nrc-map-card-name">{m.name}</div>
+            <div class="nrc-map-card-name">
+              {lockInfo && <IconLock size={11} />}
+              <span>{m.name}</span>
+            </div>
             {pinnedCount > 0 && (
               <span class="nrc-map-pin-pill nrc-mono">
                 {t("pin.countBadge", { count: pinnedCount })}
@@ -371,7 +394,11 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
               <span class="nrc-badge-rep">{t("repeatable.countBadge", { count: repCount })}</span>
             )}
             {activeCount === 0 && availableCount === 0 && (
-              <span class="nrc-text-muted">{t("maps.totalBadge", { count: totalCount })}</span>
+              <span class="nrc-text-muted">
+                {hideLockedTasks && totalCount === 0
+                  ? t("maps.activeBadge", { count: 0 })
+                  : t("maps.totalBadge", { count: totalCount })}
+              </span>
             )}
           </div>
         </div>

@@ -58,6 +58,14 @@ interface ByTraderViewProps {
 
 type StatusFilter = "all" | "active" | "available" | "complete" | "locked" | "failed";
 
+function getTraderTaskSortPriority(status: TaskStatus): number {
+  if (isTaskActiveStatus(status)) return 0;
+  if (isTaskAvailableStatus(status)) return 1;
+  if (status === TaskStatus.Locked) return 2;
+  if (status === TaskStatus.Success) return 4;
+  return 3;
+}
+
 export function ByTraderView({
   taskIndex,
   statusMaps,
@@ -68,11 +76,6 @@ export function ByTraderView({
   const state = useAppStore();
   const pinnedTaskIds = state.pinnedTaskIds;
   const repeatableTasks = state.repeatableTasks;
-
-  const activeTraderId =
-    selectedTraderId && taskIndex.traderById.has(selectedTraderId)
-      ? selectedTraderId
-      : (taskIndex.traders[0]?.traderId ?? "");
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
@@ -145,6 +148,23 @@ export function ByTraderView({
     state.storyIndex,
     t,
   ]);
+
+  const activeTraderId = useMemo(() => {
+    if (selectedTraderId && taskIndex.traderById.has(selectedTraderId)) {
+      return selectedTraderId;
+    }
+    const firstWithActiveWork = taskIndex.traders.find((trader) => {
+      const entry = traderAccessById.get(trader.traderId);
+      return entry?.access.kind === "unlocked" && (entry.access.activeOrAvailableCount ?? 0) > 0;
+    });
+    if (firstWithActiveWork) {
+      return firstWithActiveWork.traderId;
+    }
+    const firstUnlocked = taskIndex.traders.find(
+      (trader) => traderAccessById.get(trader.traderId)?.access.kind === "unlocked"
+    );
+    return firstUnlocked?.traderId ?? taskIndex.traders[0]?.traderId ?? "";
+  }, [selectedTraderId, taskIndex.traderById, taskIndex.traders, traderAccessById]);
 
   const traderRepeatables = useMemo(() => {
     return repeatableTasks.filter((rq) => rq.traderId === activeTraderId);
@@ -277,9 +297,11 @@ export function ByTraderView({
       if (hasNoteOnly && !taskNotes[task.taskId]) return false;
       if (qLower) {
         const title = getTaskDisplayTitle(task).toLowerCase();
+        const rawTitle = (task.title ?? "").toLowerCase();
         const chain = (task.chainName ?? "").toLowerCase();
         if (
           !title.includes(qLower) &&
+          !rawTitle.includes(qLower) &&
           !task.taskId.toLowerCase().includes(qLower) &&
           !chain.includes(qLower)
         ) {
@@ -287,6 +309,30 @@ export function ByTraderView({
         }
       }
       return true;
+    });
+
+    filtered.sort((a, b) => {
+      const sA = getTaskStatus(a.taskId, statusMaps);
+      const sB = getTaskStatus(b.taskId, statusMaps);
+      const pDiff = getTraderTaskSortPriority(sA) - getTraderTaskSortPriority(sB);
+      if (pDiff !== 0) return pDiff;
+
+      const llA = a.questPool?.loyaltyLevel ?? 99;
+      const llB = b.questPool?.loyaltyLevel ?? 99;
+      if (llA !== llB) return llA - llB;
+
+      const waveA = a.questPool?.waveThreshold ?? 999;
+      const waveB = b.questPool?.waveThreshold ?? 999;
+      if (waveA !== waveB) return waveA - waveB;
+
+      const minA = a.minLevel ?? 999;
+      const minB = b.minLevel ?? 999;
+      if (minA !== minB) return minA - minB;
+
+      return getTaskDisplayTitle(a).localeCompare(getTaskDisplayTitle(b), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
     });
 
     return {
@@ -903,7 +949,8 @@ export function ByTraderView({
           )}
 
           {filteredTasks.length === 0 ? (
-            activeAccess.kind !== "unlocked" || (hideLocked && totalLockedForTrader > 0) ? (
+            !(statusFilter !== "all" || search.trim() || kappaOnly || moddedOnly || hasNoteOnly) &&
+            (activeAccess.kind !== "unlocked" || (hideLocked && totalLockedForTrader > 0)) ? (
               <div class="nrc-trader-locked-list-note">
                 <div class="nrc-trader-locked-list-summary">
                   <IconLock size={13} />
@@ -913,20 +960,22 @@ export function ByTraderView({
                     })}
                   </span>
                 </div>
-                {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
-                  <button
-                    type="button"
-                    class="nrc-btn nrc-btn-xs"
-                    onClick={() => {
-                      setHideLocked(false);
-                      setStatusFilter("all");
-                    }}
-                  >
-                    {t("traders.showAllLocked", {
-                      count: formatNumber(totalLockedForTrader, locale),
-                    })}
-                  </button>
-                )}
+                {!showLockedBriefingInDetail &&
+                  totalLockedForTrader > 0 &&
+                  (hideLocked || statusFilter !== "all") && (
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => {
+                        setHideLocked(false);
+                        setStatusFilter("all");
+                      }}
+                    >
+                      {t("traders.showAllLocked", {
+                        count: formatNumber(totalLockedForTrader, locale),
+                      })}
+                    </button>
+                  )}
               </div>
             ) : (
               <div class="nrc-empty-state">
@@ -984,13 +1033,23 @@ export function ByTraderView({
                 status === TaskStatus.AvailableAfter
                   ? statusMaps.availableAfterUnlockUnixByTaskId.get(task.taskId)
                   : null;
-              const mapLabels = Array.from(
-                new Set(
-                  (taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? [])
-                    .map((o) => formatMapRefLabel(o.node.map, taskIndex.mapById))
-                    .filter(Boolean)
-                )
-              ).slice(0, 2);
+              const mapLabels = (() => {
+                const seen = new Set<string>();
+                const out: string[] = [];
+                for (const o of taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? []) {
+                  const rawLabel = formatMapRefLabel(o.node.map, taskIndex.mapById);
+                  if (!rawLabel) continue;
+                  for (const part of rawLabel.split(/\s*(?:\/|,)\s*/)) {
+                    const trimmed = part.trim();
+                    if (!trimmed) continue;
+                    const key = trimmed.toLowerCase();
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    out.push(trimmed);
+                  }
+                }
+                return out.slice(0, 2);
+              })();
 
               return (
                 <div

@@ -565,6 +565,13 @@ function RewardList({
           Boolean(unlockTaskId) &&
           taskIndex.taskById.has(unlockTaskId ?? "");
 
+        const isNonCurrencyItem =
+          typeLower === "item" &&
+          Boolean(amt) &&
+          !amt.startsWith("₽") &&
+          !amt.startsWith("$") &&
+          !amt.startsWith("€");
+
         return (
           <li key={`${reward.type}-${idx}`} class="nrc-reward-item">
             <span class={`nrc-reward-type ${isSpecial ? "is-special" : ""}`}>
@@ -572,7 +579,9 @@ function RewardList({
             </span>
             {display.isOnAccept && <span class="nrc-reward-stage">{t("reward.onAccept")}</span>}
             <HandbookItemIcon iconUrl={iconUrl} />
-            {amt && <span class="nrc-reward-amt nrc-mono">{amt}</span>}
+            {amt && (
+              <span class="nrc-reward-amt nrc-mono">{isNonCurrencyItem ? `${amt}×` : amt}</span>
+            )}
             {isTaskUnlock && unlockTaskId ? (
               <button type="button" class="nrc-link-btn" onClick={() => onSelectTask(unlockTaskId)}>
                 {display.label}
@@ -808,6 +817,8 @@ export function TaskDetailContent({
     (r) => r.kind.toLowerCase() !== "task" && r.kind.toLowerCase() !== "quest"
   );
 
+  const renderedOfferSignatures = new Set<string>();
+
   const renderObjectiveItem = (obj: TaskConditionNodeDto, idx: number) => {
     const live = statusMaps.objectiveById.get(obj.objectiveId);
     const isComplete =
@@ -875,7 +886,7 @@ export function TaskDetailContent({
                             includeAvailable: isTaskAvailableStatus(status) ? true : undefined,
                           })
                     }
-                    title={t("detail.openInMapTitle")}
+                    title={isNonRaidMapId(mid) ? undefined : t("detail.openInMapTitle")}
                   >
                     {taskIndex.mapById.get(mid)?.name ?? mid}
                   </button>
@@ -976,7 +987,7 @@ export function TaskDetailContent({
                   : labels.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               const suppressOffers =
                 req.targetItemTpls.length > 3 && req.foundInRaid && !traderPurchasesAreFir;
-              const traderOffers =
+              const rawTraderOffers =
                 !isComplete && req.targetItemTpls.length > 0 && !req.isTaskItem && !suppressOffers
                   ? evaluateTraderOffersForTpls(req.targetItemTpls, {
                       traderOffers: state.meta?.traderOffers,
@@ -988,6 +999,19 @@ export function TaskDetailContent({
                       localeCode: locale,
                     })
                   : [];
+              const offerSignature = `${req.foundInRaid ? "1" : "0"}|${[...req.targetItemTpls]
+                .map((tpl) => tpl.trim().toLowerCase())
+                .filter(Boolean)
+                .sort()
+                .join(",")}`;
+              let traderOffers = rawTraderOffers;
+              if (rawTraderOffers.length > 0) {
+                if (renderedOfferSignatures.has(offerSignature)) {
+                  traderOffers = [];
+                } else {
+                  renderedOfferSignatures.add(offerSignature);
+                }
+              }
               return (
                 <div
                   key={rIdx}
@@ -1232,14 +1256,16 @@ export function TaskDetailContent({
 
         <div class="nrc-detail-actions">
           <PinTaskButton taskId={task.taskId} pinned={isPinned} showLabel />
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-secondary"
-            onClick={() => appStore.showTaskInTraderTree(task.taskId)}
-          >
-            <IconTree size={14} />
-            <span>{t("detail.showInTree")}</span>
-          </button>
+          {state.route.view !== "tree" && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-secondary"
+              onClick={() => appStore.showTaskInTraderTree(task.taskId)}
+            >
+              <IconTree size={14} />
+              <span>{t("detail.showInTree")}</span>
+            </button>
+          )}
           <button
             type="button"
             class="nrc-btn nrc-btn-primary"
