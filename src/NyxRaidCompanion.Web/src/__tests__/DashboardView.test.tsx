@@ -1238,6 +1238,15 @@ describe("DashboardView & dashboard tabs", () => {
     expect(checklistText).toContain("Collector Items: 1/2 FIR");
     expect(container.textContent).toContain("Collector: 3.00 · Max Rep: 6.00");
 
+    // Clicking Collector Items chip expands the inline Collector FIR item checklist
+    const itemsToggle = mustQuery<HTMLButtonElement>(container, ".nrc-collector-items-toggle");
+    expect(itemsToggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => itemsToggle.click());
+    expect(itemsToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelectorAll(".nrc-collector-item-row")).toHaveLength(2);
+    expect(container.textContent).toContain("Antique axe");
+    expect(container.textContent).toContain("Old firesteel");
+
     const gapTexts = Array.from(
       container.querySelectorAll(".nrc-trader-ll-gap"),
       (el) => el.textContent ?? ""
@@ -1245,16 +1254,18 @@ describe("DashboardView & dashboard tabs", () => {
     expect(gapTexts.some((txt) => txt.includes("Next LL2:") && txt.includes("₽750k"))).toBe(true);
     expect(gapTexts.some((txt) => txt.includes("Next LL2:") && txt.includes("$11k"))).toBe(true);
 
+    // Modern / compact Collector lists show locked tasks expanded by default on 1 screen
     const kappaGroups = Array.from(container.querySelectorAll(".nrc-kappa-group"));
     expect(kappaGroups).toHaveLength(2);
     expect(kappaGroups[0].textContent).toContain("Playable Now (1)");
     expect(kappaGroups[0].textContent).toContain("Debut");
-    const lockedToggle = findButtonByText(kappaGroups[1], "Show Locked Tasks");
-    expect(lockedToggle.getAttribute("aria-expanded")).toBe("false");
-    act(() => lockedToggle.click());
+    const lockedToggle = findButtonByText(kappaGroups[1], "Hide Locked / Upcoming");
     expect(lockedToggle.getAttribute("aria-expanded")).toBe("true");
     expect(kappaGroups[1].querySelectorAll(".nrc-kappa-card")).toHaveLength(2);
     expect(kappaGroups[1].textContent).toContain("Punisher - Part 1");
+    act(() => lockedToggle.click());
+    expect(lockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(kappaGroups[1].querySelectorAll(".nrc-kappa-card")).toHaveLength(0);
   });
 
   it("renders AchievementsTab non-classic Mythic rarity filter, single sort control, and Archived Event badge", () => {

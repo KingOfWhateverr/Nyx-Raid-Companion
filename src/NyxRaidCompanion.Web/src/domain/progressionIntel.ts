@@ -1220,11 +1220,23 @@ export interface KappaTraderRequirement {
   isMet: boolean;
 }
 
+export interface KappaCollectorItemEntry {
+  objectiveId: string;
+  tpl: string;
+  label: string;
+  required: number;
+  handedIn: number;
+  ownedFir: number;
+  isComplete: boolean;
+  isReady: boolean;
+}
+
 export interface KappaCollectorItemsSummary {
   total: number;
   completed: number;
   ownedFir: number;
   readyOrCompleted: number;
+  entries?: KappaCollectorItemEntry[];
 }
 
 export interface KappaReadinessSummary {
@@ -1374,6 +1386,7 @@ export function computeKappaReadiness(
   let itemsTotal = 0;
   let itemsCompleted = 0;
   let itemsOwnedFir = 0;
+  const itemEntries: KappaCollectorItemEntry[] = [];
 
   if (collector) {
     const flat =
@@ -1402,6 +1415,14 @@ export function computeKappaReadiness(
       );
       itemsTotal += qty;
 
+      const primaryReq = reqs[0];
+      const primaryTpl = primaryReq?.targetItemTpls?.[0]?.trim() ?? "";
+      const primaryLabel =
+        primaryReq?.targetItemLabels?.[0]?.trim() ||
+        obj.conditionText?.trim() ||
+        primaryTpl ||
+        obj.objectiveId;
+
       const liveObj = statusMaps?.objectiveById.get(obj.objectiveId);
       const isObjDone =
         collectorCompleted ||
@@ -1410,6 +1431,16 @@ export function computeKappaReadiness(
 
       if (isObjDone) {
         itemsCompleted += qty;
+        itemEntries.push({
+          objectiveId: obj.objectiveId,
+          tpl: primaryTpl,
+          label: primaryLabel,
+          required: qty,
+          handedIn: qty,
+          ownedFir: 0,
+          isComplete: true,
+          isReady: true,
+        });
         continue;
       }
 
@@ -1419,6 +1450,7 @@ export function computeKappaReadiness(
       );
       itemsCompleted += partialDone;
       let stillNeeded = Math.max(0, qty - partialDone);
+      let coveredForObj = 0;
 
       for (const req of reqs) {
         if (stillNeeded <= 0) break;
@@ -1435,16 +1467,31 @@ export function computeKappaReadiness(
           firRemainingByTpl.set(tpl, avail - take);
         }
         itemsOwnedFir += coveredForReq;
+        coveredForObj += coveredForReq;
         stillNeeded -= coveredForReq;
       }
+
+      itemEntries.push({
+        objectiveId: obj.objectiveId,
+        tpl: primaryTpl,
+        label: primaryLabel,
+        required: qty,
+        handedIn: partialDone,
+        ownedFir: coveredForObj,
+        isComplete: false,
+        isReady: partialDone + coveredForObj >= qty,
+      });
     }
   }
+
+  itemEntries.sort((a, b) => a.label.localeCompare(b.label));
 
   const collectorItems: KappaCollectorItemsSummary = {
     total: itemsTotal,
     completed: itemsCompleted,
     ownedFir: itemsOwnedFir,
     readyOrCompleted: Math.min(itemsTotal, itemsCompleted + itemsOwnedFir),
+    entries: itemEntries,
   };
 
   let totalCriteria: number;

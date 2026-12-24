@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { IconLock } from "../../components/Icons";
+import { IconLock, IconPin } from "../../components/Icons";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
 import { FENCE_TRADER_ID } from "../../domain/eftIds";
@@ -45,8 +45,18 @@ export function TradersKappaTab({
 
   const [selectedTraderFilter, setSelectedTraderFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [showLocked, setShowLocked] = useState(false);
+  const [showLocked, setShowLocked] = useState<boolean | null>(null);
+  const [showCollectorItems, setShowCollectorItems] = useState(false);
+  const [collectorItemsMissingOnly, setCollectorItemsMissingOnly] = useState(false);
   const query = search.trim().toLowerCase();
+  const pinnedItemTplsLower = useMemo(() => {
+    const set = new Set<string>();
+    for (const tpl of state.pinnedItemTpls) {
+      const norm = tpl.trim().toLowerCase();
+      if (norm) set.add(norm);
+    }
+    return set;
+  }, [state.pinnedItemTpls]);
   const traderMetaById = useMemo(() => {
     const map = new Map<string, RaidBoardMetaTraderDto>();
     for (const metaTrader of taskIndex.traders) {
@@ -107,6 +117,15 @@ export function TradersKappaTab({
   }, [kappaReadiness.traderRequirements]);
   const showCollectorRequirementsCard =
     kappaReadiness.isModernCollector || kappaReadiness.levelRequired !== null;
+  const effectiveShowLocked = showLocked ?? (kappaReadiness.isModernCollector || kappaTotal <= 25);
+  const collectorItemEntries = kappaReadiness.collectorItems.entries ?? [];
+  const visibleCollectorItems = useMemo(
+    () =>
+      collectorItemsMissingOnly
+        ? collectorItemEntries.filter((entry) => !entry.isComplete && !entry.isReady)
+        : collectorItemEntries,
+    [collectorItemEntries, collectorItemsMissingOnly]
+  );
 
   const collectorTasks = useMemo(
     () =>
@@ -382,10 +401,21 @@ export function TradersKappaTab({
         <section class="nrc-forecast-card nrc-collector-reqs-card">
           <div class="nrc-forecast-head">
             <h3 class="nrc-section-heading">{t("dashboard.collectorRequirementsTitle")}</h3>
-            <span class="nrc-mono nrc-text-sm">
-              {kappaReadiness.totalCriteriaMet} / {kappaReadiness.totalCriteria}{" "}
-              <span class="nrc-text-muted">({kappaReadiness.progressPercent}%)</span>
-            </span>
+            <div class="nrc-tag-row">
+              {taskIndex.taskById.has(kappaReadiness.collectorTaskId) && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => appStore.openTaskDrawer(kappaReadiness.collectorTaskId)}
+                >
+                  {t("tree.presetKappa")}
+                </button>
+              )}
+              <span class="nrc-mono nrc-text-sm">
+                {kappaReadiness.totalCriteriaMet} / {kappaReadiness.totalCriteria}{" "}
+                <span class="nrc-text-muted">({kappaReadiness.progressPercent}%)</span>
+              </span>
+            </div>
           </div>
           <div class="nrc-progress-track is-thin">
             <div
@@ -433,22 +463,102 @@ export function TradersKappaTab({
                     })}
               </span>
             ))}
-            {kappaReadiness.collectorItems.total > 0 && (
-              <span
-                class={`nrc-tag nrc-mono ${
-                  kappaReadiness.collectorItems.readyOrCompleted >=
-                  kappaReadiness.collectorItems.total
-                    ? "nrc-tag-synergy"
-                    : "nrc-tag-kappa"
-                }`}
-              >
-                {t("dashboard.collectorItemsCount", {
-                  ready: kappaReadiness.collectorItems.readyOrCompleted,
-                  total: kappaReadiness.collectorItems.total,
-                })}
-              </span>
-            )}
+            {kappaReadiness.collectorItems.total > 0 &&
+              (collectorItemEntries.length > 0 ? (
+                <button
+                  type="button"
+                  class={`nrc-tag nrc-mono nrc-collector-items-toggle ${
+                    kappaReadiness.collectorItems.readyOrCompleted >=
+                    kappaReadiness.collectorItems.total
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa"
+                  }`}
+                  aria-expanded={showCollectorItems}
+                  onClick={() => setShowCollectorItems((prev) => !prev)}
+                >
+                  {showCollectorItems ? "▾ " : "▸ "}
+                  {t("dashboard.collectorItemsCount", {
+                    ready: kappaReadiness.collectorItems.readyOrCompleted,
+                    total: kappaReadiness.collectorItems.total,
+                  })}
+                </button>
+              ) : (
+                <span
+                  class={`nrc-tag nrc-mono ${
+                    kappaReadiness.collectorItems.readyOrCompleted >=
+                    kappaReadiness.collectorItems.total
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa"
+                  }`}
+                >
+                  {t("dashboard.collectorItemsCount", {
+                    ready: kappaReadiness.collectorItems.readyOrCompleted,
+                    total: kappaReadiness.collectorItems.total,
+                  })}
+                </span>
+              ))}
           </div>
+          {showCollectorItems && collectorItemEntries.length > 0 && (
+            <div class="nrc-collector-items-panel">
+              <div class="nrc-collector-items-bar">
+                <span class="nrc-text-xs nrc-text-muted nrc-mono">
+                  {kappaReadiness.collectorItems.readyOrCompleted} /{" "}
+                  {kappaReadiness.collectorItems.total} FIR
+                </span>
+                {kappaReadiness.collectorItems.readyOrCompleted > 0 &&
+                  kappaReadiness.collectorItems.readyOrCompleted <
+                    kappaReadiness.collectorItems.total && (
+                    <label class="nrc-toggle-chip">
+                      <input
+                        type="checkbox"
+                        checked={collectorItemsMissingOnly}
+                        onChange={(e) => setCollectorItemsMissingOnly(e.currentTarget.checked)}
+                      />
+                      <span>{t("dashboard.remaining")}</span>
+                    </label>
+                  )}
+              </div>
+              <div class="nrc-collector-items-grid">
+                {visibleCollectorItems.map((entry) => {
+                  const isPinned =
+                    entry.tpl.length > 0 && pinnedItemTplsLower.has(entry.tpl.toLowerCase());
+                  const statusText = entry.isComplete
+                    ? t("status.completed")
+                    : entry.isReady
+                      ? "FIR"
+                      : `${entry.handedIn + entry.ownedFir}/${entry.required}`;
+                  return (
+                    <div
+                      key={entry.objectiveId}
+                      class={`nrc-collector-item-row ${entry.isComplete || entry.isReady ? "is-ready" : "is-missing"}`}
+                    >
+                      <span class="nrc-collector-item-check" aria-hidden="true">
+                        {entry.isComplete || entry.isReady ? "✓" : "○"}
+                      </span>
+                      <span class="nrc-collector-item-name" title={entry.label}>
+                        {entry.label}
+                      </span>
+                      <span class="nrc-mono nrc-text-xs nrc-collector-item-status">
+                        {statusText}
+                      </span>
+                      {entry.tpl && !entry.isComplete && (
+                        <button
+                          type="button"
+                          class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                          aria-pressed={isPinned}
+                          aria-label={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                          title={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                          onClick={() => appStore.togglePinnedItem(entry.tpl)}
+                        >
+                          <IconPin size={11} filled={isPinned} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -526,13 +636,13 @@ export function TradersKappaTab({
                 <button
                   type="button"
                   class="nrc-btn nrc-kappa-group-head nrc-kappa-locked-toggle"
-                  aria-expanded={showLocked}
-                  onClick={() => setShowLocked(!showLocked)}
+                  aria-expanded={effectiveShowLocked}
+                  onClick={() => setShowLocked(!effectiveShowLocked)}
                 >
-                  {showLocked ? "Hide Locked / Upcoming" : "Show Locked Tasks"} (
+                  {effectiveShowLocked ? "Hide Locked / Upcoming" : "Show Locked Tasks"} (
                   {lockedKappaTasks.length})
                 </button>
-                {showLocked && (
+                {effectiveShowLocked && (
                   <div class="nrc-kappa-grid">
                     {lockedKappaTasks.map((task) => renderKappaCard(task, false))}
                   </div>
