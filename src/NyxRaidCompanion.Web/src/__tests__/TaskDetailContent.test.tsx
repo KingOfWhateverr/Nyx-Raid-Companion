@@ -649,6 +649,16 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
           targetTaskId: "q-rival",
           targetStatuses: [TaskStatus.Success],
         },
+        {
+          rootConditionId: "fr-retired",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "TaskStatus",
+          effectKind: "FailThisTask",
+          effectScope: "Task",
+          targetTaskId: "596a101f86f7741ddb481582",
+          targetStatuses: [TaskStatus.Success],
+        },
       ],
       objectives: [
         makeObjective({
@@ -787,6 +797,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     expect(text).toContain("AKM");
     expect(text).toContain("Ushanka");
     expect(text).toContain("Rival Task");
+    expect(text).not.toContain("596a101f86f7741ddb481582");
     expect(text).toContain("Insufficient Cash");
     expect(text).toContain("Needs LL3");
     expect(text).toContain("Cordura");

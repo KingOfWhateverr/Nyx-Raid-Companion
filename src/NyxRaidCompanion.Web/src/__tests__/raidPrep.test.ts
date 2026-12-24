@@ -1257,6 +1257,42 @@ describe("raidPrep engine", () => {
     expect(feeEntry!.totalNeeded).toBe(5000);
     expect(feeEntry!.inStashCount).toBe(25000);
     expect(feeEntry!.exfilNames).toEqual(["Police Cordon V-Ex"]);
+
+    // VisitPlace mentioning a V-Ex landmark (e.g. Pathfinder "Visit the Power Station V-Ex exit")
+    // must NOT be treated as a required paid extraction or require bringing roubles.
+    const visitVexTask = {
+      ...tasks[1],
+      taskId: "q-pathfinder",
+      title: "Pathfinder",
+      objectives: [
+        {
+          ...tasks[1].objectives[0],
+          objectiveId: "o-visit-vex",
+          conditionId: "o-visit-vex",
+          rootConditionId: "o-visit-vex",
+          taskId: "q-pathfinder",
+          taskType: "VisitPlace",
+          exitName: null,
+          conditionText: "Visit the Police Cordon V-Ex exit on Ground Zero",
+        },
+      ],
+    };
+    const visitTree: TaskTreeIndexResponseDto = {
+      ...tree,
+      traders: [{ traderId: therapistId, name: "Therapist", tasks: [visitVexTask] }],
+    };
+    const visitIndex = buildTaskIndex(visitTree, meta);
+    const visitStatusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-pathfinder",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const visitPrep = buildRaidPrepSummary("sandbox", visitIndex, visitStatusMaps, stash)!;
+    expect(visitPrep.exfilRequirements).toHaveLength(0);
+    expect(visitPrep.bringIntoRaid.some((b) => b.isExfilFee === true)).toBe(false);
   });
 
   it("evaluates exfilReadiness across V-Ex roubles, non-rouble TransferItem, Scabbard WearsItem, Empty slots, and null loadout fallback", () => {

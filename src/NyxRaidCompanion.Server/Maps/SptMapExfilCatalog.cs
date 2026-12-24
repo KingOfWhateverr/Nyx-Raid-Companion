@@ -345,6 +345,17 @@ public sealed class SptMapExfilCatalog
             return localized.Trim();
         }
 
+        // BSG ships Interchange's secret exit as "interchange_secret_extraction_quest" (and
+        // "interchange_secret_extraction" on Icebreaker) while the locale entry is keyed under
+        // "ex_interchange_secret_basement" ("Smugglers' Tunnel").
+        if ((trimmed.Equals("interchange_secret_extraction_quest", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals("interchange_secret_extraction", StringComparison.OrdinalIgnoreCase))
+            && localeCatalog.TryGetGlobalLocaleValue("ex_interchange_secret_basement", out localized)
+            && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized.Trim();
+        }
+
         return null;
     }
 

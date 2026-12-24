@@ -455,11 +455,14 @@ function formatFailRuleLine(
   rule: TaskFailRuleDto,
   taskIndex: BuiltTaskIndex,
   t: Translator
-): { badge: string; text: string; targetTaskId?: string | null } {
+): { badge: string; text: string; targetTaskId?: string | null } | null {
   const catLower = rule.category.toLowerCase();
   if ((catLower === "taskconsequence" || catLower === "questconsequence") && rule.targetTaskId) {
     const targetQ = taskIndex.taskById.get(rule.targetTaskId);
-    const targetName = targetQ ? getTaskDisplayTitle(targetQ) : rule.targetTaskId;
+    if (!targetQ) {
+      return null;
+    }
+    const targetName = getTaskDisplayTitle(targetQ);
     const isCompleteOnly =
       rule.targetStatuses &&
       rule.targetStatuses.length > 0 &&
@@ -1515,40 +1518,59 @@ export function TaskDetailContent({
         </section>
       )}
 
-      {(task.failRules.length > 0 || task.failConditions.length > 0) && (
-        <section class="nrc-detail-section">
-          <h3 class="nrc-section-heading">{t("detail.failRulesHeading")}</h3>
-          <ul class="nrc-fail-list">
-            {task.failRules.map((rule, idx) => {
-              const formatted = formatFailRuleLine(rule, taskIndex, t);
-              const targetTaskId = formatted.targetTaskId;
-              return (
-                <li key={`${rule.rootConditionId}-${idx}`} class="nrc-fail-item">
-                  <span class="nrc-fail-badge">{formatted.badge}</span>
-                  {targetTaskId ? (
-                    <button
-                      type="button"
-                      class="nrc-link-btn"
-                      onClick={() => onSelectTask(targetTaskId)}
-                    >
-                      {formatted.text}
-                    </button>
-                  ) : (
-                    <span>{formatted.text}</span>
-                  )}
-                </li>
-              );
-            })}
-            {task.failRules.length === 0 &&
-              task.failConditions.map((fc, idx) => (
-                <li key={idx} class="nrc-fail-item">
-                  <span class="nrc-fail-badge">{t("detail.failBadgeDefault")}</span>
-                  <span>{fc.conditionText || t("detail.failConditionFallback")}</span>
-                </li>
-              ))}
-          </ul>
-        </section>
-      )}
+      {(() => {
+        const formattedFailRules = task.failRules
+          .map((rule, idx) => ({
+            key: `${rule.rootConditionId}-${idx}`,
+            formatted: formatFailRuleLine(rule, taskIndex, t),
+          }))
+          .filter(
+            (
+              entry
+            ): entry is {
+              key: string;
+              formatted: NonNullable<ReturnType<typeof formatFailRuleLine>>;
+            } => entry.formatted !== null
+          );
+        const showFallbackConditions =
+          task.failRules.length === 0 && task.failConditions.length > 0;
+        if (formattedFailRules.length === 0 && !showFallbackConditions) {
+          return null;
+        }
+        return (
+          <section class="nrc-detail-section">
+            <h3 class="nrc-section-heading">{t("detail.failRulesHeading")}</h3>
+            <ul class="nrc-fail-list">
+              {formattedFailRules.map(({ key, formatted }) => {
+                const targetTaskId = formatted.targetTaskId;
+                return (
+                  <li key={key} class="nrc-fail-item">
+                    <span class="nrc-fail-badge">{formatted.badge}</span>
+                    {targetTaskId ? (
+                      <button
+                        type="button"
+                        class="nrc-link-btn"
+                        onClick={() => onSelectTask(targetTaskId)}
+                      >
+                        {formatted.text}
+                      </button>
+                    ) : (
+                      <span>{formatted.text}</span>
+                    )}
+                  </li>
+                );
+              })}
+              {showFallbackConditions &&
+                task.failConditions.map((fc, idx) => (
+                  <li key={idx} class="nrc-fail-item">
+                    <span class="nrc-fail-badge">{t("detail.failBadgeDefault")}</span>
+                    <span>{fc.conditionText || t("detail.failConditionFallback")}</span>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       {/* Unlock Path & Requirements */}
       {pathCost && (

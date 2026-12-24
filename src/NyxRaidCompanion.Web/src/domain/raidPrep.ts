@@ -1133,13 +1133,42 @@ function accumulateObjectiveExfilRequirements(
     return;
   }
 
-  // 2. Heuristic for vehicle extraction objectives when exitName is absent or null
-  const isExtractLike =
+  // 2. Heuristic for vehicle extraction objectives when exitName is absent or null.
+  // Never fire on exploration/combat/item objectives that merely mention a V-Ex landmark
+  // (e.g. Pathfinder's "Visit the Power Station V-Ex exit on Interchange").
+  const isExplicitExtractType =
     tType === "extract" ||
     tType === "exitstatus" ||
     tType === "exitname" ||
-    tType === "pmcextraction" ||
-    /extract|vehicle|v-?ex|taxi/i.test(text);
+    tType === "pmcextraction";
+  const isNonExtractType =
+    tType === "visitplace" ||
+    tType === "visit" ||
+    tType === "explore" ||
+    tType === "findlocation" ||
+    tType === "kills" ||
+    tType === "shots" ||
+    tType === "handoveritem" ||
+    tType === "finditem" ||
+    tType === "collectitem" ||
+    tType === "leaveitematlocation" ||
+    tType === "placebeacon" ||
+    tType === "mark" ||
+    tType === "plant" ||
+    tType === "pickup" ||
+    tType === "weaponassembly" ||
+    tType === "quest" ||
+    tType === "level" ||
+    tType === "skill" ||
+    tType === "traderloyalty" ||
+    tType === "traderstanding" ||
+    tType === "hideoutarea";
+  const isExtractLike =
+    isExplicitExtractType ||
+    (!isNonExtractType &&
+      /\b(extract|exfil|leave\s+the\s+location|use\s+the\s+(paid\s+)?vehicle|take\s+the\s+(paid\s+)?vehicle)\b/i.test(
+        text
+      ));
   const mentionsVehicle = /vehicle|v-?ex|paid vehicle|taxi/i.test(text);
 
   if (isExtractLike && mentionsVehicle) {

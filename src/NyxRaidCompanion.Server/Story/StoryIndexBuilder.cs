@@ -172,6 +172,9 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             && !context.StoryIds.Contains(target) && !task.Flag("notDisplayedQuest");
     }
 
+    private static bool IsHexObjectId(string value)
+        => value.Length == 24 && value.All(static ch => Uri.IsHexDigit(ch));
+
     private StoryObjectiveDto BuildObjective(BuildContext context, string chapter, string name, string id,
 JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement condition)
     {
@@ -186,9 +189,19 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
         string? label = null;
         if (target != null)
         {
-            label = type == "TraderStanding" ? Trader(target) : Name(context, target);
+            var resolved = type == "TraderStanding" ? Trader(target) : Name(context, target);
+            if (!string.Equals(resolved, target, StringComparison.OrdinalIgnoreCase) || !IsHexObjectId(target))
+            {
+                label = resolved;
+            }
         }
-        var text = locale.Text(conditionId, task, label ?? (type == "Quest" ? "Complete the linked task" : type));
+        var fallbackText = type switch
+        {
+            "Quest" => "Complete the linked task",
+            "GlobalVariableValue" => "Complete the required story step",
+            _ => type,
+        };
+        var text = locale.Text(conditionId, task, label ?? fallbackText);
         var objectiveMap = ResolveConditionMap(context, id, condition, text, map);
         var compareMethod = Empty(condition.Str("compareMethod"));
         var showCounter = condition.Field("showCounter").ValueKind != JsonValueKind.False;
@@ -212,7 +225,7 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         if (IsSideCondition(context, condition))
-            context.Impacts.Add(new(target!, label!, "RequiredForStory", "Info", chapter, name, id, [], $"{label} affects access to {name}."));
+            context.Impacts.Add(new(target!, label ?? target!, "RequiredForStory", "Info", chapter, name, id, [], $"{label ?? target!} affects access to {name}."));
         return new(conditionId, type, text, locale.Text(conditionId + "_hint", task), target, label, count, type == "CompletableItem", target != null && context.TapeIds.Contains(target),
         target != null && context.Groups.Contains(target) ? target : null, Empty(note), Empty(condition.Str("parentId")), objectiveMap,
         items && targets.Length > 0 ? [new(targets, targets.Select(template => Name(context, template)).ToArray(), (int)count, condition.Flag("onlyFoundInRaid"), targets.Length == 1 ? "Exact" : "AnyOf")] : [],

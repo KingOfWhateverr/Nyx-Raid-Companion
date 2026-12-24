@@ -375,7 +375,12 @@ public sealed class TaskIndexTreeBuilder
                     }
 
                     var objectives = BuildRoots(q.Objectives);
-                    var failConditions = BuildRoots(q.FailObjectives);
+                    var failConditions = BuildRoots(q.FailObjectives)
+                        .Where(fc =>
+                            string.IsNullOrWhiteSpace(fc.TargetTaskId)
+                            || !string.Equals(fc.TaskType, "Quest", StringComparison.OrdinalIgnoreCase)
+                            || taskTraderById.ContainsKey(fc.TargetTaskId))
+                        .ToList();
                     var leadsTo = GetEdges(prereqEdgesBySource, q.TaskId);
                     var unlockedBy = GetEdges(prereqEdgesByTarget, q.TaskId);
 
@@ -417,6 +422,14 @@ public sealed class TaskIndexTreeBuilder
                         requiredKeys = null;
                     }
 
+                    var activeFailRules = q.FailRules
+                        .Where(rule =>
+                            string.IsNullOrWhiteSpace(rule.TargetTaskId)
+                            || (!string.Equals(rule.Category, "TaskConsequence", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(rule.Category, "QuestConsequence", StringComparison.OrdinalIgnoreCase))
+                            || taskTraderById.ContainsKey(rule.TargetTaskId))
+                        .ToList();
+
                     return new TaskBranchDto(
                         TaskId: q.TaskId,
                         TaskName: q.TaskName,
@@ -437,7 +450,7 @@ public sealed class TaskIndexTreeBuilder
                         LinkedOtherTraderTasks: linked,
                         Objectives: objectives,
                         FailConditions: failConditions,
-                        FailRules: q.FailRules,
+                        FailRules: activeFailRules,
                         Event: q.Event,
                         IsModded: q.IsModded,
                         RequiredKeys: requiredKeys,

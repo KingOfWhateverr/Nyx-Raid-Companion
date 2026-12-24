@@ -430,4 +430,33 @@ public sealed class SptMapExfilCatalogTests
         Assert.Equal("Empty", vent.PassageRequirement);
         Assert.Equal("Backpack", vent.RequiredSlot);
     }
+
+    [Fact]
+    public void InterchangeSecretExtractionAliasesResolveToSmugglersTunnelLocale()
+    {
+        var (localeCatalog, displayNameResolver) = CreateLocalizationStack(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ex_interchange_secret_basement"] = "Smugglers' Tunnel",
+            });
+        var locationBase = System.Activator.CreateInstance<LocationBase>() with
+        {
+            Id = "Interchange",
+            Exits = [],
+            SecretExits =
+            [
+                new Exit
+                {
+                    ExfiltrationTime = 15,
+                    Id = "6900a54ae85e475e590c96be",
+                    Name = "interchange_secret_extraction_quest",
+                    PassageRequirement = RequirementState.None,
+                    EligibleForPMC = true,
+                },
+            ],
+        };
+
+        var exfil = Assert.Single(SptMapExfilCatalog.ExtractExfils(locationBase, localeCatalog, displayNameResolver));
+        Assert.Equal("Smugglers' Tunnel", exfil.DisplayName);
+    }
 }
