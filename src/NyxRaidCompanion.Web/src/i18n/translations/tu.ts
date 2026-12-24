@@ -1291,7 +1291,7 @@ const tu: TranslationDictionary = {
   "tree.tierFilterAria": "Sadakat seviyesine göre filtrele",
   "tree.tierChainsShort": "Zincirler",
   "tree.tierChainsHeading": "Görev Zincirleri ve Tüccarlar Arası",
-  "tree.tierPoolHeading": "LL{level} Havuzu",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "bitti",
   "tree.waveStart": "Başlangıç",
   "tree.waveThreshold": "{count} bitti",

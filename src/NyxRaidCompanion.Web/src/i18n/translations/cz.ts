@@ -1292,7 +1292,7 @@ const cz: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrovat podle úrovně loajality",
   "tree.tierChainsShort": "Řetězce",
   "tree.tierChainsHeading": "Řetězce úkolů a mezitraderské",
-  "tree.tierPoolHeading": "Skupina LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "hotovo",
   "tree.waveStart": "Začátek",
   "tree.waveThreshold": "{count} hotovo",

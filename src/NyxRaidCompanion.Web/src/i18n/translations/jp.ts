@@ -1291,7 +1291,7 @@ const jp: TranslationDictionary = {
   "tree.tierFilterAria": "信頼レベルで絞り込み",
   "tree.tierChainsShort": "チェーン",
   "tree.tierChainsHeading": "タスクチェーン＆他トレーダー連携",
-  "tree.tierPoolHeading": "LL{level} 枠",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "完了",
   "tree.waveStart": "開始",
   "tree.waveThreshold": "{count} 完了",

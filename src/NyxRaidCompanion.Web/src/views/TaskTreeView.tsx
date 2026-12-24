@@ -1567,7 +1567,7 @@ export function TaskTreeView({
                         "tree.tierChainsHeading",
                         "Quest Chains & Cross-Trader"
                       )
-                    : translateWithFallback(t, "tree.tierPoolHeading", "LL{level} Pool", {
+                    : translateWithFallback(t, "tree.tierPoolHeading", "LL{level}", {
                         level: section.loyaltyLevel ?? 1,
                       });
                 return (

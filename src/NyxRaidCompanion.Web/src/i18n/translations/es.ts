@@ -1301,7 +1301,7 @@ const es: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrar por nivel de lealtad",
   "tree.tierChainsShort": "Cadenas",
   "tree.tierChainsHeading": "Cadenas de misiones y entre vendedores",
-  "tree.tierPoolHeading": "Grupo LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "hechas",
   "tree.waveStart": "Inicio",
   "tree.waveThreshold": "{count} hechas",

@@ -1269,7 +1269,7 @@ const ch: TranslationDictionary = {
   "tree.tierFilterAria": "按信任等级筛选",
   "tree.tierChainsShort": "任务链",
   "tree.tierChainsHeading": "任务链与跨商人任务",
-  "tree.tierPoolHeading": "LL{level} 任务池",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "完成",
   "tree.waveStart": "起点",
   "tree.waveThreshold": "完成 {count}",

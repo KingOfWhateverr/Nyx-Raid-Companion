@@ -1303,7 +1303,7 @@ const ge: TranslationDictionary = {
   "tree.tierFilterAria": "Nach Loyalitätsstufe filtern",
   "tree.tierChainsShort": "Ketten",
   "tree.tierChainsHeading": "Aufgabenketten & händlerübergreifend",
-  "tree.tierPoolHeading": "LL{level}-Pool",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "fertig",
   "tree.waveStart": "Start",
   "tree.waveThreshold": "{count} fertig",

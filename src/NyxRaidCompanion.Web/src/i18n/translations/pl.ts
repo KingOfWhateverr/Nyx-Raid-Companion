@@ -1299,7 +1299,7 @@ const pl: TranslationDictionary = {
   "tree.tierFilterAria": "Filtruj według poziomu lojalności",
   "tree.tierChainsShort": "Serie",
   "tree.tierChainsHeading": "Serie zadań i między kupcami",
-  "tree.tierPoolHeading": "Pula LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "ukończ.",
   "tree.waveStart": "Start",
   "tree.waveThreshold": "{count} ukończ.",

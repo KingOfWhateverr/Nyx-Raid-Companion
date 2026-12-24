@@ -1282,7 +1282,7 @@ const kr: TranslationDictionary = {
   "tree.tierFilterAria": "신뢰도 단계별 필터",
   "tree.tierChainsShort": "연계",
   "tree.tierChainsHeading": "연계 임무 및 타 상인 연동",
-  "tree.tierPoolHeading": "LL{level} 풀",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "완료",
   "tree.waveStart": "시작",
   "tree.waveThreshold": "{count} 완료",

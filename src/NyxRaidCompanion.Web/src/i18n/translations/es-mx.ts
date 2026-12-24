@@ -1300,7 +1300,7 @@ const esMx: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrar por nivel de lealtad",
   "tree.tierChainsShort": "Cadenas",
   "tree.tierChainsHeading": "Cadenas de misiones y entre comerciantes",
-  "tree.tierPoolHeading": "Grupo LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "listas",
   "tree.waveStart": "Inicio",
   "tree.waveThreshold": "{count} listas",

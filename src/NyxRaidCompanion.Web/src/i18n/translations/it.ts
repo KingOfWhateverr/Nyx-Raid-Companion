@@ -1302,7 +1302,7 @@ const it: TranslationDictionary = {
   "tree.tierFilterAria": "Filtra per livello lealtà",
   "tree.tierChainsShort": "Catene",
   "tree.tierChainsHeading": "Catene di missioni e tra mercanti",
-  "tree.tierPoolHeading": "Gruppo LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "fatte",
   "tree.waveStart": "Inizio",
   "tree.waveThreshold": "{count} fatte",

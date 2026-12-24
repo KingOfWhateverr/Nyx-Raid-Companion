@@ -1302,7 +1302,7 @@ const ro: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrează după nivelul de loialitate",
   "tree.tierChainsShort": "Lanțuri",
   "tree.tierChainsHeading": "Lanțuri de sarcini și între negustori",
-  "tree.tierPoolHeading": "Grup LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "gata",
   "tree.waveStart": "Început",
   "tree.waveThreshold": "{count} gata",

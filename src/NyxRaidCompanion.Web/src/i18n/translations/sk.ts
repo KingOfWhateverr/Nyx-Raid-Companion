@@ -1290,7 +1290,7 @@ const sk: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrovať podľa úrovne lojality",
   "tree.tierChainsShort": "Reťazce",
   "tree.tierChainsHeading": "Reťazce úloh a medziobchodné",
-  "tree.tierPoolHeading": "Skupina LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "hotovo",
   "tree.waveStart": "Začiatok",
   "tree.waveThreshold": "{count} hotovo",

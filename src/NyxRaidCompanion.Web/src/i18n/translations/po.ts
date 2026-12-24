@@ -1295,7 +1295,7 @@ const po: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrar por nível de lealdade",
   "tree.tierChainsShort": "Cadeias",
   "tree.tierChainsHeading": "Cadeias de tarefas e entre mercadores",
-  "tree.tierPoolHeading": "Grupo LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "feitas",
   "tree.waveStart": "Início",
   "tree.waveThreshold": "{count} feitas",

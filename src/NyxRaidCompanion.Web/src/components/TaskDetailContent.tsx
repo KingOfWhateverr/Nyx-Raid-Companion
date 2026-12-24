@@ -1654,7 +1654,7 @@ export function TaskDetailContent({
                         ? `${taskIndex.traderById.get(req.traderId)?.name ?? req.traderId} ${tr(
                             t,
                             "tree.tierPoolHeading",
-                            "LL{level} Pool",
+                            "LL{level}",
                             { level: task.questPool.loyaltyLevel }
                           )} · ${tr(t, "tree.waveThreshold", "{count} done", {
                             count: req.value,

@@ -1302,7 +1302,7 @@ const fr: TranslationDictionary = {
   "tree.tierFilterAria": "Filtrer par niveau de loyauté",
   "tree.tierChainsShort": "Chaînes",
   "tree.tierChainsHeading": "Chaînes de quêtes & inter-marchands",
-  "tree.tierPoolHeading": "Groupe LL{level}",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "terminées",
   "tree.waveStart": "Départ",
   "tree.waveThreshold": "{count} terminées",

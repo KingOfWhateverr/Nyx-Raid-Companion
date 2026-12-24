@@ -1301,7 +1301,7 @@ const hu: TranslationDictionary = {
   "tree.tierFilterAria": "Szűrés hűségszint szerint",
   "tree.tierChainsShort": "Láncok",
   "tree.tierChainsHeading": "Feladatláncok és kereskedőközi",
-  "tree.tierPoolHeading": "LL{level} csoport",
+  "tree.tierPoolHeading": "LL{level}",
   "tree.tierDoneShort": "kész",
   "tree.waveStart": "Kezdet",
   "tree.waveThreshold": "{count} kész",
