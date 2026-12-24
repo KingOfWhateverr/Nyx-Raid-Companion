@@ -619,11 +619,13 @@ export function OverviewTab({
                       ? "nrc-tag-synergy"
                       : "nrc-tag-kappa";
                   const statusSuffix = needsRepOrSpend
-                    ? translateWithFallback(
-                        t,
-                        "dashboard.milestoneNeedsRepOrSpend",
-                        "Needs Rep/Spend"
-                      )
+                    ? m.salesMet
+                      ? translateWithFallback(t, "dashboard.milestoneNeedsRep", "Needs Rep")
+                      : translateWithFallback(
+                          t,
+                          "dashboard.milestoneNeedsRepOrSpend",
+                          "Needs Rep/Spend"
+                        )
                     : m.scope === "ready"
                       ? t("dashboard.milestoneReady")
                       : t("dashboard.milestoneActive");

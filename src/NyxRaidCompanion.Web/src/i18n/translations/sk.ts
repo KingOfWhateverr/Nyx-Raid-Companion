@@ -993,6 +993,7 @@ const sk: TranslationDictionary = {
   "traderOffer.insufficientCash": "Nedostatok peňazí",
   "globalLoot.expandRail": "Rozbaliť",
   "globalLoot.collapseRail": "Zbaliť",
+  "dashboard.milestoneNeedsRep": "Vyžaduje reputáciu",
 
   "dashboard.milestoneNeedsRepOrSpend": "Vyžaduje reputáciu/útratu",
   "dashboard.gunsmithAlternativeSatisfied": "Alternatíva splnená",

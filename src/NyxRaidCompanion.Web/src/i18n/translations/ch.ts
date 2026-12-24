@@ -977,6 +977,7 @@ const ch: TranslationDictionary = {
   "traderOffer.insufficientCash": "现金不足",
   "globalLoot.expandRail": "展开",
   "globalLoot.collapseRail": "收起",
+  "dashboard.milestoneNeedsRep": "需提升声望",
 
   "dashboard.milestoneNeedsRepOrSpend": "需提升声望/消费额",
   "dashboard.gunsmithAlternativeSatisfied": "替代方案已满足",

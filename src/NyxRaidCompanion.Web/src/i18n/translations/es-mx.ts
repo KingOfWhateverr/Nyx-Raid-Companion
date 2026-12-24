@@ -998,6 +998,7 @@ const esMx: TranslationDictionary = {
   "traderOffer.insufficientCash": "Efectivo insuficiente",
   "globalLoot.expandRail": "Expandir",
   "globalLoot.collapseRail": "Contraer",
+  "dashboard.milestoneNeedsRep": "Requiere rep.",
 
   "dashboard.milestoneNeedsRepOrSpend": "Requiere rep./gasto",
   "dashboard.gunsmithAlternativeSatisfied": "Alternativa cumplida",

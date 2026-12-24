@@ -995,6 +995,7 @@ const ru: TranslationDictionary = {
   "traderOffer.insufficientCash": "Недостаточно денег",
   "globalLoot.expandRail": "Развернуть",
   "globalLoot.collapseRail": "Свернуть",
+  "dashboard.milestoneNeedsRep": "Нужна репутация",
 
   "dashboard.milestoneNeedsRepOrSpend": "Нужна репутация/оборот",
   "dashboard.gunsmithAlternativeSatisfied": "Альтернатива выполнена",

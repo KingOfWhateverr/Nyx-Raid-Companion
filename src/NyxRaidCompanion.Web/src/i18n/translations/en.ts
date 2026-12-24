@@ -981,6 +981,7 @@ const en = {
   "traderOffer.insufficientCash": "Insufficient Cash",
   "globalLoot.expandRail": "Expand",
   "globalLoot.collapseRail": "Collapse",
+  "dashboard.milestoneNeedsRep": "Needs Rep",
 
   "dashboard.milestoneNeedsRepOrSpend": "Needs Rep/Spend",
   "dashboard.gunsmithAlternativeSatisfied": "Alternative satisfied",

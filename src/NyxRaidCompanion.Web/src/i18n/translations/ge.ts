@@ -1002,6 +1002,7 @@ const ge: TranslationDictionary = {
   "traderOffer.insufficientCash": "Nicht genug Bargeld",
   "globalLoot.expandRail": "Ausklappen",
   "globalLoot.collapseRail": "Einklappen",
+  "dashboard.milestoneNeedsRep": "Ruf nötig",
 
   "dashboard.milestoneNeedsRepOrSpend": "Ruf/Umsatz nötig",
   "dashboard.gunsmithAlternativeSatisfied": "Alternative erfüllt",

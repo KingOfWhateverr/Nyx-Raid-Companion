@@ -997,6 +997,7 @@ const hu: TranslationDictionary = {
   "traderOffer.insufficientCash": "Nincs elég készpénz",
   "globalLoot.expandRail": "Kibontás",
   "globalLoot.collapseRail": "Összecsukás",
+  "dashboard.milestoneNeedsRep": "Hírnév szükséges",
 
   "dashboard.milestoneNeedsRepOrSpend": "Hírnév/költés szükséges",
   "dashboard.gunsmithAlternativeSatisfied": "Alternatíva teljesítve",

@@ -986,6 +986,7 @@ const kr: TranslationDictionary = {
   "traderOffer.insufficientCash": "자금 부족",
   "globalLoot.expandRail": "펼치기",
   "globalLoot.collapseRail": "접기",
+  "dashboard.milestoneNeedsRep": "신뢰도 부족",
 
   "dashboard.milestoneNeedsRepOrSpend": "신뢰도/거래액 부족",
   "dashboard.gunsmithAlternativeSatisfied": "대체 구성 충족됨",

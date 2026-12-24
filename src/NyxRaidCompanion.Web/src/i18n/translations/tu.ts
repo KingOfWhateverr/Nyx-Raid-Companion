@@ -994,6 +994,7 @@ const tu: TranslationDictionary = {
   "traderOffer.insufficientCash": "Yetersiz Nakit",
   "globalLoot.expandRail": "Genişlet",
   "globalLoot.collapseRail": "Daralt",
+  "dashboard.milestoneNeedsRep": "İtibar Gerekiyor",
 
   "dashboard.milestoneNeedsRepOrSpend": "İtibar/Harcama Gerekiyor",
   "dashboard.gunsmithAlternativeSatisfied": "Alternatif karşılandı",

@@ -991,6 +991,7 @@ const jp: TranslationDictionary = {
   "traderOffer.insufficientCash": "資金不足",
   "globalLoot.expandRail": "展開",
   "globalLoot.collapseRail": "折りたたむ",
+  "dashboard.milestoneNeedsRep": "信頼度が不足",
 
   "dashboard.milestoneNeedsRepOrSpend": "信頼度/取引額が不足",
   "dashboard.gunsmithAlternativeSatisfied": "代替構成で達成済み",

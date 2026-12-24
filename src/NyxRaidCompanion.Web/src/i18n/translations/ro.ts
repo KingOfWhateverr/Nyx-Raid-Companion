@@ -998,6 +998,7 @@ const ro: TranslationDictionary = {
   "traderOffer.insufficientCash": "Fonduri insuficiente",
   "globalLoot.expandRail": "Extinde",
   "globalLoot.collapseRail": "Restrânge",
+  "dashboard.milestoneNeedsRep": "Necesită Rep.",
 
   "dashboard.milestoneNeedsRepOrSpend": "Necesită Rep./Cheltuieli",
   "dashboard.gunsmithAlternativeSatisfied": "Alternativă îndeplinită",

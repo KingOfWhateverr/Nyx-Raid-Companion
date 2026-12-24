@@ -332,13 +332,17 @@ export function TradersKappaTab({
                           <span class={loyaltyGap.levelMet ? "nrc-ok-text" : "nrc-gold-text"}>
                             {t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}
                           </span>
-                          {" · "}
-                          <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {formatTraderSalesCompact(
-                              loyaltyGap.requiredSalesSum,
-                              salesCurrencyKey
-                            )}
-                          </span>
+                          {loyaltyGap.requiredSalesSum > 0 && (
+                            <>
+                              {" · "}
+                              <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                                {formatTraderSalesCompact(
+                                  loyaltyGap.requiredSalesSum,
+                                  salesCurrencyKey
+                                )}
+                              </span>
+                            </>
+                          )}
                           {" · "}
                           <span class={loyaltyGap.standingMet ? "nrc-ok-text" : "nrc-gold-text"}>
                             {t("dashboard.nextLoyaltyRep", {

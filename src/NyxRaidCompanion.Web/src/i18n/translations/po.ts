@@ -995,6 +995,7 @@ const po: TranslationDictionary = {
   "traderOffer.insufficientCash": "Dinheiro insuficiente",
   "globalLoot.expandRail": "Expandir",
   "globalLoot.collapseRail": "Recolher",
+  "dashboard.milestoneNeedsRep": "Precisa de Rep.",
 
   "dashboard.milestoneNeedsRepOrSpend": "Precisa de Rep./Gasto",
   "dashboard.gunsmithAlternativeSatisfied": "Alternativa atendida",

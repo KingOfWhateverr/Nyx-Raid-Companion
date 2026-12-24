@@ -996,6 +996,7 @@ const pl: TranslationDictionary = {
   "traderOffer.insufficientCash": "Niewystarczająca gotówka",
   "globalLoot.expandRail": "Rozwiń",
   "globalLoot.collapseRail": "Zwiń",
+  "dashboard.milestoneNeedsRep": "Wymaga reputacji",
 
   "dashboard.milestoneNeedsRepOrSpend": "Wymaga reputacji/wydatków",
   "dashboard.gunsmithAlternativeSatisfied": "Alternatywa spełniona",
