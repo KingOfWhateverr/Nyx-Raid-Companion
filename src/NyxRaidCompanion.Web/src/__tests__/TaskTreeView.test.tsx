@@ -358,12 +358,6 @@ describe("TaskTreeView", () => {
     act(() => findButtonByText(presetStrip, /Gunsmith/i).click());
     expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.MECHANIC);
 
-    // BTR preset opens cross-trader Focus DAG including BTR task + incomplete cross-trader prereq
-    act(() => findButtonByText(presetStrip, /BTR/i).click());
-    expect(
-      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
-    ).toEqual(expect.arrayContaining(["Shipping Delay", "Checking"]));
-
     // Labyrinth preset opens cross-trader Focus DAG including Labyrinth task + incomplete prereq
     act(() => findButtonByText(presetStrip, /Labyrinth/i).click());
     expect(

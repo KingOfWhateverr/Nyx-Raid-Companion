@@ -105,7 +105,7 @@ export function TaskTreeView({
     });
   }, [activePreset, taskIndex, pinnedTaskIds, statusMaps]);
   const multiFocusPresetMode =
-    (activePreset === "pinned" || activePreset === "btr" || activePreset === "labyrinth") &&
+    (activePreset === "pinned" || activePreset === "labyrinth") &&
     (presetResolution?.targetTaskIds.length ?? 0) > 0;
   const mode = focusTaskId || multiFocusPresetMode ? "focus" : "trader";
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
@@ -827,7 +827,7 @@ export function TaskTreeView({
 
     setActivePreset(preset);
     setTierFilter("all");
-    if (preset === "pinned" || preset === "btr" || preset === "labyrinth") {
+    if (preset === "pinned" || preset === "labyrinth") {
       if (focusTaskId) appStore.navigate({ focus: null });
       return;
     }
@@ -1308,15 +1308,6 @@ export function TaskTreeView({
               onClick={() => handleSelectPreset("gunsmith")}
             >
               {t("tree.presetGunsmith")}
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={isPresetActive("btr")}
-              class={`nrc-btn nrc-btn-xs ${isPresetActive("btr") ? "is-highlight" : ""}`}
-              onClick={() => handleSelectPreset("btr")}
-            >
-              {t("tree.presetBtr")}
             </button>
 
             <button
