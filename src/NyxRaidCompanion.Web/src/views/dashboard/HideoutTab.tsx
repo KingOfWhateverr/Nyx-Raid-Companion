@@ -395,7 +395,12 @@ export function HideoutTab({
   const firPolicyBanner = resolveFirPolicyBanner(firPolicyNorm, t);
 
   const filterOptions: Array<{ id: HideoutStatusFilter; label: string }> = [
-    { id: "all", label: t("hideout.filterAll", { count: filterCounts.all }) },
+    {
+      id: "all",
+      label: t("hideout.filterAll", {
+        count: hideCompleted ? Math.max(0, filterCounts.all - hiddenMaxedCount) : filterCounts.all,
+      }),
+    },
     { id: "ready", label: t("hideout.filterReady", { count: filterCounts.ready }) },
     {
       id: "constructing",
@@ -714,9 +719,11 @@ export function HideoutTab({
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <div class="nrc-text-xs nrc-text-muted">
-                      {formatStationProgressLabel(area, countdown, t)}
-                    </div>
+                    {area.isConstructing && (
+                      <div class="nrc-text-xs nrc-text-muted">
+                        {formatStationProgressLabel(area, countdown, t)}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -928,60 +935,73 @@ export function HideoutTab({
                               </tr>
                             </thead>
                             <tbody>
-                              {stage.requirements.map((req, idx) => {
-                                const itemOffers =
-                                  req.kind.trim().toLowerCase() === "item" &&
-                                  !req.isMet &&
-                                  req.templateId &&
-                                  effectiveTaskIndex
-                                    ? evaluateTraderOffersForTpls([req.templateId], {
-                                        traderOffers: state.meta?.traderOffers,
-                                        taskIndex: effectiveTaskIndex,
-                                        statusMaps: effectiveStatusMaps,
-                                        traderStatusById: state.traderStatusById,
-                                        inventoryStacks: state.inventoryStacks,
-                                        cashBalances: state.cashBalances,
-                                        localeCode: locale,
-                                      })
-                                    : [];
-                                return (
-                                  <tr key={`${stage.level}-${req.kind}-${idx}`}>
-                                    <td>{formatHideoutReqKind(req.kind, t)}</td>
-                                    <td>
-                                      <div>
-                                        {req.display}
-                                        {req.requiresFoundInRaid && (
-                                          <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                            {" "}
-                                            {t("common.fir")}
-                                          </span>
-                                        )}
-                                      </div>
-                                      {itemOffers.length > 0 && (
-                                        <div class="nrc-hideout-req-offers">
-                                          <TraderOffersBadge
-                                            offers={itemOffers}
-                                            requiresFir={req.requiresFoundInRaid}
-                                            compact
-                                          />
+                              {stage.requirements
+                                .filter((req) => {
+                                  if (req.kind.trim().toLowerCase() !== "area") return true;
+                                  const sameStation =
+                                    req.areaType === activeArea.type ||
+                                    req.display
+                                      .trim()
+                                      .toLowerCase()
+                                      .startsWith(activeArea.name.trim().toLowerCase());
+                                  const isPrevLevel =
+                                    req.required === null || req.required === stage.level - 1;
+                                  return !(sameStation && isPrevLevel);
+                                })
+                                .map((req, idx) => {
+                                  const itemOffers =
+                                    req.kind.trim().toLowerCase() === "item" &&
+                                    !req.isMet &&
+                                    req.templateId &&
+                                    effectiveTaskIndex
+                                      ? evaluateTraderOffersForTpls([req.templateId], {
+                                          traderOffers: state.meta?.traderOffers,
+                                          taskIndex: effectiveTaskIndex,
+                                          statusMaps: effectiveStatusMaps,
+                                          traderStatusById: state.traderStatusById,
+                                          inventoryStacks: state.inventoryStacks,
+                                          cashBalances: state.cashBalances,
+                                          localeCode: locale,
+                                        })
+                                      : [];
+                                  return (
+                                    <tr key={`${stage.level}-${req.kind}-${idx}`}>
+                                      <td>{formatHideoutReqKind(req.kind, t)}</td>
+                                      <td>
+                                        <div>
+                                          {req.display}
+                                          {req.requiresFoundInRaid && (
+                                            <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                                              {" "}
+                                              {t("common.fir")}
+                                            </span>
+                                          )}
                                         </div>
-                                      )}
-                                    </td>
-                                    <td class="nrc-mono">
-                                      {req.current !== null && req.required !== null
-                                        ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
-                                        : "—"}
-                                    </td>
-                                    <td>
-                                      <span
-                                        class={`nrc-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
-                                      >
-                                        {req.isMet ? t("dashboard.met") : t("dashboard.unmet")}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
+                                        {itemOffers.length > 0 && (
+                                          <div class="nrc-hideout-req-offers">
+                                            <TraderOffersBadge
+                                              offers={itemOffers}
+                                              requiresFir={req.requiresFoundInRaid}
+                                              compact
+                                            />
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td class="nrc-mono">
+                                        {req.current !== null && req.required !== null
+                                          ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
+                                          : "—"}
+                                      </td>
+                                      <td>
+                                        <span
+                                          class={`nrc-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
+                                        >
+                                          {req.isMet ? t("dashboard.met") : t("dashboard.unmet")}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
                             </tbody>
                           </table>
                         </div>

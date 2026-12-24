@@ -334,6 +334,28 @@ function simplifyConditionTitle(text: string): string {
   return value || text.trim();
 }
 
+function deriveFallbackMultiItemTitle(options: readonly string[]): string {
+  const clean = Array.from(
+    new Set(options.map((o) => stripVariantSuffix(o).trim()).filter(Boolean))
+  );
+  if (clean.length === 0) return "(Unknown item)";
+  if (clean.some((l) => /\bushanka\b/i.test(l))) {
+    return "Ushanka hats";
+  }
+  const lastWords = clean.map((l) => {
+    const m = l.match(/([\p{L}\p{N}-]{3,})[)"']*$/u);
+    return m ? m[1] : "";
+  });
+  if (lastWords[0] && lastWords.every((w) => w.toLowerCase() === lastWords[0].toLowerCase())) {
+    const noun = lastWords[0];
+    return noun.toLowerCase().endsWith("s") ? noun : `${noun}s`;
+  }
+  if (clean.length <= 3) {
+    return clean.join(" / ");
+  }
+  return `${clean.slice(0, 2).join(" / ")} (+${clean.length - 2})`;
+}
+
 function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: string): string {
   const options = labels.length === tpls.length && labels.length > 0 ? labels : tpls;
   if (options.length === 0) return "(Unknown item)";
@@ -343,7 +365,15 @@ function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: strin
   if (shared.size === 1) {
     return stripVariantSuffix(options[0]);
   }
-  return fallbackText ? simplifyConditionTitle(fallbackText) : `Any of (${options.length})`;
+  if (fallbackText) {
+    const simplified = simplifyConditionTitle(fallbackText)
+      .replace(/\s+in\s+raid\s*$/i, "")
+      .trim();
+    if (simplified && !/^(?:the\s+)?items?$/i.test(simplified)) {
+      return simplified;
+    }
+  }
+  return deriveFallbackMultiItemTitle(options);
 }
 
 export function stackMatchesQualifiers(

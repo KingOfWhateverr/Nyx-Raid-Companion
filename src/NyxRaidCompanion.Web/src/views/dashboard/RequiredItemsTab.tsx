@@ -826,6 +826,29 @@ export function RequiredItemsTab({
     );
   }, [activeGroup, verdictByKey, fullAllocation, inventoryStacks, hideoutLoaded]);
 
+  const activeGroupSurplusVariants = useMemo(() => {
+    if (!activeGroup || activeGroup.targetItemTpls.length <= 1 || !keepVerdict) {
+      return [];
+    }
+    if (keepVerdict.surplusTotal <= 0) {
+      return [];
+    }
+    const labelByNormTpl = new Map<string, string>();
+    for (let i = 0; i < activeGroup.targetItemTpls.length; i++) {
+      const norm = activeGroup.targetItemTpls[i]?.trim().toLowerCase();
+      if (!norm || labelByNormTpl.has(norm)) continue;
+      labelByNormTpl.set(norm, activeGroup.targetItemLabels[i]?.trim() || norm);
+    }
+    const results: Array<{ label: string; surplusTotal: number }> = [];
+    for (const [normTpl, label] of labelByNormTpl.entries()) {
+      const itemVerdict = projectItemKeepVerdict(preparedKeepVerdict, normTpl);
+      if (itemVerdict.surplusTotal > 0) {
+        results.push({ label, surplusTotal: itemVerdict.surplusTotal });
+      }
+    }
+    return results;
+  }, [activeGroup, keepVerdict, preparedKeepVerdict]);
+
   const itemLabelsByTpl = useMemo(() => {
     if (!selectedZeroDemandTpl && scope !== "pinned") return null;
     const labels = buildItemLabelsByTpl(taskIndex, {
@@ -1269,14 +1292,19 @@ export function RequiredItemsTab({
                   key={id}
                   class={scope === id ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
                   aria-pressed={scope === id}
+                  title={
+                    id === "now"
+                      ? translateWithFallback(
+                          t,
+                          "items.scopeNowTooltip",
+                          "Active, available, and current unlocked trader loyalty-tier tasks plus next Hideout upgrades"
+                        )
+                      : undefined
+                  }
                   onClick={() => handleScopeChange(id)}
                 >
                   {id === "now" ? (
-                    locale.startsWith("en") ? (
-                      "Active & Available"
-                    ) : (
-                      t("dashboard.scopeNow")
-                    )
+                    t("dashboard.scopeNow")
                   ) : id === "all" ? (
                     t("dashboard.scopeAll")
                   ) : locale.startsWith("en") ? (
@@ -1794,7 +1822,11 @@ export function RequiredItemsTab({
                       }`}
                     >
                       <div class="nrc-verdict-head">
-                        <span class="nrc-verdict-kicker">{t("verdict.heading")}</span>
+                        <span class="nrc-verdict-kicker">
+                          {activeGroup.isCurrency
+                            ? translateWithFallback(t, "verdict.currencyHeading", "Cash Reserve")
+                            : t("verdict.heading")}
+                        </span>
                         <strong class="nrc-verdict-title">
                           {keepVerdict.hideoutPending
                             ? translateWithFallback(
@@ -1802,17 +1834,29 @@ export function RequiredItemsTab({
                                 "verdict.hideoutPending",
                                 "Hideout Pending — Waiting for Hideout data before evaluating sell safety"
                               )
-                            : keepVerdict.verdict === "keep"
-                              ? t("verdict.keepAll")
-                              : keepVerdict.verdict === "surplus"
-                                ? t("verdict.surplusCount", {
-                                    count: formatNumber(keepVerdict.surplusTotal, locale),
-                                  })
-                                : keepVerdict.inStashTotal > 0
-                                  ? t("verdict.safeToSellCount", {
-                                      count: formatNumber(keepVerdict.inStashTotal, locale),
+                            : activeGroup.isCurrency
+                              ? keepVerdict.verdict === "keep"
+                                ? translateWithFallback(
+                                    t,
+                                    "verdict.keepCurrency",
+                                    "Keep — needed for tasks & Hideout"
+                                  )
+                                : translateWithFallback(
+                                    t,
+                                    "verdict.surplusCurrency",
+                                    "Balance covers all tracked requirements"
+                                  )
+                              : keepVerdict.verdict === "keep"
+                                ? t("verdict.keepAll")
+                                : keepVerdict.verdict === "surplus"
+                                  ? t("verdict.surplusCount", {
+                                      count: formatNumber(keepVerdict.surplusTotal, locale),
                                     })
-                                  : t("verdict.safeToSellNone")}
+                                  : keepVerdict.inStashTotal > 0
+                                    ? t("verdict.safeToSellCount", {
+                                        count: formatNumber(keepVerdict.inStashTotal, locale),
+                                      })
+                                    : t("verdict.safeToSellNone")}
                         </strong>
                         {keepVerdict.equippedTotal > 0 && (
                           <span class="nrc-equipped-pill nrc-mono">
@@ -1825,14 +1869,59 @@ export function RequiredItemsTab({
                       <div class="nrc-verdict-meta nrc-mono">
                         <span>
                           {t("verdict.breakdown", {
-                            needed: formatNumber(keepVerdict.totalNeeded, locale),
-                            firNeeded: formatNumber(keepVerdict.firNeeded, locale),
-                            nonFirNeeded: formatNumber(keepVerdict.nonFirNeeded, locale),
+                            needed: formatNumber(
+                              activeGroup.targetItemTpls.length > 1
+                                ? activeGroup.totalNeeded
+                                : keepVerdict.totalNeeded,
+                              locale
+                            ),
+                            firNeeded: formatNumber(
+                              activeGroup.targetItemTpls.length > 1
+                                ? activeGroup.firNeeded
+                                : keepVerdict.firNeeded,
+                              locale
+                            ),
+                            nonFirNeeded: formatNumber(
+                              activeGroup.targetItemTpls.length > 1
+                                ? activeGroup.nonFirNeeded
+                                : keepVerdict.nonFirNeeded,
+                              locale
+                            ),
                             stash: formatNumber(keepVerdict.inStashTotal, locale),
                             stashFir: formatNumber(keepVerdict.inStashFir, locale),
                             stashNonFir: formatNumber(keepVerdict.inStashNonFir, locale),
                           })}
                         </span>
+                        {activeGroupSurplusVariants.length > 0 && (
+                          <span>
+                            {translateWithFallback(
+                              t,
+                              "verdict.surplusVariants",
+                              "Surplus items: {items}",
+                              {
+                                items: activeGroupSurplusVariants
+                                  .map((v) => `${formatNumber(v.surplusTotal, locale)}× ${v.label}`)
+                                  .join(", "),
+                              }
+                            )}
+                          </span>
+                        )}
+                        {activeGroup.targetItemTpls.length > 1 &&
+                          keepVerdict.totalNeeded > activeGroup.totalNeeded && (
+                            <span class="nrc-text-secondary">
+                              {translateWithFallback(
+                                t,
+                                "verdict.variantSpecificDemandNote",
+                                "+{count} needed across specific variants in other tasks or Hideout stages",
+                                {
+                                  count: formatNumber(
+                                    keepVerdict.totalNeeded - activeGroup.totalNeeded,
+                                    locale
+                                  ),
+                                }
+                              )}
+                            </span>
+                          )}
                         {keepVerdict.equippedProtected > 0 && (
                           <span class="nrc-verdict-protected-note">
                             {t("verdict.equippedProtectedNote", {
@@ -1858,16 +1947,18 @@ export function RequiredItemsTab({
                             })}
                           </span>
                         )}
-                        {scope === "now" && keepVerdict.totalNeeded > activeGroup.totalNeeded && (
-                          <span class="nrc-text-secondary">
-                            {t("items.futureNeedCallout", {
-                              count: formatNumber(
-                                keepVerdict.totalNeeded - activeGroup.totalNeeded,
-                                locale
-                              ),
-                            })}
-                          </span>
-                        )}
+                        {scope === "now" &&
+                          activeGroup.targetItemTpls.length <= 1 &&
+                          keepVerdict.totalNeeded > activeGroup.totalNeeded && (
+                            <span class="nrc-text-secondary">
+                              {t("items.futureNeedCallout", {
+                                count: formatNumber(
+                                  keepVerdict.totalNeeded - activeGroup.totalNeeded,
+                                  locale
+                                ),
+                              })}
+                            </span>
+                          )}
                       </div>
                     </div>
                   )}
