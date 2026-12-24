@@ -1,7 +1,8 @@
 import dagre from "@dagrejs/dagre";
 import { t } from "../i18n";
-import type { TaskBranchDto, TaskLinkDtoV2 } from "../types/api";
+import type { TaskBranchDto, TaskLinkDtoV2, TaskStatusTraderInfoDto } from "../types/api";
 import { TaskStatus } from "../types/api";
+import { lookupMapCI } from "./lookup";
 import {
   type BuiltTaskIndex,
   classifyEdgeTrigger,
@@ -65,9 +66,25 @@ export interface CrossTraderPortals {
   allLinks: CrossTraderPortalChip[];
 }
 
+export interface DagMilestoneMeta {
+  kind: "trader_loyalty" | "pool_wave";
+  traderId: string;
+  traderName: string;
+  loyaltyLevel: number;
+  poolId?: string;
+  requiredCount?: number;
+  currentCount?: number;
+  requiredLevel?: number | null;
+  requiredStanding?: number | null;
+  currentLoyaltyLevel?: number | null;
+  currentStanding?: number | null;
+  isMet: boolean;
+}
+
 export interface DagNodeLayout {
   taskId: string;
-  task: TaskBranchDto;
+  task: TaskBranchDto | null;
+  milestone?: DagMilestoneMeta | null;
   title: string;
   traderId: string;
   traderName: string;
@@ -133,6 +150,8 @@ export interface FocusLayoutOptions {
   nodesep?: number;
   ranksep?: number;
   localeCode?: string | null;
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null;
+  poolVariables?: Readonly<Record<string, number>> | null;
 }
 
 export const NODE_WIDTH = 288;
@@ -405,12 +424,21 @@ function buildSmoothEdgePath(
 }
 
 interface DagNodeSpec {
-  task: TaskBranchDto;
+  nodeId?: string;
+  task: TaskBranchDto | null;
+  milestone?: DagMilestoneMeta | null;
+  milestoneTitle?: string;
   width: number;
   height: number;
   isFocusTarget: boolean;
   incomingCrossTraders: CrossTraderPortals;
   outgoingCrossTraders: CrossTraderPortals;
+}
+
+type TaskNodeSpec = DagNodeSpec & { task: TaskBranchDto };
+
+function getSpecNodeId(spec: DagNodeSpec): string {
+  return spec.nodeId ?? spec.task?.taskId ?? "";
 }
 
 function runDagreLayout(
@@ -455,21 +483,26 @@ function runDagreLayout(
   graph.setDefaultEdgeLabel(() => ({}));
 
   const sortedSpecs = [...nodeSpecs].sort((a, b) => {
-    const lvlA = a.task.minLevel ?? 999;
-    const lvlB = b.task.minLevel ?? 999;
+    const isMilA = a.milestone ? 0 : 1;
+    const isMilB = b.milestone ? 0 : 1;
+    if (isMilA !== isMilB) return isMilA - isMilB;
+    const lvlA = a.task?.minLevel ?? a.milestone?.requiredLevel ?? 999;
+    const lvlB = b.task?.minLevel ?? b.milestone?.requiredLevel ?? 999;
     if (lvlA !== lvlB) return lvlA - lvlB;
-    return getTaskDisplayTitle(a.task).localeCompare(getTaskDisplayTitle(b.task));
+    const titleA = a.task ? getTaskDisplayTitle(a.task) : (a.milestoneTitle ?? getSpecNodeId(a));
+    const titleB = b.task ? getTaskDisplayTitle(b.task) : (b.milestoneTitle ?? getSpecNodeId(b));
+    return titleA.localeCompare(titleB);
   });
 
   for (const spec of sortedSpecs) {
-    graph.setNode(spec.task.taskId, {
+    graph.setNode(getSpecNodeId(spec), {
       width: spec.width,
       height: spec.height,
     });
   }
 
   const { acyclicEdges, backEdges } = partitionCyclicEdges(
-    sortedSpecs.map((s) => s.task.taskId),
+    sortedSpecs.map(getSpecNodeId),
     rawEdges
   );
 
@@ -487,21 +520,28 @@ function runDagreLayout(
   let maxBottom = 0;
 
   for (const spec of sortedSpecs) {
-    const laidOut = graph.node(spec.task.taskId);
+    const id = getSpecNodeId(spec);
+    const laidOut = graph.node(id);
     const centerX = laidOut?.x ?? spec.width / 2;
     const centerY = laidOut?.y ?? spec.height / 2;
     const left = Math.round(centerX - spec.width / 2);
     const top = Math.round(centerY - spec.height / 2);
 
-    const traderMeta = index.traderById.get(spec.task.traderId);
+    const traderId = spec.task?.traderId ?? spec.milestone?.traderId ?? "";
+    const traderMeta = index.traderById.get(traderId);
     const node: DagNodeLayout = {
-      taskId: spec.task.taskId,
+      taskId: id,
       task: spec.task,
-      title: getTaskDisplayTitle(spec.task),
-      traderId: spec.task.traderId,
-      traderName: traderMeta?.name ?? spec.task.traderId,
-      traderColor: index.traderColorById.get(spec.task.traderId) ?? "#64748b",
-      status: getTaskStatus(spec.task.taskId, statusMaps),
+      milestone: spec.milestone ?? null,
+      title: spec.task ? getTaskDisplayTitle(spec.task) : (spec.milestoneTitle ?? id),
+      traderId,
+      traderName: traderMeta?.name ?? spec.milestone?.traderName ?? traderId,
+      traderColor: index.traderColorById.get(traderId) ?? "#64748b",
+      status: spec.task
+        ? getTaskStatus(spec.task.taskId, statusMaps)
+        : spec.milestone?.isMet
+          ? TaskStatus.Success
+          : TaskStatus.Locked,
       x: left,
       y: top,
       width: spec.width,
@@ -837,7 +877,7 @@ function layoutTieredTraderTree(
   const visibleTaskIds = new Set(visibleTasks.map((q) => q.taskId));
 
   const rawEdgeMap = new Map<string, RawEdge>();
-  const specByTaskId = new Map<string, DagNodeSpec>();
+  const specByTaskId = new Map<string, TaskNodeSpec>();
   for (const task of visibleTasks) {
     const incomingAll = resolveIncomingLinks(task, index);
     const outgoingAll = resolveOutgoingLinks(task, index);
@@ -917,15 +957,19 @@ function layoutTieredTraderTree(
   let cursorY = OUTER_PAD;
 
   const makeNode = (spec: DagNodeSpec, x: number, y: number, sectionId: string): DagNodeLayout => {
-    const traderMeta = index.traderById.get(spec.task.traderId);
+    const task = spec.task;
+    const traderId = task?.traderId ?? "";
+    const traderMeta = index.traderById.get(traderId);
+    const id = task?.taskId ?? getSpecNodeId(spec);
     const node: DagNodeLayout = {
-      taskId: spec.task.taskId,
-      task: spec.task,
-      title: getTaskDisplayTitle(spec.task),
-      traderId: spec.task.traderId,
-      traderName: traderMeta?.name ?? spec.task.traderId,
-      traderColor: index.traderColorById.get(spec.task.traderId) ?? "#64748b",
-      status: getTaskStatus(spec.task.taskId, statusMaps),
+      taskId: id,
+      task,
+      milestone: null,
+      title: task ? getTaskDisplayTitle(task) : id,
+      traderId,
+      traderName: traderMeta?.name ?? traderId,
+      traderColor: index.traderColorById.get(traderId) ?? "#64748b",
+      status: task ? getTaskStatus(task.taskId, statusMaps) : TaskStatus.Locked,
       x: Math.round(x),
       y: Math.round(y),
       width: spec.width,
@@ -950,7 +994,7 @@ function layoutTieredTraderTree(
     const visibleBandSpecs = visibleTasks
       .filter((q) => isPoolMemberTask(q) && q.questPool?.loyaltyLevel === ll)
       .map((q) => specByTaskId.get(q.taskId))
-      .filter((s): s is DagNodeSpec => Boolean(s));
+      .filter((s): s is TaskNodeSpec => Boolean(s));
 
     if (visibleBandSpecs.length === 0) continue;
 
@@ -972,7 +1016,7 @@ function layoutTieredTraderTree(
     ).length;
     const completedCount = Math.min(allBandTasks.length, Math.max(varCompleted, statusCompleted));
 
-    const byWave = new Map<number, DagNodeSpec[]>();
+    const byWave = new Map<number, TaskNodeSpec[]>();
     for (const spec of visibleBandSpecs) {
       const wave = Math.max(0, spec.task.questPool?.waveThreshold ?? 0);
       const list = byWave.get(wave);
@@ -1036,7 +1080,7 @@ function layoutTieredTraderTree(
     const visibleChainSpecs = visibleTasks
       .filter((q) => !isPoolMemberTask(q))
       .map((q) => specByTaskId.get(q.taskId))
-      .filter((s): s is DagNodeSpec => Boolean(s));
+      .filter((s): s is TaskNodeSpec => Boolean(s));
 
     if (visibleChainSpecs.length > 0) {
       const chainTaskIdSet = new Set(visibleChainSpecs.map((s) => s.task.taskId));
@@ -1356,7 +1400,7 @@ export function layoutMultiFocusSubgraph(
   }
 
   const rawEdgeMap = new Map<string, RawEdge>();
-  const nodeSpecs = Array.from(keptSet)
+  const nodeSpecs: DagNodeSpec[] = Array.from(keptSet)
     .map((id) => index.taskById.get(id))
     .filter((q): q is TaskBranchDto => Boolean(q))
     .map((task) => {
@@ -1397,7 +1441,9 @@ export function layoutMultiFocusSubgraph(
       }
 
       return {
+        nodeId: task.taskId,
         task,
+        milestone: null,
         width: nodeWidth,
         height: nodeHeight,
         isFocusTarget: targets.has(task.taskId),
@@ -1405,6 +1451,191 @@ export function layoutMultiFocusSubgraph(
         outgoingCrossTraders: EMPTY_PORTALS,
       };
     });
+
+  // Synthesize upstream Trader Loyalty (LL2-4) & Wave milestone nodes so EFT 1.0 loyalty-tier
+  // tasks (like Ragman LL2 Ballet Lover) show what unlocks them instead of floating alone.
+  const traderStatusById = options.traderStatusById ?? null;
+  const poolVariables = options.poolVariables ?? null;
+  const completedPoolMembersByPoolId = new Map<string, number>();
+  for (const q of index.allTasks) {
+    const pool = q.questPool;
+    if (!pool || pool.isMember === false) continue;
+    if (getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success) {
+      completedPoolMembersByPoolId.set(
+        pool.poolId,
+        (completedPoolMembersByPoolId.get(pool.poolId) ?? 0) + 1
+      );
+    }
+  }
+
+  const milestoneSpecsById = new Map<string, DagNodeSpec>();
+  const milestoneHeight = Math.max(72, nodeHeight - 14);
+
+  const ensureLoyaltyMilestone = (traderId: string, loyaltyLevel: number): string | null => {
+    const traderMeta = lookupMapCI(index.traderById, traderId);
+    const canonicalTraderId = traderMeta?.traderId ?? traderId;
+    const traderName = traderMeta?.name ?? traderId;
+    const info = lookupMapCI(traderStatusById, canonicalTraderId);
+    const currentLL = info?.loyaltyLevel ?? null;
+    const isMet = currentLL !== null && currentLL >= loyaltyLevel;
+    if (scope === "remaining" && isMet) return null;
+
+    const id = `milestone:ll:${canonicalTraderId.toLowerCase()}:${loyaltyLevel}`;
+    if (!milestoneSpecsById.has(id)) {
+      const threshold = traderMeta?.loyaltyThresholds?.find(
+        (th) => th.loyaltyLevel === loyaltyLevel
+      );
+      const meta: DagMilestoneMeta = {
+        kind: "trader_loyalty",
+        traderId: canonicalTraderId,
+        traderName,
+        loyaltyLevel,
+        requiredLevel: threshold?.minLevel ?? null,
+        requiredStanding: threshold?.minStanding ?? null,
+        currentLoyaltyLevel: currentLL,
+        currentStanding: info?.standing ?? null,
+        isMet,
+      };
+      milestoneSpecsById.set(id, {
+        nodeId: id,
+        task: null,
+        milestone: meta,
+        milestoneTitle: `${traderName} LL${loyaltyLevel}`,
+        width: nodeWidth,
+        height: milestoneHeight,
+        isFocusTarget: false,
+        incomingCrossTraders: EMPTY_PORTALS,
+        outgoingCrossTraders: EMPTY_PORTALS,
+      });
+    }
+    return id;
+  };
+
+  const ensureWaveMilestone = (
+    poolId: string,
+    traderId: string,
+    loyaltyLevel: number,
+    requiredCount: number
+  ): string | null => {
+    const traderMeta = lookupMapCI(index.traderById, traderId);
+    const canonicalTraderId = traderMeta?.traderId ?? traderId;
+    const traderName = traderMeta?.name ?? traderId;
+    const currentCount = Math.max(
+      poolVariables?.[poolId] ?? 0,
+      completedPoolMembersByPoolId.get(poolId) ?? 0
+    );
+    const isMet = currentCount >= requiredCount;
+    if (scope === "remaining" && isMet) return null;
+
+    const id = `milestone:wave:${poolId.toLowerCase()}:${requiredCount}`;
+    if (!milestoneSpecsById.has(id)) {
+      const meta: DagMilestoneMeta = {
+        kind: "pool_wave",
+        traderId: canonicalTraderId,
+        traderName,
+        loyaltyLevel,
+        poolId,
+        requiredCount,
+        currentCount,
+        isMet,
+      };
+      milestoneSpecsById.set(id, {
+        nodeId: id,
+        task: null,
+        milestone: meta,
+        milestoneTitle: `${traderName} LL${loyaltyLevel} · Complete ${requiredCount}`,
+        width: nodeWidth,
+        height: milestoneHeight,
+        isFocusTarget: false,
+        incomingCrossTraders: EMPTY_PORTALS,
+        outgoingCrossTraders: EMPTY_PORTALS,
+      });
+    }
+    return id;
+  };
+
+  const addMilestoneEdge = (sourceId: string, targetId: string, isCrossTrader: boolean): void => {
+    const key = `${sourceId}->${targetId}`;
+    if (!rawEdgeMap.has(key)) {
+      rawEdgeMap.set(key, {
+        id: key,
+        sourceTaskId: sourceId,
+        targetTaskId: targetId,
+        trigger: "OnComplete",
+        targetStatuses: null,
+        availableAfterSeconds: null,
+        availableAfterSecondsMax: null,
+        isCrossTrader,
+      });
+    }
+  };
+
+  for (const taskId of keptSet) {
+    const task = index.taskById.get(taskId);
+    if (!task) continue;
+    const status = getTaskStatus(taskId, statusMaps);
+    if (
+      scope === "remaining" &&
+      (status === TaskStatus.AvailableForStart ||
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success)
+    ) {
+      continue;
+    }
+
+    const coveredLoyaltyKeys = new Set<string>();
+    const pool = task.questPool;
+    if (pool && pool.loyaltyLevel >= 1) {
+      const poolTraderId = pool.traderId || task.traderId;
+      const llNodeId =
+        pool.loyaltyLevel >= 2 ? ensureLoyaltyMilestone(poolTraderId, pool.loyaltyLevel) : null;
+      if (pool.loyaltyLevel >= 2) {
+        coveredLoyaltyKeys.add(`${poolTraderId.toLowerCase()}:${pool.loyaltyLevel}`);
+      }
+      const waveNodeId =
+        pool.waveThreshold > 0
+          ? ensureWaveMilestone(pool.poolId, poolTraderId, pool.loyaltyLevel, pool.waveThreshold)
+          : null;
+
+      const isCross = poolTraderId.toLowerCase() !== task.traderId.toLowerCase();
+      if (llNodeId && waveNodeId) {
+        addMilestoneEdge(llNodeId, waveNodeId, false);
+        addMilestoneEdge(waveNodeId, task.taskId, isCross);
+      } else if (waveNodeId) {
+        addMilestoneEdge(waveNodeId, task.taskId, isCross);
+      } else if (llNodeId) {
+        addMilestoneEdge(llNodeId, task.taskId, isCross);
+      }
+    }
+
+    for (const req of task.startRequirements ?? []) {
+      if (
+        req.kind.trim().toLowerCase() !== "traderloyalty" ||
+        !req.traderId ||
+        req.value == null ||
+        req.value < 2
+      ) {
+        continue;
+      }
+      const reqLL = Math.round(req.value);
+      const key = `${req.traderId.toLowerCase()}:${reqLL}`;
+      if (coveredLoyaltyKeys.has(key)) continue;
+      coveredLoyaltyKeys.add(key);
+      const llNodeId = ensureLoyaltyMilestone(req.traderId, reqLL);
+      if (llNodeId) {
+        addMilestoneEdge(
+          llNodeId,
+          task.taskId,
+          req.traderId.toLowerCase() !== task.traderId.toLowerCase()
+        );
+      }
+    }
+  }
+
+  for (const ms of milestoneSpecsById.values()) {
+    nodeSpecs.push(ms);
+  }
 
   const upstreamTotalCount = eligibleIds.length - targets.size;
   const shownAncestorCount = keptUpstreamIds.filter(

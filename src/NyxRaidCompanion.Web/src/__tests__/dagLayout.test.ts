@@ -580,4 +580,128 @@ describe("taskIndex & dagLayout", () => {
     const chainsOnly = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "chains" });
     expect(chainsOnly.nodes.map((n) => n.taskId).sort()).toEqual(["q-hcp1", "q-hcp2"]);
   });
+
+  it("synthesizes Trader LL and Wave milestone nodes upstream of locked loyalty-tier tasks in Focus DAG", () => {
+    const ragmanId = "5ac3b934156ae10c4430e83c";
+    const balletLover = makeTask({
+      taskId: "q-ballet-lover",
+      title: "Ballet Lover",
+      traderId: ragmanId,
+      questPool: {
+        poolId: "pool-rag-ll2",
+        traderId: ragmanId,
+        loyaltyLevel: 2,
+        waveThreshold: 2,
+        poolTaskCount: 10,
+      },
+    });
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.1.0",
+        indexVersion: "focus-milestone-test",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 1, taskCount: 1, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [{ traderId: ragmanId, name: "Ragman", tasks: [balletLover] }],
+      },
+      {
+        modVersion: "2.0.0",
+        indexVersion: "focus-milestone-test",
+        indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+        collectorTaskId: "collector",
+        traders: [
+          {
+            traderId: ragmanId,
+            name: "Ragman",
+            slug: "ragman",
+            order: 0,
+            avatarUrl: null,
+            loyaltyThresholds: [
+              { loyaltyLevel: 1, minLevel: 1, minSalesSum: 0, minStanding: 0 },
+              { loyaltyLevel: 2, minLevel: 12, minSalesSum: 0, minStanding: 0.5 },
+            ],
+          },
+        ],
+        maps: [],
+        specialItemTpls: [],
+      }
+    );
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-ballet-lover",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const ll1Status = new Map([
+      [
+        ragmanId,
+        {
+          traderId: ragmanId,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    // At Ragman LL1 with 0/2 LL2 done: Ragman LL2 -> Ragman LL2 · Complete 2 -> Ballet Lover
+    const lockedLayout = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "remaining",
+      traderStatusById: ll1Status,
+      poolVariables: { "pool-rag-ll2": 0 },
+    });
+    expect(lockedLayout.nodes).toHaveLength(3);
+    const llNode = lockedLayout.nodeById.get(`milestone:ll:${ragmanId}:2`)!;
+    const waveNode = lockedLayout.nodeById.get("milestone:wave:pool-rag-ll2:2")!;
+    const taskNode = lockedLayout.nodeById.get("q-ballet-lover")!;
+    expect(llNode.milestone).toMatchObject({
+      kind: "trader_loyalty",
+      loyaltyLevel: 2,
+      requiredLevel: 12,
+      requiredStanding: 0.5,
+      isMet: false,
+    });
+    expect(waveNode.milestone).toMatchObject({
+      kind: "pool_wave",
+      loyaltyLevel: 2,
+      requiredCount: 2,
+      currentCount: 0,
+      isMet: false,
+    });
+    expect(llNode.x).toBeLessThan(waveNode.x);
+    expect(waveNode.x).toBeLessThan(taskNode.x);
+    expect(lockedLayout.edges.map((e) => e.id).sort()).toEqual([
+      `milestone:ll:${ragmanId}:2->milestone:wave:pool-rag-ll2:2`,
+      "milestone:wave:pool-rag-ll2:2->q-ballet-lover",
+    ]);
+
+    // Once Ragman reaches LL2, remaining scope drops the satisfied LL2 node while keeping wave 1/2
+    const ll2Status = new Map([
+      [ragmanId, { ...ll1Status.get(ragmanId)!, loyaltyLevel: 2, standing: 0.55 }],
+    ]);
+    const remainingAtLl2 = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "remaining",
+      traderStatusById: ll2Status,
+      poolVariables: { "pool-rag-ll2": 1 },
+    });
+    expect(remainingAtLl2.nodes.map((n) => n.taskId).sort()).toEqual([
+      "milestone:wave:pool-rag-ll2:2",
+      "q-ballet-lover",
+    ]);
+
+    // All scope keeps both met LL2 and unmet wave milestone nodes
+    const allAtLl2 = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "all",
+      traderStatusById: ll2Status,
+      poolVariables: { "pool-rag-ll2": 1 },
+    });
+    expect(allAtLl2.nodes).toHaveLength(3);
+    expect(allAtLl2.nodeById.get(`milestone:ll:${ragmanId}:2`)?.milestone?.isMet).toBe(true);
+  });
 });

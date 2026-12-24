@@ -207,7 +207,15 @@ export function TaskTreeView({
     return counts;
   }, [taskIndex, statusMaps]);
 
+  const pendingTierFilterRef = useRef<{ traderId: string; tier: TraderTierFilter } | null>(null);
+
   useEffect(() => {
+    const pending = pendingTierFilterRef.current;
+    if (pending && pending.traderId === activeTraderId) {
+      pendingTierFilterRef.current = null;
+      setTierFilter(pending.tier);
+      return;
+    }
     setTierFilter("all");
   }, [activeTraderId]);
 
@@ -234,6 +242,8 @@ export function TaskTreeView({
         nodeWidth: NODE_WIDTH,
         nodeHeight: NODE_HEIGHT + 6,
         localeCode: locale,
+        traderStatusById,
+        poolVariables,
       });
     }
     return layoutTraderTree(taskIndex, activeTraderId, statusMaps, {
@@ -251,6 +261,7 @@ export function TaskTreeView({
     activeTraderId,
     taskIndex,
     statusMaps,
+    traderStatusById,
     focusScope,
     includeDownstream,
     hideCompleted,
@@ -291,6 +302,7 @@ export function TaskTreeView({
   const derankRisksByTaskId = useMemo(() => {
     const map = new Map<string, TraderDerankWarning[]>();
     for (const node of layout.nodes) {
+      if (!node.task) continue;
       const fork = getChoiceComparisonForTask(node.taskId, choiceForkMap);
       const risks = collectTaskDerankRisks(
         node.task,
@@ -886,6 +898,108 @@ export function TaskTreeView({
   };
 
   const renderNodeCard = (node: DagNodeLayout) => {
+    if (node.milestone) {
+      const m = node.milestone;
+      const tierKey: TraderTierFilter =
+        m.loyaltyLevel === 1
+          ? "ll1"
+          : m.loyaltyLevel === 2
+            ? "ll2"
+            : m.loyaltyLevel === 3
+              ? "ll3"
+              : "ll4";
+      const dimmedByHover = highlightedIds !== null && !highlightedIds.has(node.taskId);
+      const openMilestoneTier = () => {
+        if (multiFocusPresetMode) setActivePreset(null);
+        if (activeTraderId === m.traderId) {
+          setTierFilter(tierKey);
+        } else {
+          pendingTierFilterRef.current = { traderId: m.traderId, tier: tierKey };
+        }
+        appStore.navigate({
+          view: "tree",
+          trader: m.traderId,
+          focus: null,
+        });
+      };
+
+      const pct =
+        m.kind === "pool_wave" && (m.requiredCount ?? 0) > 0
+          ? Math.min(100, Math.round(((m.currentCount ?? 0) / (m.requiredCount ?? 1)) * 100))
+          : m.isMet
+            ? 100
+            : 0;
+
+      const metaSummary =
+        m.kind === "trader_loyalty"
+          ? [
+              m.requiredLevel != null ? `Lv ${m.requiredLevel}` : null,
+              m.requiredStanding != null ? `Rep ${m.requiredStanding.toFixed(2)}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : `${Math.min(m.currentCount ?? 0, m.requiredCount ?? 0)}/${m.requiredCount ?? 0} ${translateWithFallback(t, "tree.tierDoneShort", "done")}`;
+
+      return (
+        <div
+          key={node.taskId}
+          class={`nrc-dag-node is-milestone ${m.isMet ? "is-complete" : "is-locked"} ${dimmedByHover ? "is-dimmed" : ""}`}
+          style={{
+            left: `${node.x}px`,
+            top: `${node.y}px`,
+            width: `${node.width}px`,
+            height: `${node.height}px`,
+            borderLeftColor: node.traderColor,
+          }}
+          onMouseEnter={() => setHoveredTaskId(node.taskId)}
+          onMouseLeave={() => setHoveredTaskId((cur) => (cur === node.taskId ? null : cur))}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (dragRef.current.moved) return;
+            openMilestoneTier();
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openMilestoneTier();
+            }
+          }}
+        >
+          <div class="nrc-dag-node-head">
+            <span class="nrc-dag-node-title" title={node.title}>
+              {node.title}
+            </span>
+            <span class={`nrc-mini-tag nrc-mono ${m.isMet ? "is-complete" : "is-milestone-tag"}`}>
+              {m.isMet
+                ? `✓ LL${m.loyaltyLevel}`
+                : m.kind === "trader_loyalty"
+                  ? `LL${m.loyaltyLevel}`
+                  : `${m.currentCount ?? 0}/${m.requiredCount ?? 0}`}
+            </span>
+          </div>
+          <div class="nrc-dag-node-meta">
+            <span class="nrc-dag-trader-pill" style={{ color: node.traderColor }}>
+              {m.traderName}
+            </span>
+            {metaSummary && <span class="nrc-mono nrc-text-muted">{metaSummary}</span>}
+            <span class="nrc-dag-milestone-cta nrc-mono">LL{m.loyaltyLevel} →</span>
+          </div>
+          {m.kind === "pool_wave" && (
+            <div class="nrc-dag-progress-bar">
+              <div
+                class={`nrc-dag-progress-fill ${m.isMet ? "is-complete" : ""}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (!node.task) return null;
     const status = node.status;
     const isComplete = status === TaskStatus.Success;
     const isActive = isTaskActiveStatus(status);

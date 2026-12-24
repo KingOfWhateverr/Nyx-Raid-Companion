@@ -1363,6 +1363,19 @@
   border-color: var(--nrc-gold-border);
   box-shadow: 0 0 0 1px var(--nrc-gold-dim);
 }
+.nrc-dag-node.is-milestone {
+  border-style: dashed;
+  border-left-style: solid;
+  background: color-mix(in srgb, var(--nrc-bg-elevated) 72%, var(--nrc-bg-surface));
+}
+.nrc-dag-node.is-milestone.is-complete {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-dag-milestone-cta {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--nrc-gold);
+}
 
 /* By Trader Repeatables */
 .nrc-repeatable-section {
