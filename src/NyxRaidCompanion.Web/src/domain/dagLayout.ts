@@ -1158,11 +1158,18 @@ function layoutTieredTraderTree(
     }
   }
 
-  // Align all section bands to a uniform width for clean blueprint framing.
-  const unifiedBandWidth = sections.reduce((max, s) => Math.max(max, s.width), 0);
+  // Align LL1-LL4 pool bands to a shared pool width without stretching them across a wide Chains DAG.
+  const unifiedPoolWidth = sections
+    .filter((s) => s.kind === "pool")
+    .reduce((max, s) => Math.max(max, s.width), 0);
   for (const section of sections) {
-    section.width = unifiedBandWidth;
+    if (section.kind === "pool") {
+      section.width = unifiedPoolWidth;
+    } else if (unifiedPoolWidth > section.width) {
+      section.width = unifiedPoolWidth;
+    }
   }
+  const maxSectionWidth = sections.reduce((max, s) => Math.max(max, s.width), 0);
 
   // Draw only intra-section edges so cross-band Pool -> Chains prerequisites do not cut vertically through unrelated LL bands.
   const allEdges = Array.from(rawEdgeMap.values()).filter((e) => {
@@ -1175,7 +1182,7 @@ function layoutTieredTraderTree(
     allEdges
   );
   const edges: DagEdgeLayout[] = [];
-  let maxRight = OUTER_PAD + unifiedBandWidth;
+  let maxRight = OUTER_PAD + maxSectionWidth;
   let maxBottom = Math.max(OUTER_PAD, cursorY - BAND_GAP);
 
   for (const edge of acyclicEdges) {

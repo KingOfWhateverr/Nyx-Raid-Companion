@@ -1846,4 +1846,61 @@ describe("progressionIntel engine", () => {
     expect(contended.readyObjectivesCount).toBe(2);
     expect(contended.isInstantTurnIn).toBe(false);
   });
+
+  it("folds questPool loyaltyLevel and trader loyaltyThresholds into computeTargetPathCost", () => {
+    const ragmanId = TEST_TRADER_IDS.RAGMAN;
+    const qBallet = makeSharedTask({
+      taskId: "q-ballet-lover",
+      title: "Ballet Lover",
+      traderId: ragmanId,
+      minLevel: 1,
+      questPool: {
+        poolId: "pool-ragman-ll2",
+        traderId: ragmanId,
+        loyaltyLevel: 2,
+        waveThreshold: 2,
+        poolTaskCount: 10,
+        isMember: true,
+      },
+    });
+    const { built } = makeTestIndex([qBallet], {
+      meta: {
+        traders: [
+          {
+            traderId: ragmanId,
+            name: "Ragman",
+            slug: "ragman",
+            order: 5,
+            avatarUrl: null,
+            loyaltyThresholds: [
+              { loyaltyLevel: 1, minLevel: 1, minSalesSum: 0, minStanding: 0 },
+              { loyaltyLevel: 2, minLevel: 12, minSalesSum: 750_000, minStanding: 0.5 },
+            ],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-ballet-lover",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new Map([[ragmanId, makeTraderStatus(ragmanId, 1, 0.2)]]);
+
+    const cost = computeTargetPathCost(["q-ballet-lover"], built, statusMaps, traderStatusById, 3);
+    expect(cost.maxMinLevel).toBe(12);
+    expect(cost.levelDelta).toBe(9);
+    expect(cost.unmetTraderRequirements).toEqual([
+      expect.objectContaining({
+        traderId: ragmanId,
+        traderName: "Ragman",
+        kind: "loyalty",
+        currentValue: 1,
+        requiredValue: 2,
+      }),
+    ]);
+  });
 });

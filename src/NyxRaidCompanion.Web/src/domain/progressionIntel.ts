@@ -1767,6 +1767,41 @@ export function computeTargetPathCost(
       }
     }
 
+    if (task.questPool && task.questPool.loyaltyLevel > 1) {
+      const poolTraderId = (task.questPool.traderId || task.traderId || "").trim();
+      const requiredLl = task.questPool.loyaltyLevel;
+      if (poolTraderId) {
+        const traderMeta = lookupMapCI(taskIndex.traderById, poolTraderId);
+        const threshold = traderMeta?.loyaltyThresholds
+          ? resolveLoyaltyThresholdForLevel(traderMeta.loyaltyThresholds, requiredLl)
+          : undefined;
+        if (threshold && threshold.minLevel > maxMinLevel) {
+          maxMinLevel = threshold.minLevel;
+        }
+        const traderInfo = lookupMapCI(traderStatusById, poolTraderId);
+        const currentLl = traderInfo?.loyaltyLevel ?? 1;
+        if (currentLl < requiredLl) {
+          const key = `${poolTraderId.toLowerCase()}|loyalty`;
+          let acc = unmetMap.get(key);
+          if (!acc) {
+            acc = {
+              traderId: poolTraderId,
+              traderName: traderMeta?.name ?? poolTraderId,
+              kind: "loyalty",
+              requiredValue: requiredLl,
+              currentValue: currentLl,
+              compareMethod: ">=",
+              taskIds: new Set(),
+            };
+            unmetMap.set(key, acc);
+          } else if (requiredLl > acc.requiredValue) {
+            acc.requiredValue = requiredLl;
+          }
+          acc.taskIds.add(tid);
+        }
+      }
+    }
+
     const targetStatus = getTaskStatus(tid, statusMaps);
     const targetStillTimeGated =
       targetStatus === TaskStatus.Locked || targetStatus === TaskStatus.AvailableAfter;

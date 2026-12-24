@@ -318,9 +318,13 @@ export function TaskTreeView({
     return map;
   }, [layout.nodes, taskIndex, traderStatusById, choiceForkMap, statusMaps]);
 
-  // Connected neighbor highlight set when hovering or selecting a node
+  // Connected neighbor highlight set when hovering or selecting a node.
+  // In Focus Mode the graph is already pruned to the target path, so only dim on active hover.
   const highlightedIds = useMemo(() => {
-    const target = hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId;
+    const target =
+      mode === "focus"
+        ? hoveredTaskId
+        : (hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId);
     if (!target || !layout.nodeById.has(target)) return null;
     const set = new Set<string>([target]);
     for (const edge of layout.edges) {
@@ -328,7 +332,7 @@ export function TaskTreeView({
       if (edge.targetTaskId === target) set.add(edge.sourceTaskId);
     }
     return set;
-  }, [hoveredTaskId, selectedDrawerTaskId, treeHighlightedTaskId, layout]);
+  }, [mode, hoveredTaskId, selectedDrawerTaskId, treeHighlightedTaskId, layout]);
 
   const presetMatchesInView = useMemo(() => {
     if (!presetResolution || mode !== "trader") return false;
@@ -448,20 +452,15 @@ export function TaskTreeView({
     const scaleY = (vh - pad * 2) / layout.height;
     const fitScale = Math.min(scaleX, scaleY);
 
-    const focusNode = focusTaskId ? layout.nodeById.get(focusTaskId) : undefined;
-    if (focusNode) {
-      if (fitScale >= 0.45) {
-        const nextK = Math.min(0.92, fitScale);
-        const scaledW = layout.width * nextK;
-        const scaledH = layout.height * nextK;
-        setTransform({
-          x: Math.round((vw - scaledW) / 2),
-          y: Math.round((vh - scaledH) / 2),
-          k: nextK,
-        });
-      } else {
-        centerOnNode(focusNode, 0.85);
-      }
+    if (mode === "focus") {
+      const nextK = Math.max(MIN_SCALE, Math.min(0.95, fitScale));
+      const scaledW = layout.width * nextK;
+      const scaledH = layout.height * nextK;
+      setTransform({
+        x: Math.round((vw - scaledW) / 2),
+        y: Math.round((vh - scaledH) / 2),
+        k: nextK,
+      });
       return;
     }
 
@@ -493,7 +492,7 @@ export function TaskTreeView({
       layout.nodes.find((n) => isTaskActiveStatus(n.status) || isTaskAvailableStatus(n.status)) ??
       layout.nodes[0];
     centerOnNode(activeOrAvailable, 0.85);
-  }, [layout, focusTaskId, centerOnNode]);
+  }, [layout, mode, centerOnNode]);
 
   const navigationKey = JSON.stringify([
     selectedTraderId,
@@ -1318,10 +1317,14 @@ export function TaskTreeView({
                   setTierFilter("all");
                   setActivePreset(null);
                 }
+                if (treeHighlightedTaskId) {
+                  appStore.clearTreeHighlight();
+                }
                 appStore.navigate({
                   view: "tree",
                   trader: trader.traderId,
                   focus: null,
+                  task: null,
                 });
               }}
             >
@@ -1500,6 +1503,10 @@ export function TaskTreeView({
                             })
                       )
                       .join(", ")}
+                    {activePathCost.unmetTraderRequirements.length > 2 &&
+                      ` (${t("common.moreCount", {
+                        count: activePathCost.unmetTraderRequirements.length - 2,
+                      })})`}
                   </span>
                 )}
               </span>
