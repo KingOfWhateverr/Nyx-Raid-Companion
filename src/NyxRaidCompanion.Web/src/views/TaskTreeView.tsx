@@ -97,8 +97,17 @@ export function TaskTreeView({
   const [dimCompleted, setDimCompleted] = useState(true);
   const [tierFilter, setTierFilter] = useState<TraderTierFilter>("all");
   const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
-  const pinnedMode = activePreset === "pinned" && pinnedTaskIds.size > 0;
-  const mode = focusTaskId || pinnedMode ? "focus" : "trader";
+  const presetResolution = useMemo(() => {
+    if (!activePreset) return null;
+    return resolveMilestonePreset(activePreset, taskIndex, {
+      pinnedTaskIds,
+      statusMaps,
+    });
+  }, [activePreset, taskIndex, pinnedTaskIds, statusMaps]);
+  const multiFocusPresetMode =
+    (activePreset === "pinned" || activePreset === "btr" || activePreset === "labyrinth") &&
+    (presetResolution?.targetTaskIds.length ?? 0) > 0;
+  const mode = focusTaskId || multiFocusPresetMode ? "focus" : "trader";
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 0.85 });
   const [isPanning, setIsPanning] = useState(false);
@@ -213,7 +222,11 @@ export function TaskTreeView({
   }, [treeHighlightedTaskId, activeTraderId, taskIndex, tierFilter]);
 
   const layout = useMemo(() => {
-    const targets = pinnedMode ? Array.from(pinnedTaskIds) : focusTaskId ? [focusTaskId] : [];
+    const targets = multiFocusPresetMode
+      ? (presetResolution?.targetTaskIds ?? [])
+      : focusTaskId
+        ? [focusTaskId]
+        : [];
     if (targets.length) {
       return layoutMultiFocusSubgraph(taskIndex, targets, statusMaps, {
         scope: focusScope,
@@ -232,8 +245,8 @@ export function TaskTreeView({
       localeCode: locale,
     });
   }, [
-    pinnedMode,
-    pinnedTaskIds,
+    multiFocusPresetMode,
+    presetResolution,
     focusTaskId,
     activeTraderId,
     taskIndex,
@@ -245,14 +258,6 @@ export function TaskTreeView({
     poolVariables,
     locale,
   ]);
-
-  const presetResolution = useMemo(() => {
-    if (!activePreset) return null;
-    return resolveMilestonePreset(activePreset, taskIndex, {
-      pinnedTaskIds,
-      statusMaps,
-    });
-  }, [activePreset, taskIndex, pinnedTaskIds, statusMaps]);
 
   const activePathCost = useMemo(() => {
     const targets =
@@ -822,7 +827,7 @@ export function TaskTreeView({
 
     setActivePreset(preset);
     setTierFilter("all");
-    if (preset === "pinned") {
+    if (preset === "pinned" || preset === "btr" || preset === "labyrinth") {
       if (focusTaskId) appStore.navigate({ focus: null });
       return;
     }
@@ -1194,7 +1199,7 @@ export function TaskTreeView({
                   : undefined
               }
               onClick={() => {
-                if (pinnedMode) setActivePreset(null);
+                if (multiFocusPresetMode) setActivePreset(null);
                 appStore.navigate({
                   view: "tree",
                   trader: trader.traderId,
@@ -1245,7 +1250,7 @@ export function TaskTreeView({
               class={`nrc-seg-btn ${mode === "trader" ? "is-active" : ""}`}
               aria-pressed={mode === "trader"}
               onClick={() => {
-                if (pinnedMode) setActivePreset(null);
+                if (multiFocusPresetMode) setActivePreset(null);
                 appStore.navigate({ focus: null });
               }}
             >
@@ -1391,7 +1396,7 @@ export function TaskTreeView({
               </span>
             )}
 
-            {activePreset && (mode === "trader" || pinnedMode) && (
+            {activePreset && (mode === "trader" || multiFocusPresetMode) && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
@@ -1401,7 +1406,7 @@ export function TaskTreeView({
               </button>
             )}
 
-            {(pinnedMode || focusTask) && (
+            {(multiFocusPresetMode || focusTask) && (
               <>
                 <div class="nrc-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
                   <button

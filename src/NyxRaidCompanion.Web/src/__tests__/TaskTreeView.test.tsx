@@ -241,6 +241,13 @@ describe("TaskTreeView", () => {
       taskId: "q-btr-1",
       title: "Shipping Delay",
       traderId: TEST_TRADER_IDS.BTR_DRIVER,
+      prerequisiteTaskIds: ["q-mid"],
+    });
+    const qLabyrinth = makeTask({
+      taskId: "q-lab-1",
+      title: "Labyrinth Investigation",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      prerequisiteTaskIds: ["q-mid"],
     });
     const qLkUnlock = makeTask({
       taskId: "q-lk-unlock",
@@ -263,7 +270,7 @@ describe("TaskTreeView", () => {
     });
 
     const { built: taskIndex, meta } = makeTestIndex(
-      [qRoot, qMid, qDownstream, qGunsmith, qBtr, qLkUnlock, qCollector],
+      [qRoot, qMid, qDownstream, qGunsmith, qBtr, qLabyrinth, qLkUnlock, qCollector],
       {
         meta: {
           collectorTaskId: collectorId,
@@ -346,13 +353,22 @@ describe("TaskTreeView", () => {
     });
     expect(readZoom()).toBeGreaterThan(0);
 
-    // Milestone presets: Gunsmith -> navigates to Mechanic; BTR -> navigates to BTR Driver
+    // Milestone presets: Gunsmith -> navigates to Mechanic
     const presetStrip = mustQuery(container, ".nrc-preset-strip");
     act(() => findButtonByText(presetStrip, /Gunsmith/i).click());
     expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.MECHANIC);
 
+    // BTR preset opens cross-trader Focus DAG including BTR task + incomplete cross-trader prereq
     act(() => findButtonByText(presetStrip, /BTR/i).click());
-    expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.BTR_DRIVER);
+    expect(
+      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
+    ).toEqual(expect.arrayContaining(["Shipping Delay", "Checking"]));
+
+    // Labyrinth preset opens cross-trader Focus DAG including Labyrinth task + incomplete prereq
+    act(() => findButtonByText(presetStrip, /Labyrinth/i).click());
+    expect(
+      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
+    ).toEqual(expect.arrayContaining(["Labyrinth Investigation", "Checking"]));
 
     // Lightkeeper preset focuses lightkeeperUnlockTaskId
     act(() => findButtonByText(presetStrip, /Lightkeeper/i).click());
