@@ -525,4 +525,128 @@ public sealed class StorylineEngineTests
         var afterRecon = ProfileStoryStatusSnapshotProvider.Build(index, new((Tape, pmc)));
         Assert.Contains("recon", afterRecon.StepStatuses[stepId].CompletedConditionIds);
     }
+
+    [Fact]
+    public void CleansStoryMapsStubsPrefixesTerminalFinalesAndFailTriggers()
+    {
+        static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+        const string tourStep = "69029e0aede95b6cf90c04f7";
+        const string prefixStep = "68e2d8d52a2449612b06ac9b";
+        const string siblingA = "679cdee4ce3a208fee0ad657";
+        const string siblingB = "68cd7d6d9510d63fdb05a76a";
+        const string emptyStub = "690de79555141933e30d98e8";
+        const string terminalStep = StorylineIds.TerminalFinaleSavior;
+        var data = new StoryData(new()
+        {
+            [StorylineIds.TourChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TourChapter}}} name":"Tour"}},
+             "conditions":{"AvailableForFinish":[{"target":"{{{tourStep}}}"}]}}
+            """),
+            [tourStep] = Node("""
+            {
+              "location":"55f2d3fd4bdc2d5f408b4567",
+              "conditions":{
+                "AvailableForFinish":[
+                  {"id":"handover","conditionType":"HandoverItem","target":["weapon"],"value":2},
+                  {"id":"talk","conditionType":"GlobalVariableValue","target":"var1","value":1},
+                  {"id":"find","conditionType":"FindItem","target":["weapon"],"value":2},
+                  {"id":"visit","conditionType":"CounterCreator","value":3,"counter":{"conditions":[{"conditionType":"Location","target":["factory4_day"]}]}}
+                ],
+                "Fail":[
+                  {"id":"f_tour","conditionType":"GlobalVariableValue","target":"v_tour"}
+                ]
+              },
+              "localization":{"en":{"handover":"Hand over any weapon","talk":"Talk to Mechanic","find":"Find any weapon in raid","visit":"Visit Factory"}}
+            }
+            """),
+            [StorylineIds.TicketChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TicketChapter}}} name":"The Ticket"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{prefixStep}}}"},
+               {"target":"{{{siblingA}}}"},
+               {"target":"{{{siblingB}}}"},
+               {"target":"{{{emptyStub}}}"},
+               {"target":"{{{terminalStep}}}","isFinisher":true}
+             ]}}
+            """),
+            [prefixStep] = Node($$$"""
+            {
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"p1","conditionType":"FindItem","target":["case"]}]},
+              "localization":{"en":{"{{{prefixStep}}} name":"\"The Ticket\" - Objective: Unlock the armored case","p1":"Unlock the armored case"}}
+            }
+            """),
+            [siblingA] = Node("""
+            {
+              "location":"5704e3c2d2720bac5b8b4567",
+              "conditions":{"AvailableForFinish":[{"id":"sa1","conditionType":"CounterCreator","value":1}]},
+              "localization":{"en":{"sa1":"Retrieve the armored case"}}
+            }
+            """),
+            [siblingB] = Node($$$"""
+            {
+              "location":"5704e3c2d2720bac5b8b4567",
+              "conditions":{
+                "AvailableForFinish":[{"id":"sb1","conditionType":"CounterCreator","value":1}],
+                "Fail":[
+                  {"id":"fb1","conditionType":"Quest","target":"{{{siblingA}}}","status":[4]},
+                  {"id":"fb2","conditionType":"GlobalVariableValue","target":"v1"},
+                  {"id":"fb3","conditionType":"GlobalVariableValue","target":"v2"}
+                ]
+              },
+              "localization":{"en":{"sb1":"Keep the armored case for yourself"}}
+            }
+            """),
+            [emptyStub] = Node("""{"location":"any","conditions":{"AvailableForFinish":[]}}"""),
+            [terminalStep] = Node("""
+            {
+              "location":"5704e554d2720bac5b8b456e",
+              "conditions":{"AvailableForFinish":[
+                {"id":"t_entry","conditionType":"CounterCreator","value":1},
+                {"id":"t_card","conditionType":"HasItem","target":["card"],"value":1},
+                {"id":"t_intercom","conditionType":"LocationTrigger","value":1},
+                {"id":"t_armory","conditionType":"CounterCreator","value":1}
+              ]},
+              "localization":{"en":{
+                "t_entry":"Arrive at the entrance pathway to the port Terminal",
+                "t_card":"Bring the reprogrammed RFID card",
+                "t_intercom":"Swipe the keycard at the intercom reader",
+                "t_armory":"Locate the armory with the confiscated equipment"
+              }}
+            }
+            """)
+        }, Node($$$"""{"chapters":[{"ChapterId":"{{{StorylineIds.TourChapter}}}"},{"ChapterId":"{{{StorylineIds.TicketChapter}}}"}]}"""),
+        default, [], default, [],
+        Node($$$"""{"elements":[{"id":"{{{StorylineIds.Savior}}}","systemName":"EscapedFromTarkovForHumanity","conditions":[{"target":"{{{terminalStep}}}"}]}]}"""), []);
+
+        var index = new StoryIndexBuilder(_locale, new(_locale), _catalog).Build(data);
+
+        // Tour: non-map & generic FindItem don't inherit Factory, and Tour VariableChoice noise is suppressed
+        var tour = Assert.Single(index.Chapters, c => c.ChapterId == StorylineIds.TourChapter);
+        var tourBuiltStep = Assert.Single(tour.Steps);
+        Assert.Null(tourBuiltStep.Objectives.Single(o => o.ConditionId == "handover").Map);
+        Assert.Null(tourBuiltStep.Objectives.Single(o => o.ConditionId == "talk").Map);
+        Assert.Null(tourBuiltStep.Objectives.Single(o => o.ConditionId == "find").Map);
+        Assert.Equal("factory4_day", tourBuiltStep.Objectives.Single(o => o.ConditionId == "visit").Map?.Id);
+        Assert.Empty(tourBuiltStep.FailTriggers);
+
+        // The Ticket: 0-objective stub dropped, prefix stripped, sibling title resolved, dupes collapsed, Terminal finale named & mapped
+        var ticket = Assert.Single(index.Chapters, c => c.ChapterId == StorylineIds.TicketChapter);
+        Assert.Equal(4, ticket.Steps.Count);
+        Assert.DoesNotContain(ticket.Steps, s => s.StepId == emptyStub);
+        Assert.Equal("Unlock the armored case", ticket.Steps[0].Title);
+
+        var keptStep = ticket.Steps.Single(s => s.StepId == siblingB);
+        Assert.Equal(2, keptStep.FailTriggers.Count);
+        Assert.Contains(keptStep.FailTriggers, f => f.Summary == "Completing Retrieve the armored case closes this step in The Ticket.");
+        Assert.Single(keptStep.FailTriggers, f => f.TriggerKind == "VariableChoice");
+
+        var finale = ticket.Steps.Single(s => s.StepId == terminalStep);
+        Assert.Equal("Terminal Escape — Savior Route", finale.Title);
+        Assert.Equal("shoreline", finale.Objectives.Single(o => o.ConditionId == "t_entry").Map?.Id);
+        Assert.Null(finale.Objectives.Single(o => o.ConditionId == "t_card").Map);
+        Assert.Equal("shoreline", finale.Objectives.Single(o => o.ConditionId == "t_intercom").Map?.Id);
+        Assert.Equal("terminal", finale.Objectives.Single(o => o.ConditionId == "t_armory").Map?.Id);
+        Assert.Equal(MapSource.MultipleMaps, finale.Map?.Source);
+    }
 }

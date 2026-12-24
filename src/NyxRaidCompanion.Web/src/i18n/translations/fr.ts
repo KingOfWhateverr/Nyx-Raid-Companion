@@ -1245,7 +1245,7 @@ const fr: TranslationDictionary = {
   "story.triggerEndingLockout": "Verrouillage de fin",
   "story.triggerEvidenceLoss": "Perte de preuve",
   "story.triggerResetAttempt": "Réinitialisation d'essai",
-  "story.triggerBranchCancel": "Branche annulée",
+  "story.triggerBranchCancel": "Peut fermer l’étape",
   "story.evidenceTierMajor": "Majeures ({count})",
   "story.evidenceTierMinor": "Mineures ({count})",
   "story.evidenceTierAll": "Toutes ({count})",
@@ -1319,6 +1319,11 @@ const fr: TranslationDictionary = {
   "detail.showAcceptedItems": "Afficher les objets acceptés ({count})",
   "detail.craftLockedTask": "Verrouillé — requiert {task}",
   "detail.craftLockedStation": "Verrouillé — requiert {station} Niv.{level}",
+  "story.stepAlternatePath": "Voie alternative",
+  "story.recoveryStepsHeading":
+    "Étapes de récupération ({count}) — uniquement si la confiance du Gardien est rompue",
+  "story.showObjectivesCount": "Afficher {count} objectifs",
+  "story.hideObjectives": "Masquer les objectifs",
 };
 
 export default fr;

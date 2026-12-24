@@ -1237,7 +1237,7 @@ const ru: TranslationDictionary = {
   "story.triggerEndingLockout": "Блокировка концовки",
   "story.triggerEvidenceLoss": "Потеря улики",
   "story.triggerResetAttempt": "Сброс попытки",
-  "story.triggerBranchCancel": "Отмена ветки",
+  "story.triggerBranchCancel": "Может закрыть этап",
   "story.evidenceTierMajor": "Главные ({count})",
   "story.evidenceTierMinor": "Второстепенные ({count})",
   "story.evidenceTierAll": "Все ({count})",
@@ -1309,6 +1309,11 @@ const ru: TranslationDictionary = {
   "detail.showAcceptedItems": "Показать подходящие предметы ({count})",
   "detail.craftLockedTask": "Закрыто — требуется {task}",
   "detail.craftLockedStation": "Закрыто — требуется {station} ур. {level}",
+  "story.stepAlternatePath": "Альтернативный путь",
+  "story.recoveryStepsHeading":
+    "Этапы восстановления ({count}) — только при потере доверия Смотрителя",
+  "story.showObjectivesCount": "Показать цели ({count})",
+  "story.hideObjectives": "Скрыть цели",
 };
 
 export default ru;

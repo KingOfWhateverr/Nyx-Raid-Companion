@@ -1245,7 +1245,7 @@ const hu: TranslationDictionary = {
   "story.triggerEndingLockout": "Befejezés kizárása",
   "story.triggerEvidenceLoss": "Bizonyíték elvesztése",
   "story.triggerResetAttempt": "Próbálkozás visszaállítása",
-  "story.triggerBranchCancel": "Ág megszakítva",
+  "story.triggerBranchCancel": "Lezárhatja a lépést",
   "story.evidenceTierMajor": "Fő ({count})",
   "story.evidenceTierMinor": "Mellék ({count})",
   "story.evidenceTierAll": "Összes ({count})",
@@ -1318,6 +1318,11 @@ const hu: TranslationDictionary = {
   "detail.showAcceptedItems": "Elfogadott tárgyak mutatása ({count})",
   "detail.craftLockedTask": "Zárolva — szükséges: {task}",
   "detail.craftLockedStation": "Zárolva — szükséges: {station} Sz.{level}",
+  "story.stepAlternatePath": "Alternatív út",
+  "story.recoveryStepsHeading":
+    "Helyreállítási lépések ({count}) — csak ha megsérült Lightkeeper bizalma",
+  "story.showObjectivesCount": "{count} cél megjelenítése",
+  "story.hideObjectives": "Célok elrejtése",
 };
 
 export default hu;

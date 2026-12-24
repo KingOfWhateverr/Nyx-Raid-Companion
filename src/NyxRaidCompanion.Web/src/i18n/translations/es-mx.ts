@@ -1244,7 +1244,7 @@ const esMx: TranslationDictionary = {
   "story.triggerEndingLockout": "Bloqueo de final",
   "story.triggerEvidenceLoss": "Pérdida de evidencia",
   "story.triggerResetAttempt": "Reinicio de intento",
-  "story.triggerBranchCancel": "Rama cancelada",
+  "story.triggerBranchCancel": "Puede cerrar el paso",
   "story.evidenceTierMajor": "Clave ({count})",
   "story.evidenceTierMinor": "Menores ({count})",
   "story.evidenceTierAll": "Todas ({count})",
@@ -1318,6 +1318,11 @@ const esMx: TranslationDictionary = {
   "detail.showAcceptedItems": "Mostrar objetos aceptados ({count})",
   "detail.craftLockedTask": "Bloqueado — requiere {task}",
   "detail.craftLockedStation": "Bloqueado — requiere {station} Nv.{level}",
+  "story.stepAlternatePath": "Ruta alternativa",
+  "story.recoveryStepsHeading":
+    "Pasos de recuperación ({count}) — solo si pierdes la confianza de Lightkeeper",
+  "story.showObjectivesCount": "Mostrar {count} objetivos",
+  "story.hideObjectives": "Ocultar objetivos",
 };
 
 export default esMx;

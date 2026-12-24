@@ -1247,7 +1247,7 @@ const ge: TranslationDictionary = {
   "story.triggerEndingLockout": "Enden-Sperre",
   "story.triggerEvidenceLoss": "Beweisverlust",
   "story.triggerResetAttempt": "Versuch zurückgesetzt",
-  "story.triggerBranchCancel": "Zweig abgebrochen",
+  "story.triggerBranchCancel": "Kann Schritt schließen",
   "story.evidenceTierMajor": "Hauptbeweise ({count})",
   "story.evidenceTierMinor": "Nebenbeweise ({count})",
   "story.evidenceTierAll": "Alle ({count})",
@@ -1321,6 +1321,11 @@ const ge: TranslationDictionary = {
   "detail.showAcceptedItems": "Akzeptierte Gegenstände anzeigen ({count})",
   "detail.craftLockedTask": "Gesperrt — erfordert {task}",
   "detail.craftLockedStation": "Gesperrt — erfordert {station} St.{level}",
+  "story.stepAlternatePath": "Alternativer Pfad",
+  "story.recoveryStepsHeading":
+    "Wiederherstellungsschritte ({count}) — nur bei gebrochenem Vertrauen zu Lightkeeper",
+  "story.showObjectivesCount": "{count} Ziele anzeigen",
+  "story.hideObjectives": "Ziele ausblenden",
 };
 
 export default ge;

@@ -1222,7 +1222,7 @@ const en = {
   "story.triggerEndingLockout": "Ending Lockout",
   "story.triggerEvidenceLoss": "Evidence Loss",
   "story.triggerResetAttempt": "Attempt Reset",
-  "story.triggerBranchCancel": "Branch Canceled",
+  "story.triggerBranchCancel": "Can Close Step",
   "story.evidenceTierMajor": "Major ({count})",
   "story.evidenceTierMinor": "Minor ({count})",
   "story.evidenceTierAll": "All ({count})",
@@ -1294,6 +1294,10 @@ const en = {
   "detail.showAcceptedItems": "Show accepted items ({count})",
   "detail.craftLockedTask": "Locked — requires {task}",
   "detail.craftLockedStation": "Locked — requires {station} Lv.{level}",
+  "story.stepAlternatePath": "Alternate Path",
+  "story.recoveryStepsHeading": "Recovery Steps ({count}) — only if Lightkeeper trust is broken",
+  "story.showObjectivesCount": "Show {count} objectives",
+  "story.hideObjectives": "Hide objectives",
 } as const;
 
 export default en;

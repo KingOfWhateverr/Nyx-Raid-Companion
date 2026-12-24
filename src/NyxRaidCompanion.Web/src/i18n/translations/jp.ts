@@ -1236,7 +1236,7 @@ const jp: TranslationDictionary = {
   "story.triggerEndingLockout": "エンディング封鎖",
   "story.triggerEvidenceLoss": "証拠喪失",
   "story.triggerResetAttempt": "挑戦リセット",
-  "story.triggerBranchCancel": "分岐キャンセル",
+  "story.triggerBranchCancel": "ステップ終了の可能性",
   "story.evidenceTierMajor": "重要（{count}）",
   "story.evidenceTierMinor": "補助（{count}）",
   "story.evidenceTierAll": "すべて（{count}）",
@@ -1308,6 +1308,10 @@ const jp: TranslationDictionary = {
   "detail.showAcceptedItems": "対象アイテムを表示 ({count})",
   "detail.craftLockedTask": "ロック中 — {task} が必要",
   "detail.craftLockedStation": "ロック中 — {station} Lv.{level} が必要",
+  "story.stepAlternatePath": "分岐ルート",
+  "story.recoveryStepsHeading": "回復ステップ ({count}) — ライトキーパーの信頼を失った場合のみ",
+  "story.showObjectivesCount": "{count} 件の目標を表示",
+  "story.hideObjectives": "目標を隠す",
 };
 
 export default jp;

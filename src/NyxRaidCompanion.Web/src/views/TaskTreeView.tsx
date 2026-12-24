@@ -1314,6 +1314,10 @@ export function TaskTreeView({
               }
               onClick={() => {
                 if (multiFocusPresetMode) setActivePreset(null);
+                if (isSelected) {
+                  setTierFilter("all");
+                  setActivePreset(null);
+                }
                 appStore.navigate({
                   view: "tree",
                   trader: trader.traderId,

@@ -1236,7 +1236,7 @@ const tu: TranslationDictionary = {
   "story.triggerEndingLockout": "Son Kilitlemesi",
   "story.triggerEvidenceLoss": "Kanıt Kaybı",
   "story.triggerResetAttempt": "Deneme Sıfırlaması",
-  "story.triggerBranchCancel": "Dal İptali",
+  "story.triggerBranchCancel": "Adımı kapatabilir",
   "story.evidenceTierMajor": "Ana ({count})",
   "story.evidenceTierMinor": "Yan ({count})",
   "story.evidenceTierAll": "Tümü ({count})",
@@ -1308,6 +1308,11 @@ const tu: TranslationDictionary = {
   "detail.showAcceptedItems": "Kabul edilen eşyaları göster ({count})",
   "detail.craftLockedTask": "Kilitli — {task} gerekir",
   "detail.craftLockedStation": "Kilitli — {station} Sv.{level} gerekir",
+  "story.stepAlternatePath": "Alternatif Yol",
+  "story.recoveryStepsHeading":
+    "Kurtarma Adımları ({count}) — yalnızca Lightkeeper güveni bozulduğunda",
+  "story.showObjectivesCount": "{count} hedefi göster",
+  "story.hideObjectives": "Hedefleri gizle",
 };
 
 export default tu;

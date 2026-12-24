@@ -10,8 +10,18 @@ public static class StorylineIds
     public const string Fallen = "68a6e8e4a8d0bee0b5324d96";
 
     // Chapters
+    public const string TourChapter = "68cbd33676fe74b1e80bfd91";
     public const string TicketChapter = "68da33fe00868edcb6025ac4";
     public const string BatyaChapter = "68da36cf7cff54fc6109874a";
+
+    // Terminal finale steps (all four share BSG's Shoreline entrance title)
+    public const string TerminalFinaleSavior = "67bdf8c066ca1d79a202463a";
+    public const string TerminalFinaleFallen = "67c862bd9f9b7ef9090651d8";
+    public const string TerminalFinaleDebtor = "67c9877aff0329206209cb67";
+    public const string TerminalFinaleSurvivor = "67c08f0268e50a07b10d25a6";
+
+    public static bool IsTerminalFinaleStep(string? stepId)
+        => stepId is TerminalFinaleSavior or TerminalFinaleFallen or TerminalFinaleDebtor or TerminalFinaleSurvivor;
 
     // Armored Case fork and Kerman decisions
     public const string GiveCaseToPrapor = "679cdee4ce3a208fee0ad657";

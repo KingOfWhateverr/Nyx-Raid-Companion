@@ -1235,7 +1235,7 @@ const sk: TranslationDictionary = {
   "story.triggerEndingLockout": "Uzamknutie konca",
   "story.triggerEvidenceLoss": "Strata dôkazu",
   "story.triggerResetAttempt": "Reset pokusu",
-  "story.triggerBranchCancel": "Zrušenie vetvy",
+  "story.triggerBranchCancel": "Môže uzavrieť krok",
   "story.evidenceTierMajor": "Hlavné ({count})",
   "story.evidenceTierMinor": "Vedľajšie ({count})",
   "story.evidenceTierAll": "Všetky ({count})",
@@ -1307,6 +1307,10 @@ const sk: TranslationDictionary = {
   "detail.showAcceptedItems": "Zobraziť uznané predmety ({count})",
   "detail.craftLockedTask": "Uzamknuté — vyžaduje {task}",
   "detail.craftLockedStation": "Uzamknuté — vyžaduje {station} Úr.{level}",
+  "story.stepAlternatePath": "Alternatívna cesta",
+  "story.recoveryStepsHeading": "Kroky obnovenia ({count}) — iba pri strate dôvery Lightkeepera",
+  "story.showObjectivesCount": "Zobraziť {count} cieľov",
+  "story.hideObjectives": "Skryť ciele",
 };
 
 export default sk;

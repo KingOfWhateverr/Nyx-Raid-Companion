@@ -1243,7 +1243,7 @@ const pl: TranslationDictionary = {
   "story.triggerEndingLockout": "Blokada zakończenia",
   "story.triggerEvidenceLoss": "Utrata dowodu",
   "story.triggerResetAttempt": "Reset podejścia",
-  "story.triggerBranchCancel": "Anulowanie ścieżki",
+  "story.triggerBranchCancel": "Może zamknąć krok",
   "story.evidenceTierMajor": "Główne ({count})",
   "story.evidenceTierMinor": "Poboczne ({count})",
   "story.evidenceTierAll": "Wszystkie ({count})",
@@ -1316,6 +1316,11 @@ const pl: TranslationDictionary = {
   "detail.showAcceptedItems": "Pokaż akceptowane przedmioty ({count})",
   "detail.craftLockedTask": "Zablokowane — wymaga {task}",
   "detail.craftLockedStation": "Zablokowane — wymaga {station} Poz.{level}",
+  "story.stepAlternatePath": "Alternatywna ścieżka",
+  "story.recoveryStepsHeading":
+    "Kroki odzyskiwania ({count}) — tylko po utracie zaufania Lightkeepera",
+  "story.showObjectivesCount": "Pokaż {count} celów",
+  "story.hideObjectives": "Ukryj cele",
 };
 
 export default pl;

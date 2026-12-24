@@ -1245,7 +1245,7 @@ const ro: TranslationDictionary = {
   "story.triggerEndingLockout": "Blocare final",
   "story.triggerEvidenceLoss": "Pierdere dovadă",
   "story.triggerResetAttempt": "Resetare încercare",
-  "story.triggerBranchCancel": "Ramură anulată",
+  "story.triggerBranchCancel": "Poate închide pasul",
   "story.evidenceTierMajor": "Majore ({count})",
   "story.evidenceTierMinor": "Minore ({count})",
   "story.evidenceTierAll": "Toate ({count})",
@@ -1319,6 +1319,11 @@ const ro: TranslationDictionary = {
   "detail.showAcceptedItems": "Arată obiectele acceptate ({count})",
   "detail.craftLockedTask": "Blocat — necesită {task}",
   "detail.craftLockedStation": "Blocat — necesită {station} Nv.{level}",
+  "story.stepAlternatePath": "Rută alternativă",
+  "story.recoveryStepsHeading":
+    "Pași de recuperare ({count}) — doar dacă încrederea lui Lightkeeper este pierdută",
+  "story.showObjectivesCount": "Afișează {count} obiective",
+  "story.hideObjectives": "Ascunde obiectivele",
 };
 
 export default ro;

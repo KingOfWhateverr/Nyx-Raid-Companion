@@ -22,19 +22,27 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var chapters = data.Main.Rows("chapters").Select(row => row.Str("ChapterId")).Where(data.Tasks.ContainsKey).ToArray();
         var story = chapters.SelectMany(id => data.Tasks[id].Field("conditions").Rows("AvailableForFinish"))
             .Select(edge => edge.FirstTarget()).Concat(chapters).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var context = new BuildContext(data, story, IndexAdvisories());
+        var endings = data.Endings.Rows("elements").Select(BuildEnding).ToArray();
+        var endingByFinaleStep = endings
+            .Where(ending => !string.IsNullOrWhiteSpace(ending.FinaleStepId))
+            .GroupBy(ending => ending.FinaleStepId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Title, StringComparer.OrdinalIgnoreCase);
+        var context = new BuildContext(data, story, IndexAdvisories(), endingByFinaleStep);
         var built = chapters.Select((chapter, order) => BuildChapter(context, chapter, order)).ToArray();
         var (catalog, tapes, forks) = analyzer.Analyze(data, built, advisories.Entries);
         AddSideTaskUnlocks(context);
         AddBatyaImpacts(context, built);
         var linked = LinkEvidence(built, catalog, forks);
-        var endings = data.Endings.Rows("elements").Select(BuildEnding).ToArray();
         var dto = new StoryIndexResponseDto(RaidBoardVersions.ApiVersion, "", locale.Locale, default, linked, endings,
             catalog, tapes, forks, context.Impacts, context.Traders, context.Maps, advisories.Entries);
         return dto with { StoryIndexVersion = StoryIndexProvider.Version(dto), GeneratedAtUtc = DateTimeOffset.UtcNow };
     }
 
-    private sealed record BuildContext(StoryData Data, HashSet<string> StoryIds, Dictionary<string, string[]> AdvisoriesByStep)
+    private sealed record BuildContext(
+        StoryData Data,
+        HashSet<string> StoryIds,
+        Dictionary<string, string[]> AdvisoriesByStep,
+        Dictionary<string, string> EndingByFinaleStep)
     {
         internal HashSet<string> TapeIds { get; } = Data.Tapes.Select(tape => tape.Str("id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
         internal HashSet<string> Groups { get; } = Data.Groups.Select(group => group.Str("id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -81,12 +89,37 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         };
     }
 
+    private static bool IsNonMapConditionType(string conditionType)
+        => conditionType is "HandoverItem" or "TraderStanding" or "HideoutArea" or "GlobalVariableValue" or "Quest" or "HasItem";
+
+    private static bool IsShorelineTerminalEntry(string conditionType, string text)
+        => conditionType == "LocationTrigger"
+            || text.Contains("entrance pathway", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("intercom", StringComparison.OrdinalIgnoreCase);
+
     private MapRefDto? ResolveConditionMap(BuildContext context, string taskId, JsonElement condition, string text, MapRefDto? taskMap)
     {
+        var conditionType = condition.Str("conditionType");
         var children = condition.Field("counter").Rows("conditions");
         var locations = children.Prepend(condition).Where(conditionNode => conditionNode.Str("conditionType") is "Location" or "ExitStatus");
         var explicitMap = Combine(context, locations.SelectMany(conditionNode => conditionNode.Targets()).Select(targetValue => ResolveMap(context, targetValue.ToString(), MapSource.Target)));
-        if (explicitMap != null || mapAssigner == null) return explicitMap ?? taskMap;
+
+        // The four Terminal finale steps use Shoreline on the quest root for the entry intercom,
+        // while all interior objectives happen inside Terminal (and HasItem rows are loadout prep).
+        if (StorylineIds.IsTerminalFinaleStep(taskId))
+        {
+            if (conditionType == "HasItem") return null;
+            if (explicitMap != null) return explicitMap;
+            return IsShorelineTerminalEntry(conditionType, text)
+                ? taskMap
+                : ResolveMap(context, "terminal", MapSource.RuleBased) ?? taskMap;
+        }
+
+        if (explicitMap != null) return explicitMap;
+        if (IsNonMapConditionType(conditionType)) return null;
+
+        var isItemSearch = conditionType is "FindItem" or "CollectItem";
+        if (mapAssigner == null) return isItemSearch ? null : taskMap;
 
         var candidates = new List<MapRefDto?>();
         foreach (var node in children.Prepend(condition))
@@ -103,27 +136,69 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                     type, 0, "", ZoneId: zoneId, Target: visit ? zoneId ?? target : target,
                     ExitName: Empty(node.Str("exitName")) ?? (type == "ExitStatus" ? target : null), ObjectiveText: text);
                 var assigned = mapAssigner.ResolveMap(taskId, leaf, taskMap?.Id);
-                if (assigned.Source == MapSource.RuleBased) return taskMap;
+                if (assigned.Source == MapSource.RuleBased) return isItemSearch ? null : taskMap;
                 if (assigned.Source is MapSource.Unresolved or MapSource.LocationId) continue;
                 candidates.Add(assigned.Ids != null ? assigned : ResolveMap(context, assigned.Id, assigned.Source));
             }
         }
-        return Combine(context, candidates) ?? taskMap ?? ResolveMap(context, mapAssigner.TryResolveLocaleHint(text)?.Id, MapSource.LocaleHint);
+
+        var resolved = Combine(context, candidates)
+            ?? ResolveMap(context, mapAssigner.TryResolveLocaleHint(text)?.Id, MapSource.LocaleHint);
+        if (resolved != null) return resolved;
+        // Generic any-map FindItem objectives (e.g. "Find any weapon in raid", "Obtain PMC dogtags")
+        // should not inherit the quest root's map unless an item/zone/locale hint placed them there.
+        return isItemSearch ? null : taskMap;
+    }
+
+    private static string CleanStepTitle(string title)
+    {
+        var trimmed = title.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            const string marker = "\" - Objective:";
+            var markerIndex = trimmed.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (markerIndex > 0)
+            {
+                var cleaned = trimmed[(markerIndex + marker.Length)..].Trim();
+                if (cleaned.Length > 0) return cleaned;
+            }
+        }
+
+        return trimmed;
     }
 
     private StoryChapterDto BuildChapter(BuildContext context, string chapter, int order)
     {
         var root = context.Data.Tasks[chapter];
         var name = Name(context, chapter);
-        var steps = root.Field("conditions").Rows("AvailableForFinish")
+        var builtRaw = root.Field("conditions").Rows("AvailableForFinish")
             .Where(edge => context.Data.Tasks.GetValueOrDefault(edge.FirstTarget()).Field("conditions").ValueKind == JsonValueKind.Object)
             .DistinctBy(edge => edge.FirstTarget(), StringComparer.OrdinalIgnoreCase)
-            .Select((edge, position) => BuildStep(context, chapter, name, edge, position)).ToArray();
+            .Select(edge => BuildStep(context, chapter, name, edge))
+            .Where(step => step.Objectives.Count > 0)
+            .Select((step, position) => step with { Order = position })
+            .ToArray();
+
+        // Second pass resolves sibling step titles for QuestCompleted/QuestFailed fail triggers
+        // (BSG story steps often lack "<id> name" locale keys and derive titles from objectives).
+        var stepTitleById = builtRaw.ToDictionary(step => step.StepId, step => step.Title, StringComparer.OrdinalIgnoreCase);
+        var steps = builtRaw.Select(step =>
+        {
+            var conditions = context.Data.Tasks[step.StepId].Field("conditions");
+            var failTriggers = conditions.Rows("Fail")
+                .Where(condition => !(chapter == StorylineIds.TourChapter
+                    && string.Equals(condition.Str("conditionType"), "GlobalVariableValue", StringComparison.Ordinal)))
+                .Select(condition => BuildFailTrigger(context, chapter, name, step.StepId, condition, stepTitleById))
+                .DistinctBy(trigger => (trigger.TriggerKind, trigger.Severity, trigger.Summary))
+                .ToArray();
+            return step with { FailTriggers = failTriggers };
+        }).ToArray();
+
         return new(chapter, order, name, locale.Text(chapter + " description", root),
             context.Data.Notes.Count(note => note.Str("chapterId") == chapter), steps.Sum(step => step.FailTriggers.Count), [], steps);
     }
 
-    private StoryStepDto BuildStep(BuildContext context, string chapter, string name, JsonElement edge, int position)
+    private StoryStepDto BuildStep(BuildContext context, string chapter, string name, JsonElement edge)
     {
         var id = edge.FirstTarget();
         var task = context.Data.Tasks[id];
@@ -138,10 +213,29 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         }
         var objectives = conditions.Rows("AvailableForFinish")
             .Select(condition => BuildObjective(context, chapter, name, id, task, map, notes, condition)).ToArray();
-        map ??= Combine(context, objectives.Select(objective => objective.Map));
-        var title = locale.Text(id + " name", task, objectives.FirstOrDefault(objective => objective.Text != objective.TargetId)?.Text ?? name);
-        AddRewards(context, task, chapter, name, id, title);
+        if (StorylineIds.IsTerminalFinaleStep(id))
+        {
+            map = Combine(context, objectives.Select(objective => objective.Map).Prepend(map));
+        }
+        else if (objectives.Length > 0
+            && objectives.All(objective => objective.Map == null && IsNonMapConditionType(objective.ConditionType))
+            && !string.Equals(trader, TraderIdentityRegistry.Lightkeeper, StringComparison.OrdinalIgnoreCase))
+        {
+            map = null;
+        }
+        else
+        {
+            map ??= Combine(context, objectives.Select(objective => objective.Map));
+        }
         var finisher = edge.Flag("isFinisher");
+        var title = CleanStepTitle(locale.Text(id + " name", task, objectives.FirstOrDefault(objective => objective.Text != objective.TargetId)?.Text ?? name));
+        if (finisher
+            && context.EndingByFinaleStep.TryGetValue(id, out var endingTitle)
+            && title.StartsWith("Arrive at the entrance pathway", StringComparison.OrdinalIgnoreCase))
+        {
+            title = $"Terminal Escape — {endingTitle} Route";
+        }
+        AddRewards(context, task, chapter, name, id, title);
         var optional = !finisher && (id is StorylineIds.OptionalBogatyrResearch or StorylineIds.OptionalTaranResearch
             || edge.Flag("isOptional") || objectives.Any(objective => objective.Text.Contains("(Optional)", StringComparison.OrdinalIgnoreCase)));
         var requirements = conditions.Rows("AvailableForStart").Select(condition =>
@@ -153,9 +247,9 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                 condition.Rows("status").Where(value => value.ValueKind == JsonValueKind.Number).Select(value => value.GetInt32()).ToArray(),
                 TargetId: objective.TargetId, Label: objective.TargetName);
         }).ToArray();
-        return new(id, position, chapter, trader, Trader(trader), map, finisher,
+        return new(id, 0, chapter, trader, Trader(trader), map, finisher,
             task.Flag("notDisplayedQuest") || task.Flag("secretQuest"), optional, title, objectives, requirements,
-            conditions.Rows("Fail").Select(condition => BuildFailTrigger(context, chapter, name, id, condition)).ToArray(), notes, null,
+            [], notes, null,
             context.AdvisoriesByStep.GetValueOrDefault(id) ?? []);
     }
 
@@ -236,11 +330,22 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
         VisibilityConditionIds: visibilityConditionIds.Length > 0 ? visibilityConditionIds : null);
     }
 
-    private StoryFailTriggerDto BuildFailTrigger(BuildContext context, string chapter, string name, string id, JsonElement condition)
+    private StoryFailTriggerDto BuildFailTrigger(
+        BuildContext context,
+        string chapter,
+        string name,
+        string id,
+        JsonElement condition,
+        IReadOnlyDictionary<string, string> stepTitleById)
     {
         var target = condition.FirstTarget();
         var label = Name(context, target);
-        if (label == target && target.Length != 0) label = "the linked step";
+        if (label == target && target.Length != 0)
+        {
+            label = stepTitleById.TryGetValue(target, out var siblingTitle) && !string.IsNullOrWhiteSpace(siblingTitle)
+                ? siblingTitle
+                : "the linked step";
+        }
         var failed = condition.Rows("status").Any(status => status.ToString() is "5" or "Fail" or "Failed");
         var side = IsSideCondition(context, condition);
         var trust = target is StorylineIds.MakeAmends or StorylineIds.MakeAmendsAlternate;

@@ -513,7 +513,7 @@ describe("StoryView & Storyline tabs", () => {
       "Ending Lockout",
       "Evidence Loss",
       "Attempt Reset",
-      "Branch Canceled",
+      "Can Close Step",
     ]) {
       expect(chapters.container.textContent).toContain(localized);
     }
@@ -1199,5 +1199,221 @@ describe("StoryView & Storyline tabs", () => {
     ).not.toBeNull();
     expect(endings.container.querySelector(".nrc-story-flowchart-svg")).toBeNull();
     endings.unmount();
+  });
+
+  it("cleans up StoryChaptersTab FIR badges, redundant maps, single-objective echoes, curated advisories, alternate paths, recovery grouping, and large locked steps", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        advisories: [
+          {
+            advisoryId: "adv-case",
+            chapterId: "ticket",
+            stepIds: ["step-alt-b"],
+            mapId: null,
+            severity: "Critical",
+            category: "PointOfNoReturn",
+            title: "Decide who keeps the case",
+            message: "Permanent choice.",
+          },
+        ],
+        chapters: [
+          {
+            chapterId: "ticket",
+            order: 0,
+            name: "The Ticket",
+            description: "Main chapter",
+            noteCount: 0,
+            failPointCount: 2,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-fir",
+                order: 0,
+                chapterId: "ticket",
+                title: "Hand over any weapon to Mechanic",
+                map: { id: "factory4_day", name: "Factory", source: "LocationId" },
+                objectives: [
+                  {
+                    conditionId: "c-fir",
+                    conditionType: "HandoverItem",
+                    text: "Hand over any weapon to Mechanic",
+                    hintText: "Items must have the Found in Raid mark",
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 2,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                    requiredItems: [
+                      {
+                        targetItemTpls: ["tpl-weapon"],
+                        targetItemLabels: ["Any weapon"],
+                        quantity: 2,
+                        foundInRaid: true,
+                        targetMatch: "Exact",
+                      },
+                    ],
+                  },
+                  {
+                    conditionId: "c-visit",
+                    conditionType: "CounterCreator",
+                    text: "Visit Factory",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "factory4_day", name: "Factory", source: "Target" },
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "step-echo",
+                order: 1,
+                chapterId: "ticket",
+                title: "Wait for Mr. Kerman",
+                objectives: [
+                  {
+                    conditionId: "c-echo",
+                    conditionType: "Quest",
+                    text: "Wait for Mr. Kerman",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "step-alt-a",
+                order: 2,
+                chapterId: "ticket",
+                title: "Give case to Prapor",
+                isFinisher: true,
+              }),
+              makeStoryStep({
+                stepId: "step-alt-b",
+                order: 3,
+                chapterId: "ticket",
+                title: "Keep case for yourself",
+                isFinisher: true,
+                advisoryIds: ["adv-case"],
+                failTriggers: [
+                  {
+                    conditionId: "f-branch",
+                    triggerKind: "QuestCompleted",
+                    severity: "BranchCancel",
+                    sourceStepId: "step-alt-b",
+                    targetId: "step-alt-a",
+                    targetLabel: "Give case to Prapor",
+                    summary: "Completing Give case to Prapor closes this step in The Ticket.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "68f4d98bd2016ca1a60461a4",
+                order: 4,
+                chapterId: "ticket",
+                title: "Restore access to Lightkeeper (First attempt)",
+              }),
+              makeStoryStep({
+                stepId: "step-large",
+                order: 5,
+                chapterId: "ticket",
+                title: "Terminal Escape — Savior Route",
+                isFinisher: true,
+                objectives: Array.from({ length: 10 }, (_, idx) => ({
+                  conditionId: `c-large-${idx}`,
+                  conditionType: "CounterCreator",
+                  text: `Terminal objective ${idx + 1}`,
+                  hintText: null,
+                  targetId: null,
+                  targetName: null,
+                  requiredCount: 1,
+                  isCompletableItem: false,
+                  isTape: false,
+                  variableGroupId: null,
+                  noteId: null,
+                  parentId: null,
+                  map: null,
+                })),
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-fir": {
+            stepId: "step-fir",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+        },
+      },
+    });
+
+    const { container } = renderWithStore(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="ticket"
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+
+    // FIR badge replaces BSG's clunky gold hint sentence, and matching single-map pill is omitted on objective row
+    const firCard = container.querySelector('[data-step-id="step-fir"]')!;
+    expect(firCard.querySelector(".nrc-fir-badge")?.textContent).toBe("FIR");
+    expect(firCard.textContent).not.toContain("Items must have the Found in Raid mark");
+    expect(firCard.querySelectorAll(".nrc-story-obj-row .nrc-tag")).toHaveLength(0);
+
+    // Verbatim single-objective echo with no extra info omits redundant objective list
+    const echoCard = container.querySelector('[data-step-id="step-echo"]')!;
+    expect(echoCard.querySelector(".nrc-story-obj-list")).toBeNull();
+
+    // Alternate Path badge on mutually exclusive siblings + curated advisory suppresses redundant Watch Out
+    const altACard = container.querySelector('[data-step-id="step-alt-a"]')!;
+    const altBCard = container.querySelector('[data-step-id="step-alt-b"]')!;
+    expect(altACard.textContent).toContain("Alternate Path");
+    expect(altBCard.textContent).toContain("Alternate Path");
+    expect(altBCard.textContent).toContain("Decide who keeps the case");
+    expect(altBCard.textContent).not.toContain("Watch Out");
+
+    // Inactive Lightkeeper recovery step tucked into collapsed disclosure
+    const recoveryGroup = container.querySelector(".nrc-story-recovery-group")!;
+    expect(recoveryGroup).not.toBeNull();
+    expect(recoveryGroup.textContent).toContain("Recovery Steps (1)");
+    expect(
+      container.querySelector('.nrc-story-steps-timeline [data-step-id="68f4d98bd2016ca1a60461a4"]')
+    ).toBeNull();
+
+    // Large locked step collapses objectives behind toggle and expands on click
+    const largeCard = container.querySelector('[data-step-id="step-large"]')!;
+    expect(largeCard.textContent).toContain("Show 10 objectives");
+    expect(largeCard.textContent).not.toContain("Terminal objective 1");
+    act(() => findButtonByText(largeCard, "Show 10 objectives").click());
+    expect(largeCard.textContent).toContain("Terminal objective 1");
+    expect(largeCard.textContent).toContain("Hide objectives");
   });
 });

@@ -912,6 +912,12 @@
   cursor: pointer;
 }
 
+.nrc-story-alt-tag {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+}
+
 .nrc-story-warning-banner {
   padding: 9px 12px;
   border-radius: var(--nrc-radius-sm);
@@ -991,9 +997,33 @@
   gap: 4px;
 }
 
+.nrc-story-obj-text-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .nrc-story-obj-text {
   font-size: 13px;
   color: var(--nrc-text-primary);
+}
+
+.nrc-story-obj-row.is-compact-echo {
+  padding-top: 6px;
+}
+
+.nrc-story-obj-collapse-bar {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-story-obj-collapse-bar.is-expanded {
+  border-top: none;
+  padding-top: 4px;
+  padding-bottom: 6px;
 }
 
 .nrc-story-obj-row.is-complete .nrc-story-obj-text {
@@ -1034,13 +1064,23 @@
   color: var(--nrc-text-muted);
 }
 
-/* Chapter Journal */
+/* Chapter Journal & Recovery Group */
 .nrc-story-journal,
+.nrc-story-recovery-group,
 .nrc-story-minor-section {
   background: var(--nrc-bg-surface);
   border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   padding: 10px 14px;
+}
+
+.nrc-story-recovery-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 
 .nrc-story-journal-summary {

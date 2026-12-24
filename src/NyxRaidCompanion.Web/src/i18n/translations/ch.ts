@@ -1214,7 +1214,7 @@ const ch: TranslationDictionary = {
   "story.triggerEndingLockout": "结局锁死",
   "story.triggerEvidenceLoss": "证据丢失",
   "story.triggerResetAttempt": "重置尝试",
-  "story.triggerBranchCancel": "分支取消",
+  "story.triggerBranchCancel": "可能关闭此步骤",
   "story.evidenceTierMajor": "主要（{count}）",
   "story.evidenceTierMinor": "次要（{count}）",
   "story.evidenceTierAll": "全部（{count}）",
@@ -1286,6 +1286,10 @@ const ch: TranslationDictionary = {
   "detail.showAcceptedItems": "显示可用物品（{count}）",
   "detail.craftLockedTask": "未解锁 — 需要 {task}",
   "detail.craftLockedStation": "未解锁 — 需要 {station} Lv.{level}",
+  "story.stepAlternatePath": "备选路线",
+  "story.recoveryStepsHeading": "恢复步骤（{count}）— 仅在失去灯塔看守人信任时触发",
+  "story.showObjectivesCount": "显示 {count} 个目标",
+  "story.hideObjectives": "隐藏目标",
 };
 
 export default ch;

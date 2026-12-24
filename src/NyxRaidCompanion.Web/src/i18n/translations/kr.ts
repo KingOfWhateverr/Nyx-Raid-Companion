@@ -1227,7 +1227,7 @@ const kr: TranslationDictionary = {
   "story.triggerEndingLockout": "엔딩 잠금",
   "story.triggerEvidenceLoss": "증거 손실",
   "story.triggerResetAttempt": "시도 초기화",
-  "story.triggerBranchCancel": "분기 취소",
+  "story.triggerBranchCancel": "단계 종료 가능",
   "story.evidenceTierMajor": "주요 ({count})",
   "story.evidenceTierMinor": "보조 ({count})",
   "story.evidenceTierAll": "전체 ({count})",
@@ -1299,6 +1299,10 @@ const kr: TranslationDictionary = {
   "detail.showAcceptedItems": "인정 아이템 보기 ({count})",
   "detail.craftLockedTask": "잠김 — {task} 필요",
   "detail.craftLockedStation": "잠김 — {station} Lv.{level} 필요",
+  "story.stepAlternatePath": "대체 경로",
+  "story.recoveryStepsHeading": "복구 단계 ({count}) — 등대지기 신뢰가 깨졌을 때만 해당",
+  "story.showObjectivesCount": "목표 {count}개 보기",
+  "story.hideObjectives": "목표 숨기기",
 };
 
 export default kr;

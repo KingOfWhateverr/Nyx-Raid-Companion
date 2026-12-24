@@ -1239,7 +1239,7 @@ const po: TranslationDictionary = {
   "story.triggerEndingLockout": "Bloqueio de final",
   "story.triggerEvidenceLoss": "Perda de prova",
   "story.triggerResetAttempt": "Reinício de tentativa",
-  "story.triggerBranchCancel": "Ramo cancelado",
+  "story.triggerBranchCancel": "Pode fechar a etapa",
   "story.evidenceTierMajor": "Principais ({count})",
   "story.evidenceTierMinor": "Secundárias ({count})",
   "story.evidenceTierAll": "Todas ({count})",
@@ -1312,6 +1312,11 @@ const po: TranslationDictionary = {
   "detail.showAcceptedItems": "Mostrar itens aceitos ({count})",
   "detail.craftLockedTask": "Bloqueado — requer {task}",
   "detail.craftLockedStation": "Bloqueado — requer {station} Nv.{level}",
+  "story.stepAlternatePath": "Caminho alternativo",
+  "story.recoveryStepsHeading":
+    "Etapas de recuperação ({count}) — apenas se a confiança do Lightkeeper for quebrada",
+  "story.showObjectivesCount": "Mostrar {count} objetivos",
+  "story.hideObjectives": "Ocultar objetivos",
 };
 
 export default po;

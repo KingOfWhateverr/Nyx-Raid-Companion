@@ -515,4 +515,64 @@ describe("TaskTreeView", () => {
       vi.restoreAllMocks();
     }
   });
+
+  it("resets loyalty tier filter back to All when re-clicking the already active trader tab", () => {
+    const qLl1 = makeTask({
+      taskId: "q-ragman-ll1",
+      title: "Make ULTRA Great Again",
+      traderId: TEST_TRADER_IDS.RAGMAN,
+      questPool: {
+        poolId: "ragman-ll1",
+        traderId: TEST_TRADER_IDS.RAGMAN,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+        isMember: true,
+      },
+    });
+    const qLl2 = makeTask({
+      taskId: "q-ragman-ll2",
+      title: "Ballet Lover",
+      traderId: TEST_TRADER_IDS.RAGMAN,
+      questPool: {
+        poolId: "ragman-ll2",
+        traderId: TEST_TRADER_IDS.RAGMAN,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+        isMember: true,
+      },
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qLl1, qLl2], {
+      meta: {
+        traders: [makeTrader({ traderId: TEST_TRADER_IDS.RAGMAN, name: "Ragman", order: 0 })],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <TaskTreeView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        selectedTraderId={TEST_TRADER_IDS.RAGMAN}
+        focusTaskId={null}
+        selectedDrawerTaskId={null}
+        onOpenSearch={() => {}}
+      />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+
+    const ll1Btn = findButtonByText(container, /^LL1$/);
+    act(() => ll1Btn.click());
+    expect(ll1Btn.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("Make ULTRA Great Again");
+    expect(container.textContent).not.toContain("Ballet Lover");
+
+    // Clicking the already-active Ragman trader tab resets back to All tiers
+    const ragmanTab = mustQuery<HTMLButtonElement>(container, '[role="tab"].nrc-trader-pill');
+    act(() => ragmanTab.click());
+    expect(findButtonByText(container, /^All$/).getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("Ballet Lover");
+  });
 });
