@@ -106,6 +106,7 @@ public sealed class StorylineEngineTests
         Assert.Equal(36, index.EvidenceCatalog.MinorItems.Count);
         Assert.All(index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems), x => Assert.NotEmpty(x.ItemTpl));
         Assert.Contains(index.EvidenceCatalog.MajorItems, x => x.SourceStepId == "68588ee109509e9fa1045b38");
+        Assert.All(index.Chapters.SelectMany(c => c.Steps).SelectMany(s => s.FailTriggers), f => Assert.DoesNotContain("the linked step", f.Summary, StringComparison.OrdinalIgnoreCase));
         var impacts = provider.GetSideTaskImpactsByTaskId();
         Assert.Same(impacts, provider.GetSideTaskImpactsByTaskId());
         Assert.True(impacts.ContainsKey(StoryEndingViabilityEvaluator.SkierTask.ToUpperInvariant()));
@@ -782,5 +783,83 @@ public sealed class StorylineEngineTests
         var trustTrigger = Assert.Single(steps[lkTrustStep].FailTriggers);
         Assert.Equal("LightkeeperTrust", trustTrigger.TriggerKind);
         Assert.Equal("Losing Lightkeeper's trust closes this step in The Ticket.", trustTrigger.Summary);
+    }
+
+    [Fact]
+    public void DropsSyntheticHiddenJoinFinishersPromotesSiblingFinisherAndFixesBatyaAndTourMaps()
+    {
+        static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+        const string labyrinthChapter = "68e3a35002661eb2d30ce387";
+        const string labStepA = "68e3a3d2ff05916c250a898b";
+        const string labStepB = StorylineIds.LabyrinthReport;
+        const string labHiddenJoin = "68ffdaf2853a782081039a16";
+        const string tourTerminalRoad = "68c6a4ece3e3d7f69d0a5bd9";
+        const string skiesLoyalty = "68f3de9e6ca382c0d101a5ea";
+
+        var data = new StoryData(new()
+        {
+            [labyrinthChapter] = Node($$$"""
+            {"localization":{"en":{"{{{labyrinthChapter}}} name":"The Labyrinth"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{labStepA}}}"},
+               {"target":"{{{labStepB}}}"},
+               {"target":"{{{labHiddenJoin}}}","isFinisher":true}
+             ]}}
+            """),
+            [labStepA] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"la","conditionType":"CompletableItem","target":"note_a"}]},"localization":{"en":{"la":"Investigate BEAR squad"}}}"""),
+            [labStepB] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"lb","conditionType":"CompletableItem","target":"note_b"}]},"localization":{"en":{"lb":"Read research report"}}}"""),
+            [labHiddenJoin] = Node($$$"""
+            {
+              "notDisplayedQuest":true,
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"j1","conditionType":"Quest","target":"{{{labStepB}}}"},
+                {"id":"j2","conditionType":"Quest","target":"{{{labStepA}}}"}
+              ]}
+            }
+            """),
+            [StorylineIds.TourChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TourChapter}}} name":"Tour"}},
+             "conditions":{"AvailableForFinish":[{"target":"{{{tourTerminalRoad}}}"},{"target":"{{{skiesLoyalty}}}"}]}}
+            """),
+            [tourTerminalRoad] = Node("""
+            {
+              "location":"5704e554d2720bac5b8b456e",
+              "conditions":{"AvailableForFinish":[
+                {"id":"tr1","conditionType":"CounterCreator","value":1},
+                {"id":"tr2","conditionType":"CounterCreator","value":1}
+              ]},
+              "localization":{"en":{"tr1":"Locate the entrance to the port Terminal","tr2":"Find a way to contact the soldiers at the Terminal"}}
+            }
+            """),
+            [skiesLoyalty] = Node("""
+            {
+              "location":"5704e554d2720bac5b8b456e",
+              "conditions":{"AvailableForFinish":[
+                {"id":"sl1","conditionType":"TraderLoyalty","target":"54cb50c76803fa8b248b4571","value":2}
+              ]},
+              "localization":{"en":{"sl1":"Reach Loyalty Level 2 with Prapor"}}
+            }
+            """)
+        }, Node($$$"""{"chapters":[{"ChapterId":"{{{labyrinthChapter}}}"},{"ChapterId":"{{{StorylineIds.TourChapter}}}"}]}"""), default, [], default, [], default, []);
+
+        var maps = new MapLocaleResolver(CatalogFixtures.CreateNames(_table, null).Item1);
+        var overrides = TaskMapOverrideCatalog.CreateForTests(new() { Version = 1 });
+        var signals = SptLocationMapSignalCatalog.CreateForTests();
+        var builder = new StoryIndexBuilder(_locale, new(_locale), _catalog, mapLocale: maps, mapAssigner: new(new(overrides, signals, maps), maps));
+        var index = builder.Build(data);
+
+        var lab = index.Chapters.Single(c => c.ChapterId == labyrinthChapter);
+        Assert.Equal(2, lab.Steps.Count);
+        Assert.DoesNotContain(lab.Steps, s => s.StepId == labHiddenJoin);
+        Assert.True(lab.Steps.Single(s => s.StepId == labStepB).IsFinisher);
+
+        var tour = index.Chapters.Single(c => c.ChapterId == StorylineIds.TourChapter);
+        var road = tour.Steps.Single(s => s.StepId == tourTerminalRoad);
+        Assert.All(road.Objectives, o => Assert.Equal("shoreline", o.Map?.Id));
+
+        var loyalty = tour.Steps.Single(s => s.StepId == skiesLoyalty);
+        Assert.Null(loyalty.Map);
+        Assert.Null(Assert.Single(loyalty.Objectives).Map);
     }
 }

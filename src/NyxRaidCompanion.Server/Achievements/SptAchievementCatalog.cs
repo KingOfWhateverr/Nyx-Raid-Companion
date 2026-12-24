@@ -14,6 +14,7 @@ using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -205,6 +206,7 @@ public sealed class SptAchievementCatalog
         var rawImageUrl = string.IsNullOrWhiteSpace(achievement.ImageUrl) ? null : achievement.ImageUrl.Trim();
         var archivedId = achievementId.ToLowerInvariant() is
             "660fe21454670811e304c045" or "66742c003a67b164a300fcbf" // Maslenitsa and Key to Salvation
+            or "6634c8886e083a141f4aa3f4" or "6634ca69ee506a5c3e61be56" or "6634cae870af846d2868dada" // The Tarkov Mystery 2024
             or "668bf47c781d446fdc083711" or "66e2a7e5919bad697104f4b3" // Arms Race and Mortar Strike
             or "675998a894008342eb04e47f" // Khorovod
             or "670febed5ee0fc738a0965a4" or "670feb95a4e71050310cc14b" // Halloween 2024
@@ -296,9 +298,10 @@ public sealed class SptAchievementCatalog
                 : 1d;
 
             var innerConditions = ReadInnerCounterConditions(node);
-            if ((archivedId || target >= 10_000) && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
+            var hasImpossibleBtrDistance = HasImpossibleDistance(node) || innerConditions.Any(HasImpossibleDistance);
+            if ((archivedId || target >= 10_000 || hasImpossibleBtrDistance) && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
             {
-                isArchivedEvent |= archivedId;
+                isArchivedEvent |= archivedId || hasImpossibleBtrDistance;
                 continue;
             }
 
@@ -326,9 +329,29 @@ public sealed class SptAchievementCatalog
         => string.Equals(TaskIndexJsonElementReader.TryGetStringIgnoreCase(condition, "conditionType"), "Kills", StringComparison.OrdinalIgnoreCase)
             && (HasBtrToken(condition, "savageRole") || HasBtrToken(condition, "target"));
 
+    private static bool HasImpossibleDistance(JsonElement condition)
+        => TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(condition, "distance", out var distance)
+            && distance.ValueKind == JsonValueKind.Object
+            && TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(distance, "value") is >= 10_000;
+
     private static bool HasBtrToken(JsonElement condition, string property)
         => TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(condition, property, out var value)
             && ReadStringOrArrayTokens(value).Contains("shooterBTR", StringComparer.OrdinalIgnoreCase);
+
+    private const string HideoutCustomizationRootId = "67373ef90eca6e03ab0d538c";
+
+    private static readonly FrozenSet<string> KnownHideoutCustomizationCategoryIds = new[]
+    {
+        HideoutCustomizationRootId,
+        "67373f170eca6e03ab0d5391", // Floor
+        "675ff48ce8d2356707079617", // MannequinPose
+        "67373f4b5a5ee73f2a081bb3", // PosterSlot
+        "67373f286cadad262309e862", // Light
+        "673b3f595bf6b605c90fcdc2", // Ceiling
+        "67373f330eca6e03ab0d5394", // ShootingRangeMark
+        "67373f520eca6e03ab0d5397", // ItemSlot
+        "67373f1e5a5ee73f2a081baf", // Wall
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private IReadOnlyList<TaskRewardDto> ParseRewards(IEnumerable<Reward>? rewards)
     {
@@ -344,6 +367,33 @@ public sealed class SptAchievementCatalog
             return Array.Empty<TaskRewardDto>();
         }
 
+        var hideoutCustomizationLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawReward in doc.RootElement.EnumerateArray())
+        {
+            if (rawReward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var rawType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "type");
+            if (!string.Equals(rawType, "CustomizationDirect", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var targetId = (TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "target")
+                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "id")
+                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "customizationId"))?.Trim();
+            if (!string.IsNullOrWhiteSpace(targetId) && IsHideoutCustomizationTarget(targetId))
+            {
+                var resolved = _displayNames.CustomizationNameOrId(targetId);
+                if (!string.IsNullOrWhiteSpace(resolved))
+                {
+                    hideoutCustomizationLabels.Add(resolved.Trim());
+                }
+            }
+        }
+
         var customizationLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var parsed = new List<TaskRewardDto>();
         foreach (var reward in _rewardExtractor.ExtractRewardArray(doc.RootElement))
@@ -351,7 +401,10 @@ public sealed class SptAchievementCatalog
             if (reward.Type is "CustomizationOffer" or "CustomizationDirect")
             {
                 var label = CleanClothingRewardLabel(reward.Label);
-                var type = reward.Type == "CustomizationOffer" ? "CustomizationUnlock" : reward.Type;
+                var isHideoutCustomization = reward.Type == "CustomizationDirect"
+                    && !string.IsNullOrWhiteSpace(label)
+                    && hideoutCustomizationLabels.Contains(label.Trim());
+                var type = isHideoutCustomization ? "CustomizationDirect" : "CustomizationUnlock";
 
                 if (!string.IsNullOrWhiteSpace(label) && !customizationLabels.Add(label))
                 {
@@ -366,6 +419,57 @@ public sealed class SptAchievementCatalog
         }
 
         return parsed;
+    }
+
+    private bool IsHideoutCustomizationTarget(string targetId)
+    {
+        if (KnownHideoutCustomizationCategoryIds.Contains(targetId))
+        {
+            return true;
+        }
+
+        var customizations = _templates.Customization;
+        if (customizations is null || customizations.Count == 0)
+        {
+            return false;
+        }
+
+        var current = targetId.Trim();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var depth = 0; depth < 8; depth++)
+        {
+            if (string.IsNullOrWhiteSpace(current)
+                || !MongoId.IsValidMongoId(current)
+                || !visited.Add(current))
+            {
+                break;
+            }
+
+            if (KnownHideoutCustomizationCategoryIds.Contains(current))
+            {
+                return true;
+            }
+
+            if (!customizations.TryGetValue(new MongoId(current), out var item) || item is null)
+            {
+                break;
+            }
+
+            var parent = item.Parent.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(parent))
+            {
+                break;
+            }
+
+            if (KnownHideoutCustomizationCategoryIds.Contains(parent))
+            {
+                return true;
+            }
+
+            current = parent;
+        }
+
+        return false;
     }
 
     private string? CleanClothingRewardLabel(string? label)

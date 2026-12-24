@@ -192,6 +192,76 @@ public sealed class AchievementPresentationTests
         Assert.Equal("Reach League rank Survivor", entry.Conditions[3].Text);
         Assert.DoesNotContain(entry.Conditions, c => c.ConditionType == "SelectModifiers");
         var reward = Assert.Single(entry.Rewards);
+        Assert.Equal("CustomizationUnlock", reward.Type);
         Assert.Equal("Predator Upper", reward.Label);
+    }
+
+    [Fact]
+    public void TarkovMysteryImpossibleDistanceBtrConditionMarksArchivedAndHidesDummyRow()
+    {
+        const string cardinalRichelieuId = "6634c8886e083a141f4aa3f4";
+        var templates = CreateTemplates();
+        templates.Achievements.Add(CreateAchievement(cardinalRichelieuId) with
+        {
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    Counter("6634c942234642e3f2cb3623", 5,
+                        new QuestConditionCounterCondition
+                        {
+                            ConditionType = "Kills",
+                            SavageRole = ["shooterBTR"],
+                            Distance = new CounterConditionDistance { CompareMethod = ">=", Value = 10000 },
+                        }),
+                ],
+            },
+        });
+
+        var entry = Assert.Single(CreateAchievementCatalog(templates).LoadAll());
+        Assert.True(entry.IsArchivedEvent);
+        Assert.Empty(entry.Conditions);
+    }
+
+    [Fact]
+    public void CustomizationDirectDistinguishesHideoutDecorFromClothing()
+    {
+        const string hideoutWallsId = "675467e643b934b1a7089ad3";
+        const string clothingId = "5cdea42e7d6c8b0474535dad";
+        var templates = CreateTemplates();
+        templates.Customization[new MongoId(hideoutWallsId)] = new CustomizationItem
+        {
+            Id = new MongoId(hideoutWallsId),
+            Name = "FactoryWalls",
+            Parent = new MongoId("67373f1e5a5ee73f2a081baf"),
+            Type = "Item",
+        };
+        templates.Customization[new MongoId(clothingId)] = new CustomizationItem
+        {
+            Id = new MongoId(clothingId),
+            Name = "AdikTracksuit",
+            Parent = new MongoId("5cd944ca1388ce03a44dc2a4"),
+            Type = "Item",
+        };
+        templates.Achievements.Add(CreateAchievement("6514143d59647d2cb3213c93") with
+        {
+            Rewards =
+            [
+                new Reward { Type = RewardType.CustomizationDirect, Target = hideoutWallsId },
+                new Reward { Type = RewardType.CustomizationDirect, Target = clothingId },
+            ],
+        });
+        var locale = new GlobalLocaleDictionary
+        {
+            [$"{hideoutWallsId} Name"] = "Factory walls",
+            [$"{clothingId} Name"] = "Adik tracksuit",
+        };
+
+        var entry = Assert.Single(CreateAchievementCatalog(templates, locale).LoadAll());
+        Assert.Equal(2, entry.Rewards.Count);
+        Assert.Equal("CustomizationDirect", entry.Rewards[0].Type);
+        Assert.Equal("Factory walls", entry.Rewards[0].Label);
+        Assert.Equal("CustomizationUnlock", entry.Rewards[1].Type);
+        Assert.Equal("Adik tracksuit", entry.Rewards[1].Label);
     }
 }

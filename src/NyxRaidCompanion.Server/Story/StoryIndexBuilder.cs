@@ -90,12 +90,53 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
     }
 
     private static bool IsNonMapConditionType(string conditionType)
-        => conditionType is "HandoverItem" or "TraderStanding" or "HideoutArea" or "GlobalVariableValue" or "Quest" or "HasItem";
+        => conditionType is "HandoverItem" or "TraderStanding" or "TraderLoyalty" or "HideoutArea" or "GlobalVariableValue" or "Quest" or "HasItem" or "Skill";
 
     private static bool IsShorelineTerminalEntry(string conditionType, string text)
         => conditionType == "LocationTrigger"
             || text.Contains("entrance pathway", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("entrance to the port Terminal", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("soldiers at the Terminal", StringComparison.OrdinalIgnoreCase)
             || text.Contains("intercom", StringComparison.OrdinalIgnoreCase);
+
+    private MapRefDto? TryResolveCuratedStoryConditionMap(BuildContext context, string taskId, string conditionType, string text)
+    {
+        switch (taskId)
+        {
+            // They Are Already Here #4: key comes from the Lighthouse torture chamber, apartment is downtown on Streets.
+            case "68588eca1d2ea426e9085c29":
+                return conditionType == "FindItem"
+                    ? ResolveMap(context, "lighthouse", MapSource.RuleBased)
+                    : ResolveMap(context, "tarkovstreets", MapSource.RuleBased);
+            // They Are Already Here #17: ARRS specifications arrive in a message from Mechanic, not in-raid on Interchange.
+            case StorylineIds.ArrsSpecifications:
+                return null;
+            // Batya #5: Search the Gnezdo outpost (west of ULTRA on Interchange).
+            case StorylineIds.GnezdoVisit when text.Contains("Gnezdo", StringComparison.OrdinalIgnoreCase):
+                return ResolveMap(context, "interchange", MapSource.RuleBased);
+            // Batya #25: Agent network deployment report left inside the lighthouse near Lightkeeper's room.
+            case StorylineIds.BatyaReport:
+                return ResolveMap(context, "lighthouse", MapSource.RuleBased);
+            // The Unheard #15 & #16: A.P.'s corporate apartment downtown on Streets of Tarkov.
+            case "67ced01bc23108bd9e031725":
+            case "67ced01df816f16d9a00d586":
+            // Blue Fire #9: Rus Post office downtown on Streets of Tarkov.
+            case "67b892bd55eaf7b06d011436":
+                return ResolveMap(context, "tarkovstreets", MapSource.RuleBased);
+            // Boreas #4: Paradigm Shipping hangar near the water treatment plant on Lighthouse.
+            case "69aaecdf174ff467ef0acc38" when conditionType == "CompletableItem":
+                return ResolveMap(context, "lighthouse", MapSource.RuleBased);
+            // Boreas #13 & #16: Smugglers' territories on Shoreline and Interchange.
+            case "69b2c6beb8ae58006c084f73" when conditionType == "CounterCreator":
+            case "69b4147b941de2db3d044dc7" when conditionType == "CounterCreator":
+                return Combine(context, [ResolveMap(context, "shoreline", MapSource.RuleBased), ResolveMap(context, "interchange", MapSource.RuleBased)]);
+            // Boreas #17: Boarding the smuggler hovercraft on Shoreline or Lighthouse before reaching Icebreaker.
+            case "69ba8cd91c440c14bb09a955" when text.Contains("Shoreline or Lighthouse", StringComparison.OrdinalIgnoreCase):
+                return Combine(context, [ResolveMap(context, "shoreline", MapSource.RuleBased), ResolveMap(context, "lighthouse", MapSource.RuleBased)]);
+            default:
+                return null;
+        }
+    }
 
     private MapRefDto? ResolveConditionMap(BuildContext context, string taskId, JsonElement condition, string text, MapRefDto? taskMap)
     {
@@ -116,12 +157,22 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         }
 
         if (explicitMap != null) return explicitMap;
+        if (taskId == StorylineIds.ArrsSpecifications) return null;
+        var curated = TryResolveCuratedStoryConditionMap(context, taskId, conditionType, text);
+        if (curated != null) return curated;
         if (IsNonMapConditionType(conditionType)) return null;
 
         // Shoreline-to-Terminal entrance checks mention "Terminal" in their text, which would
         // otherwise trigger the Terminal locale hint instead of keeping them on Shoreline.
         if (string.Equals(taskMap?.Id, "shoreline", StringComparison.OrdinalIgnoreCase)
             && IsShorelineTerminalEntry(conditionType, text))
+        {
+            return taskMap;
+        }
+
+        // Transit objectives (e.g. "Woods transit" on Reserve) happen on the quest's origin map,
+        // not the destination map named in the transit label.
+        if (taskMap != null && text.Contains("transit", StringComparison.OrdinalIgnoreCase))
         {
             return taskMap;
         }
@@ -175,16 +226,72 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         return trimmed;
     }
 
+    private static string DisambiguateStepTitle(string stepId, string title)
+        => stepId switch
+        {
+            // The Unheard #1-#3: three alternate discovery triggers sharing identical title/text
+            "68ec5135459f4ca1d60c601d" => $"{title} (Batya Lead)",
+            "68ec5137062b3169d009eaf9" => $"{title} (Cultist Lead)",
+            "69009349b7d28358f80b942c" => $"{title} (TerraGroup Offices)",
+            // Boreas #10 vs #11: standard vs Prapor shortcut AMG-10 fluid
+            "69b2b0cc0a7db6b331031267" => $"{title} (Prapor Shortcut)",
+            // Boreas #19 vs #24: two distinct multi-stage Icebreaker expeditions sharing "Arrive at the icebreaker"
+            "69baaaae8f45d6b3fa020ade" => $"{title} — Superstructure & Scientist",
+            "69bbfae89ce356593c0e2f35" => $"{title} — Compartment C-1 & Bridge",
+            // Boreas #23: follow-up return step after planting the Labs hacking device (#22)
+            "69bbd63fcc93b653fd061f39" => "Return to Mechanic after planting the hacking device",
+            _ => title,
+        };
+
     private StoryChapterDto BuildChapter(BuildContext context, string chapter, int order)
     {
         var root = context.Data.Tasks[chapter];
         var name = Name(context, chapter);
-        var builtRaw = root.Field("conditions").Rows("AvailableForFinish")
+        var initialSteps = root.Field("conditions").Rows("AvailableForFinish")
             .Where(edge => context.Data.Tasks.GetValueOrDefault(edge.FirstTarget()).Field("conditions").ValueKind == JsonValueKind.Object)
             .DistinctBy(edge => edge.FirstTarget(), StringComparer.OrdinalIgnoreCase)
             .Select(edge => BuildStep(context, chapter, name, edge))
             .Where(step => step.Objectives.Count > 0)
-            .Select((step, position) => step with { Order = position })
+            .ToArray();
+
+        // Filter invisible synthetic AND-join chapter finishers (e.g. The Labyrinth #5, Boreas #33)
+        // whose only objectives are Quest links to sibling steps in the same chapter, promoting
+        // IsFinisher onto the final joined sibling so chapter counts match visible steps 1-for-1.
+        var chapterStepIdSet = initialSteps.Select(s => s.StepId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var promotedFinisherIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dropJoinIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in initialSteps)
+        {
+            var rawConditions = context.Data.Tasks[candidate.StepId].Field("conditions");
+            if (!candidate.IsHidden
+                || candidate.AdvisoryIds.Count > 0
+                || rawConditions.Rows("Fail").Any()
+                || !candidate.Objectives.All(o => o.ConditionType == "Quest"
+                    && !string.IsNullOrWhiteSpace(o.TargetId)
+                    && chapterStepIdSet.Contains(o.TargetId!)))
+            {
+                continue;
+            }
+
+            dropJoinIds.Add(candidate.StepId);
+            if (candidate.IsFinisher)
+            {
+                var joinedLast = initialSteps
+                    .LastOrDefault(s => candidate.Objectives.Any(o => string.Equals(o.TargetId, s.StepId, StringComparison.OrdinalIgnoreCase)));
+                if (joinedLast != null)
+                {
+                    promotedFinisherIds.Add(joinedLast.StepId);
+                }
+            }
+        }
+
+        var builtRaw = initialSteps
+            .Where(step => !dropJoinIds.Contains(step.StepId))
+            .Select((step, position) => step with
+            {
+                Order = position,
+                IsFinisher = step.IsFinisher || promotedFinisherIds.Contains(step.StepId),
+            })
             .ToArray();
 
         // Second pass resolves sibling step titles for QuestCompleted/QuestFailed fail triggers
@@ -206,8 +313,14 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             context.Data.Notes.Count(note => note.Str("chapterId") == chapter), steps.Sum(step => step.FailTriggers.Count), [], steps);
     }
 
-    private string ResolveFunctionalStoryTrader(string chapter, string rawTraderId, string title, StoryObjectiveDto[] objectives)
+    private string ResolveFunctionalStoryTrader(string chapter, string stepId, string rawTraderId, string title, StoryObjectiveDto[] objectives)
     {
+        // Falling Skies #7 ("Wait for information from Prapor") uses PlayerSelf on the root despite referencing Prapor.
+        if (string.Equals(stepId, "68bdb25ad9e4342bb10c3449", StringComparison.OrdinalIgnoreCase))
+        {
+            return TraderIdentityRegistry.Prapor;
+        }
+
         if (!string.Equals(chapter, StorylineIds.TicketChapter, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(rawTraderId, TraderIdentityRegistry.Prapor, StringComparison.OrdinalIgnoreCase))
         {
@@ -257,9 +370,13 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var objectives = conditions.Rows("AvailableForFinish")
             .Select(condition => BuildObjective(context, chapter, name, id, task, map, notes, condition)).ToArray();
         var hasRaidFailCondition = conditions.Rows("Fail").Any(c => string.Equals(c.Str("conditionType"), "CounterCreator", StringComparison.Ordinal));
-        if (StorylineIds.IsTerminalFinaleStep(id))
+        if (id == StorylineIds.ArrsSpecifications)
         {
-            map = Combine(context, objectives.Select(objective => objective.Map).Prepend(map));
+            map = null;
+        }
+        else if (StorylineIds.IsTerminalFinaleStep(id) || id is "68588eca1d2ea426e9085c29" or "69ba8cd91c440c14bb09a955")
+        {
+            map = Combine(context, objectives.Select(objective => objective.Map).Prepend(id == "68588eca1d2ea426e9085c29" ? null : map));
         }
         else if (objectives.Length > 0
             && !hasRaidFailCondition
@@ -279,14 +396,14 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
                 && !string.Equals(objective.Text, "Complete the required story step", StringComparison.Ordinal))?.Text
             ?? objectives.FirstOrDefault(objective => objective.Text != objective.TargetId)?.Text
             ?? name;
-        var title = CleanStepTitle(locale.Text(id + " name", task, fallbackObjectiveTitle));
+        var title = DisambiguateStepTitle(id, CleanStepTitle(locale.Text(id + " name", task, fallbackObjectiveTitle)));
         if (finisher
             && context.EndingByFinaleStep.TryGetValue(id, out var endingTitle)
             && title.StartsWith("Arrive at the entrance pathway", StringComparison.OrdinalIgnoreCase))
         {
             title = $"Terminal Escape — {endingTitle} Route";
         }
-        trader = ResolveFunctionalStoryTrader(chapter, trader, title, objectives);
+        trader = ResolveFunctionalStoryTrader(chapter, id, trader, title, objectives);
         AddRewards(context, task, chapter, name, id, title);
         var optional = !finisher && (id is StorylineIds.OptionalBogatyrResearch or StorylineIds.OptionalTaranResearch
             || edge.Flag("isOptional") || objectives.Any(objective => objective.Text.Contains("(Optional)", StringComparison.OrdinalIgnoreCase)));
@@ -339,6 +456,18 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
             if (!string.Equals(resolved, target, StringComparison.OrdinalIgnoreCase) || !IsHexObjectId(target))
             {
                 label = resolved;
+            }
+            else if (type == "Quest" && context.Data.Tasks.TryGetValue(target, out var linkedTask))
+            {
+                var linkedFirstConditionId = linkedTask.Field("conditions").Rows("AvailableForFinish").FirstOrDefault().Str("id");
+                if (!string.IsNullOrWhiteSpace(linkedFirstConditionId))
+                {
+                    var linkedObjectiveText = locale.Text(linkedFirstConditionId, linkedTask, fallback: string.Empty);
+                    if (!string.IsNullOrWhiteSpace(linkedObjectiveText) && !IsHexObjectId(linkedObjectiveText))
+                    {
+                        label = linkedObjectiveText;
+                    }
+                }
             }
         }
         var fallbackText = type switch

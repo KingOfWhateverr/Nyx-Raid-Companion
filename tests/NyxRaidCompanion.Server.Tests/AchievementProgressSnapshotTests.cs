@@ -497,7 +497,7 @@ public sealed class AchievementProgressSnapshotTests
 
             Assert.Equal(2, official.Rewards.Count);
             Assert.Equal("AssortmentUnlock", official.Rewards[0].Type);
-            Assert.Equal("CustomizationDirect", official.Rewards[1].Type);
+            Assert.Equal("CustomizationUnlock", official.Rewards[1].Type);
 
             var blockEntry = first[2];
             var blockCond = Assert.Single(blockEntry.Conditions);
