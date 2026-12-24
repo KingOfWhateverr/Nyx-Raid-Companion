@@ -1313,6 +1313,20 @@ const cz: TranslationDictionary = {
   "story.recoveryStepsHeading": "Kroky obnovení ({count}) — pouze při ztrátě důvěry Lightkeepera",
   "story.showObjectivesCount": "Zobrazit {count} úkolů",
   "story.hideObjectives": "Skrýt úkoly",
+  "story.pinEnding": "Připnout cíl",
+  "story.pinnedEnding": "Připnuto",
+  "story.targetEndingLabel": "Cílový konec",
+  "story.pinEndingAria": "Připnout {ending} jako cílový konec",
+  "story.unpinEndingAria": "Odepnout cílový konec {ending}",
+  "story.ticketOpeningHeading": "Úvod a pancéřovaný kufr",
+  "story.ticketRfidHeading": "Příprava RFID karty pro Kermana",
+  "story.ticketRoutesHeading": "Trasy konců",
+  "story.ticketRouteAll": "Všechny trasy",
+  "story.ticketOtherCaseBranch": "Druhá větev pancéřovaného kufru ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Náhradní penalizační kroky ({count}) — pouze při dvou selháních v Laboratoři",
+  "story.ticketBranchKeptCase": "Pokud sis kufr nechal",
+  "story.ticketBranchPraporCase": "Pokud jsi kufr dal Praporovi",
 };
 
 export default cz;

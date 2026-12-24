@@ -278,4 +278,34 @@ describe("settingsBackup schema & compatibility", () => {
     }
     expect(parseSettingsBackupJson("")).toEqual({ ok: false, error: "invalid_json" });
   });
+
+  it("round-trips optional pinnedEndingId and rejects non-string ending pins", () => {
+    const payload = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-ending",
+      activeProfile: null,
+      pinnedTaskIds: new Set(["q-1"]),
+      pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: new Set(),
+      pinnedEndingId: " 68a6e8f1a7455e5e23099ad8 ",
+      allocationPriority: "tasks_first",
+      includeRepeatablesInItems: true,
+      taskVisibility: null,
+      exportedAtUtc: EXPORTED_AT,
+    });
+
+    expect(payload.pins.pinnedEndingId).toBe("68a6e8f1a7455e5e23099ad8");
+    const parsed = parseSettingsBackupJson(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.pins.pinnedEndingId).toBe("68a6e8f1a7455e5e23099ad8");
+
+    const invalid = {
+      ...payload,
+      pins: { ...payload.pins, pinnedEndingId: 123 },
+    };
+    expect(parseSettingsBackupJson(JSON.stringify(invalid))).toEqual({
+      ok: false,
+      error: "invalid_payload",
+    });
+  });
 });

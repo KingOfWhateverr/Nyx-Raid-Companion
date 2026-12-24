@@ -329,6 +329,37 @@
   opacity: 0.78;
 }
 
+.nrc-story-ending-card.is-pinned-goal {
+  border-color: var(--nrc-gold-border);
+  box-shadow: 0 0 0 1px var(--nrc-gold-border);
+}
+
+.nrc-story-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nrc-story-pin-btn.is-pinned {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+}
+
+.nrc-story-ending-pill.is-pinned-goal {
+  box-shadow: 0 0 0 1px var(--nrc-gold-border);
+}
+
+.nrc-story-dag-node.is-pinned-goal {
+  border-color: var(--nrc-gold-border);
+  box-shadow: 0 0 0 1px var(--nrc-gold-border);
+}
+
+.nrc-story-dag-pin-icon {
+  color: var(--nrc-gold-bright);
+  vertical-align: -1px;
+}
+
 .nrc-story-ending-card-head {
   display: flex;
   align-items: flex-start;
@@ -918,6 +949,103 @@
   color: var(--nrc-status-available-fg);
 }
 
+.nrc-story-branch-tag {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+}
+
+.nrc-story-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-story-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nrc-text-muted);
+}
+
+.nrc-story-section-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--nrc-border-subtle);
+}
+
+.nrc-story-route-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--nrc-bg-surface);
+  border: 1px solid var(--nrc-border-default);
+  border-radius: var(--nrc-radius-md);
+}
+
+.nrc-story-route-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nrc-story-route-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-story-route-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.nrc-story-route-pill:hover {
+  background: var(--nrc-bg-hover);
+  color: var(--nrc-text-primary);
+}
+
+.nrc-story-route-pill.is-active {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+  font-weight: 600;
+}
+
+.nrc-story-route-pill.is-locked-out:not(.is-active) {
+  opacity: 0.68;
+}
+
+.nrc-story-route-pill.is-pinned-goal:not(.is-active) {
+  border-color: var(--nrc-gold-border);
+}
+
+.nrc-story-route-pill-count {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
 .nrc-story-warning-banner {
   padding: 9px 12px;
   border-radius: var(--nrc-radius-sm);
@@ -1067,6 +1195,7 @@
 /* Chapter Journal & Recovery Group */
 .nrc-story-journal,
 .nrc-story-recovery-group,
+.nrc-story-branch-disclosure,
 .nrc-story-minor-section {
   background: var(--nrc-bg-surface);
   border: 1px solid var(--nrc-border-subtle);

@@ -1317,6 +1317,20 @@ const po: TranslationDictionary = {
     "Etapas de recuperação ({count}) — apenas se a confiança do Lightkeeper for quebrada",
   "story.showObjectivesCount": "Mostrar {count} objetivos",
   "story.hideObjectives": "Ocultar objetivos",
+  "story.pinEnding": "Fixar meta",
+  "story.pinnedEnding": "Fixado",
+  "story.targetEndingLabel": "Final alvo",
+  "story.pinEndingAria": "Fixar {ending} como final alvo",
+  "story.unpinEndingAria": "Desafixar final alvo {ending}",
+  "story.ticketOpeningHeading": "Abertura e maleta blindada",
+  "story.ticketRfidHeading": "Preparação do cartão RFID do Kerman",
+  "story.ticketRoutesHeading": "Rotas de final",
+  "story.ticketRouteAll": "Todas as rotas",
+  "story.ticketOtherCaseBranch": "Outro caminho da maleta blindada ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Alternativa de penalidade ({count}) — apenas se falhar duas vezes no Laboratório",
+  "story.ticketBranchKeptCase": "Se ficou com a maleta",
+  "story.ticketBranchPraporCase": "Se entregou ao Prapor",
 };
 
 export default po;

@@ -1312,6 +1312,20 @@ const jp: TranslationDictionary = {
   "story.recoveryStepsHeading": "回復ステップ ({count}) — ライトキーパーの信頼を失った場合のみ",
   "story.showObjectivesCount": "{count} 件の目標を表示",
   "story.hideObjectives": "目標を隠す",
+  "story.pinEnding": "目標に固定",
+  "story.pinnedEnding": "固定中",
+  "story.targetEndingLabel": "目標エンディング",
+  "story.pinEndingAria": "{ending}を目標エンディングに固定",
+  "story.unpinEndingAria": "{ending}の目標固定を解除",
+  "story.ticketOpeningHeading": "序盤・装甲ケース",
+  "story.ticketRfidHeading": "カーマンのRFIDカード準備",
+  "story.ticketRoutesHeading": "エンディングルート",
+  "story.ticketRouteAll": "全ルート",
+  "story.ticketOtherCaseBranch": "もう一方の装甲ケース分岐（{branch}・{count}）",
+  "story.ticketPenaltyFallbackHeading":
+    "ペナルティ代替ルート（{count}）— ラボRFID手順に2回失敗した場合のみ",
+  "story.ticketBranchKeptCase": "ケースを保持した場合",
+  "story.ticketBranchPraporCase": "プラポールに渡した場合",
 };
 
 export default jp;

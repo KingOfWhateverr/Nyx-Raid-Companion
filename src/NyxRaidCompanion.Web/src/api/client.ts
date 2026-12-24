@@ -267,6 +267,7 @@ export interface UpdatePinsPayload {
   pinnedCraftIds?: readonly string[];
   pinnedItemTpls?: readonly string[];
   pinnedAchievementIds?: readonly string[];
+  pinnedEndingId?: string | null;
   profileId?: string;
 }
 
@@ -286,6 +287,9 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedTasksRespo
   }
   if (payload.pinnedAchievementIds !== undefined) {
     body.pinnedAchievementIds = Array.from(payload.pinnedAchievementIds);
+  }
+  if (payload.pinnedEndingId !== undefined) {
+    body.pinnedEndingId = payload.pinnedEndingId;
   }
   if (payload.pinnedCraftIds !== undefined) {
     body.pinnedCraftIds = Array.from(payload.pinnedCraftIds);

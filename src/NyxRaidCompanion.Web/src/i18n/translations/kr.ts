@@ -1303,6 +1303,20 @@ const kr: TranslationDictionary = {
   "story.recoveryStepsHeading": "복구 단계 ({count}) — 등대지기 신뢰가 깨졌을 때만 해당",
   "story.showObjectivesCount": "목표 {count}개 보기",
   "story.hideObjectives": "목표 숨기기",
+  "story.pinEnding": "목표 고정",
+  "story.pinnedEnding": "고정됨",
+  "story.targetEndingLabel": "목표 엔딩",
+  "story.pinEndingAria": "{ending}을(를) 목표 엔딩으로 고정",
+  "story.unpinEndingAria": "{ending} 목표 엔딩 고정 해제",
+  "story.ticketOpeningHeading": "도입부 및 장갑 케이스",
+  "story.ticketRfidHeading": "커먼 RFID 키카드 준비",
+  "story.ticketRoutesHeading": "엔딩 루트",
+  "story.ticketRouteAll": "전체 루트",
+  "story.ticketOtherCaseBranch": "다른 장갑 케이스 분기 ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "페널티 대체 단계 ({count}) — 연구소 RFID 단계 2회 실패 시에만 진행",
+  "story.ticketBranchKeptCase": "케이스 보관 시",
+  "story.ticketBranchPraporCase": "프라포르에게 전달 시",
 };
 
 export default kr;

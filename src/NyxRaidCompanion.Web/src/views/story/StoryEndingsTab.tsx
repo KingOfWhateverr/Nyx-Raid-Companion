@@ -1,19 +1,20 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { IconLock } from "../../components/Icons";
+import { IconLock, IconPin } from "../../components/Icons";
 import { buildStoryFlowchartLayout, type StoryDagVisualState } from "../../domain/storyDagLayout";
 import { formatRewardAmount } from "../../domain/taskIndex";
-import type { Translator } from "../../i18n";
+import { type Translator, translateWithFallback as tr } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { StorySpoilerMode } from "../../state/store";
-import { appStore } from "../../state/store";
+import { appStore, type StorySpoilerMode, useAppStore } from "../../state/store";
 import type { StoryIndexResponseDto, StoryStatusResponseDto } from "../../types/api";
 import {
+  endingToTicketRouteKey,
   formatRubCost,
   getEndingStateCssClass,
   getEndingStateLabel,
   isStoryEvidenceRevealed,
+  resolvePinnedEnding,
 } from "./storyHelpers";
 
 function formatEvidenceMarginText(margin: number | null, t: Translator): string | null {
@@ -47,8 +48,15 @@ export function StoryEndingsTab({
   spoilerMode,
 }: StoryEndingsTabProps): JSX.Element {
   const { locale, t } = useTranslation();
+  const { pinnedEndingId } = useAppStore();
   const [revealedEndingIds, setRevealedEndingIds] = useState<Set<string>>(() => new Set());
   const [flowchartRevealed, setFlowchartRevealed] = useState(false);
+
+  const pinnedEnding = useMemo(
+    () => resolvePinnedEnding(storyIndex, storyStatus, pinnedEndingId),
+    [storyIndex, storyStatus, pinnedEndingId]
+  );
+  const pinnedEndingIdLower = pinnedEnding?.ending.endingId.trim().toLowerCase() ?? null;
 
   useEffect(() => {
     setRevealedEndingIds(new Set());
@@ -113,11 +121,12 @@ export function StoryEndingsTab({
 
             const hasSpoilerDetails = ending.rewards.length > 0 || ending.consequences.length > 0;
             const canToggleSpoiler = spoilerMode === "progressive" && liveState !== "Achieved";
+            const isPinned = pinnedEndingIdLower === ending.endingId.trim().toLowerCase();
 
             return (
               <article
                 key={ending.endingId}
-                class={`nrc-story-ending-card ${getEndingStateCssClass(liveState)}`}
+                class={`nrc-story-ending-card ${getEndingStateCssClass(liveState)} ${isPinned ? "is-pinned-goal" : ""}`}
                 data-ending-id={ending.endingId}
               >
                 <div class="nrc-story-ending-card-head">
@@ -129,9 +138,38 @@ export function StoryEndingsTab({
                       </p>
                     )}
                   </div>
-                  <span class={`nrc-story-state-badge ${getEndingStateCssClass(liveState)}`}>
-                    {getEndingStateLabel(liveState, t)}
-                  </span>
+                  <div class="nrc-tag-row">
+                    <button
+                      type="button"
+                      class={`nrc-btn nrc-btn-xs nrc-story-pin-btn ${isPinned ? "is-pinned" : ""}`}
+                      aria-pressed={isPinned}
+                      aria-label={
+                        isPinned
+                          ? tr(t, "story.unpinEndingAria", "Unpin {ending} target ending", {
+                              ending: ending.title,
+                            })
+                          : tr(t, "story.pinEndingAria", "Pin {ending} as target ending", {
+                              ending: ending.title,
+                            })
+                      }
+                      title={
+                        isPinned
+                          ? tr(t, "story.pinnedEnding", "Pinned Goal")
+                          : tr(t, "story.pinEnding", "Pin Goal")
+                      }
+                      onClick={() => appStore.togglePinnedEnding(ending.endingId)}
+                    >
+                      <IconPin size={12} filled={isPinned} />
+                      <span>
+                        {isPinned
+                          ? tr(t, "story.pinnedEnding", "Pinned")
+                          : tr(t, "story.pinEnding", "Pin Goal")}
+                      </span>
+                    </button>
+                    <span class={`nrc-story-state-badge ${getEndingStateCssClass(liveState)}`}>
+                      {getEndingStateLabel(liveState, t)}
+                    </span>
+                  </div>
                 </div>
 
                 {(live?.estimatedRoubleCost !== null && live?.estimatedRoubleCost !== undefined) ||
@@ -351,11 +389,23 @@ export function StoryEndingsTab({
 
                 {flowchart.nodes.map((node) => {
                   const clickableChapter = node.chapterId;
+                  const isPinnedNode =
+                    node.kind === "ending" &&
+                    pinnedEnding !== null &&
+                    (node.id.trim().toLowerCase() === pinnedEndingIdLower ||
+                      node.title.trim().toLowerCase() ===
+                        pinnedEnding.ending.title.trim().toLowerCase() ||
+                      (pinnedEnding.routeKey !== null &&
+                        endingToTicketRouteKey({
+                          endingId: node.id,
+                          systemName: node.id,
+                          title: node.title,
+                        }) === pinnedEnding.routeKey));
                   return (
                     <button
                       key={node.id}
                       type="button"
-                      class={`nrc-story-dag-node is-${node.kind} is-${node.state}`}
+                      class={`nrc-story-dag-node is-${node.kind} is-${node.state} ${isPinnedNode ? "is-pinned-goal" : ""}`}
                       style={{
                         left: `${node.x}px`,
                         top: `${node.y}px`,
@@ -375,7 +425,12 @@ export function StoryEndingsTab({
                       }
                     >
                       <div class="nrc-story-dag-node-top">
-                        <strong class="nrc-story-dag-node-title">{node.title}</strong>
+                        <strong class="nrc-story-dag-node-title">
+                          {isPinnedNode && (
+                            <IconPin size={11} filled class="nrc-story-dag-pin-icon" />
+                          )}{" "}
+                          {node.title}
+                        </strong>
                         {node.kind === "ending" && node.endingLiveState && (
                           <span
                             class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(node.endingLiveState)}`}

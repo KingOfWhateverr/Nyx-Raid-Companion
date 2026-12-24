@@ -1314,6 +1314,20 @@ const ru: TranslationDictionary = {
     "Этапы восстановления ({count}) — только при потере доверия Смотрителя",
   "story.showObjectivesCount": "Показать цели ({count})",
   "story.hideObjectives": "Скрыть цели",
+  "story.pinEnding": "Закрепить цель",
+  "story.pinnedEnding": "Закреплено",
+  "story.targetEndingLabel": "Целевая концовка",
+  "story.pinEndingAria": "Закрепить «{ending}» как целевую концовку",
+  "story.unpinEndingAria": "Открепить целевую концовку «{ending}»",
+  "story.ticketOpeningHeading": "Вступление и бронированный кейс",
+  "story.ticketRfidHeading": "Подготовка RFID-карты Кермана",
+  "story.ticketRoutesHeading": "Ветки концовок",
+  "story.ticketRouteAll": "Все ветки",
+  "story.ticketOtherCaseBranch": "Другой вариант с кейсом ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Штрафной обходной путь ({count}) — только при двух провалах в Лаборатории",
+  "story.ticketBranchKeptCase": "Если оставить кейс",
+  "story.ticketBranchPraporCase": "Если отдать кейс Прапору",
 };
 
 export default ru;

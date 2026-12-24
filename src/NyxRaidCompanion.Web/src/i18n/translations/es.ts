@@ -1324,6 +1324,20 @@ const es: TranslationDictionary = {
     "Pasos de recuperación ({count}) — solo si rompes la confianza de Lightkeeper",
   "story.showObjectivesCount": "Mostrar {count} objetivos",
   "story.hideObjectives": "Ocultar objetivos",
+  "story.pinEnding": "Fijar meta",
+  "story.pinnedEnding": "Fijado",
+  "story.targetEndingLabel": "Final objetivo",
+  "story.pinEndingAria": "Fijar {ending} como final objetivo",
+  "story.unpinEndingAria": "Desfijar final objetivo {ending}",
+  "story.ticketOpeningHeading": "Inicio y maletín blindado",
+  "story.ticketRfidHeading": "Preparación de tarjeta RFID de Kerman",
+  "story.ticketRoutesHeading": "Rutas de final",
+  "story.ticketRouteAll": "Todas las rutas",
+  "story.ticketOtherCaseBranch": "Otra ruta del maletín blindado ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Alternativa de penalización ({count}) — solo si fallas dos veces en Laboratorio",
+  "story.ticketBranchKeptCase": "Si conservas el maletín",
+  "story.ticketBranchPraporCase": "Si entregas el maletín a Prapor",
 };
 
 export default es;

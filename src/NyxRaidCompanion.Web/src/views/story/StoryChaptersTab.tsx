@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { IconAlert } from "../../components/Icons";
+import { IconAlert, IconPin } from "../../components/Icons";
 import { TaskStatusBadge } from "../../components/StatusViews";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
 import {
@@ -14,6 +14,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, type StorySpoilerMode, useAppStore } from "../../state/store";
 import type {
   StoryChapterLiveStatusDto,
+  StoryEndingLiveState,
   StoryFieldAdvisoryDto,
   StoryIndexResponseDto,
   StoryStatusResponseDto,
@@ -22,11 +23,24 @@ import type {
 } from "../../types/api";
 import { TaskStatus as TaskStatusEnum } from "../../types/api";
 import {
+  findEndingForTicketRoute,
+  findTicketRouteForStepId,
   getDisplayStoryTraderName,
+  getEndingStateCssClass,
+  getEndingStateLabel,
   getFailTriggerSeverityLabel,
   getSeverityCssClass,
   getSeverityLabel,
+  isLightkeeperRecoveryStep,
+  partitionTicketChapterSteps,
   resolveActiveStoryChapter,
+  resolveDefaultTicketRoute,
+  resolvePinnedEnding,
+  TICKET_CASE_KEPT_TALK_ID,
+  TICKET_CASE_PRAPOR_TALK_ID,
+  TICKET_ROUTE_ORDER,
+  type TicketRouteFilter,
+  type TicketRouteKey,
 } from "./storyHelpers";
 
 function getStoryStepStatusClass(status: TaskStatus): string {
@@ -38,19 +52,14 @@ function getStoryStepStatusClass(status: TaskStatus): string {
   return "";
 }
 
-const LIGHTKEEPER_RECOVERY_STEP_IDS = new Set([
-  "68f4d98bd2016ca1a60461a4",
-  "68f4d9a36fecaa2fae0019fb",
-]);
-
 const LARGE_LOCKED_OBJECTIVE_THRESHOLD = 8;
 
-function isRecoveryStep(step: StoryStepDto): boolean {
-  return (
-    LIGHTKEEPER_RECOVERY_STEP_IDS.has(step.stepId.trim().toLowerCase()) ||
-    /^restore access to lightkeeper/i.test(step.title.trim())
-  );
-}
+const TICKET_ROUTE_DEFAULT_TITLES: Record<TicketRouteKey, string> = {
+  savior: "Savior",
+  fallen: "Fallen",
+  debtor: "Debtor",
+  survivor: "Survivor",
+};
 
 function isRedundantFirHint(hintText: string | null | undefined, hasFirItem: boolean): boolean {
   const trimmed = hintText?.trim();
@@ -81,7 +90,7 @@ export function StoryChaptersTab({
   spoilerMode,
 }: StoryChaptersTabProps): JSX.Element {
   const { locale, t } = useTranslation();
-  const { focusedStoryStepId } = useAppStore();
+  const { focusedStoryStepId, pinnedEndingId } = useAppStore();
   const focusedStepLower = focusedStoryStepId?.trim().toLowerCase() || null;
 
   const orderedChapters = useMemo(
@@ -126,6 +135,20 @@ export function StoryChaptersTab({
     return map;
   }, [storyIndex.endings]);
 
+  const endingLiveStateByKey = useMemo(() => {
+    const map = new Map<string, StoryEndingLiveState>();
+    for (const live of storyStatus?.endingStates ?? []) {
+      if (live.endingId) map.set(live.endingId.trim().toLowerCase(), live.state);
+      if (live.systemName) map.set(live.systemName.trim().toLowerCase(), live.state);
+    }
+    return map;
+  }, [storyStatus?.endingStates]);
+
+  const pinnedEnding = useMemo(
+    () => resolvePinnedEnding(storyIndex, storyStatus, pinnedEndingId),
+    [storyIndex, storyStatus, pinnedEndingId]
+  );
+
   const unlockedNoteSet = useMemo(
     () =>
       new Set(
@@ -164,12 +187,46 @@ export function StoryChaptersTab({
     () => new Set()
   );
   const [expandedLargeSteps, setExpandedLargeSteps] = useState<Set<string>>(() => new Set());
+  const [manualTicketRoute, setManualTicketRoute] = useState<TicketRouteFilter | null>(null);
   const stepRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   useEffect(() => {
     setExpandedCompletedSteps(new Set());
     setExpandedLargeSteps(new Set());
+    setManualTicketRoute(null);
   }, [activeChapter?.chapterId]);
+
+  useEffect(() => {
+    setManualTicketRoute(null);
+  }, [focusedStepLower, pinnedEndingId]);
+
+  const ticketPartition = useMemo(
+    () => partitionTicketChapterSteps(activeChapter?.chapterId ?? "", orderedSteps),
+    [activeChapter?.chapterId, orderedSteps]
+  );
+
+  const activeTicketRoute: TicketRouteFilter = useMemo(() => {
+    if (!ticketPartition.isTicketLayout) return "savior";
+    const focusedRoute = findTicketRouteForStepId(ticketPartition, focusedStoryStepId);
+    if (focusedRoute) return focusedRoute;
+    if (manualTicketRoute !== null) return manualTicketRoute;
+    return resolveDefaultTicketRoute(
+      ticketPartition,
+      storyIndex,
+      storyStatus,
+      pinnedEndingId,
+      focusedStoryStepId,
+      stepStatusByLowerId
+    );
+  }, [
+    ticketPartition,
+    focusedStoryStepId,
+    manualTicketRoute,
+    storyIndex,
+    storyStatus,
+    pinnedEndingId,
+    stepStatusByLowerId,
+  ]);
 
   const alternatePathStepIds = useMemo(() => {
     const stepIdsInChapter = new Set(orderedSteps.map((s) => s.stepId.trim().toLowerCase()));
@@ -193,17 +250,40 @@ export function StoryChaptersTab({
     return alternates;
   }, [orderedSteps]);
 
+  const getStepStatus = (step: StoryStepDto): TaskStatus => {
+    const live =
+      storyStatus?.stepStatuses[step.stepId] ??
+      stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
+    return (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
+  };
+
+  const isStepFocused = (step: StoryStepDto): boolean =>
+    focusedStepLower !== null && step.stepId.trim().toLowerCase() === focusedStepLower;
+
+  const isStepVisible = (step: StoryStepDto): boolean => {
+    const stepStatus = getStepStatus(step);
+    const focused = isStepFocused(step);
+    const hasCriticalSafetyWarning =
+      step.advisoryIds.some((advId) => advisoryById.has(advId.trim().toLowerCase())) ||
+      step.failTriggers.some(
+        (trigger) => trigger.severity === "EndingLockout" || trigger.severity === "EvidenceLoss"
+      );
+    const hideInProgressive =
+      spoilerMode === "progressive" &&
+      step.isHidden &&
+      stepStatus === TaskStatusEnum.Locked &&
+      !hasCriticalSafetyWarning &&
+      !focused;
+    return !hideInProgressive;
+  };
+
   const { mainSteps, collapsedRecoverySteps } = useMemo(() => {
     const main: StoryStepDto[] = [];
     const recovery: StoryStepDto[] = [];
     for (const step of orderedSteps) {
-      const live =
-        storyStatus?.stepStatuses[step.stepId] ??
-        stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
-      const st = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
-      const isFocused =
-        focusedStepLower !== null && step.stepId.trim().toLowerCase() === focusedStepLower;
-      if (isRecoveryStep(step) && st === TaskStatusEnum.Locked && !isFocused) {
+      const st = getStepStatus(step);
+      const focused = isStepFocused(step);
+      if (isLightkeeperRecoveryStep(step) && st === TaskStatusEnum.Locked && !focused) {
         recovery.push(step);
       } else {
         main.push(step);
@@ -256,7 +336,15 @@ export function StoryChaptersTab({
     });
   };
 
-  const renderStepCard = (step: StoryStepDto): JSX.Element | null => {
+  const renderStepCard = (
+    step: StoryStepDto,
+    stepBadgeLabel: string,
+    branchBadge?: string | null
+  ): JSX.Element | null => {
+    if (!isStepVisible(step)) {
+      return null;
+    }
+
     const live =
       storyStatus?.stepStatuses[step.stepId] ??
       stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
@@ -272,19 +360,15 @@ export function StoryChaptersTab({
       if (adv) stepAdvisories.push(adv);
     }
 
-    const isFocusedStep =
-      focusedStepLower !== null && step.stepId.trim().toLowerCase() === focusedStepLower;
-    const hasSafetyWarnings = step.failTriggers.length > 0 || stepAdvisories.length > 0;
-    const hideInProgressive =
-      spoilerMode === "progressive" &&
-      step.isHidden &&
-      stepStatus === TaskStatusEnum.Locked &&
-      !hasSafetyWarnings &&
-      !isFocusedStep;
-
-    if (hideInProgressive) {
-      return null;
-    }
+    const isFocusedStep = isStepFocused(step);
+    const stepIdLower = step.stepId.trim().toLowerCase();
+    const resolvedBranchBadge =
+      branchBadge ??
+      (stepIdLower === TICKET_CASE_KEPT_TALK_ID
+        ? tr(t, "story.ticketBranchKeptCase", "If Case Kept")
+        : stepIdLower === TICKET_CASE_PRAPOR_TALK_ID
+          ? tr(t, "story.ticketBranchPraporCase", "If Case to Prapor")
+          : null);
 
     const stepMapIds = extractMapIdsFromRef(step.map).filter((id) => !isNonRaidMapId(id));
     const stepMapLabel = formatMapRefLabel(step.map, taskIndex.mapById);
@@ -310,7 +394,7 @@ export function StoryChaptersTab({
               <span class="nrc-ok-text nrc-mono" aria-hidden="true">
                 ✓
               </span>
-              <span class="nrc-story-step-num nrc-mono">#{step.order + 1}</span>
+              <span class="nrc-story-step-num nrc-mono">{stepBadgeLabel}</span>
               <h3 class="nrc-story-step-title">{step.title}</h3>
             </div>
             <div class="nrc-tag-row">
@@ -353,7 +437,7 @@ export function StoryChaptersTab({
       );
     });
 
-    const isAlternatePath = alternatePathStepIds.has(step.stepId.trim().toLowerCase());
+    const isAlternatePath = alternatePathStepIds.has(stepIdLower);
     const isLargeLockedStep =
       stepStatus === TaskStatusEnum.Locked &&
       !isFocusedStep &&
@@ -377,7 +461,7 @@ export function StoryChaptersTab({
         <div class="nrc-story-step-head">
           <div class="nrc-story-step-heading-block">
             <div class="nrc-story-step-title-group">
-              <span class="nrc-story-step-num nrc-mono">#{step.order + 1}</span>
+              <span class="nrc-story-step-num nrc-mono">{stepBadgeLabel}</span>
               <h3 class="nrc-story-step-title">{step.title}</h3>
             </div>
             {hasInlineMeta && (
@@ -412,6 +496,9 @@ export function StoryChaptersTab({
             )}
           </div>
           <div class="nrc-tag-row">
+            {resolvedBranchBadge && (
+              <span class="nrc-tag nrc-story-branch-tag">{resolvedBranchBadge}</span>
+            )}
             {step.isOptional && <span class="nrc-tag">{t("story.stepOptional")}</span>}
             {isAlternatePath && (
               <span class="nrc-tag nrc-story-alt-tag">
@@ -762,25 +849,331 @@ export function StoryChaptersTab({
               )}
             </header>
 
-            <div class="nrc-story-steps-timeline">{mainSteps.map(renderStepCard)}</div>
+            {ticketPartition.isTicketLayout
+              ? (() => {
+                  const hasAnyActivity = (steps: readonly StoryStepDto[]) =>
+                    steps.some(
+                      (step) => getStepStatus(step) !== TaskStatusEnum.Locked || isStepFocused(step)
+                    );
 
-            {collapsedRecoverySteps.length > 0 && (
-              <details class="nrc-story-recovery-group">
-                <summary class="nrc-story-journal-summary">
-                  <strong>
-                    {tr(
+                  const armoredCaseChoice = storyStatus?.armoredCaseChoice ?? "Undecided";
+                  let inlineOpeningSteps: StoryStepDto[];
+                  let collapsedCaseSteps: StoryStepDto[] = [];
+                  let collapsedCaseBranchLabel = "";
+
+                  if (
+                    armoredCaseChoice === "KeptForSelf" &&
+                    ticketPartition.openingPraporCase.length > 0 &&
+                    !hasAnyActivity(ticketPartition.openingPraporCase)
+                  ) {
+                    inlineOpeningSteps = [
+                      ...ticketPartition.openingStart,
+                      ...ticketPartition.openingKeptCase,
+                      ...ticketPartition.openingConverge,
+                    ].sort((a, b) => a.order - b.order);
+                    collapsedCaseSteps = ticketPartition.openingPraporCase;
+                    collapsedCaseBranchLabel = tr(
                       t,
-                      "story.recoveryStepsHeading",
-                      "Recovery Steps ({count}) — only if Lightkeeper trust is broken",
-                      { count: collapsedRecoverySteps.length }
-                    )}
-                  </strong>
-                </summary>
-                <div class="nrc-story-recovery-body">
-                  {collapsedRecoverySteps.map(renderStepCard)}
-                </div>
-              </details>
-            )}
+                      "story.ticketBranchPraporCase",
+                      "If Case to Prapor"
+                    );
+                  } else if (
+                    armoredCaseChoice === "GaveToPrapor" &&
+                    ticketPartition.openingKeptCase.length > 0 &&
+                    !hasAnyActivity(ticketPartition.openingKeptCase)
+                  ) {
+                    inlineOpeningSteps = [
+                      ...ticketPartition.openingStart,
+                      ...ticketPartition.openingPraporCase,
+                      ...ticketPartition.openingConverge,
+                    ].sort((a, b) => a.order - b.order);
+                    collapsedCaseSteps = ticketPartition.openingKeptCase;
+                    collapsedCaseBranchLabel = tr(t, "story.ticketBranchKeptCase", "If Case Kept");
+                  } else {
+                    inlineOpeningSteps = [
+                      ...ticketPartition.openingStart,
+                      ...ticketPartition.openingKeptCase,
+                      ...ticketPartition.openingPraporCase,
+                      ...ticketPartition.openingConverge,
+                    ].sort((a, b) => a.order - b.order);
+                  }
+
+                  const visibleOpeningSteps = inlineOpeningSteps.filter(isStepVisible);
+                  const visibleRfidSteps = ticketPartition.rfidShared.filter(isStepVisible);
+                  const penaltyInline = hasAnyActivity(ticketPartition.rfidPenaltyFallback);
+                  const visiblePenaltySteps =
+                    ticketPartition.rfidPenaltyFallback.filter(isStepVisible);
+
+                  const activeRecoverySteps = ticketPartition.recovery.filter(
+                    (step) => getStepStatus(step) !== TaskStatusEnum.Locked || isStepFocused(step)
+                  );
+                  const tuckedRecoverySteps = ticketPartition.recovery.filter(
+                    (step) => getStepStatus(step) === TaskStatusEnum.Locked && !isStepFocused(step)
+                  );
+
+                  const selectedEnding =
+                    activeTicketRoute === "all"
+                      ? null
+                      : findEndingForTicketRoute(storyIndex, activeTicketRoute);
+                  const selectedRouteIsPinned =
+                    activeTicketRoute !== "all" && pinnedEnding?.routeKey === activeTicketRoute;
+
+                  let seq = 0;
+                  const nextNum = () => `#${++seq}`;
+
+                  const renderRfidBlock = () => {
+                    if (visibleRfidSteps.length === 0 && visiblePenaltySteps.length === 0) {
+                      return null;
+                    }
+                    return (
+                      <div class="nrc-story-section-block">
+                        <div class="nrc-story-section-divider">
+                          <span>
+                            {tr(t, "story.ticketRfidHeading", "Kerman RFID Keycard Setup")}
+                          </span>
+                        </div>
+                        <div class="nrc-story-steps-timeline">
+                          {visibleRfidSteps.map((step) => renderStepCard(step, nextNum()))}
+                          {penaltyInline &&
+                            visiblePenaltySteps.map((step, idx) =>
+                              renderStepCard(step, `F${idx + 1}`)
+                            )}
+                        </div>
+                        {!penaltyInline && visiblePenaltySteps.length > 0 && (
+                          <details class="nrc-story-branch-disclosure">
+                            <summary class="nrc-story-journal-summary">
+                              <strong>
+                                {tr(
+                                  t,
+                                  "story.ticketPenaltyFallbackHeading",
+                                  "Penalty Fallback ({count}) — only if Labs RFID step fails twice",
+                                  { count: visiblePenaltySteps.length }
+                                )}
+                              </strong>
+                            </summary>
+                            <div class="nrc-story-recovery-body">
+                              {visiblePenaltySteps.map((step, idx) =>
+                                renderStepCard(step, `F${idx + 1}`)
+                              )}
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  };
+
+                  const renderRouteBlock = (routeKey: TicketRouteKey, showDivider: boolean) => {
+                    const routeSteps = ticketPartition.routes[routeKey].filter(isStepVisible);
+                    if (routeSteps.length === 0) return null;
+                    const ending = findEndingForTicketRoute(storyIndex, routeKey);
+                    const routeTitle = ending?.title ?? TICKET_ROUTE_DEFAULT_TITLES[routeKey];
+                    const liveState = ending
+                      ? (endingLiveStateByKey.get(ending.endingId.trim().toLowerCase()) ??
+                        endingLiveStateByKey.get(ending.systemName.trim().toLowerCase()) ??
+                        "Achievable")
+                      : "Achievable";
+
+                    return (
+                      <div
+                        key={routeKey}
+                        class="nrc-story-section-block"
+                        data-ticket-route={routeKey}
+                      >
+                        {showDivider && (
+                          <div class="nrc-story-section-divider">
+                            <span>{routeTitle}</span>
+                            <span
+                              class={`nrc-story-state-badge is-compact ${getEndingStateCssClass(liveState)}`}
+                            >
+                              {getEndingStateLabel(liveState, t)}
+                            </span>
+                          </div>
+                        )}
+                        <div class="nrc-story-steps-timeline">
+                          {routeSteps.map((step) => renderStepCard(step, nextNum()))}
+                        </div>
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <>
+                      <div class="nrc-story-section-block">
+                        <div class="nrc-story-section-divider">
+                          <span>
+                            {tr(t, "story.ticketOpeningHeading", "Opening & Armored Case")}
+                          </span>
+                        </div>
+                        <div class="nrc-story-steps-timeline">
+                          {visibleOpeningSteps.map((step) => renderStepCard(step, nextNum()))}
+                          {activeRecoverySteps.map((step, idx) =>
+                            renderStepCard(step, `R${idx + 1}`)
+                          )}
+                        </div>
+                        {collapsedCaseSteps.length > 0 && (
+                          <details class="nrc-story-branch-disclosure">
+                            <summary class="nrc-story-journal-summary">
+                              <strong>
+                                {tr(
+                                  t,
+                                  "story.ticketOtherCaseBranch",
+                                  "Other Armored Case Path ({branch} · {count})",
+                                  {
+                                    branch: collapsedCaseBranchLabel,
+                                    count: collapsedCaseSteps.length,
+                                  }
+                                )}
+                              </strong>
+                            </summary>
+                            <div class="nrc-story-recovery-body">
+                              {collapsedCaseSteps.map((step, idx) =>
+                                renderStepCard(step, `C${idx + 1}`)
+                              )}
+                            </div>
+                          </details>
+                        )}
+                      </div>
+
+                      <div
+                        class="nrc-story-route-bar"
+                        role="region"
+                        aria-label={tr(t, "story.ticketRoutesHeading", "Ending Routes")}
+                      >
+                        <div class="nrc-story-route-bar-head">
+                          <span class="nrc-story-subhead">
+                            {tr(t, "story.ticketRoutesHeading", "Ending Routes")}
+                          </span>
+                          {selectedEnding && (
+                            <button
+                              type="button"
+                              class={`nrc-btn nrc-btn-xs nrc-story-pin-btn ${selectedRouteIsPinned ? "is-pinned" : ""}`}
+                              aria-pressed={selectedRouteIsPinned}
+                              onClick={() => appStore.togglePinnedEnding(selectedEnding.endingId)}
+                            >
+                              <IconPin size={12} filled={selectedRouteIsPinned} />
+                              <span>
+                                {selectedRouteIsPinned
+                                  ? tr(t, "story.pinnedEnding", "Pinned")
+                                  : tr(t, "story.pinEnding", "Pin Goal")}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                        <div class="nrc-story-route-pills" role="tablist">
+                          {TICKET_ROUTE_ORDER.map((routeKey) => {
+                            const ending = findEndingForTicketRoute(storyIndex, routeKey);
+                            const routeTitle =
+                              ending?.title ?? TICKET_ROUTE_DEFAULT_TITLES[routeKey];
+                            const liveState = ending
+                              ? (endingLiveStateByKey.get(ending.endingId.trim().toLowerCase()) ??
+                                endingLiveStateByKey.get(ending.systemName.trim().toLowerCase()) ??
+                                "Achievable")
+                              : "Achievable";
+                            const routeSteps =
+                              ticketPartition.routes[routeKey].filter(isStepVisible);
+                            const doneCount = routeSteps.filter(
+                              (step) => getStepStatus(step) === TaskStatusEnum.Success
+                            ).length;
+                            const isSelected = activeTicketRoute === routeKey;
+                            const isPinnedRoute = pinnedEnding?.routeKey === routeKey;
+
+                            return (
+                              <button
+                                key={routeKey}
+                                type="button"
+                                role="tab"
+                                aria-selected={isSelected}
+                                class={`nrc-story-route-pill ${isSelected ? "is-active" : ""} ${isPinnedRoute ? "is-pinned-goal" : ""} ${getEndingStateCssClass(liveState)}`}
+                                onClick={() => setManualTicketRoute(routeKey)}
+                              >
+                                {isPinnedRoute && <IconPin size={11} filled />}
+                                <span class="nrc-story-route-pill-name">{routeTitle}</span>
+                                <span class="nrc-story-route-pill-count nrc-mono">
+                                  {doneCount}/{routeSteps.length}
+                                </span>
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTicketRoute === "all"}
+                            class={`nrc-story-route-pill ${activeTicketRoute === "all" ? "is-active" : ""}`}
+                            onClick={() => setManualTicketRoute("all")}
+                          >
+                            <span class="nrc-story-route-pill-name">
+                              {tr(t, "story.ticketRouteAll", "All Routes")}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {activeTicketRoute === "survivor" ? (
+                        renderRouteBlock("survivor", true)
+                      ) : activeTicketRoute === "all" ? (
+                        <>
+                          {renderRfidBlock()}
+                          {TICKET_ROUTE_ORDER.map((routeKey) => renderRouteBlock(routeKey, true))}
+                        </>
+                      ) : (
+                        <>
+                          {renderRfidBlock()}
+                          {renderRouteBlock(activeTicketRoute, true)}
+                        </>
+                      )}
+
+                      {tuckedRecoverySteps.length > 0 && (
+                        <details class="nrc-story-recovery-group">
+                          <summary class="nrc-story-journal-summary">
+                            <strong>
+                              {tr(
+                                t,
+                                "story.recoveryStepsHeading",
+                                "Recovery Steps ({count}) — only if Lightkeeper trust is broken",
+                                { count: tuckedRecoverySteps.length }
+                              )}
+                            </strong>
+                          </summary>
+                          <div class="nrc-story-recovery-body">
+                            {tuckedRecoverySteps.map((step, idx) =>
+                              renderStepCard(step, `R${idx + 1}`)
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </>
+                  );
+                })()
+              : (() => {
+                  const visibleMainSteps = mainSteps.filter(isStepVisible);
+                  return (
+                    <>
+                      <div class="nrc-story-steps-timeline">
+                        {visibleMainSteps.map((step, idx) => renderStepCard(step, `#${idx + 1}`))}
+                      </div>
+
+                      {collapsedRecoverySteps.length > 0 && (
+                        <details class="nrc-story-recovery-group">
+                          <summary class="nrc-story-journal-summary">
+                            <strong>
+                              {tr(
+                                t,
+                                "story.recoveryStepsHeading",
+                                "Recovery Steps ({count}) — only if Lightkeeper trust is broken",
+                                { count: collapsedRecoverySteps.length }
+                              )}
+                            </strong>
+                          </summary>
+                          <div class="nrc-story-recovery-body">
+                            {collapsedRecoverySteps.map((step, idx) =>
+                              renderStepCard(step, `R${idx + 1}`)
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </>
+                  );
+                })()}
 
             <details class="nrc-story-journal">
               <summary class="nrc-story-journal-summary">

@@ -1313,6 +1313,20 @@ const tu: TranslationDictionary = {
     "Kurtarma Adımları ({count}) — yalnızca Lightkeeper güveni bozulduğunda",
   "story.showObjectivesCount": "{count} hedefi göster",
   "story.hideObjectives": "Hedefleri gizle",
+  "story.pinEnding": "Hedefi Sabitle",
+  "story.pinnedEnding": "Sabitlendi",
+  "story.targetEndingLabel": "Hedef Son",
+  "story.pinEndingAria": "{ending} sonunu hedef olarak sabitle",
+  "story.unpinEndingAria": "{ending} hedef son sabitlemesini kaldır",
+  "story.ticketOpeningHeading": "Açılış ve Zırhlı Çanta",
+  "story.ticketRfidHeading": "Kerman RFID Kart Hazırlığı",
+  "story.ticketRoutesHeading": "Son Rotaları",
+  "story.ticketRouteAll": "Tüm Rotalar",
+  "story.ticketOtherCaseBranch": "Diğer Zırhlı Çanta Yolu ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Ceza Yedek Adımları ({count}) — yalnızca Laboratuvar RFID adımı iki kez başarısız olursa",
+  "story.ticketBranchKeptCase": "Çantayı tutarsan",
+  "story.ticketBranchPraporCase": "Çantayı Prapor’a verirsen",
 };
 
 export default tu;

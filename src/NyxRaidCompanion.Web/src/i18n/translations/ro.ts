@@ -1324,6 +1324,20 @@ const ro: TranslationDictionary = {
     "Pași de recuperare ({count}) — doar dacă încrederea lui Lightkeeper este pierdută",
   "story.showObjectivesCount": "Afișează {count} obiective",
   "story.hideObjectives": "Ascunde obiectivele",
+  "story.pinEnding": "Fixează ținta",
+  "story.pinnedEnding": "Fixat",
+  "story.targetEndingLabel": "Final țintă",
+  "story.pinEndingAria": "Fixează {ending} ca final țintă",
+  "story.unpinEndingAria": "Anulează fixarea finalului {ending}",
+  "story.ticketOpeningHeading": "Deschidere și servietă blindată",
+  "story.ticketRfidHeading": "Pregătire card RFID Kerman",
+  "story.ticketRoutesHeading": "Rute de final",
+  "story.ticketRouteAll": "Toate rutele",
+  "story.ticketOtherCaseBranch": "Cealaltă ramură a servietei ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Rută de penalizare ({count}) — doar dacă pasul RFID din Lab eșuează de două ori",
+  "story.ticketBranchKeptCase": "Dacă păstrezi servieta",
+  "story.ticketBranchPraporCase": "Dacă o dai lui Prapor",
 };
 
 export default ro;

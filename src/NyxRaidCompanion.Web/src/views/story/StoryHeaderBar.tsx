@@ -1,8 +1,9 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
+import { IconPin } from "../../components/Icons";
+import { translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { StorySpoilerMode } from "../../state/store";
-import { appStore } from "../../state/store";
+import { appStore, type StorySpoilerMode, useAppStore } from "../../state/store";
 import type {
   StoryEndingLiveState,
   StoryIndexResponseDto,
@@ -13,6 +14,7 @@ import {
   getEndingStateLabel,
   isStoryEvidenceRevealed,
   resolveActiveStoryChapter,
+  resolvePinnedEnding,
 } from "./storyHelpers";
 
 interface StoryHeaderBarProps {
@@ -27,9 +29,15 @@ export function StoryHeaderBar({
   spoilerMode = "full",
 }: StoryHeaderBarProps): JSX.Element {
   const { t } = useTranslation();
+  const { pinnedEndingId } = useAppStore();
   const activeChapter = useMemo(
     () => resolveActiveStoryChapter(storyIndex, storyStatus),
     [storyIndex, storyStatus]
+  );
+
+  const pinnedTarget = useMemo(
+    () => resolvePinnedEnding(storyIndex, storyStatus, pinnedEndingId),
+    [storyIndex, storyStatus, pinnedEndingId]
   );
 
   const leadingEnding = useMemo<{ title: string; state: StoryEndingLiveState } | null>(() => {
@@ -91,18 +99,33 @@ export function StoryHeaderBar({
       </div>
 
       <div class="nrc-story-header-telemetry">
-        {leadingEnding && (
+        {pinnedTarget ? (
           <button
             type="button"
-            class={`nrc-story-ending-pill ${getEndingStateCssClass(leadingEnding.state)}`}
+            class={`nrc-story-ending-pill is-pinned-goal ${getEndingStateCssClass(pinnedTarget.state)}`}
             onClick={() => appStore.setStoryTab("endings")}
-            title={`${leadingEnding.title}: ${getEndingStateLabel(leadingEnding.state, t)}`}
+            title={`${tr(t, "story.targetEndingLabel", "Target Ending")}: ${pinnedTarget.ending.title} (${getEndingStateLabel(pinnedTarget.state, t)})`}
           >
-            <span class="nrc-story-ending-pill-name">{leadingEnding.title}</span>
+            <IconPin size={11} filled />
+            <span class="nrc-story-ending-pill-name">{pinnedTarget.ending.title}</span>
             <span class="nrc-story-ending-pill-state">
-              {getEndingStateLabel(leadingEnding.state, t)}
+              {getEndingStateLabel(pinnedTarget.state, t)}
             </span>
           </button>
+        ) : (
+          leadingEnding && (
+            <button
+              type="button"
+              class={`nrc-story-ending-pill ${getEndingStateCssClass(leadingEnding.state)}`}
+              onClick={() => appStore.setStoryTab("endings")}
+              title={`${leadingEnding.title}: ${getEndingStateLabel(leadingEnding.state, t)}`}
+            >
+              <span class="nrc-story-ending-pill-name">{leadingEnding.title}</span>
+              <span class="nrc-story-ending-pill-state">
+                {getEndingStateLabel(leadingEnding.state, t)}
+              </span>
+            </button>
+          )
         )}
 
         {showEvidenceCounter && (

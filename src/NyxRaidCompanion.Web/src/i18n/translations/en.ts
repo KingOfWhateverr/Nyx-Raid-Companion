@@ -1298,6 +1298,20 @@ const en = {
   "story.recoveryStepsHeading": "Recovery Steps ({count}) — only if Lightkeeper trust is broken",
   "story.showObjectivesCount": "Show {count} objectives",
   "story.hideObjectives": "Hide objectives",
+  "story.pinEnding": "Pin Goal",
+  "story.pinnedEnding": "Pinned",
+  "story.targetEndingLabel": "Target Ending",
+  "story.pinEndingAria": "Pin {ending} as target ending",
+  "story.unpinEndingAria": "Unpin {ending} target ending",
+  "story.ticketOpeningHeading": "Opening & Armored Case",
+  "story.ticketRfidHeading": "Kerman RFID Keycard Setup",
+  "story.ticketRoutesHeading": "Ending Routes",
+  "story.ticketRouteAll": "All Routes",
+  "story.ticketOtherCaseBranch": "Other Armored Case Path ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Penalty Fallback ({count}) — only if Labs RFID step fails twice",
+  "story.ticketBranchKeptCase": "If Case Kept",
+  "story.ticketBranchPraporCase": "If Case to Prapor",
 } as const;
 
 export default en;

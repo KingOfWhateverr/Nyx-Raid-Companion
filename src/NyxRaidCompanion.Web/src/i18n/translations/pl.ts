@@ -1321,6 +1321,20 @@ const pl: TranslationDictionary = {
     "Kroki odzyskiwania ({count}) — tylko po utracie zaufania Lightkeepera",
   "story.showObjectivesCount": "Pokaż {count} celów",
   "story.hideObjectives": "Ukryj cele",
+  "story.pinEnding": "Przypnij cel",
+  "story.pinnedEnding": "Przypięto",
+  "story.targetEndingLabel": "Docelowe zakończenie",
+  "story.pinEndingAria": "Przypnij {ending} jako docelowe zakończenie",
+  "story.unpinEndingAria": "Odepnij docelowe zakończenie {ending}",
+  "story.ticketOpeningHeading": "Wstęp i opancerzona walizka",
+  "story.ticketRfidHeading": "Przygotowanie karty RFID Kermana",
+  "story.ticketRoutesHeading": "Ścieżki zakończeń",
+  "story.ticketRouteAll": "Wszystkie ścieżki",
+  "story.ticketOtherCaseBranch": "Druga gałąź walizki ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Ścieżka awaryjna ({count}) — tylko po dwóch porażkach w Laboratorium",
+  "story.ticketBranchKeptCase": "Gdy zatrzymasz walizkę",
+  "story.ticketBranchPraporCase": "Gdy oddasz walizkę Praporowi",
 };
 
 export default pl;

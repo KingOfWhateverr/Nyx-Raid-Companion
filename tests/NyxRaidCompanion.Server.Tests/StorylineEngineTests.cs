@@ -649,4 +649,138 @@ public sealed class StorylineEngineTests
         Assert.Equal("terminal", finale.Objectives.Single(o => o.ConditionId == "t_armory").Map?.Id);
         Assert.Equal(MapSource.MultipleMaps, finale.Map?.Source);
     }
+
+    [Fact]
+    public void FixesTicketShorelineEntryLabsRfidHiddenTitleTrustStateAndFunctionalTraders()
+    {
+        static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+        const string entryStep = "67bdafa17c1ef7a64804319c";
+        const string rfidStep = StorylineIds.RfidDevice;
+        const string btrStep = StorylineIds.DriverReputation;
+        const string kermanStep = "68e7e20801bd936405037bee";
+        const string mechanicStep = "68e6a5b42a3fa47e9100c196";
+        const string praporStep = "67c0970d2669b12ac6034baa";
+        const string hiddenAlphaStep = "692d64d15848ea322008ffd1";
+        const string lkTrustStep = "67bc798e612537def10eac17";
+
+        var data = new StoryData(new()
+        {
+            [StorylineIds.TicketChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TicketChapter}}} name":"The Ticket"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{entryStep}}}"},
+               {"target":"{{{rfidStep}}}"},
+               {"target":"{{{btrStep}}}"},
+               {"target":"{{{kermanStep}}}"},
+               {"target":"{{{mechanicStep}}}"},
+               {"target":"{{{praporStep}}}"},
+               {"target":"{{{hiddenAlphaStep}}}"},
+               {"target":"{{{lkTrustStep}}}"}
+             ]}}
+            """),
+            [entryStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"5704e554d2720bac5b8b456e",
+              "conditions":{"AvailableForFinish":[
+                {"id":"e1","conditionType":"CounterCreator","value":1},
+                {"id":"e2","conditionType":"LocationTrigger","value":1}
+              ]},
+              "localization":{"en":{"e1":"Arrive at the entrance pathway to the port Terminal","e2":"Swipe the keycard at the intercom reader"}}
+            }
+            """),
+            [rfidStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"5b0fc42d86f7744a585f9105",
+              "conditions":{
+                "AvailableForFinish":[{"id":"r1","conditionType":"GlobalVariableValue","target":"v_rfid","value":1}],
+                "Fail":[{"id":"f_rfid","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"ExitStatus"}]}}]
+              },
+              "localization":{"en":{"r1":"Obtain an RFID card encryption device","r1_hint":"Mr. Kerman said the device can be found in the laboratories"}}
+            }
+            """),
+            [btrStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"b1","conditionType":"TraderStanding","target":"656f0f98d80a697f855d34b1","value":1}]},
+              "localization":{"en":{"b1":"Reach 0.4 reputation with BTR Driver"}}
+            }
+            """),
+            [kermanStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"k1","conditionType":"GlobalVariableValue","target":"v_k","value":1}]},
+              "localization":{"en":{"k1":"Talk to Mr. Kerman"}}
+            }
+            """),
+            [mechanicStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"m1","conditionType":"Quest","target":"680000000000000000000001"}]},
+              "localization":{"en":{"m1":"Wait for a response from Mechanic"}}
+            }
+            """),
+            [praporStep] = Node("""
+            {
+              "traderId":"54cb50c76803fa8b248b4571",
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"p1","conditionType":"GlobalVariableValue","target":"v_p","value":1}]},
+              "localization":{"en":{"p1":"Talk to Prapor"}}
+            }
+            """),
+            [hiddenAlphaStep] = Node("""
+            {
+              "notDisplayedQuest":true,
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"h1","conditionType":"Quest","target":"680000000000000000000002"},
+                {"id":"h2","conditionType":"FindItem","target":["alpha_tpl"]}
+              ]},
+              "localization":{"en":{"h2":"Secure container Alpha-1 with TerraGroup evidence"}}
+            }
+            """),
+            [lkTrustStep] = Node($$$"""
+            {
+              "location":"any",
+              "conditions":{
+                "AvailableForFinish":[{"id":"l1","conditionType":"FindItem","target":["folder"]}],
+                "Fail":[{"id":"f_lk","conditionType":"Quest","target":"{{{StorylineIds.LightkeeperTrustStateA}}}","status":[5]}]
+              },
+              "localization":{"en":{"l1":"Obtain Blue Folders"}}
+            }
+            """)
+        }, Node($$$"""{"chapters":[{"ChapterId":"{{{StorylineIds.TicketChapter}}}"}]}"""), default, [], default, [], default, []);
+
+        var maps = new MapLocaleResolver(CatalogFixtures.CreateNames(_table, null).Item1);
+        var overrides = TaskMapOverrideCatalog.CreateForTests(new() { Version = 1 });
+        var signals = SptLocationMapSignalCatalog.CreateForTests();
+        var builder = new StoryIndexBuilder(_locale, new(_locale), _catalog, mapLocale: maps, mapAssigner: new(new(overrides, signals, maps), maps));
+        var steps = Assert.Single(builder.Build(data).Chapters).Steps.ToDictionary(s => s.StepId);
+
+        // #27 Shoreline entrance stays Shoreline (not Terminal locale hint), and drops placeholder Prapor
+        Assert.Equal("shoreline", steps[entryStep].Objectives.Single(o => o.ConditionId == "e1").Map?.Id);
+        Assert.Equal(string.Empty, steps[entryStep].TraderId);
+
+        // #22 Labs RFID step keeps The Lab header map via RaidExitFail and resolves Mr. Kerman
+        Assert.Equal("laboratory", steps[rfidStep].Map?.Id);
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.MrKerman, steps[rfidStep].TraderId);
+
+        // Functional traders resolved on placeholder Prapor steps; real Prapor stays Prapor
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.BtrDriver, steps[btrStep].TraderId);
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.MrKerman, steps[kermanStep].TraderId);
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.Mechanic, steps[mechanicStep].TraderId);
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.Prapor, steps[praporStep].TraderId);
+
+        // #51 hidden step gets real fallback title instead of "Complete the linked task"
+        Assert.Equal("Secure container Alpha-1 with TerraGroup evidence", steps[hiddenAlphaStep].Title);
+
+        // Internal Lightkeeper trust state target produces clear LightkeeperTrust copy
+        var trustTrigger = Assert.Single(steps[lkTrustStep].FailTriggers);
+        Assert.Equal("LightkeeperTrust", trustTrigger.TriggerKind);
+        Assert.Equal("Losing Lightkeeper's trust closes this step in The Ticket.", trustTrigger.Summary);
+    }
 }

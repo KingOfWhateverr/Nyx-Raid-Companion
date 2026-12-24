@@ -213,6 +213,7 @@ export interface AppStoreState {
   pinnedCraftIds: Set<string>;
   pinnedItemTpls: Set<string>;
   pinnedAchievementIds: Set<string>;
+  pinnedEndingId: string | null;
   taskNotes: Record<string, string>;
   allocationPriority: AllocationPriorityMode;
   includeRepeatablesInItems: boolean;
@@ -268,6 +269,7 @@ type ProfileSnapshot = Pick<
   | "pinnedCraftIds"
   | "pinnedItemTpls"
   | "pinnedAchievementIds"
+  | "pinnedEndingId"
   | "taskNotes"
   | "recapEvents"
   | "unreadRecapCount"
@@ -801,6 +803,7 @@ type EmptyProfileStatePatch = Pick<
   | "pinnedCraftIds"
   | "pinnedItemTpls"
   | "pinnedAchievementIds"
+  | "pinnedEndingId"
   | "taskNotes"
 >;
 
@@ -837,6 +840,7 @@ function createEmptyProfileStatePatch(): EmptyProfileStatePatch {
     pinnedCraftIds: new Set(),
     pinnedItemTpls: new Set(),
     pinnedAchievementIds: new Set(),
+    pinnedEndingId: null,
     taskNotes: {},
   };
 }
@@ -949,6 +953,7 @@ function createInitialAppStoreState(): AppStoreState {
     pinnedCraftIds: new Set(),
     pinnedItemTpls: new Set(),
     pinnedAchievementIds: new Set(),
+    pinnedEndingId: null,
     taskNotes: {},
     allocationPriority: readStoredAllocPriority(),
     includeRepeatablesInItems: readStoredIncludeRepeatables(),
@@ -1022,6 +1027,7 @@ export class AppStore {
       pinnedCraftIds: this.state.pinnedCraftIds,
       pinnedItemTpls: this.state.pinnedItemTpls,
       pinnedAchievementIds: this.state.pinnedAchievementIds,
+      pinnedEndingId: this.state.pinnedEndingId,
       taskNotes: this.state.taskNotes,
       recapEvents: this.state.recapEvents,
       unreadRecapCount: this.state.unreadRecapCount,
@@ -1054,6 +1060,7 @@ export class AppStore {
         | "pinnedCraftIds"
         | "pinnedItemTpls"
         | "pinnedAchievementIds"
+        | "pinnedEndingId"
         | "raidPrepPinnedOnly"
       >
     >,
@@ -1076,6 +1083,9 @@ export class AppStore {
     }
     if ("pinnedAchievementIds" in optimisticPatch) {
       rollbackPatch.pinnedAchievementIds = new Set(this.state.pinnedAchievementIds);
+    }
+    if ("pinnedEndingId" in optimisticPatch) {
+      rollbackPatch.pinnedEndingId = this.state.pinnedEndingId;
     }
     if ("raidPrepPinnedOnly" in optimisticPatch) {
       rollbackPatch.raidPrepPinnedOnly = this.state.raidPrepPinnedOnly;
@@ -1115,6 +1125,11 @@ export class AppStore {
               Array.isArray(res.pinnedAchievementIds)
             ) {
               reconciled.pinnedAchievementIds = new Set(normalizePinList(res.pinnedAchievementIds));
+            }
+            if ("pinnedEndingId" in optimisticPatch && res.pinnedEndingId !== undefined) {
+              const trimmedEnding =
+                typeof res.pinnedEndingId === "string" ? res.pinnedEndingId.trim() : "";
+              reconciled.pinnedEndingId = trimmedEnding || null;
             }
             if (Object.keys(reconciled).length > 0) {
               this.setState(reconciled);
@@ -1489,6 +1504,7 @@ export class AppStore {
         pinnedCraftIds: new Set(),
         pinnedItemTpls: new Set(),
         pinnedAchievementIds: new Set(),
+        pinnedEndingId: null,
         taskNotes: {},
         recapEvents: readStoredRecapFeed(selectedProfileId),
         unreadRecapCount: 0,
@@ -1841,6 +1857,11 @@ export class AppStore {
       patch.pinnedCraftIds = new Set(normalizePinList(pinsRes.pinnedCraftIds ?? []));
       patch.pinnedItemTpls = new Set(normalizePinList(pinsRes.pinnedItemTpls ?? []));
       patch.pinnedAchievementIds = new Set(normalizePinList(pinsRes.pinnedAchievementIds ?? []));
+      if (pinsRes.pinnedEndingId !== undefined) {
+        const trimmedEnding =
+          typeof pinsRes.pinnedEndingId === "string" ? pinsRes.pinnedEndingId.trim() : "";
+        patch.pinnedEndingId = trimmedEnding || null;
+      }
       if (nextPinnedTaskIds.size === 0 && this.state.raidPrepPinnedOnly) {
         patch.raidPrepPinnedOnly = false;
       }
@@ -3124,6 +3145,20 @@ export class AppStore {
     );
   }
 
+  togglePinnedEnding(endingId: string): void {
+    const trimmed = endingId.trim();
+    if (!trimmed) return;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
+
+    const current = this.state.pinnedEndingId?.trim() || null;
+    const nextEndingId =
+      current && current.toLowerCase() === trimmed.toLowerCase() ? null : trimmed;
+    this.commitPinMutation(profileId, { pinnedEndingId: nextEndingId }, () =>
+      updatePins({ pinnedEndingId: nextEndingId, profileId })
+    );
+  }
+
   clearPinnedCrafts(): void {
     if (this.state.pinnedCraftIds.size === 0) return;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
@@ -3143,7 +3178,8 @@ export class AppStore {
       this.state.pinnedHideoutTargets.size === 0 &&
       this.state.pinnedCraftIds.size === 0 &&
       this.state.pinnedItemTpls.size === 0 &&
-      this.state.pinnedAchievementIds.size === 0
+      this.state.pinnedAchievementIds.size === 0 &&
+      !this.state.pinnedEndingId
     ) {
       return;
     }
@@ -3158,6 +3194,7 @@ export class AppStore {
         pinnedCraftIds: new Set(),
         pinnedItemTpls: new Set(),
         pinnedAchievementIds: new Set(),
+        pinnedEndingId: null,
       },
       () =>
         updatePins({
@@ -3166,6 +3203,7 @@ export class AppStore {
           pinnedCraftIds: [],
           pinnedItemTpls: [],
           pinnedAchievementIds: [],
+          pinnedEndingId: null,
           profileId,
         })
     );
@@ -3330,6 +3368,12 @@ export class AppStore {
     const nextAchievementPins = payload.pins.pinnedAchievementIds
       ? normalizePinList(payload.pins.pinnedAchievementIds)
       : undefined;
+    const nextEndingPin =
+      payload.pins.pinnedEndingId !== undefined
+        ? typeof payload.pins.pinnedEndingId === "string" && payload.pins.pinnedEndingId.trim()
+          ? payload.pins.pinnedEndingId.trim()
+          : null
+        : undefined;
 
     this.pinMutationSeq++;
     let pinsRes: PinnedTasksResponseDto | null = null;
@@ -3342,6 +3386,7 @@ export class AppStore {
           pinnedCraftIds: nextCraftPins,
           ...(nextItemPins && { pinnedItemTpls: nextItemPins }),
           ...(nextAchievementPins && { pinnedAchievementIds: nextAchievementPins }),
+          ...(nextEndingPin !== undefined && { pinnedEndingId: nextEndingPin }),
         })
       );
     } catch {
@@ -3379,6 +3424,12 @@ export class AppStore {
       pinsProfileMatches && Array.isArray(pinsRes.pinnedAchievementIds)
         ? normalizePinList(pinsRes.pinnedAchievementIds)
         : nextAchievementPins;
+    const reconciledEndingPin =
+      pinsProfileMatches && pinsRes.pinnedEndingId !== undefined
+        ? typeof pinsRes.pinnedEndingId === "string" && pinsRes.pinnedEndingId.trim()
+          ? pinsRes.pinnedEndingId.trim()
+          : null
+        : nextEndingPin;
 
     if (isStillTargetProfile()) {
       this.setState({
@@ -3389,6 +3440,7 @@ export class AppStore {
         ...(reconciledAchievementPins && {
           pinnedAchievementIds: new Set(reconciledAchievementPins),
         }),
+        ...(reconciledEndingPin !== undefined && { pinnedEndingId: reconciledEndingPin }),
       });
     }
 

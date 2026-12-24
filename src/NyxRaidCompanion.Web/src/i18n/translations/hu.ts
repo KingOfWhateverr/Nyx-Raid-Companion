@@ -1323,6 +1323,20 @@ const hu: TranslationDictionary = {
     "Helyreállítási lépések ({count}) — csak ha megsérült Lightkeeper bizalma",
   "story.showObjectivesCount": "{count} cél megjelenítése",
   "story.hideObjectives": "Célok elrejtése",
+  "story.pinEnding": "Cél rögzítése",
+  "story.pinnedEnding": "Rögzítve",
+  "story.targetEndingLabel": "Cél befejezés",
+  "story.pinEndingAria": "{ending} rögzítése cél befejezésként",
+  "story.unpinEndingAria": "{ending} cél befejezés levétele",
+  "story.ticketOpeningHeading": "Nyitány és páncélozott táska",
+  "story.ticketRfidHeading": "Kerman RFID-kártya előkészítés",
+  "story.ticketRoutesHeading": "Befejezési útvonalak",
+  "story.ticketRouteAll": "Összes útvonal",
+  "story.ticketOtherCaseBranch": "Másik páncélozott táska ág ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Büntető tartalék út ({count}) — csak ha a laboros RFID lépés kétszer sikertelen",
+  "story.ticketBranchKeptCase": "Ha megtartottad a táskát",
+  "story.ticketBranchPraporCase": "Ha Prapornak adtad a táskát",
 };
 
 export default hu;

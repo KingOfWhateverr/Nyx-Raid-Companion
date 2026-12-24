@@ -12,6 +12,7 @@ import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 
 export { BACKUP_SCHEMA, BACKUP_VERSION };
 export const MAX_BACKUP_PINS_PER_LIST = 500;
+const MAX_BACKUP_PIN_ID_LENGTH = 128;
 
 export interface RaidBoardBackupPayload {
   schema: typeof BACKUP_SCHEMA;
@@ -25,6 +26,7 @@ export interface RaidBoardBackupPayload {
     pinnedCraftIds: string[];
     pinnedItemTpls?: string[];
     pinnedAchievementIds?: string[];
+    pinnedEndingId?: string | null;
   };
   preferences: {
     allocationPriority: "tasks_first" | "hideout_first";
@@ -62,6 +64,7 @@ export interface BuildSettingsBackupInput {
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
   pinnedItemTpls?: ReadonlySet<string> | readonly string[];
   pinnedAchievementIds?: ReadonlySet<string> | readonly string[];
+  pinnedEndingId?: string | null;
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
@@ -207,6 +210,12 @@ export function buildSettingsBackupPayload(
       ...(state.pinnedAchievementIds && {
         pinnedAchievementIds: normalizeStringPinArray(state.pinnedAchievementIds),
       }),
+      ...(state.pinnedEndingId !== undefined && {
+        pinnedEndingId:
+          typeof state.pinnedEndingId === "string" && state.pinnedEndingId.trim().length > 0
+            ? state.pinnedEndingId.trim()
+            : null,
+      }),
     },
     preferences: {
       allocationPriority:
@@ -275,12 +284,16 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   const rawCraftPins = parsed.pins.pinnedCraftIds;
   const rawItemPins = parsed.pins.pinnedItemTpls;
   const rawAchievementPins = parsed.pins.pinnedAchievementIds;
+  const rawEndingPin = parsed.pins.pinnedEndingId;
   if (
     !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
     !validateStringArray(rawCraftPins) ||
     (rawItemPins !== undefined && !validateStringArray(rawItemPins)) ||
-    (rawAchievementPins !== undefined && !validateStringArray(rawAchievementPins))
+    (rawAchievementPins !== undefined && !validateStringArray(rawAchievementPins)) ||
+    (rawEndingPin !== undefined &&
+      rawEndingPin !== null &&
+      (typeof rawEndingPin !== "string" || rawEndingPin.trim().length > MAX_BACKUP_PIN_ID_LENGTH))
   ) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -366,6 +379,12 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         ...(rawItemPins !== undefined && { pinnedItemTpls: normalizeStringPinArray(rawItemPins) }),
         ...(rawAchievementPins !== undefined && {
           pinnedAchievementIds: normalizeStringPinArray(rawAchievementPins),
+        }),
+        ...(rawEndingPin !== undefined && {
+          pinnedEndingId:
+            typeof rawEndingPin === "string" && rawEndingPin.trim().length > 0
+              ? rawEndingPin.trim()
+              : null,
         }),
       },
       preferences: {

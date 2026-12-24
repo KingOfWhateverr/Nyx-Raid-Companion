@@ -455,6 +455,7 @@ export interface PinnedTasksResponseDto {
   pinnedCraftIds?: string[];
   pinnedItemTpls?: string[];
   pinnedAchievementIds?: string[];
+  pinnedEndingId?: string | null;
 }
 
 // ---------------------------------------------------------------------------

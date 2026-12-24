@@ -1324,6 +1324,20 @@ const it: TranslationDictionary = {
     "Passaggi di recupero ({count}) — solo se la fiducia di Lightkeeper è compromessa",
   "story.showObjectivesCount": "Mostra {count} obiettivi",
   "story.hideObjectives": "Nascondi obiettivi",
+  "story.pinEnding": "Fissa meta",
+  "story.pinnedEnding": "Fissato",
+  "story.targetEndingLabel": "Finale obiettivo",
+  "story.pinEndingAria": "Fissa {ending} come finale obiettivo",
+  "story.unpinEndingAria": "Rimuovi finale obiettivo {ending}",
+  "story.ticketOpeningHeading": "Apertura e valigetta blindata",
+  "story.ticketRfidHeading": "Preparazione scheda RFID di Kerman",
+  "story.ticketRoutesHeading": "Percorsi finali",
+  "story.ticketRouteAll": "Tutti i percorsi",
+  "story.ticketOtherCaseBranch": "Altro ramo valigetta blindata ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Percorso di riserva ({count}) — solo se il passaggio RFID in Lab fallisce due volte",
+  "story.ticketBranchKeptCase": "Se tieni la valigetta",
+  "story.ticketBranchPraporCase": "Se la dai a Prapor",
 };
 
 export default it;

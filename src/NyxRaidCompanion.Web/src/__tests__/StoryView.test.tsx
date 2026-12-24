@@ -277,6 +277,7 @@ describe("StoryView & Storyline tabs", () => {
         ],
       },
       storyStatus: {
+        stepStatuses: {},
         armoredCaseChoice: "KeptForSelf",
         majorEvidenceDelivered: 0,
         majorEvidenceRequired: 8,
@@ -1415,5 +1416,263 @@ describe("StoryView & Storyline tabs", () => {
     act(() => findButtonByText(largeCard, "Show 10 objectives").click());
     expect(largeCard.textContent).toContain("Terminal objective 1");
     expect(largeCard.textContent).toContain("Hide objectives");
+  });
+
+  it("supports ending pinning across Endings, HeaderBar, Overview, and The Ticket route switcher with clean numbering and hidden-step gating", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const ticketId = "68da33fe00868edcb6025ac4";
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        endings: [
+          {
+            endingId: "68a6e8f1a7455e5e23099ad8",
+            systemName: "EscapedFromTarkovForHumanity",
+            title: "Savior",
+            subtitle: "Expose TerraGroup",
+            finaleStepId: "67bdf8c066ca1d79a202463a",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6e8e4a8d0bee0b5324d96",
+            systemName: "EscapedFromTarkovToFallInTheDarkness",
+            title: "Fallen",
+            subtitle: "Prapor hash codes",
+            finaleStepId: "67c862bd9f9b7ef9090651d8",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6028ef4c23ebbbc49da4b",
+            systemName: "YouDidntEscapeFromYourself",
+            title: "Debtor",
+            subtitle: "Lightkeeper route",
+            finaleStepId: "67c9877aff0329206209cb67",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6e8c834a37e244710d516",
+            systemName: "EscapedFromTarkovAndSurvived",
+            title: "Survivor",
+            subtitle: "Prapor checkpoint",
+            finaleStepId: "67c08f0268e50a07b10d25a6",
+            consequences: [],
+            rewards: [],
+          },
+        ],
+        chapters: [
+          {
+            chapterId: ticketId,
+            order: 0,
+            name: "The Ticket",
+            description: "Main hub chapter",
+            noteCount: 0,
+            failPointCount: 2,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "68e19fee596a40531902e73c",
+                order: 0,
+                chapterId: ticketId,
+                title: "Construct the Intelligence Center",
+              }),
+              makeStoryStep({
+                stepId: "68e1a9e8ac971c444c06fad7",
+                order: 1,
+                chapterId: ticketId,
+                title: "Talk to Mr. Kerman",
+              }),
+              makeStoryStep({
+                stepId: "68d82d29d34befa7d30b8771",
+                order: 2,
+                chapterId: ticketId,
+                title: "Talk to Mr. Kerman",
+              }),
+              makeStoryStep({
+                stepId: "68f4d98bd2016ca1a60461a4",
+                order: 3,
+                chapterId: ticketId,
+                title: "Restore access to Lightkeeper (First attempt)",
+              }),
+              makeStoryStep({
+                stepId: "67bc93e6adb794ecb40f574d",
+                order: 4,
+                chapterId: ticketId,
+                title: "Obtain a blank RFID card",
+              }),
+              makeStoryStep({
+                stepId: "67bc9eda1d99d6ebe5014b65",
+                order: 5,
+                chapterId: ticketId,
+                title: "Hand over the Physical Bitcoins to Mechanic",
+              }),
+              makeStoryStep({
+                stepId: "67bdf8c066ca1d79a202463a",
+                order: 6,
+                chapterId: ticketId,
+                title: "Terminal Escape — Savior Route",
+                isFinisher: true,
+              }),
+              makeStoryStep({
+                stepId: "692d64d15848ea322008ffd1",
+                order: 7,
+                chapterId: ticketId,
+                title: "Secure container Alpha-1 with TerraGroup evidence",
+                isHidden: true,
+                failTriggers: [
+                  {
+                    conditionId: "f-hidden-branch",
+                    triggerKind: "VariableChoice",
+                    severity: "BranchCancel",
+                    sourceStepId: "692d64d15848ea322008ffd1",
+                    targetId: null,
+                    targetLabel: null,
+                    summary: "Choosing the alternate option closes this branch.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "67c862bd9f9b7ef9090651d8",
+                order: 8,
+                chapterId: ticketId,
+                title: "Terminal Escape — Fallen Route",
+                isFinisher: true,
+              }),
+              makeStoryStep({
+                stepId: "67c9877aff0329206209cb67",
+                order: 9,
+                chapterId: ticketId,
+                title: "Terminal Escape — Debtor Route",
+                isFinisher: true,
+              }),
+              makeStoryStep({
+                stepId: "67c08f0268e50a07b10d25a6",
+                order: 10,
+                chapterId: ticketId,
+                title: "Terminal Escape — Survivor Route",
+                isFinisher: true,
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {},
+        armoredCaseChoice: "KeptForSelf",
+        endingStates: [
+          {
+            endingId: "68a6e8f1a7455e5e23099ad8",
+            systemName: "EscapedFromTarkovForHumanity",
+            state: "Achievable",
+            reasons: [],
+            estimatedRoubleCost: null,
+            majorEvidenceMargin: 1,
+          },
+          {
+            endingId: "68a6028ef4c23ebbbc49da4b",
+            systemName: "YouDidntEscapeFromYourself",
+            state: "AtRisk",
+            reasons: [],
+            estimatedRoubleCost: null,
+            majorEvidenceMargin: null,
+          },
+        ],
+      },
+    });
+
+    const togglePinSpy = vi.spyOn(appStore, "togglePinnedEnding").mockImplementation((id) => {
+      const current = appStore.getState().pinnedEndingId;
+      appStore.applyTestState({ pinnedEndingId: current === id ? null : id });
+    });
+
+    // 1. Pin Debtor from StoryEndingsTab -> updates card state, HeaderBar, Overview, and Ticket default route
+    const endingsMount = renderWithStore(
+      <StoryEndingsTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus, selectedProfileId: "pmc-1" },
+      { reset: true }
+    );
+    const debtorCard = endingsMount.container.querySelector(
+      '[data-ending-id="68a6028ef4c23ebbbc49da4b"]'
+    )!;
+    act(() => debtorCard.querySelector<HTMLButtonElement>(".nrc-story-pin-btn")!.click());
+    expect(togglePinSpy).toHaveBeenCalledWith("68a6028ef4c23ebbbc49da4b");
+    expect(debtorCard.classList.contains("is-pinned-goal")).toBe(true);
+    endingsMount.unmount();
+
+    // 2. StoryHeaderBar and OverviewTab StorylineSummaryCard show pinned target ending
+    const header = mountComponent(
+      <StoryHeaderBar storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="progressive" />
+    );
+    expect(header.container.textContent).toContain("Debtor");
+    expect(header.container.textContent).toContain("At Risk");
+    header.unmount();
+
+    const t = createTranslator("en");
+    const overview = mountComponent(
+      <OverviewTab skillGroups={[]} taskIndex={taskIndex} statusMaps={statusMaps} t={t} />
+    );
+    expect(
+      overview.container.querySelector('[data-testid="overview-story-ending-badge"]')?.textContent
+    ).toContain("Target Ending:Debtor · At Risk");
+    overview.unmount();
+
+    // 3. The Ticket opens straight to pinned Debtor route, collapses unchosen Prapor opening branch & Penalty Fallback, hides generic-BranchCancel hidden step, and uses sequential numbering
+    const ticketMount = mountComponent(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId={ticketId}
+        spoilerMode="progressive"
+      />
+    );
+    expect(ticketMount.container.textContent).toContain("If Case Kept");
+    expect(ticketMount.container.textContent).toContain("Other Armored Case Path");
+    expect(ticketMount.container.textContent).toContain("Kerman RFID Keycard Setup");
+    expect(ticketMount.container.textContent).toContain("Penalty Fallback (1)");
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Debtor Route");
+    expect(ticketMount.container.textContent).not.toContain("Terminal Escape — Savior Route");
+    expect(ticketMount.container.textContent).not.toContain("Terminal Escape — Survivor Route");
+    // Recovery step labeled R1 (no numbering gap in main timeline)
+    expect(
+      ticketMount.container.querySelector(".nrc-story-recovery-group .nrc-story-step-num")
+        ?.textContent
+    ).toBe("R1");
+    expect(
+      Array.from(
+        ticketMount.container.querySelectorAll(
+          ".nrc-story-section-block > .nrc-story-steps-timeline > .nrc-story-step-card .nrc-story-step-num"
+        ),
+        (el) => el.textContent?.trim()
+      )
+    ).toEqual(["#1", "#2", "#3", "#4"]);
+
+    // Switching to Survivor hides Kerman RFID setup and shows Survivor route
+    act(() => findButtonByText(ticketMount.container, /Survivor/).click());
+    expect(ticketMount.container.textContent).not.toContain("Kerman RFID Keycard Setup");
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Survivor Route");
+
+    // Switching to Savior keeps hidden generic BranchCancel step hidden in Spoiler-Free mode
+    act(() => findButtonByText(ticketMount.container, /Savior/).click());
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Savior Route");
+    expect(ticketMount.container.textContent).not.toContain(
+      "Secure container Alpha-1 with TerraGroup evidence"
+    );
+
+    // Switching to All Routes displays all four ending routes
+    act(() => findButtonByText(ticketMount.container, /All Routes/).click());
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Savior Route");
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Fallen Route");
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Debtor Route");
+    expect(ticketMount.container.textContent).toContain("Terminal Escape — Survivor Route");
+    ticketMount.unmount();
   });
 });

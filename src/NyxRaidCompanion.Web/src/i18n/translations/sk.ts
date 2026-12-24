@@ -1311,6 +1311,20 @@ const sk: TranslationDictionary = {
   "story.recoveryStepsHeading": "Kroky obnovenia ({count}) — iba pri strate dôvery Lightkeepera",
   "story.showObjectivesCount": "Zobraziť {count} cieľov",
   "story.hideObjectives": "Skryť ciele",
+  "story.pinEnding": "Pripnúť cieľ",
+  "story.pinnedEnding": "Pripnuté",
+  "story.targetEndingLabel": "Cieľový koniec",
+  "story.pinEndingAria": "Pripnúť {ending} ako cieľový koniec",
+  "story.unpinEndingAria": "Odopnúť cieľový koniec {ending}",
+  "story.ticketOpeningHeading": "Úvod a pancierovaný kufor",
+  "story.ticketRfidHeading": "Príprava RFID karty pre Kermana",
+  "story.ticketRoutesHeading": "Trasy koncov",
+  "story.ticketRouteAll": "Všetky trasy",
+  "story.ticketOtherCaseBranch": "Druhá vetva pancierovaného kufra ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Náhradné penalizačné kroky ({count}) — iba pri dvoch zlyhaniach v Laboratóriu",
+  "story.ticketBranchKeptCase": "Ak si kufor necháš",
+  "story.ticketBranchPraporCase": "Ak kufor dáš Praporovi",
 };
 
 export default sk;

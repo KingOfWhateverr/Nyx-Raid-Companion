@@ -1290,6 +1290,20 @@ const ch: TranslationDictionary = {
   "story.recoveryStepsHeading": "恢复步骤（{count}）— 仅在失去灯塔看守人信任时触发",
   "story.showObjectivesCount": "显示 {count} 个目标",
   "story.hideObjectives": "隐藏目标",
+  "story.pinEnding": "设为目标",
+  "story.pinnedEnding": "已固定",
+  "story.targetEndingLabel": "目标结局",
+  "story.pinEndingAria": "将“{ending}”设为目标结局",
+  "story.unpinEndingAria": "取消固定目标结局“{ending}”",
+  "story.ticketOpeningHeading": "开篇与装甲箱",
+  "story.ticketRfidHeading": "克尔曼 RFID 钥匙卡准备",
+  "story.ticketRoutesHeading": "结局路线",
+  "story.ticketRouteAll": "全部路线",
+  "story.ticketOtherCaseBranch": "另一条装甲箱分支（{branch} · {count}）",
+  "story.ticketPenaltyFallbackHeading":
+    "惩罚备用路线（{count}）— 仅当实验室 RFID 步骤失败两次时触发",
+  "story.ticketBranchKeptCase": "若保留装甲箱",
+  "story.ticketBranchPraporCase": "若交给普拉波尔",
 };
 
 export default ch;

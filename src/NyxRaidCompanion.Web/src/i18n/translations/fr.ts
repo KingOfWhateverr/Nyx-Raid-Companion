@@ -1324,6 +1324,20 @@ const fr: TranslationDictionary = {
     "Étapes de récupération ({count}) — uniquement si la confiance du Gardien est rompue",
   "story.showObjectivesCount": "Afficher {count} objectifs",
   "story.hideObjectives": "Masquer les objectifs",
+  "story.pinEnding": "Épingler",
+  "story.pinnedEnding": "Épinglé",
+  "story.targetEndingLabel": "Fin ciblée",
+  "story.pinEndingAria": "Épingler {ending} comme fin ciblée",
+  "story.unpinEndingAria": "Désépingler la fin ciblée {ending}",
+  "story.ticketOpeningHeading": "Ouverture et mallette blindée",
+  "story.ticketRfidHeading": "Préparation de la carte RFID de Kerman",
+  "story.ticketRoutesHeading": "Voies de fin",
+  "story.ticketRouteAll": "Toutes les voies",
+  "story.ticketOtherCaseBranch": "Autre branche de la mallette ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Plan de secours ({count}) — uniquement après deux échecs au Labo",
+  "story.ticketBranchKeptCase": "Mallette gardée",
+  "story.ticketBranchPraporCase": "Mallette donnée à Prapor",
 };
 
 export default fr;

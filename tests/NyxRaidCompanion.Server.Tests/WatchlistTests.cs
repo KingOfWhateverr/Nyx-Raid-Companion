@@ -18,11 +18,14 @@ public sealed class WatchlistTests
             var store = new PinnedTasksStore(logger, path);
             Assert.Empty(store.GetPinnedItemTpls("a"));
             Assert.Empty(store.GetPinnedAchievementIds("a"));
+            Assert.Null(store.GetPinnedEndingId("a"));
             Assert.Equal(["old"], store.GetPinnedTaskIds("a"));
             var saved = store.SetAllPins("a", ["task"], ["10:2"], ["craft"], [" tpl ", "TPL", "", "other"]);
             Assert.Equal(["tpl", "other"], saved.PinnedItemTpls);
             var savedAchievements = store.SetPinnedAchievementIds("a", [" ach-1 ", "ACH-1", "", "ach-2"]);
             Assert.Equal(["ach-1", "ach-2"], savedAchievements);
+            var savedEnding = store.SetPinnedEndingId("a", " 68a6e8f1a7455e5e23099ad8 ");
+            Assert.Equal("68a6e8f1a7455e5e23099ad8", savedEnding);
             store.SetAllPins("a", ["updated"], ["10:2"], ["craft"]);
             store.SetPinnedItemTpls("b", Enumerable.Range(0, 501).Select(i => $"item-{i}"));
             store.SetPinnedAchievementIds("b", Enumerable.Range(0, 501).Select(i => $"ach-{i}"));
@@ -33,6 +36,7 @@ public sealed class WatchlistTests
             Assert.Equal(["craft"], reloaded.GetPinnedCraftIds("a"));
             Assert.Equal(["tpl", "other"], reloaded.GetPinnedItemTpls("a"));
             Assert.Equal(["ach-1", "ach-2"], reloaded.GetPinnedAchievementIds("a"));
+            Assert.Equal("68a6e8f1a7455e5e23099ad8", reloaded.GetPinnedEndingId("a"));
             Assert.Equal(500, reloaded.GetPinnedItemTpls("b").Count);
             Assert.Equal(500, reloaded.GetPinnedAchievementIds("b").Count);
             var revision = reloaded.GetProfileRevision("a");
@@ -41,8 +45,12 @@ public sealed class WatchlistTests
             var revisionAfterItems = reloaded.GetProfileRevision("a");
             reloaded.SetPinnedAchievementIds("a", []);
             Assert.NotEqual(revisionAfterItems, reloaded.GetProfileRevision("a"));
+            var revisionAfterAchievements = reloaded.GetProfileRevision("a");
+            reloaded.SetPinnedEndingId("a", null);
+            Assert.NotEqual(revisionAfterAchievements, reloaded.GetProfileRevision("a"));
             Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedItemTpls("a"));
             Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedAchievementIds("a"));
+            Assert.Null(new PinnedTasksStore(logger, path).GetPinnedEndingId("a"));
         }
         finally
         {

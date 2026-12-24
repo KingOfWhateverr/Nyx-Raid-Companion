@@ -118,6 +118,14 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         if (explicitMap != null) return explicitMap;
         if (IsNonMapConditionType(conditionType)) return null;
 
+        // Shoreline-to-Terminal entrance checks mention "Terminal" in their text, which would
+        // otherwise trigger the Terminal locale hint instead of keeping them on Shoreline.
+        if (string.Equals(taskMap?.Id, "shoreline", StringComparison.OrdinalIgnoreCase)
+            && IsShorelineTerminalEntry(conditionType, text))
+        {
+            return taskMap;
+        }
+
         var isItemSearch = conditionType is "FindItem" or "CollectItem";
         if (mapAssigner == null) return isItemSearch ? null : taskMap;
 
@@ -198,6 +206,41 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             context.Data.Notes.Count(note => note.Str("chapterId") == chapter), steps.Sum(step => step.FailTriggers.Count), [], steps);
     }
 
+    private string ResolveFunctionalStoryTrader(string chapter, string rawTraderId, string title, StoryObjectiveDto[] objectives)
+    {
+        if (!string.Equals(chapter, StorylineIds.TicketChapter, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(rawTraderId, TraderIdentityRegistry.Prapor, StringComparison.OrdinalIgnoreCase))
+        {
+            return rawTraderId;
+        }
+
+        // BSG leaves Prapor as the default placeholder traderId on several non-Prapor steps in The Ticket.
+        // Preserve Prapor whenever Prapor is actually referenced; otherwise infer the functional in-game trader.
+        var combined = string.Join(" ", objectives.Select(o => $"{o.Text} {o.HintText}").Prepend(title));
+        if (combined.Contains("Prapor", StringComparison.OrdinalIgnoreCase))
+        {
+            return rawTraderId;
+        }
+
+        var standingTarget = objectives.FirstOrDefault(o => o.ConditionType == "TraderStanding" && !string.IsNullOrWhiteSpace(o.TargetId))?.TargetId;
+        if (!string.IsNullOrWhiteSpace(standingTarget))
+        {
+            return standingTarget;
+        }
+
+        if (combined.Contains("Kerman", StringComparison.OrdinalIgnoreCase))
+        {
+            return TraderIdentityRegistry.MrKerman;
+        }
+
+        if (combined.Contains("Mechanic", StringComparison.OrdinalIgnoreCase))
+        {
+            return TraderIdentityRegistry.Mechanic;
+        }
+
+        return string.Empty;
+    }
+
     private StoryStepDto BuildStep(BuildContext context, string chapter, string name, JsonElement edge)
     {
         var id = edge.FirstTarget();
@@ -213,11 +256,13 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         }
         var objectives = conditions.Rows("AvailableForFinish")
             .Select(condition => BuildObjective(context, chapter, name, id, task, map, notes, condition)).ToArray();
+        var hasRaidFailCondition = conditions.Rows("Fail").Any(c => string.Equals(c.Str("conditionType"), "CounterCreator", StringComparison.Ordinal));
         if (StorylineIds.IsTerminalFinaleStep(id))
         {
             map = Combine(context, objectives.Select(objective => objective.Map).Prepend(map));
         }
         else if (objectives.Length > 0
+            && !hasRaidFailCondition
             && objectives.All(objective => objective.Map == null && IsNonMapConditionType(objective.ConditionType))
             && !string.Equals(trader, TraderIdentityRegistry.Lightkeeper, StringComparison.OrdinalIgnoreCase))
         {
@@ -228,13 +273,20 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             map ??= Combine(context, objectives.Select(objective => objective.Map));
         }
         var finisher = edge.Flag("isFinisher");
-        var title = CleanStepTitle(locale.Text(id + " name", task, objectives.FirstOrDefault(objective => objective.Text != objective.TargetId)?.Text ?? name));
+        var fallbackObjectiveTitle = objectives.FirstOrDefault(objective =>
+                objective.Text != objective.TargetId
+                && !string.Equals(objective.Text, "Complete the linked task", StringComparison.Ordinal)
+                && !string.Equals(objective.Text, "Complete the required story step", StringComparison.Ordinal))?.Text
+            ?? objectives.FirstOrDefault(objective => objective.Text != objective.TargetId)?.Text
+            ?? name;
+        var title = CleanStepTitle(locale.Text(id + " name", task, fallbackObjectiveTitle));
         if (finisher
             && context.EndingByFinaleStep.TryGetValue(id, out var endingTitle)
             && title.StartsWith("Arrive at the entrance pathway", StringComparison.OrdinalIgnoreCase))
         {
             title = $"Terminal Escape — {endingTitle} Route";
         }
+        trader = ResolveFunctionalStoryTrader(chapter, trader, title, objectives);
         AddRewards(context, task, chapter, name, id, title);
         var optional = !finisher && (id is StorylineIds.OptionalBogatyrResearch or StorylineIds.OptionalTaranResearch
             || edge.Flag("isOptional") || objectives.Any(objective => objective.Text.Contains("(Optional)", StringComparison.OrdinalIgnoreCase)));
@@ -348,7 +400,8 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
         }
         var failed = condition.Rows("status").Any(status => status.ToString() is "5" or "Fail" or "Failed");
         var side = IsSideCondition(context, condition);
-        var trust = target is StorylineIds.MakeAmends or StorylineIds.MakeAmendsAlternate;
+        var trustState = StorylineIds.IsLightkeeperTrustStateTarget(target);
+        var trust = trustState || target is StorylineIds.MakeAmends or StorylineIds.MakeAmendsAlternate;
         var savior = target is StorylineIds.SkierTask or StorylineIds.DriverReputation;
         string[] affected = savior ? [StorylineIds.Savior] : [];
         var kind = condition.Str("conditionType") switch
@@ -372,6 +425,7 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
             "KillForbiddenTarget" => "Killing a Scav fails this step.",
             "RaidExitFail" => severity == "Penalty" ? "Two unsuccessful runs trigger a penalty." : "An unsuccessful raid resets this attempt.",
             "VariableChoice" => "Choosing the alternate option closes this branch.",
+            "LightkeeperTrust" when trustState => $"Losing Lightkeeper's trust closes this step in {name}.",
             "Other" => "This condition can close the branch.",
             _ => $"{(failed ? "Failing" : "Completing")} {label} closes this step in {name}."
         };

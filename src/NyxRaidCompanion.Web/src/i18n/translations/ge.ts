@@ -1326,6 +1326,20 @@ const ge: TranslationDictionary = {
     "Wiederherstellungsschritte ({count}) — nur bei gebrochenem Vertrauen zu Lightkeeper",
   "story.showObjectivesCount": "{count} Ziele anzeigen",
   "story.hideObjectives": "Ziele ausblenden",
+  "story.pinEnding": "Ziel anheften",
+  "story.pinnedEnding": "Angeheftet",
+  "story.targetEndingLabel": "Ziel-Ende",
+  "story.pinEndingAria": "{ending} als Ziel-Ende anheften",
+  "story.unpinEndingAria": "Ziel-Ende {ending} lösen",
+  "story.ticketOpeningHeading": "Auftakt & Panzerkoffer",
+  "story.ticketRfidHeading": "Kermans RFID-Karten-Vorbereitung",
+  "story.ticketRoutesHeading": "Endrouten",
+  "story.ticketRouteAll": "Alle Routen",
+  "story.ticketOtherCaseBranch": "Anderer Panzerkoffer-Pfad ({branch} · {count})",
+  "story.ticketPenaltyFallbackHeading":
+    "Ausweichpfad ({count}) — nur bei zweifachem Scheitern im Labor",
+  "story.ticketBranchKeptCase": "Koffer behalten",
+  "story.ticketBranchPraporCase": "Koffer an Prapor",
 };
 
 export default ge;

@@ -333,7 +333,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, pinnedAchievementIds, initialized) = store.GetFullPinsSnapshot(profileId);
+            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, pinnedAchievementIds, pinnedEndingId, initialized) = store.GetFullPinsSnapshotWithEnding(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
@@ -344,6 +344,7 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedCraftIds,
                 pinnedItemTpls,
                 pinnedAchievementIds,
+                pinnedEndingId,
                 initialized,
             });
         }
@@ -431,7 +432,24 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls && !hasAchievementIds)
+            var hasEndingId = TryGetPropertyIgnoreCase(root, "pinnedEndingId", out var endingProp);
+            string? parsedEndingId = null;
+            if (hasEndingId)
+            {
+                if (endingProp.ValueKind == JsonValueKind.String)
+                {
+                    parsedEndingId = endingProp.GetString();
+                }
+                else if (endingProp.ValueKind != JsonValueKind.Null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_ending_id" });
+                    return;
+                }
+            }
+
+            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls && !hasAchievementIds && !hasEndingId)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -453,7 +471,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls, savedAchievementIds) = store.UpdateProfilePins(
+            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls, savedAchievementIds, savedEndingId) = store.UpdateProfilePinsWithEnding(
                 profileId,
                 updateTasks: hasTaskIds,
                 taskIds: parsedTaskIds,
@@ -462,7 +480,9 @@ internal static class RaidBoardSettingsEndpoints
                 updateCrafts: hasCraftIds,
                 craftIds: parsedCraftIds,
                 itemTpls: hasItemTpls ? parsedItemTpls : null,
-                achievementIds: hasAchievementIds ? parsedAchievementIds : null);
+                achievementIds: hasAchievementIds ? parsedAchievementIds : null,
+                updateEnding: hasEndingId,
+                endingId: parsedEndingId);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -474,6 +494,7 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedCraftIds = savedCraftIds,
                 pinnedItemTpls = savedItemTpls,
                 pinnedAchievementIds = savedAchievementIds,
+                pinnedEndingId = savedEndingId,
                 initialized = true,
             });
         }

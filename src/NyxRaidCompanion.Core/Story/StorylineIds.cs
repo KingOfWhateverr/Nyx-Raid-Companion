@@ -50,6 +50,12 @@ public static class StorylineIds
     // Lightkeeper trust
     public const string MakeAmends = "6391d90f4ed9512be67647df";
     public const string MakeAmendsAlternate = "6391d912f8e5dd32bf4e3ab2";
+    // Hidden internal Lightkeeper-trust state quests referenced by Ticket Fail conditions (not in quests.json)
+    public const string LightkeeperTrustStateA = "68f4d9c3415a8b15f004128a";
+    public const string LightkeeperTrustStateB = "68f2cc8314d336a214013a58";
+
+    public static bool IsLightkeeperTrustStateTarget(string? targetId)
+        => targetId is LightkeeperTrustStateA or LightkeeperTrustStateB;
 
     // Batya
     public const string BatyaReport = "68caba4119f13a8d1b0ad3ac";
