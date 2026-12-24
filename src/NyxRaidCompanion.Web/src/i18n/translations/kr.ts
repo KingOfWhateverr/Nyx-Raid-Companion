@@ -362,7 +362,7 @@ const kr: TranslationDictionary = {
     "실시간 임무 상태, 보관함 할당, 은신처 및 스킬을 추적할 SPT 프로필을 선택합니다.",
   "settings.profileLabel": "프로필",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "임무 표시 필터",
+  "settings.visibilityTitle": "표시 필터",
   "settings.visibilityDesc":
     "표시 설정을 변경하면 백그라운드에서 인덱스를 재구축하고 모든 화면을 자동으로 새로고침합니다.",
   "settings.visChristmas": "크리스마스 이벤트 임무",
@@ -467,7 +467,7 @@ const kr: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "해금 아이템, 탄약, 제작, 의상 또는 서비스 검색…",
   "catalog.allRewardTypes": "모든 보상 유형",
-  "catalog.unlocksCountReadout": "{shown} / {total} 해금",
+  "catalog.unlocksCountReadout": "전체 {total}개 중 {shown}개 해금 표시",
   "catalog.colUnlock": "해금 보상",
   "catalog.colUnlockType": "유형",
   "catalog.colUnlockQuest": "해금 임무",
@@ -481,7 +481,7 @@ const kr: TranslationDictionary = {
   "dashboard.readyTurnInXp": "완료 보고 가능",
   "dashboard.activeInProgressXp": "진행 중",
   "dashboard.xpQuestsSummary": "{count}개 임무 · +{xp} XP → Lv {level}",
-  "dashboard.milestonesCrossed": "달성 예정 마일스톤:",
+  "dashboard.milestonesCrossed": "도달한 레벨 구간:",
   "dashboard.milestoneFlea": "플리마켓 (Lv {level})",
   "dashboard.milestoneReady": "보고 가능",
   "dashboard.milestoneActive": "진행 중",
@@ -746,7 +746,7 @@ const kr: TranslationDictionary = {
   "overview.craftEmptyHint":
     "현재 진행 중인 제작, 고정된 제작 또는 부족한 아이템을 채울 수 있는 제작이 없습니다.",
 
-  "dashboard.scopeNow": "현재 (진행 중 및 다음)",
+  "dashboard.scopeNow": "현재 티어",
   "dashboard.scopeAll": "남은 전체",
   "dashboard.scopePinned": "고정됨만",
   "dashboard.sourceQuestsShort": "임무",
@@ -897,7 +897,7 @@ const kr: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "백업 파일에 필수 필드가 누락되었거나 잘못된 값이 포함되어 있습니다.",
   "settings.importErrorFailed": "백업 적용 실패: {error}",
-  "settings.pinsCleared": "활성 프로필의 모든 임무, 은신처 및 제작 고정이 해제되었습니다.",
+  "settings.pinsCleared": "프로필의 모든 고정 항목을 초기화했습니다.",
   "settings.shortcutsTitle": "키보드 단축키",
   "settings.shortcutsDesc": "레이드 보드 전체에서 사용할 수 있는 빠른 키보드 조작입니다.",
 
@@ -1317,6 +1317,21 @@ const kr: TranslationDictionary = {
     "페널티 대체 단계 ({count}) — 연구소 RFID 단계 2회 실패 시에만 진행",
   "story.ticketBranchKeptCase": "케이스 보관 시",
   "story.ticketBranchPraporCase": "프라포르에게 전달 시",
+  "catalog.unlocksTotalReadout": "해금 {total}개",
+  "items.scopeNowTooltip":
+    "진행 중, 수락 가능 및 현재 해금된 상인 우호도 티어 작업과 다음 은신처 업그레이드",
+  "verdict.currencyHeading": "보유 자금",
+  "verdict.keepCurrency": "보관 — 작업 및 은신처에 필요",
+  "verdict.surplusCurrency": "현재 잔액으로 모든 추적 요구치 충족",
+  "verdict.surplusVariants": "여분 아이템: {items}",
+  "verdict.variantSpecificDemandNote": "다른 작업 또는 은신처 단계에서 특정 변형 +{count}개 필요",
+  "dashboard.gunsmithAnyOne": "택 1",
+  "pin.pinItemTitle": "관심 목록에 아이템 고정",
+  "pin.unpinItemTitle": "아이템 고정 해제",
+  "pin.pinAchievementTitle": "업적 고정",
+  "pin.unpinAchievementTitle": "업적 고정 해제",
+  "achievements.showAllCriteria": "조건 {count}개 모두 보기",
+  "settings.seasonalEventsSummary": "시즌 및 이벤트 작업 ({count})",
 };
 
 export default kr;

@@ -166,6 +166,39 @@ const EMPTY_ACHIEVEMENT_SUMMARY: AchievementSummary = {
   legendaryUnlocked: 0,
 };
 
+export interface ExtraRaritySummary {
+  key: string;
+  display: string;
+  unlocked: number;
+  total: number;
+}
+
+function computeExtraRaritySummaries(
+  achievements: readonly AchievementEntryDto[]
+): ExtraRaritySummary[] {
+  const byKey = new Map<string, ExtraRaritySummary>();
+  for (const ach of achievements) {
+    const raw = (ach.rarity ?? "").trim();
+    const norm = raw.toLowerCase();
+    if (!norm || norm === "common" || norm === "rare" || norm === "legendary") {
+      continue;
+    }
+    let entry = byKey.get(norm);
+    if (!entry) {
+      entry = {
+        key: norm,
+        display: raw.charAt(0).toUpperCase() + raw.slice(1),
+        unlocked: 0,
+        total: 0,
+      };
+      byKey.set(norm, entry);
+    }
+    entry.total++;
+    if (ach.isUnlocked) entry.unlocked++;
+  }
+  return Array.from(byKey.values()).sort((a, b) => a.display.localeCompare(b.display));
+}
+
 /**
  * Filters archived/unobtainable achievements (unless unlocked or enabled in Settings)
  * and recomputes summary counts so Overview and Achievements stay in sync.
@@ -176,6 +209,7 @@ export function filterVisibleAchievements(
 ): {
   achievements: AchievementEntryDto[];
   summary: AchievementSummary;
+  extraRarities: ExtraRaritySummary[];
   archivedHiddenCount: number;
 } {
   const all = progress?.achievements ?? [];
@@ -183,6 +217,7 @@ export function filterVisibleAchievements(
     return {
       achievements: [],
       summary: progress?.summary ?? EMPTY_ACHIEVEMENT_SUMMARY,
+      extraRarities: [],
       archivedHiddenCount: 0,
     };
   }
@@ -197,8 +232,15 @@ export function filterVisibleAchievements(
     visible.push(ach);
   }
 
+  const extraRarities = computeExtraRaritySummaries(visible);
+
   if (archivedHiddenCount === 0 && progress?.summary) {
-    return { achievements: visible, summary: progress.summary, archivedHiddenCount: 0 };
+    return {
+      achievements: visible,
+      summary: progress.summary,
+      extraRarities,
+      archivedHiddenCount: 0,
+    };
   }
 
   let unlocked = 0;
@@ -235,6 +277,7 @@ export function filterVisibleAchievements(
       legendaryTotal,
       legendaryUnlocked,
     },
+    extraRarities,
     archivedHiddenCount,
   };
 }

@@ -363,7 +363,7 @@ const ru: TranslationDictionary = {
     "Выберите профиль SPT для отслеживания заданий, схрона, убежища и навыков.",
   "settings.profileLabel": "Профиль",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Фильтры видимости заданий",
+  "settings.visibilityTitle": "Фильтры видимости",
   "settings.visibilityDesc":
     "Изменение видимости запускает фоновую пересборку индекса и обновляет все экраны.",
   "settings.visChristmas": "Рождественские задания",
@@ -469,7 +469,7 @@ const ru: TranslationDictionary = {
   "catalog.unlockSearchPlaceholder":
     "Поиск открываемых предметов, патронов, крафта, одежды или услуг…",
   "catalog.allRewardTypes": "Все типы наград",
-  "catalog.unlocksCountReadout": "{shown} / {total} разблокировок",
+  "catalog.unlocksCountReadout": "Показано {shown} из {total} разблокировок",
   "catalog.colUnlock": "Открываемая награда",
   "catalog.colUnlockType": "Тип",
   "catalog.colUnlockQuest": "Задание-источник",
@@ -483,7 +483,7 @@ const ru: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Готово к сдаче",
   "dashboard.activeInProgressXp": "Активно в процессе",
   "dashboard.xpQuestsSummary": "{count} заданий · +{xp} опыта → Ур. {level}",
-  "dashboard.milestonesCrossed": "Открываемые вехи:",
+  "dashboard.milestonesCrossed": "Достигнутые пороги уровней:",
   "dashboard.milestoneFlea": "Барахолка (Ур. {level})",
   "dashboard.milestoneReady": "Готово",
   "dashboard.milestoneActive": "В процессе",
@@ -749,7 +749,7 @@ const ru: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Сейчас нет активных крафтов, закреплённых рецептов или доступного крафта под нехватку.",
 
-  "dashboard.scopeNow": "Сейчас (Активные и следующие)",
+  "dashboard.scopeNow": "Текущий уровень",
   "dashboard.scopeAll": "Всё оставшееся",
   "dashboard.scopePinned": "Только закреплённые",
   "dashboard.sourceQuestsShort": "Задания",
@@ -901,7 +901,7 @@ const ru: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "В файле резервной копии отсутствуют обязательные поля или указаны неверные значения.",
   "settings.importErrorFailed": "Не удалось применить резервную копию: {error}",
-  "settings.pinsCleared": "Все закрепления заданий, Убежища и крафта для активного профиля сняты.",
+  "settings.pinsCleared": "Все закрепления активного профиля очищены.",
   "settings.shortcutsTitle": "Горячие клавиши",
   "settings.shortcutsDesc": "Быстрое управление с клавиатуры на всей доске рейдов.",
 
@@ -1328,6 +1328,22 @@ const ru: TranslationDictionary = {
     "Штрафной обходной путь ({count}) — только при двух провалах в Лаборатории",
   "story.ticketBranchKeptCase": "Если оставить кейс",
   "story.ticketBranchPraporCase": "Если отдать кейс Прапору",
+  "catalog.unlocksTotalReadout": "Разблокировок: {total}",
+  "items.scopeNowTooltip":
+    "Активные, доступные и открытые по текущему УР торговцев задания плюс ближайшие улучшения Убежища",
+  "verdict.currencyHeading": "Денежный резерв",
+  "verdict.keepCurrency": "Оставить — нужно для заданий и Убежища",
+  "verdict.surplusCurrency": "Баланс покрывает все отслеживаемые требования",
+  "verdict.surplusVariants": "Лишние предметы: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} требуется конкретными вариантами для других заданий или уровней Убежища",
+  "dashboard.gunsmithAnyOne": "любой 1",
+  "pin.pinItemTitle": "Закрепить предмет в отслеживаемых",
+  "pin.unpinItemTitle": "Открепить предмет",
+  "pin.pinAchievementTitle": "Закрепить достижение",
+  "pin.unpinAchievementTitle": "Открепить достижение",
+  "achievements.showAllCriteria": "Показать все условия ({count})",
+  "settings.seasonalEventsSummary": "Сезонные и событийные задания ({count})",
 };
 
 export default ru;

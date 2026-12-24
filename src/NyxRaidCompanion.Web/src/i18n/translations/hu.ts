@@ -363,7 +363,7 @@ const hu: TranslationDictionary = {
     "Válaszd ki a követett SPT profilt az állapothoz, tárolóhoz, rejtekhelyhez és képességekhez.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Feladatok láthatósági szűrői",
+  "settings.visibilityTitle": "Láthatósági szűrők",
   "settings.visibilityDesc":
     "A láthatóság módosítása háttérindex-újraépítést indít és frissíti az összes nézetet.",
   "settings.visChristmas": "Karácsonyi eseményfeladatok",
@@ -469,7 +469,7 @@ const hu: TranslationDictionary = {
   "catalog.unlockSearchPlaceholder":
     "Tárgyak, lőszer, barkács, ruházat vagy szolgáltatások keresése…",
   "catalog.allRewardTypes": "Minden jutalomtípus",
-  "catalog.unlocksCountReadout": "{shown} / {total} feloldás",
+  "catalog.unlocksCountReadout": "{shown} / {total} feloldás megjelenítve",
   "catalog.colUnlock": "Feloldott jutalom",
   "catalog.colUnlockType": "Típus",
   "catalog.colUnlockQuest": "Feloldó feladat",
@@ -483,7 +483,7 @@ const hu: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Leadásra kész",
   "dashboard.activeInProgressXp": "Folyamatban lévő",
   "dashboard.xpQuestsSummary": "{count} feladat · +{xp} XP → Sz. {level}",
-  "dashboard.milestonesCrossed": "Elért mérföldkövek:",
+  "dashboard.milestonesCrossed": "Elért szintküszöbök:",
   "dashboard.milestoneFlea": "Bolhapiac (Sz. {level})",
   "dashboard.milestoneReady": "Kész",
   "dashboard.milestoneActive": "Aktív",
@@ -749,7 +749,7 @@ const hu: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Jelenleg nincs aktív gyártás, kitűzött gyártás vagy gyártható hiánycikk.",
 
-  "dashboard.scopeNow": "Most (Aktív és következő)",
+  "dashboard.scopeNow": "Jelenlegi szint",
   "dashboard.scopeAll": "Összes hátralévő",
   "dashboard.scopePinned": "Csak kitűzöttek",
   "dashboard.sourceQuestsShort": "Feladatok",
@@ -902,8 +902,7 @@ const hu: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "A mentési fájlból kötelező mezők hiányoznak vagy érvénytelen értékeket tartalmaz.",
   "settings.importErrorFailed": "A mentés alkalmazása sikertelen: {error}",
-  "settings.pinsCleared":
-    "Az aktív profil összes feladat-, rejtekhely- és gyártáskitűzése törölve.",
+  "settings.pinsCleared": "A profil összes kitűzése törölve.",
   "settings.shortcutsTitle": "Billentyűparancsok",
   "settings.shortcutsDesc": "Gyors billentyűparancsok a rajtatáblán.",
 
@@ -1337,6 +1336,22 @@ const hu: TranslationDictionary = {
     "Büntető tartalék út ({count}) — csak ha a laboros RFID lépés kétszer sikertelen",
   "story.ticketBranchKeptCase": "Ha megtartottad a táskát",
   "story.ticketBranchPraporCase": "Ha Prapornak adtad a táskát",
+  "catalog.unlocksTotalReadout": "{total} feloldás",
+  "items.scopeNowTooltip":
+    "Aktív, elérhető és jelenleg feloldott kereskedői hűségszintű küldetések, valamint következő búvóhely-fejlesztések",
+  "verdict.currencyHeading": "Pénztartalék",
+  "verdict.keepCurrency": "Megtartandó — küldetésekhez és búvóhelyhez kell",
+  "verdict.surplusCurrency": "Az egyenleg fedezi az összes követett igényt",
+  "verdict.surplusVariants": "Felesleges tárgyak: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} szükséges konkrét változatokból más küldetésekhez vagy búvóhely-szintekhez",
+  "dashboard.gunsmithAnyOne": "bármely 1",
+  "pin.pinItemTitle": "Tárgy kitűzése a figyelőlistára",
+  "pin.unpinItemTitle": "Tárgy kitűzésének feloldása",
+  "pin.pinAchievementTitle": "Teljesítmény kitűzése",
+  "pin.unpinAchievementTitle": "Teljesítmény feloldása",
+  "achievements.showAllCriteria": "Mind a(z) {count} feltétel megjelenítése",
+  "settings.seasonalEventsSummary": "Szezonális és eseményküldetések ({count})",
 };
 
 export default hu;

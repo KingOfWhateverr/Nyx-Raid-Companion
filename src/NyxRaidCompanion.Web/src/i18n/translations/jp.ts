@@ -363,7 +363,7 @@ const jp: TranslationDictionary = {
     "ライブ進捗、スタッシュ割り当て、ハイドアウト、スキルを追跡する SPT プロフィールを選択します。",
   "settings.profileLabel": "プロフィール",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "タスク表示フィルター",
+  "settings.visibilityTitle": "表示フィルター",
   "settings.visibilityDesc":
     "表示設定を変更するとバックグラウンドでインデックスが再構築され、すべてのビューが自動更新されます。",
   "settings.visChristmas": "クリスマスイベントタスク",
@@ -468,7 +468,7 @@ const jp: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "解放アイテム・弾薬・クラフト・衣装・サービスを検索…",
   "catalog.allRewardTypes": "すべての報酬タイプ",
-  "catalog.unlocksCountReadout": "{shown} / {total} 件の解放",
+  "catalog.unlocksCountReadout": "{total} 件中 {shown} 件のアンロックを表示",
   "catalog.colUnlock": "解放される報酬",
   "catalog.colUnlockType": "種別",
   "catalog.colUnlockQuest": "解放タスク",
@@ -482,7 +482,7 @@ const jp: TranslationDictionary = {
   "dashboard.readyTurnInXp": "完了報告可能",
   "dashboard.activeInProgressXp": "進行中",
   "dashboard.xpQuestsSummary": "{count} 件 · +{xp} XP → Lv {level}",
-  "dashboard.milestonesCrossed": "達成マイルストーン:",
+  "dashboard.milestonesCrossed": "到達レベル閾値:",
   "dashboard.milestoneFlea": "フリーマーケット (Lv {level})",
   "dashboard.milestoneReady": "報告可",
   "dashboard.milestoneActive": "進行中",
@@ -747,7 +747,7 @@ const jp: TranslationDictionary = {
   "overview.craftEmptyHint":
     "進行中のクラフト、ピン留めクラフト、または不足を補えるクラフトは現在ありません。",
 
-  "dashboard.scopeNow": "現在（進行中＆次）",
+  "dashboard.scopeNow": "現在ティア",
   "dashboard.scopeAll": "残りすべて",
   "dashboard.scopePinned": "ピンのみ",
   "dashboard.sourceQuestsShort": "タスク",
@@ -900,8 +900,7 @@ const jp: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "バックアップファイルに必須項目が不足しているか、無効な値が含まれています。",
   "settings.importErrorFailed": "バックアップの適用に失敗しました: {error}",
-  "settings.pinsCleared":
-    "アクティブなプロフィールのタスク、ハイドアウト、クラフトのピンをすべて解除しました。",
+  "settings.pinsCleared": "プロフィールのすべてのピン留めを解除しました。",
   "settings.shortcutsTitle": "キーボードショートカット",
   "settings.shortcutsDesc": "レイドボード全体で使えるキーボードショートカット。",
 
@@ -1326,6 +1325,22 @@ const jp: TranslationDictionary = {
     "ペナルティ代替ルート（{count}）— ラボRFID手順に2回失敗した場合のみ",
   "story.ticketBranchKeptCase": "ケースを保持した場合",
   "story.ticketBranchPraporCase": "プラポールに渡した場合",
+  "catalog.unlocksTotalReadout": "{total} 件のアンロック",
+  "items.scopeNowTooltip":
+    "進行中・受注可能・解放済みトレーダーLLティアのタスクと次のハイドアウト改修",
+  "verdict.currencyHeading": "資金リザーブ",
+  "verdict.keepCurrency": "保管 — タスク・ハイドアウトで必要",
+  "verdict.surplusCurrency": "現在の所持金ですべての追跡対象をカバー済み",
+  "verdict.surplusVariants": "余剰アイテム: {items}",
+  "verdict.variantSpecificDemandNote":
+    "他のタスクやハイドアウト改修で特定バリアントが +{count} 個必要",
+  "dashboard.gunsmithAnyOne": "いずれか1つ",
+  "pin.pinItemTitle": "アイテムをウォッチリストにピン留め",
+  "pin.unpinItemTitle": "アイテムのピン留めを解除",
+  "pin.pinAchievementTitle": "実績をピン留め",
+  "pin.unpinAchievementTitle": "実績のピン留めを解除",
+  "achievements.showAllCriteria": "{count} 件の条件をすべて表示",
+  "settings.seasonalEventsSummary": "季節・イベントタスク ({count})",
 };
 
 export default jp;

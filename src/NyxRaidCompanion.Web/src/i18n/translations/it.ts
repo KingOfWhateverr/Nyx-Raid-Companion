@@ -364,7 +364,7 @@ const it: TranslationDictionary = {
     "Seleziona il profilo SPT per monitorare stato, scorta, rifugio e abilità.",
   "settings.profileLabel": "Profilo",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtri visibilità missioni",
+  "settings.visibilityTitle": "Filtri di visibilità",
   "settings.visibilityDesc":
     "La modifica della visibilità ricostruisce l'indice in background e aggiorna le viste.",
   "settings.visChristmas": "Missioni di Natale",
@@ -469,7 +469,7 @@ const it: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Cerca oggetti, munizioni, progetti, abiti o servizi…",
   "catalog.allRewardTypes": "Tutti i tipi di ricompensa",
-  "catalog.unlocksCountReadout": "{shown} / {total} sblocchi",
+  "catalog.unlocksCountReadout": "Visualizzati {shown} di {total} sblocchi",
   "catalog.colUnlock": "Ricompensa sbloccata",
   "catalog.colUnlockType": "Tipo",
   "catalog.colUnlockQuest": "Missione di sblocco",
@@ -483,7 +483,7 @@ const it: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Pronte alla consegna",
   "dashboard.activeInProgressXp": "Attive in corso",
   "dashboard.xpQuestsSummary": "{count} missioni · +{xp} ESP → Lv {level}",
-  "dashboard.milestonesCrossed": "Traguardi raggiunti:",
+  "dashboard.milestonesCrossed": "Soglie di livello raggiunte:",
   "dashboard.milestoneFlea": "Mercatino (Lv {level})",
   "dashboard.milestoneReady": "Pronto",
   "dashboard.milestoneActive": "Attivo",
@@ -749,7 +749,7 @@ const it: TranslationDictionary = {
   "overview.craftNeededFor": "Per {targets}",
   "overview.craftEmptyHint": "Nessuna produzione attiva, fissata o carenza producibile al momento.",
 
-  "dashboard.scopeNow": "Ora (Attive e prossime)",
+  "dashboard.scopeNow": "Livello attuale",
   "dashboard.scopeAll": "Tutto il rimanente",
   "dashboard.scopePinned": "Solo fissati",
   "dashboard.sourceQuestsShort": "Missioni",
@@ -902,8 +902,7 @@ const it: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Il file di backup manca di campi obbligatori o contiene valori non validi.",
   "settings.importErrorFailed": "Impossibile applicare il backup: {error}",
-  "settings.pinsCleared":
-    "Cancellati tutti i fissati di missioni, Rifugio e creazioni per il profilo attivo.",
+  "settings.pinsCleared": "Tutti gli elementi fissati del profilo sono stati rimossi.",
   "settings.shortcutsTitle": "Scorciatoie da tastiera",
   "settings.shortcutsDesc": "Comandi rapidi da tastiera nella bacheca dei raid.",
 
@@ -1338,6 +1337,22 @@ const it: TranslationDictionary = {
     "Percorso di riserva ({count}) — solo se il passaggio RFID in Lab fallisce due volte",
   "story.ticketBranchKeptCase": "Se tieni la valigetta",
   "story.ticketBranchPraporCase": "Se la dai a Prapor",
+  "catalog.unlocksTotalReadout": "{total} sblocchi",
+  "items.scopeNowTooltip":
+    "Missioni attive, disponibili e del livello fedeltà attuale più i prossimi potenziamenti del rifugio",
+  "verdict.currencyHeading": "Riserva di valuta",
+  "verdict.keepCurrency": "Conserva — necessario per missioni e rifugio",
+  "verdict.surplusCurrency": "Il saldo copre tutti i requisiti tracciati",
+  "verdict.surplusVariants": "Oggetti in eccesso: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} richiesti per varianti specifiche in altre missioni o livelli del rifugio",
+  "dashboard.gunsmithAnyOne": "1 qualsiasi",
+  "pin.pinItemTitle": "Fissa oggetto negli osservati",
+  "pin.unpinItemTitle": "Rimuovi oggetto fissato",
+  "pin.pinAchievementTitle": "Fissa obiettivo",
+  "pin.unpinAchievementTitle": "Rimuovi obiettivo fissato",
+  "achievements.showAllCriteria": "Mostra tutti i {count} criteri",
+  "settings.seasonalEventsSummary": "Missioni stagionali ed eventi ({count})",
 };
 
 export default it;

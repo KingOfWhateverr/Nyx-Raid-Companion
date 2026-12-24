@@ -157,7 +157,7 @@ export function TopBar({
   const hasCriticalStoryHazard = Boolean(
     state.storyStatus?.activeHazards?.some((h) => h.severity === "Critical")
   );
-  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
+  const isInRaidHudActive = Boolean(state.inRaidHudOpen);
 
   return (
     <header class="nrc-topbar">

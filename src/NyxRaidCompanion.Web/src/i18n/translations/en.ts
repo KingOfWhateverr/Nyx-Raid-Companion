@@ -360,7 +360,7 @@ const en = {
   "settings.profileDesc": "Choose which PMC profile to track.",
   "settings.profileLabel": "Profile",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Task Visibility Filters",
+  "settings.visibilityTitle": "Visibility Filters",
   "settings.visibilityDesc": "Changes rebuild the task list automatically.",
   "settings.visChristmas": "Christmas Event Tasks",
   "settings.visHalloween": "Halloween Event Tasks",
@@ -464,7 +464,7 @@ const en = {
 
   "catalog.unlockSearchPlaceholder": "Search unlocked items, ammo, crafts, clothing, or services…",
   "catalog.allRewardTypes": "All Reward Types",
-  "catalog.unlocksCountReadout": "{shown} / {total} unlocks",
+  "catalog.unlocksCountReadout": "Showing {shown} of {total} unlocks",
   "catalog.colUnlock": "Unlocked Reward",
   "catalog.colUnlockType": "Type",
   "catalog.colUnlockQuest": "Unlocking Task",
@@ -478,7 +478,7 @@ const en = {
   "dashboard.readyTurnInXp": "Ready to Turn In",
   "dashboard.activeInProgressXp": "Active In Progress",
   "dashboard.xpQuestsSummary": "{count} tasks · +{xp} XP → Lv {level}",
-  "dashboard.milestonesCrossed": "Milestones Unlocked:",
+  "dashboard.milestonesCrossed": "Level Thresholds Reached:",
   "dashboard.milestoneFlea": "Flea Market (Lv {level})",
   "dashboard.milestoneReady": "Ready",
   "dashboard.milestoneActive": "Active",
@@ -742,7 +742,7 @@ const en = {
   "overview.craftEmptyHint":
     "No active crafts, pinned crafts, or craftable item shortages right now.",
 
-  "dashboard.scopeNow": "Now (Active & Next)",
+  "dashboard.scopeNow": "Current Tier",
   "dashboard.scopeAll": "All Remaining",
   "dashboard.scopePinned": "Pinned Only",
   "dashboard.sourceQuestsShort": "Tasks",
@@ -892,7 +892,7 @@ const en = {
   "settings.importErrorInvalidPayload":
     "Backup file is missing required fields or has invalid values.",
   "settings.importErrorFailed": "Failed to apply backup: {error}",
-  "settings.pinsCleared": "Cleared all task, hideout, and craft pins for the active profile.",
+  "settings.pinsCleared": "Cleared all profile pins.",
   "settings.shortcutsTitle": "Keyboard Shortcuts",
   "settings.shortcutsDesc": "Quick keyboard controls across the Raid Board.",
 
@@ -1312,6 +1312,22 @@ const en = {
     "Penalty Fallback ({count}) — only if Labs RFID step fails twice",
   "story.ticketBranchKeptCase": "If Case Kept",
   "story.ticketBranchPraporCase": "If Case to Prapor",
+  "catalog.unlocksTotalReadout": "{total} unlocks",
+  "items.scopeNowTooltip":
+    "Active, available, and current unlocked trader loyalty-tier tasks plus next Hideout upgrades",
+  "verdict.currencyHeading": "Cash Reserve",
+  "verdict.keepCurrency": "Keep — needed for tasks & Hideout",
+  "verdict.surplusCurrency": "Balance covers all tracked requirements",
+  "verdict.surplusVariants": "Surplus items: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} needed across specific variants in other tasks or Hideout stages",
+  "dashboard.gunsmithAnyOne": "any 1",
+  "pin.pinItemTitle": "Pin item to watchlist",
+  "pin.unpinItemTitle": "Unpin item",
+  "pin.pinAchievementTitle": "Pin achievement",
+  "pin.unpinAchievementTitle": "Unpin achievement",
+  "achievements.showAllCriteria": "Show all {count} criteria",
+  "settings.seasonalEventsSummary": "Seasonal & Event Tasks ({count})",
 } as const;
 
 export default en;

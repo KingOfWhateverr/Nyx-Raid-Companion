@@ -412,11 +412,17 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               disabled={controlsDisabled}
               onChange={(e) => void appStore.selectLocale(e.currentTarget.value)}
             >
-              {languages.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.code.toUpperCase()} · {lang.name}
-                </option>
-              ))}
+              {languages.map((lang) => {
+                const displayName =
+                  lang.code.toLowerCase() === "po" && lang.name.toLowerCase() === "portugal"
+                    ? "Portuguese"
+                    : lang.name;
+                return (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.code.toUpperCase()} · {displayName}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div class="nrc-form-row">
@@ -500,7 +506,9 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
             <details class="nrc-visibility-seasonal" open={expandSeasonalByDefault}>
               <summary class="nrc-label" style={{ cursor: "pointer", padding: "4px 0" }}>
-                {t("event.event")} ({eventControls.length})
+                {tr(t, "settings.seasonalEventsSummary", "Seasonal & Event Tasks ({count})", {
+                  count: eventControls.length,
+                })}
               </summary>
               <div class="nrc-visibility-stack" style={{ marginTop: "8px" }}>
                 {eventControls.map((ctrl) => (
@@ -556,6 +564,10 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               crafts: formatNumber(craftPinCount, locale),
               items: formatNumber(itemPinCount, locale),
             })}
+            {" · "}
+            {formatNumber(achievementPinCount, locale)} {t("dashboard.tabAchievements")}
+            {" · "}
+            {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
           </div>
 
           <div class="nrc-settings-actions">
@@ -568,7 +580,8 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               type="file"
               accept=".json,application/json"
               class="nrc-file-input-hidden"
-              aria-label={t("settings.importBackup")}
+              tabIndex={-1}
+              aria-hidden="true"
               onChange={(e) => void handleImportFileChange(e)}
             />
             <button
@@ -583,7 +596,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             {!confirmClearPins ? (
               <button
                 type="button"
-                class="nrc-btn nrc-btn-secondary"
+                class="nrc-btn nrc-btn-danger-outline nrc-settings-clear-btn"
                 disabled={totalPinCount === 0 || isImportingBackup}
                 onClick={() => setConfirmClearPins(true)}
               >
@@ -688,7 +701,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             {t("settings.advancedDiagnosticsTitle")}
           </summary>
           <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
-            <label class="nrc-checkbox-row">
+            <label class="nrc-checkbox-row nrc-settings-internal-ids-row">
               <input
                 type="checkbox"
                 checked={state.showInternalIds}
@@ -731,19 +744,28 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.indexVersion")}</span>
-                <span class="nrc-mono">
-                  {state.meta?.indexVersion ?? state.tree?.indexVersion ?? "—"}
-                </span>
+                {(() => {
+                  const rawVer = state.meta?.indexVersion ?? state.tree?.indexVersion ?? "—";
+                  const shortVer =
+                    !state.showInternalIds && rawVer.length > 16
+                      ? `${rawVer.slice(0, 12)}…`
+                      : rawVer;
+                  return (
+                    <span class="nrc-mono" title={rawVer !== "—" ? rawVer : undefined}>
+                      {shortVer}
+                    </span>
+                  );
+                })()}
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.completedUtc")}</span>
                 <span class="nrc-mono">
                   {rebuild?.completedUtc
-                    ? new Intl.DateTimeFormat(getBcp47LocaleTag(locale), {
+                    ? `${new Intl.DateTimeFormat(getBcp47LocaleTag(locale), {
                         dateStyle: "medium",
                         timeStyle: "medium",
                         timeZone: "UTC",
-                      }).format(new Date(rebuild.completedUtc))
+                      }).format(new Date(rebuild.completedUtc))} UTC`
                     : "—"}
                 </span>
               </div>

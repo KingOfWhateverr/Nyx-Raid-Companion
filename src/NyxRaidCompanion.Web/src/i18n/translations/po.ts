@@ -364,7 +364,7 @@ const po: TranslationDictionary = {
     "Selecione o perfil SPT acompanhado para estado, inventário, esconderijo e habilidades.",
   "settings.profileLabel": "Perfil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtros de visibilidade de tarefas",
+  "settings.visibilityTitle": "Filtros de visibilidade",
   "settings.visibilityDesc":
     "Alterar a visibilidade reconstrói o índice em segundo plano e atualiza todas as vistas.",
   "settings.visChristmas": "Tarefas de Natal",
@@ -469,7 +469,7 @@ const po: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Buscar itens, munições, criações, roupas ou serviços…",
   "catalog.allRewardTypes": "Todos os tipos",
-  "catalog.unlocksCountReadout": "{shown} / {total} desbloqueios",
+  "catalog.unlocksCountReadout": "Mostrando {shown} de {total} desbloqueios",
   "catalog.colUnlock": "Recompensa desbloqueada",
   "catalog.colUnlockType": "Tipo",
   "catalog.colUnlockQuest": "Tarefa desbloqueadora",
@@ -483,7 +483,7 @@ const po: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Prontas para entregar",
   "dashboard.activeInProgressXp": "Ativas em andamento",
   "dashboard.xpQuestsSummary": "{count} tarefas · +{xp} EXP → Nv {level}",
-  "dashboard.milestonesCrossed": "Marcos alcançados:",
+  "dashboard.milestonesCrossed": "Limites de nível alcançados:",
   "dashboard.milestoneFlea": "Mercado (Nv {level})",
   "dashboard.milestoneReady": "Pronto",
   "dashboard.milestoneActive": "Ativo",
@@ -748,7 +748,7 @@ const po: TranslationDictionary = {
   "overview.craftNeededFor": "Para {targets}",
   "overview.craftEmptyHint": "Nenhuma fabricação ativa, fixada ou falta fabricável no momento.",
 
-  "dashboard.scopeNow": "Agora (Ativas e próximas)",
+  "dashboard.scopeNow": "Nível atual",
   "dashboard.scopeAll": "Todo o restante",
   "dashboard.scopePinned": "Somente fixados",
   "dashboard.sourceQuestsShort": "Tarefas",
@@ -901,8 +901,7 @@ const po: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "O arquivo de backup não possui campos obrigatórios ou tem valores inválidos.",
   "settings.importErrorFailed": "Falha ao aplicar o backup: {error}",
-  "settings.pinsCleared":
-    "Todos os fixados de tarefas, Esconderijo e produção do perfil ativo foram limpos.",
+  "settings.pinsCleared": "Todos os itens fixados do perfil foram limpos.",
   "settings.shortcutsTitle": "Atalhos de teclado",
   "settings.shortcutsDesc": "Controles rápidos de teclado em todo o painel de incursões.",
 
@@ -1331,6 +1330,22 @@ const po: TranslationDictionary = {
     "Alternativa de penalidade ({count}) — apenas se falhar duas vezes no Laboratório",
   "story.ticketBranchKeptCase": "Se ficou com a maleta",
   "story.ticketBranchPraporCase": "Se entregou ao Prapor",
+  "catalog.unlocksTotalReadout": "{total} desbloqueios",
+  "items.scopeNowTooltip":
+    "Missões ativas, disponíveis e do nível atual de lealdade mais próximas melhorias do esconderijo",
+  "verdict.currencyHeading": "Reserva de dinheiro",
+  "verdict.keepCurrency": "Guardar — necessário para missões e esconderijo",
+  "verdict.surplusCurrency": "O saldo cobre todos os requisitos rastreados",
+  "verdict.surplusVariants": "Itens excedentes: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} necessários em variantes específicas de outras missões ou níveis do esconderijo",
+  "dashboard.gunsmithAnyOne": "qualquer 1",
+  "pin.pinItemTitle": "Fixar item na lista de observação",
+  "pin.unpinItemTitle": "Desafixar item",
+  "pin.pinAchievementTitle": "Fixar conquista",
+  "pin.unpinAchievementTitle": "Desafixar conquista",
+  "achievements.showAllCriteria": "Mostrar todos os {count} critérios",
+  "settings.seasonalEventsSummary": "Missões sazonais e de evento ({count})",
 };
 
 export default po;

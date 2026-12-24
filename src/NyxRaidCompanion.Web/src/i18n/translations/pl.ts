@@ -363,7 +363,7 @@ const pl: TranslationDictionary = {
     "Wybierz profil SPT do śledzenia postępu, schowka, kryjówki i umiejętności.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtry widoczności zadań",
+  "settings.visibilityTitle": "Filtry widoczności",
   "settings.visibilityDesc":
     "Zmiana widoczności uruchamia odbudowę indeksu w tle i automatycznie odświeża widoki.",
   "settings.visChristmas": "Zadania świąteczne",
@@ -468,7 +468,7 @@ const pl: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Szukaj przedmiotów, amunicji, wytwarzania, ubrań lub usług…",
   "catalog.allRewardTypes": "Wszystkie typy nagród",
-  "catalog.unlocksCountReadout": "{shown} / {total} odblokowań",
+  "catalog.unlocksCountReadout": "Wyświetlanie {shown} z {total} odblokowań",
   "catalog.colUnlock": "Odblokowana nagroda",
   "catalog.colUnlockType": "Typ",
   "catalog.colUnlockQuest": "Zadanie odblokowujące",
@@ -482,7 +482,7 @@ const pl: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Gotowe do oddania",
   "dashboard.activeInProgressXp": "Aktywne w trakcie",
   "dashboard.xpQuestsSummary": "{count} zadań · +{xp} PD → Poz. {level}",
-  "dashboard.milestonesCrossed": "Osiągnięte progi:",
+  "dashboard.milestonesCrossed": "Osiągnięte progi poziomów:",
   "dashboard.milestoneFlea": "Pchli targ (Poz. {level})",
   "dashboard.milestoneReady": "Gotowe",
   "dashboard.milestoneActive": "Aktywne",
@@ -747,7 +747,7 @@ const pl: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Brak aktywnych produkcji, przypiętych receptur lub możliwych do wytworzenia braków.",
 
-  "dashboard.scopeNow": "Teraz (Aktywne i następne)",
+  "dashboard.scopeNow": "Bieżący próg",
   "dashboard.scopeAll": "Wszystkie pozostałe",
   "dashboard.scopePinned": "Tylko przypięte",
   "dashboard.sourceQuestsShort": "Zadania",
@@ -901,8 +901,7 @@ const pl: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Plik kopii zapasowej nie zawiera wymaganych pól lub ma nieprawidłowe wartości.",
   "settings.importErrorFailed": "Nie udało się zastosować kopii: {error}",
-  "settings.pinsCleared":
-    "Wyczyszczono wszystkie przypięcia zadań, Kryjówki i wytwarzania dla aktywnego profilu.",
+  "settings.pinsCleared": "Wyczyszczono wszystkie przypięcia profilu.",
   "settings.shortcutsTitle": "Skróty klawiszowe",
   "settings.shortcutsDesc": "Szybkie sterowanie klawiaturą na całej tablicy rajdów.",
 
@@ -1335,6 +1334,22 @@ const pl: TranslationDictionary = {
     "Ścieżka awaryjna ({count}) — tylko po dwóch porażkach w Laboratorium",
   "story.ticketBranchKeptCase": "Gdy zatrzymasz walizkę",
   "story.ticketBranchPraporCase": "Gdy oddasz walizkę Praporowi",
+  "catalog.unlocksTotalReadout": "{total} odblokowań",
+  "items.scopeNowTooltip":
+    "Aktywne, dostępne oraz odblokowane zadania bieżącego poziomu lojalności i kolejne ulepszenia kryjówki",
+  "verdict.currencyHeading": "Rezerwa gotówki",
+  "verdict.keepCurrency": "Zachowaj — potrzebne do zadań i kryjówki",
+  "verdict.surplusCurrency": "Saldo pokrywa wszystkie śledzone wymagania",
+  "verdict.surplusVariants": "Nadmiarowe przedmioty: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} wymagane dla konkretnych wariantów w innych zadaniach lub etapach kryjówki",
+  "dashboard.gunsmithAnyOne": "dowolny 1",
+  "pin.pinItemTitle": "Przypnij przedmiot do obserwowanych",
+  "pin.unpinItemTitle": "Odepnij przedmiot",
+  "pin.pinAchievementTitle": "Przypnij osiągnięcie",
+  "pin.unpinAchievementTitle": "Odepnij osiągnięcie",
+  "achievements.showAllCriteria": "Pokaż wszystkie kryteria ({count})",
+  "settings.seasonalEventsSummary": "Zadania sezonowe i wydarzeń ({count})",
 };
 
 export default pl;

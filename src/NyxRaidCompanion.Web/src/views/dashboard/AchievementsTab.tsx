@@ -2,7 +2,12 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconPin, IconTrophy } from "../../components/Icons";
 import { type BuiltTaskIndex, formatRewardAmount } from "../../domain/taskIndex";
-import { formatDateTime, formatNumber, type Translator } from "../../i18n";
+import {
+  formatDateTime,
+  formatNumber,
+  type Translator,
+  translateWithFallback as tr,
+} from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { appStore, useAppStore } from "../../state/store";
 import type { AchievementEntryDto, AchievementProgressResponseDto } from "../../types/api";
@@ -84,6 +89,7 @@ export function AchievementsTab({
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [highlightTrigger, setHighlightTrigger] = useState(0);
+  const [expandedCriteriaIds, setExpandedCriteriaIds] = useState<Set<string>>(() => new Set());
   const gridRef = useRef<HTMLDivElement>(null);
 
   const pinnedAchievementIdsLower = useMemo(
@@ -117,7 +123,11 @@ export function AchievementsTab({
     setPinnedOnly(false);
   };
 
-  const { achievements: visibleBaseAchievements, summary } = useMemo(
+  const {
+    achievements: visibleBaseAchievements,
+    summary,
+    extraRarities: extraRarityCounts,
+  } = useMemo(
     () => filterVisibleAchievements(achievementsProgress, state.showArchivedAchievements),
     [achievementsProgress, state.showArchivedAchievements]
   );
@@ -284,6 +294,11 @@ export function AchievementsTab({
             {t("achievements.rarityLegendary")} {formatNumber(summary.legendaryUnlocked, locale)}/
             {formatNumber(summary.legendaryTotal, locale)}
           </span>
+          {extraRarityCounts.map((r) => (
+            <span key={r.key} class="nrc-tag">
+              {r.display} {formatNumber(r.unlocked, locale)}/{formatNumber(r.total, locale)}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -461,13 +476,16 @@ export function AchievementsTab({
                         const isPinned = pinnedAchievementIdsLower.has(
                           ach.achievementId.trim().toLowerCase()
                         );
+                        const pinLabel = isPinned
+                          ? tr(t, "pin.unpinAchievementTitle", "Unpin achievement")
+                          : tr(t, "pin.pinAchievementTitle", "Pin achievement");
                         return (
                           <button
                             type="button"
                             class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
                             aria-pressed={isPinned}
-                            aria-label={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
-                            title={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                            aria-label={pinLabel}
+                            title={pinLabel}
                             onClick={() => appStore.togglePinnedAchievement(ach.achievementId)}
                           >
                             <IconPin size={12} filled={isPinned} />
@@ -504,45 +522,79 @@ export function AchievementsTab({
 
                 {displayDesc && <p class="nrc-ach-desc nrc-text-secondary">{displayDesc}</p>}
 
-                {!isMasked && visibleConditions.length > 0 && (
-                  <div class="nrc-ach-conds">
-                    {visibleConditions.map((cond) => {
-                      const target = Math.max(1, cond.target || 1);
-                      const current = ach.isUnlocked
-                        ? target
-                        : Math.min(target, Math.max(0, cond.current || 0));
-                      const pct =
-                        ach.isUnlocked || cond.isComplete
-                          ? 100
-                          : Math.min(100, Math.round((current / target) * 100));
-                      return (
-                        <div key={cond.conditionId} class="nrc-ach-cond-row">
-                          <div class="nrc-ach-cond-top">
-                            <span class={cond.isComplete || ach.isUnlocked ? "nrc-ok-text" : ""}>
-                              {cond.text || cond.conditionType}
-                            </span>
-                            <div class="nrc-tag-row nrc-mono">
-                              {cond.mapName && <span class="nrc-tag">{cond.mapName}</span>}
-                              {target > 1 && (
-                                <span class="nrc-text-xs nrc-text-muted">
-                                  {formatNumber(current, locale)}/{formatNumber(target, locale)}
+                {!isMasked &&
+                  visibleConditions.length > 0 &&
+                  (() => {
+                    const isCriteriaExpanded =
+                      isHighlighted || expandedCriteriaIds.has(ach.achievementId);
+                    const hasManyCriteria = visibleConditions.length > 4;
+                    const displayedConditions =
+                      hasManyCriteria && !isCriteriaExpanded
+                        ? visibleConditions.slice(0, 4)
+                        : visibleConditions;
+                    return (
+                      <div class="nrc-ach-conds">
+                        {displayedConditions.map((cond) => {
+                          const target = Math.max(1, cond.target || 1);
+                          const current = ach.isUnlocked
+                            ? target
+                            : Math.min(target, Math.max(0, cond.current || 0));
+                          const pct =
+                            ach.isUnlocked || cond.isComplete
+                              ? 100
+                              : Math.min(100, Math.round((current / target) * 100));
+                          return (
+                            <div key={cond.conditionId} class="nrc-ach-cond-row">
+                              <div class="nrc-ach-cond-top">
+                                <span
+                                  class={cond.isComplete || ach.isUnlocked ? "nrc-ok-text" : ""}
+                                >
+                                  {cond.text || cond.conditionType}
                                 </span>
+                                <div class="nrc-tag-row nrc-mono">
+                                  {cond.mapName && <span class="nrc-tag">{cond.mapName}</span>}
+                                  {target > 1 && (
+                                    <span class="nrc-text-xs nrc-text-muted">
+                                      {formatNumber(current, locale)}/{formatNumber(target, locale)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              {target > 1 && (
+                                <div class="nrc-progress-track is-thin">
+                                  <div
+                                    class={`nrc-progress-fill ${ach.isUnlocked || cond.isComplete ? "is-complete" : ""}`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
                               )}
                             </div>
-                          </div>
-                          {target > 1 && (
-                            <div class="nrc-progress-track is-thin">
-                              <div
-                                class={`nrc-progress-fill ${ach.isUnlocked || cond.isComplete ? "is-complete" : ""}`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          );
+                        })}
+                        {hasManyCriteria && (
+                          <button
+                            type="button"
+                            class="nrc-btn-ghost-xs"
+                            aria-expanded={isCriteriaExpanded}
+                            onClick={() =>
+                              setExpandedCriteriaIds((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(ach.achievementId)) next.delete(ach.achievementId);
+                                else next.add(ach.achievementId);
+                                return next;
+                              })
+                            }
+                          >
+                            {isCriteriaExpanded
+                              ? t("dashboard.acceptedShowFewer")
+                              : tr(t, "achievements.showAllCriteria", "Show all {count} criteria", {
+                                  count: formatNumber(visibleConditions.length, locale),
+                                })}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                 {!isMasked &&
                   ach.conditions.length === 0 &&

@@ -246,6 +246,12 @@ select {
   color: var(--nrc-gold-bright);
   font-weight: 600;
 }
+[data-theme="light"] .nrc-seg-btn.is-active {
+  background: rgba(127, 89, 25, 0.22);
+  box-shadow: inset 0 0 0 1px var(--nrc-gold-border);
+  color: var(--nrc-text-heading);
+  font-weight: 700;
+}
 
 .nrc-toggle-chip {
   display: inline-flex;
@@ -1327,6 +1333,9 @@ select {
   display: grid;
   gap: 6px;
 }
+.nrc-form-row > .nrc-segmented {
+  width: fit-content;
+}
 .nrc-label {
   font-size: 12px;
   color: var(--nrc-text-secondary);
@@ -1566,6 +1575,22 @@ select {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.nrc-settings-internal-ids-row {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+}
+.nrc-settings-clear-btn {
+  margin-inline-start: auto;
+}
+.nrc-btn-danger-outline {
+  border-color: var(--nrc-status-failed-border);
+  background: transparent;
+  color: var(--nrc-status-failed-fg);
+}
+.nrc-btn-danger-outline:hover:not(:disabled) {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
 }
 .nrc-btn-danger {
   border-color: var(--nrc-status-failed-border);

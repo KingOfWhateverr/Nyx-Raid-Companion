@@ -1351,4 +1351,81 @@ describe("DashboardView & dashboard tabs", () => {
     expect(container.querySelectorAll(".nrc-ach-card")).toHaveLength(1);
     expect(container.textContent).toContain("Terminal Survivor");
   });
+
+  it("prioritizes standard LL1 Gunsmith builds over Gunsmith Master Part 1 for Next Up and collapses >4 achievement criteria", () => {
+    const gsMp133 = makeTask({
+      taskId: "gs-mp133",
+      title: "Gunsmith - MP-133",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      minLevel: 1,
+      questPool: {
+        poolId: "pool-mech-ll1",
+        traderId: TEST_TRADER_IDS.MECHANIC,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+    });
+    const gsm1 = makeTask({
+      taskId: "gsm-1",
+      title: "Gunsmith Master - Part 1",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      minLevel: 1,
+      questPool: {
+        poolId: "pool-mech-ll4",
+        traderId: TEST_TRADER_IDS.MECHANIC,
+        loyaltyLevel: 4,
+        waveThreshold: 4,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+    });
+    const { built: taskIndex } = makeTestIndex([gsm1, gsMp133]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "gsm-1", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+      { taskId: "gs-mp133", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const gsMount = mountComponent(
+      <GunsmithTab taskIndex={taskIndex} statusMaps={statusMaps} inventoryStacks={[]} t={t} />
+    );
+    expect(gsMount.container.textContent).toContain("Gunsmith - MP-133");
+    expect(gsMount.container.textContent).not.toContain("Gunsmith Master - Part 1");
+    expect(gsMount.container.textContent).toContain("Next Up");
+    gsMount.unmount();
+
+    const traveler = makeAchievementEntry({
+      achievementId: "ach-traveler",
+      name: "Traveler",
+      rarity: "Seasonal",
+      conditions: Array.from({ length: 6 }, (_, i) => ({
+        conditionId: `c-${i + 1}`,
+        conditionType: "VisitPlace",
+        text: `Visit Map ${i + 1}`,
+        current: 0,
+        target: 1,
+        isComplete: false,
+        mapId: null,
+        mapName: null,
+      })),
+    });
+    const achMount = mountComponent(
+      <AchievementsTab
+        achievementsProgress={makeAchievementsSnapshot([traveler])}
+        taskIndex={taskIndex}
+        locale="en"
+        t={t}
+      />
+    );
+    expect(achMount.container.querySelector(".nrc-ach-summary-rarities")?.textContent).toContain(
+      "Seasonal 0/1"
+    );
+    expect(achMount.container.querySelectorAll(".nrc-ach-cond-row")).toHaveLength(4);
+    act(() => findButtonByText(achMount.container, "Show all 6 criteria").click());
+    expect(achMount.container.querySelectorAll(".nrc-ach-cond-row")).toHaveLength(6);
+    achMount.unmount();
+  });
 });

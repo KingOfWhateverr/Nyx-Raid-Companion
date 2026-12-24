@@ -1562,7 +1562,16 @@
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-base);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+.nrc-inraid-loot-row > .nrc-global-loot-item-cell,
+.nrc-inraid-extract-row > .nrc-global-loot-item-name {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.nrc-inraid-loot-row > .nrc-shortage-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .nrc-unlocked-hideout-heading {
   display: flex;

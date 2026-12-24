@@ -85,9 +85,12 @@ export function InRaidHudView({
 }: InRaidHudViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const isScavRaid = state.inRaidCharacter === "scav";
+  const isScavRaid = (state.inRaid ? state.inRaidCharacter : state.raidPrepMode) === "scav";
   const normalizedMapId =
-    normalizeMapBucketId(state.inRaidLocation) ?? normalizeMapBucketId(state.route.map) ?? "";
+    normalizeMapBucketId(state.inRaidLocation) ??
+    normalizeMapBucketId(state.route.map) ??
+    taskIndex.maps.find((m) => !m.isSynthetic)?.mapId ??
+    "";
   const activeMap = normalizedMapId ? (taskIndex.mapById.get(normalizedMapId) ?? null) : null;
   const activeMapName =
     activeMap?.name ?? (normalizedMapId || tr(t, "inRaid.modeTitle", "In Raid"));

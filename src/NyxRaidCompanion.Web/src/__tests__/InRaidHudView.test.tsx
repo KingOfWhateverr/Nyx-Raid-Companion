@@ -605,4 +605,50 @@ describe("InRaidHudView", () => {
     expect(container.textContent).not.toContain("Spark plug");
     expect(container.textContent).not.toContain("Roubles");
   });
+
+  it("allows opening In-Raid View manually outside an active raid using Raid Prep map and PMC/Scav mode", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 1,
+            bannerUrl: null,
+            isSynthetic: false,
+            exfils: [{ exitName: "ZB-1011", displayName: "ZB-1011" }],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+    appStore.resetForTest({
+      meta,
+      taskIndex,
+      statusMaps,
+      inRaid: false,
+      inRaidHudOpen: false,
+      raidPrepMode: "scav",
+      route: { ...appStore.getState().route, view: "raid-prep", map: "bigmap" },
+    });
+
+    act(() => appStore.setInRaidHudOpen(true));
+    expect(appStore.getState().inRaidHudOpen).toBe(true);
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      appStore.getState()
+    );
+    expect(container.textContent).toContain("Customs");
+    expect(container.textContent).toContain("Scav");
+    expect(container.textContent).toContain("ZB-1011");
+
+    act(() => findButtonByText(container, "Exit In-Raid View").click());
+    expect(appStore.getState().inRaidHudOpen).toBe(false);
+  });
 });

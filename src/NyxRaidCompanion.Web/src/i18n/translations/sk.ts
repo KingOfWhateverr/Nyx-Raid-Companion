@@ -361,7 +361,7 @@ const sk: TranslationDictionary = {
   "settings.profileDesc": "Vyberte SPT profil sledovaný pre živý stav, skrýšu, úkryt a zručnosti.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtre viditeľnosti úloh",
+  "settings.visibilityTitle": "Filtre viditeľnosti",
   "settings.visibilityDesc":
     "Zmena viditeľnosti spustí obnovu indexu na pozadí a automaticky aktualizuje všetky pohľady.",
   "settings.visChristmas": "Vianočné úlohy",
@@ -466,7 +466,7 @@ const sk: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Hľadať predmety, muníciu, výrobu, oblečenie alebo služby…",
   "catalog.allRewardTypes": "Všetky typy odmien",
-  "catalog.unlocksCountReadout": "{shown} / {total} odomknutí",
+  "catalog.unlocksCountReadout": "Zobrazených {shown} z {total} odomknutí",
   "catalog.colUnlock": "Odomknutá odmena",
   "catalog.colUnlockType": "Typ",
   "catalog.colUnlockQuest": "Odomykajúca úloha",
@@ -480,7 +480,7 @@ const sk: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Pripravené na odovzdanie",
   "dashboard.activeInProgressXp": "Prebiehajúce úlohy",
   "dashboard.xpQuestsSummary": "{count} úloh · +{xp} XP → Úr. {level}",
-  "dashboard.milestonesCrossed": "Odomknuté míľniky:",
+  "dashboard.milestonesCrossed": "Dosiahnuté úrovne:",
   "dashboard.milestoneFlea": "Blší trh (Úr. {level})",
   "dashboard.milestoneReady": "Pripravené",
   "dashboard.milestoneActive": "Aktívne",
@@ -747,7 +747,7 @@ const sk: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Momentálne nie sú žiadne aktívne výroby, pripnuté výroby ani vyrobiteľné nedostatky.",
 
-  "dashboard.scopeNow": "Teraz (Aktívne a ďalšie)",
+  "dashboard.scopeNow": "Aktuálna úroveň",
   "dashboard.scopeAll": "Všetko zostávajúce",
   "dashboard.scopePinned": "Len pripnuté",
   "dashboard.sourceQuestsShort": "Úlohy",
@@ -899,8 +899,7 @@ const sk: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Záložnému súboru chýbajú povinné polia alebo obsahuje neplatné hodnoty.",
   "settings.importErrorFailed": "Nepodarilo sa použiť zálohu: {error}",
-  "settings.pinsCleared":
-    "Všetky pripnutia úloh, Úkrytu a výroby pre aktívny profil boli vymazané.",
+  "settings.pinsCleared": "Všetky pripnuté položky profilu boli vymazané.",
   "settings.shortcutsTitle": "Klávesové skratky",
   "settings.shortcutsDesc": "Rýchle ovládanie klávesnicou na tabuli nájazdov.",
 
@@ -1325,6 +1324,22 @@ const sk: TranslationDictionary = {
     "Náhradné penalizačné kroky ({count}) — iba pri dvoch zlyhaniach v Laboratóriu",
   "story.ticketBranchKeptCase": "Ak si kufor necháš",
   "story.ticketBranchPraporCase": "Ak kufor dáš Praporovi",
+  "catalog.unlocksTotalReadout": "{total} odomknutí",
+  "items.scopeNowTooltip":
+    "Aktívne, dostupné a odomknuté úlohy úrovne obchodníka plus ďalšie vylepšenia úkrytu",
+  "verdict.currencyHeading": "Finančná rezerva",
+  "verdict.keepCurrency": "Ponechať — potrebné pre úlohy a úkryt",
+  "verdict.surplusCurrency": "Zostatok pokrýva všetky sledované požiadavky",
+  "verdict.surplusVariants": "Prebytočné predmety: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} potrebných pre konkrétne varianty v iných úlohách alebo úkryte",
+  "dashboard.gunsmithAnyOne": "ľubovoľný 1",
+  "pin.pinItemTitle": "Pripnúť predmet do sledovaných",
+  "pin.unpinItemTitle": "Odopnúť predmet",
+  "pin.pinAchievementTitle": "Pripnúť úspech",
+  "pin.unpinAchievementTitle": "Odopnúť úspech",
+  "achievements.showAllCriteria": "Zobraziť všetkých {count} podmienok",
+  "settings.seasonalEventsSummary": "Sezónne a eventové úlohy ({count})",
 };
 
 export default sk;

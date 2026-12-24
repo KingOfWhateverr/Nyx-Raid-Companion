@@ -224,7 +224,7 @@ export function OverviewTab({
     };
   }, [taskIndex, statusMaps, kappaReadiness]);
 
-  const { summary: achSummary } = useMemo(
+  const { summary: achSummary, extraRarities: achExtraRarities } = useMemo(
     () => filterVisibleAchievements(achievementsProgress, state.showArchivedAchievements),
     [achievementsProgress, state.showArchivedAchievements]
   );
@@ -476,6 +476,8 @@ export function OverviewTab({
                   itemsReady: kappaReadiness.collectorItems.readyOrCompleted,
                   itemsTotal: kappaReadiness.collectorItems.total,
                 })}
+                {kappaReadiness.levelRequired !== null &&
+                  ` · ${t("common.levelShort", { level: kappaReadiness.playerLevel })}/${kappaReadiness.levelRequired}`}
               </span>
             </div>
           )}
@@ -549,6 +551,11 @@ export function OverviewTab({
               {t("achievements.rarityLegendary")}: {achSummary.legendaryUnlocked}/
               {achSummary.legendaryTotal}
             </span>
+            {achExtraRarities.map((r) => (
+              <span key={r.key}>
+                {r.display}: {r.unlocked}/{r.total}
+              </span>
+            ))}
           </div>
           <div class="nrc-kpi-actions">
             <button
@@ -709,14 +716,25 @@ export function OverviewTab({
                           </div>
                           {tierRewards && tierRewards.length > 0 && (
                             <div class="nrc-tag-row">
-                              {tierRewards.map((reward, rIdx) => (
-                                <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
-                                  {reward.amount && reward.amount > 1
-                                    ? `${formatNumber(reward.amount, locale)}× `
-                                    : ""}
-                                  {reward.label}
-                                </span>
-                              ))}
+                              {tierRewards.map((reward, rIdx) => {
+                                const isSkillExp =
+                                  reward.type.trim().toLowerCase() === "skill" ||
+                                  /\bexp$/i.test((reward.label ?? "").trim());
+                                const amountPrefix =
+                                  reward.amount && reward.amount > 0
+                                    ? isSkillExp
+                                      ? `+${formatNumber(reward.amount, locale)} `
+                                      : reward.amount > 1
+                                        ? `${formatNumber(reward.amount, locale)}× `
+                                        : ""
+                                    : "";
+                                return (
+                                  <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
+                                    {amountPrefix}
+                                    {reward.label}
+                                  </span>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -757,33 +775,40 @@ export function OverviewTab({
                     />
                   </div>
                   <div class="nrc-tag-row">
-                    {card.tasks.map((req) => (
-                      <button
-                        type="button"
-                        key={req.taskId + req.objectiveId}
-                        class="nrc-link-chip nrc-skill-chip is-task"
-                        title={req.traderName}
-                        onClick={() => appStore.openTaskDrawer(req.taskId)}
-                      >
-                        {req.taskTitle} · {t("common.levelShort", { level: req.requiredLevel })}
-                      </button>
-                    ))}
-                    {card.targets.map(({ label, level, areaType }) =>
-                      areaType !== undefined ? (
+                    {card.tasks.map((req) => {
+                      const isMet = card.current >= req.requiredLevel;
+                      return (
+                        <button
+                          type="button"
+                          key={req.taskId + req.objectiveId}
+                          class={`nrc-link-chip nrc-skill-chip is-task ${isMet ? "nrc-ok-text" : ""}`}
+                          title={req.traderName}
+                          onClick={() => appStore.openTaskDrawer(req.taskId)}
+                        >
+                          {isMet && "✓ "}
+                          {req.taskTitle} · {t("common.levelShort", { level: req.requiredLevel })}
+                        </button>
+                      );
+                    })}
+                    {card.targets.map(({ label, level, areaType }) => {
+                      const isMet = card.current >= level;
+                      return areaType !== undefined ? (
                         <button
                           type="button"
                           key={areaType + label}
-                          class="nrc-link-chip nrc-skill-chip is-hideout"
+                          class={`nrc-link-chip nrc-skill-chip is-hideout ${isMet ? "nrc-ok-text" : ""}`}
                           onClick={() => appStore.openHideoutStation(areaType)}
                         >
+                          {isMet && "✓ "}
                           {label} · {t("common.levelShort", { level })}
                         </button>
                       ) : (
-                        <span key={label} class="nrc-tag">
+                        <span key={label} class={`nrc-tag ${isMet ? "nrc-ok-text" : ""}`}>
+                          {isMet && "✓ "}
                           {label} · {t("common.levelShort", { level })}
                         </span>
-                      )
-                    )}
+                      );
+                    })}
                   </div>
                 </article>
               );

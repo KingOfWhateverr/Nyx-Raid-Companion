@@ -1580,15 +1580,18 @@ export function RaidPrepPanel({
         </div>
 
         <div class="nrc-filter-toggles">
-          {state.inRaid && (
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs nrc-in-raid-badge"
-              onClick={() => appStore.setInRaidHudOpen(true)}
-            >
-              {tr(t, "inRaid.enterBtn", "In-Raid View")}
-            </button>
-          )}
+          <button
+            type="button"
+            class={`nrc-btn nrc-btn-xs ${state.inRaid ? "nrc-in-raid-badge" : "nrc-btn-secondary"}`}
+            onClick={() => {
+              if (normalizedSelected && state.route.map !== normalizedSelected) {
+                appStore.selectMap(normalizedSelected);
+              }
+              appStore.setInRaidHudOpen(true);
+            }}
+          >
+            {tr(t, "inRaid.enterBtn", "In-Raid View")}
+          </button>
           {hasPinnedLoot && pinnedRailCollapsed && (
             <button
               type="button"
@@ -1660,15 +1663,7 @@ export function RaidPrepPanel({
       <details key={normalizedSelected} class="nrc-map-info-dropdown">
         <summary>Map Info</summary>
         <div class="nrc-prep-card">
-          <div class="nrc-tag-row nrc-map-info-time-row">
-            <strong class="nrc-text-xs">Map Time</strong>
-            <TarkovClockPill
-              meta={state.meta}
-              selectedMapId={normalizedSelected}
-              windows={mode === "pmc" ? windows : undefined}
-            />
-          </div>
-          {bossStrip}
+          {(bosses.length > 3 || bosses.some((b) => b.spawnChance <= 0)) && bossStrip}
           {extracts}
         </div>
       </details>

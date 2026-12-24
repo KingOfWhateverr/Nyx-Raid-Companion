@@ -364,7 +364,7 @@ const ge: TranslationDictionary = {
     "Wähle das SPT-Profil für Live-Status, Lagerzuweisung, Versteck und Fähigkeiten.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Sichtbarkeitsfilter für Aufgaben",
+  "settings.visibilityTitle": "Sichtbarkeitsfilter",
   "settings.visibilityDesc":
     "Änderungen lösen einen Hintergrund-Neuaufbau des Index aus und aktualisieren alle Ansichten.",
   "settings.visChristmas": "Weihnachts-Event-Aufgaben",
@@ -470,7 +470,7 @@ const ge: TranslationDictionary = {
   "catalog.unlockSearchPlaceholder":
     "Freigeschaltete Gegenstände, Munition, Rezepte, Kleidung oder Dienste suchen…",
   "catalog.allRewardTypes": "Alle Belohnungsarten",
-  "catalog.unlocksCountReadout": "{shown} / {total} Freischaltungen",
+  "catalog.unlocksCountReadout": "{shown} von {total} Freischaltungen angezeigt",
   "catalog.colUnlock": "Freigeschaltete Belohnung",
   "catalog.colUnlockType": "Typ",
   "catalog.colUnlockQuest": "Freischaltung durch Aufgabe",
@@ -484,7 +484,7 @@ const ge: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Bereit zur Abgabe",
   "dashboard.activeInProgressXp": "Aktiv in Arbeit",
   "dashboard.xpQuestsSummary": "{count} Aufgaben · +{xp} EP → Lv {level}",
-  "dashboard.milestonesCrossed": "Erreichte Meilensteine:",
+  "dashboard.milestonesCrossed": "Erreichte Stufenschwellen:",
   "dashboard.milestoneFlea": "Flohmarkt (Lv {level})",
   "dashboard.milestoneReady": "Bereit",
   "dashboard.milestoneActive": "Aktiv",
@@ -752,7 +752,7 @@ const ge: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Derzeit keine aktiven, angehefteten oder für Engpässe herstellbaren Rezepte.",
 
-  "dashboard.scopeNow": "Jetzt (Aktiv & Nächste)",
+  "dashboard.scopeNow": "Aktuelle Stufe",
   "dashboard.scopeAll": "Alles Verbleibende",
   "dashboard.scopePinned": "Nur Angeheftete",
   "dashboard.sourceQuestsShort": "Aufgaben",
@@ -907,8 +907,7 @@ const ge: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "In der Sicherungsdatei fehlen Pflichtfelder oder sie enthält ungültige Werte.",
   "settings.importErrorFailed": "Sicherung konnte nicht angewendet werden: {error}",
-  "settings.pinsCleared":
-    "Alle Markierungen für Aufgaben, Versteck und Herstellung im aktiven Profil gelöscht.",
+  "settings.pinsCleared": "Alle Profil-Pins wurden gelöscht.",
   "settings.shortcutsTitle": "Tastenkürzel",
   "settings.shortcutsDesc": "Schnelle Tastatursteuerung auf dem gesamten Raid-Board.",
 
@@ -1340,6 +1339,22 @@ const ge: TranslationDictionary = {
     "Ausweichpfad ({count}) — nur bei zweifachem Scheitern im Labor",
   "story.ticketBranchKeptCase": "Koffer behalten",
   "story.ticketBranchPraporCase": "Koffer an Prapor",
+  "catalog.unlocksTotalReadout": "{total} Freischaltungen",
+  "items.scopeNowTooltip":
+    "Aktive, verfügbare und aktuell freigeschaltete Händlerstufen-Aufgaben sowie nächste Versteck-Ausbauten",
+  "verdict.currencyHeading": "Geldreserve",
+  "verdict.keepCurrency": "Behalten — für Aufgaben & Versteck benötigt",
+  "verdict.surplusCurrency": "Guthaben deckt alle verfolgten Anforderungen",
+  "verdict.surplusVariants": "Überschüssige Gegenstände: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} für bestimmte Varianten in anderen Aufgaben oder Versteck-Stufen benötigt",
+  "dashboard.gunsmithAnyOne": "1 beliebiges",
+  "pin.pinItemTitle": "Gegenstand auf Beobachtungsliste anheften",
+  "pin.unpinItemTitle": "Gegenstand lösen",
+  "pin.pinAchievementTitle": "Erfolg anheften",
+  "pin.unpinAchievementTitle": "Erfolg lösen",
+  "achievements.showAllCriteria": "Alle {count} Kriterien anzeigen",
+  "settings.seasonalEventsSummary": "Saison- & Event-Aufgaben ({count})",
 };
 
 export default ge;

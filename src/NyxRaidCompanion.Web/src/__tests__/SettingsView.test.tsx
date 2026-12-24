@@ -52,7 +52,7 @@ describe("SettingsView", () => {
       "Системная",
       "Показывать внутренние ID",
       "Автопереход к карте текущего рейда",
-      "Фильтры видимости заданий",
+      "Фильтры видимости",
       "Резервная копия и закрепления",
       "Показать горячие клавиши (?)",
       "Дополнительно и диагностика",
@@ -63,7 +63,7 @@ describe("SettingsView", () => {
       "Appearance & General",
       "Show internal IDs",
       "Auto-switch to active raid map",
-      "Task Visibility",
+      "Visibility Filters",
       "Backup & Pins",
       "View Keyboard Shortcuts (?)",
       "Advanced & Diagnostics",
@@ -115,7 +115,7 @@ describe("SettingsView", () => {
 
     const { container } = mountComponent(<SettingsHarness />);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "1 Tasks · 1 Hideout · 1 Crafts · 0 Items"
+      "1 Tasks · 1 Hideout · 1 Crafts · 0 Items · 0 Achievements · 0 Target Ending"
     );
 
     // Step 1: Inline confirmation opens without window.confirm, Cancel aborts cleanly
@@ -138,10 +138,10 @@ describe("SettingsView", () => {
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
     expect(appStore.getState().pinnedCraftIds.size).toBe(0);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "0 Tasks · 0 Hideout · 0 Crafts · 0 Items"
+      "0 Tasks · 0 Hideout · 0 Crafts · 0 Items · 0 Achievements · 0 Target Ending"
     );
     expect(mustQuery(container, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
-      "Cleared all task, hideout, and craft pins for the active profile."
+      "Cleared all profile pins."
     );
     const pinPost = api.requests.find((r) => r.method === "POST" && r.routeKey === "settings/pins");
     expect(pinPost?.body).toEqual({
@@ -158,7 +158,7 @@ describe("SettingsView", () => {
     act(() => appStore.applyTestState({ pinnedItemTpls: new Set(["tpl-only-item"]) }));
     expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "0 Tasks · 0 Hideout · 0 Crafts · 1 Items"
+      "0 Tasks · 0 Hideout · 0 Crafts · 1 Items · 0 Achievements · 0 Target Ending"
     );
 
     // Import valid .json backup file
@@ -552,19 +552,24 @@ describe("SettingsView", () => {
     expect(statusBadge.classList.contains("is-locked")).toBe(true);
   });
 
-  it("displays non-zero watched item count in pin summary when only items are pinned", () => {
+  it("displays non-zero watched item, achievement, and target ending counts in pin summary", () => {
     appStore.resetForTest({
       pinnedTaskIds: new Set(),
       pinnedHideoutTargets: new Set(),
       pinnedCraftIds: new Set(),
       pinnedItemTpls: new Set(["tpl-gpu", "tpl-ledx"]),
+      pinnedAchievementIds: new Set(["ach-1"]),
+      pinnedEndingId: "savior",
     });
 
     const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
     expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "0 Tasks · 0 Hideout · 0 Crafts · 2 Items"
+      "0 Tasks · 0 Hideout · 0 Crafts · 2 Items · 1 Achievements · 1 Target Ending"
     );
     expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);
+    const fileInput = mustQuery<HTMLInputElement>(container, 'input[type="file"]');
+    expect(fileInput.tabIndex).toBe(-1);
+    expect(fileInput.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("toggles autoInRaidHud preference from SettingsView", () => {

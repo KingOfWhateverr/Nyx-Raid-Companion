@@ -118,9 +118,9 @@ export function ScavRunPanel({
       const rows = new Map<string, LootRow>();
       for (const c of group.commitments) {
         if (c.source === "task" && !c.foundInRaid) continue;
-        if (c.shortage > 0)
-          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), group.title);
         if (c.source === "task" && !upcoming && c.tier !== "active") continue;
+        if (c.shortage > 0 && group.shortageTotal > 0)
+          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), group.title);
         const upgrade = byUpgrade && c.source === "hideout" ? c.taskTitle : "";
         const key = `${group.key}:${c.source}:${c.foundInRaid}:${upgrade}`;
         let row = rows.get(key);
@@ -128,7 +128,7 @@ export function ScavRunPanel({
           row = {
             key,
             upgrade,
-            title: group.title.replace(/(^|\s)[a-z]/g, (letter) => letter.toUpperCase()),
+            title: group.title,
             have: 0,
             need: 0,
             fir: c.foundInRaid,
@@ -160,11 +160,15 @@ export function ScavRunPanel({
     if (!watched.has(tpl)) return null;
     return labels.get(tpl) || commonNames[tpl] || rawTemplateId;
   };
+  let totalAlertUnits = 0;
   const alerts = scavItems.flatMap((item) => {
     if (item.count <= 0) return [];
     const name = resolveScavAlertName(item.templateId.toLowerCase(), item.templateId);
-    return name ? [`${item.count}× ${item.label || name}`] : [];
+    if (!name) return [];
+    totalAlertUnits += item.count;
+    return [`${item.count}× ${item.label || name}`];
   });
+  const isPluralAlert = alerts.length > 1 || totalAlertUnits > 1;
   const search = query.trim().toLowerCase();
   function section(title: string, items: LootRow[]) {
     const rows = items.filter(
@@ -213,7 +217,7 @@ export function ScavRunPanel({
       {alerts.length > 0 && (
         <div class="nrc-prep-card nrc-prep-card-wide nrc-gold-text" role="status">
           <strong>Scav Spawn Alert</strong> · Your Scav spawned with {alerts.join(", ")} — extract
-          to keep it!
+          to keep {isPluralAlert ? "them" : "it"}!
         </div>
       )}
       <div class="nrc-filter-toggles nrc-prep-card-wide">

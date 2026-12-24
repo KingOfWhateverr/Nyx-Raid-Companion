@@ -364,7 +364,7 @@ const esMx: TranslationDictionary = {
     "Selecciona el perfil SPT para rastrear estado, alijo, refugio y habilidades.",
   "settings.profileLabel": "Perfil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtros de visibilidad de misiones",
+  "settings.visibilityTitle": "Filtros de visibilidad",
   "settings.visibilityDesc":
     "Cambiar la visibilidad reconstruye el índice en segundo plano y actualiza todas las vistas.",
   "settings.visChristmas": "Misiones de Navidad",
@@ -469,7 +469,7 @@ const esMx: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Buscar objetos, munición, fabricación, ropa o servicios…",
   "catalog.allRewardTypes": "Todos los tipos",
-  "catalog.unlocksCountReadout": "{shown} / {total} desbloqueos",
+  "catalog.unlocksCountReadout": "Mostrando {shown} de {total} desbloqueos",
   "catalog.colUnlock": "Recompensa desbloqueada",
   "catalog.colUnlockType": "Tipo",
   "catalog.colUnlockQuest": "Misión que desbloquea",
@@ -483,7 +483,7 @@ const esMx: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Listas para entregar",
   "dashboard.activeInProgressXp": "Activas en progreso",
   "dashboard.xpQuestsSummary": "{count} misiones · +{xp} EXP → Nv {level}",
-  "dashboard.milestonesCrossed": "Hitos desbloqueados:",
+  "dashboard.milestonesCrossed": "Niveles alcanzados:",
   "dashboard.milestoneFlea": "Mercado (Nv {level})",
   "dashboard.milestoneReady": "Listo",
   "dashboard.milestoneActive": "Activo",
@@ -749,7 +749,7 @@ const esMx: TranslationDictionary = {
   "overview.craftEmptyHint":
     "No hay fabricaciones activas, fijadas ni faltantes fabricables por ahora.",
 
-  "dashboard.scopeNow": "Ahora (Activas y siguientes)",
+  "dashboard.scopeNow": "Nivel actual",
   "dashboard.scopeAll": "Todo lo pendiente",
   "dashboard.scopePinned": "Solo fijados",
   "dashboard.sourceQuestsShort": "Misiones",
@@ -904,8 +904,7 @@ const esMx: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Al archivo de respaldo le faltan campos obligatorios o tiene valores no válidos.",
   "settings.importErrorFailed": "Error al aplicar el respaldo: {error}",
-  "settings.pinsCleared":
-    "Se borraron todos los fijados de misiones, Refugio y fabricación del perfil activo.",
+  "settings.pinsCleared": "Se borraron todos los fijados del perfil.",
   "settings.shortcutsTitle": "Atajos de teclado",
   "settings.shortcutsDesc": "Controles rápidos de teclado en todo el tablero de incursiones.",
 
@@ -1337,6 +1336,22 @@ const esMx: TranslationDictionary = {
     "Alternativa de penalización ({count}) — solo si fallas dos veces en Laboratorio",
   "story.ticketBranchKeptCase": "Si te quedas el maletín",
   "story.ticketBranchPraporCase": "Si entregas el maletín a Prapor",
+  "catalog.unlocksTotalReadout": "{total} desbloqueos",
+  "items.scopeNowTooltip":
+    "Misiones activas, disponibles y del nivel actual de lealtad más próximas mejoras del refugio",
+  "verdict.currencyHeading": "Reserva de efectivo",
+  "verdict.keepCurrency": "Guardar — necesario para misiones y refugio",
+  "verdict.surplusCurrency": "El saldo cubre todos los requisitos seguidos",
+  "verdict.surplusVariants": "Objetos sobrantes: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} requeridos en variantes específicas de otras misiones o etapas del refugio",
+  "dashboard.gunsmithAnyOne": "cualquiera (1)",
+  "pin.pinItemTitle": "Fijar objeto en seguimiento",
+  "pin.unpinItemTitle": "Desfijar objeto",
+  "pin.pinAchievementTitle": "Fijar logro",
+  "pin.unpinAchievementTitle": "Desfijar logro",
+  "achievements.showAllCriteria": "Mostrar los {count} criterios",
+  "settings.seasonalEventsSummary": "Misiones de temporada y eventos ({count})",
 };
 
 export default esMx;

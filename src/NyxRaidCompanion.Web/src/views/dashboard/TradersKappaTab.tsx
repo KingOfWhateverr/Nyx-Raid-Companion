@@ -247,7 +247,8 @@ export function TradersKappaTab({
               taskIndex,
               statusMaps,
               traderStatusById,
-              playerLevel
+              playerLevel,
+              state.storyIndex
             );
             const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
             const loyaltyGap = !accessDisplay.isHardLocked
@@ -546,8 +547,16 @@ export function TradersKappaTab({
                           type="button"
                           class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
                           aria-pressed={isPinned}
-                          aria-label={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
-                          title={isPinned ? t("pin.unpinTitle") : t("pin.pinTitle")}
+                          aria-label={
+                            isPinned
+                              ? tr(t, "pin.unpinItemTitle", "Unpin item")
+                              : tr(t, "pin.pinItemTitle", "Pin item to watchlist")
+                          }
+                          title={
+                            isPinned
+                              ? tr(t, "pin.unpinItemTitle", "Unpin item")
+                              : tr(t, "pin.pinItemTitle", "Pin item to watchlist")
+                          }
                           onClick={() => appStore.togglePinnedItem(entry.tpl)}
                         >
                           <IconPin size={11} filled={isPinned} />

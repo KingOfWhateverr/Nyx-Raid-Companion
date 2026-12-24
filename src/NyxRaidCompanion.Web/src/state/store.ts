@@ -2757,7 +2757,7 @@ export class AppStore {
   }
 
   setInRaidHudOpen(open: boolean): void {
-    this.setState({ inRaidHudOpen: Boolean(open) && this.state.inRaid });
+    this.setState({ inRaidHudOpen: Boolean(open) });
   }
 
   toggleInRaidHud(): void {

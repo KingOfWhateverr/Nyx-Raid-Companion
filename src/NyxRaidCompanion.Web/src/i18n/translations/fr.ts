@@ -363,7 +363,7 @@ const fr: TranslationDictionary = {
     "Sélectionnez le profil SPT suivi pour le statut en direct, la réserve, la planque et les compétences.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID : {id}",
-  "settings.visibilityTitle": "Filtres de visibilité des quêtes",
+  "settings.visibilityTitle": "Filtres de visibilité",
   "settings.visibilityDesc":
     "Modifier la visibilité reconstruit l'index en arrière-plan et actualise toutes les vues.",
   "settings.visChristmas": "Quêtes de Noël",
@@ -469,7 +469,7 @@ const fr: TranslationDictionary = {
   "catalog.unlockSearchPlaceholder":
     "Rechercher objets, munitions, fabrications, tenues ou services…",
   "catalog.allRewardTypes": "Tous les types",
-  "catalog.unlocksCountReadout": "{shown} / {total} déblocages",
+  "catalog.unlocksCountReadout": "Affichage de {shown} sur {total} déblocages",
   "catalog.colUnlock": "Récompense débloquée",
   "catalog.colUnlockType": "Type",
   "catalog.colUnlockQuest": "Quête associée",
@@ -483,7 +483,7 @@ const fr: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Prêtes à rendre",
   "dashboard.activeInProgressXp": "Actives en cours",
   "dashboard.xpQuestsSummary": "{count} quêtes · +{xp} EXP → Niv. {level}",
-  "dashboard.milestonesCrossed": "Paliers débloqués :",
+  "dashboard.milestonesCrossed": "Seuils de niveau atteints :",
   "dashboard.milestoneFlea": "Marché aux puces (Niv. {level})",
   "dashboard.milestoneReady": "Prêt",
   "dashboard.milestoneActive": "Actif",
@@ -750,7 +750,7 @@ const fr: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Aucune fabrication en cours, épinglée ou utilisable pour les besoins actuels.",
 
-  "dashboard.scopeNow": "Maintenant (Actives et suivantes)",
+  "dashboard.scopeNow": "Palier actuel",
   "dashboard.scopeAll": "Tout le restant",
   "dashboard.scopePinned": "Épinglés uniquement",
   "dashboard.sourceQuestsShort": "Quêtes",
@@ -904,8 +904,7 @@ const fr: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Le fichier de sauvegarde manque des champs requis ou contient des valeurs invalides.",
   "settings.importErrorFailed": "Échec de l'application de la sauvegarde : {error}",
-  "settings.pinsCleared":
-    "Toutes les épingles de quêtes, Planque et fabrication du profil actif ont été effacées.",
+  "settings.pinsCleared": "Toutes les épingles du profil ont été effacées.",
   "settings.shortcutsTitle": "Raccourcis clavier",
   "settings.shortcutsDesc": "Raccourcis clavier sur tout le tableau des raids.",
 
@@ -1338,6 +1337,22 @@ const fr: TranslationDictionary = {
     "Plan de secours ({count}) — uniquement après deux échecs au Labo",
   "story.ticketBranchKeptCase": "Mallette gardée",
   "story.ticketBranchPraporCase": "Mallette donnée à Prapor",
+  "catalog.unlocksTotalReadout": "{total} déblocages",
+  "items.scopeNowTooltip":
+    "Quêtes actives, disponibles et du palier de loyauté débloqué, plus prochaines améliorations de la planque",
+  "verdict.currencyHeading": "Réserve de fonds",
+  "verdict.keepCurrency": "Conserver — requis pour les quêtes et la planque",
+  "verdict.surplusCurrency": "Le solde couvre tous les besoins suivis",
+  "verdict.surplusVariants": "Objets en surplus : {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} requis pour des variantes spécifiques d'autres quêtes ou niveaux de planque",
+  "dashboard.gunsmithAnyOne": "1 au choix",
+  "pin.pinItemTitle": "Épingler l'objet à surveiller",
+  "pin.unpinItemTitle": "Désépingler l'objet",
+  "pin.pinAchievementTitle": "Épingler le succès",
+  "pin.unpinAchievementTitle": "Désépingler le succès",
+  "achievements.showAllCriteria": "Afficher les {count} critères",
+  "settings.seasonalEventsSummary": "Quêtes saisonnières et d'événement ({count})",
 };
 
 export default fr;

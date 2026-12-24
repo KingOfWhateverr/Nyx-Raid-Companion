@@ -363,7 +363,7 @@ const ro: TranslationDictionary = {
     "Selectează profilul SPT urmărit pentru stare live, depozit, ascunzătoare și abilități.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Filtre vizibilitate sarcini",
+  "settings.visibilityTitle": "Filtre de vizibilitate",
   "settings.visibilityDesc":
     "Schimbarea vizibilității reconstruiește indexul în fundal și actualizează toate vederile.",
   "settings.visChristmas": "Sarcini de Crăciun",
@@ -468,7 +468,7 @@ const ro: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Caută obiecte, muniție, rețete, haine sau servicii…",
   "catalog.allRewardTypes": "Toate tipurile",
-  "catalog.unlocksCountReadout": "{shown} / {total} deblocări",
+  "catalog.unlocksCountReadout": "Se afișează {shown} din {total} deblocări",
   "catalog.colUnlock": "Recompensă deblocată",
   "catalog.colUnlockType": "Tip",
   "catalog.colUnlockQuest": "Sarcină deblocare",
@@ -482,7 +482,7 @@ const ro: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Gata de predare",
   "dashboard.activeInProgressXp": "Active în desfășurare",
   "dashboard.xpQuestsSummary": "{count} sarcini · +{xp} XP → Nv {level}",
-  "dashboard.milestonesCrossed": "Repere deblocate:",
+  "dashboard.milestonesCrossed": "Praguri de nivel atinse:",
   "dashboard.milestoneFlea": "Piața neagră (Nv {level})",
   "dashboard.milestoneReady": "Gata",
   "dashboard.milestoneActive": "Activ",
@@ -749,7 +749,7 @@ const ro: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Nicio fabricare activă, fixată sau lipsă fabricabilă în acest moment.",
 
-  "dashboard.scopeNow": "Acum (Active și următoare)",
+  "dashboard.scopeNow": "Nivel actual",
   "dashboard.scopeAll": "Tot restul",
   "dashboard.scopePinned": "Doar fixate",
   "dashboard.sourceQuestsShort": "Sarcini",
@@ -903,8 +903,7 @@ const ro: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Fișierului de backup îi lipsesc câmpuri obligatorii sau are valori invalide.",
   "settings.importErrorFailed": "Nu s-a putut aplica backup-ul: {error}",
-  "settings.pinsCleared":
-    "Toate fixările de sarcini, Ascunzătoare și producție pentru profilul activ au fost șterse.",
+  "settings.pinsCleared": "Toate elementele fixate ale profilului au fost șterse.",
   "settings.shortcutsTitle": "Scurtături de tastatură",
   "settings.shortcutsDesc": "Comenzi rapide din tastatură pe întregul panou de raiduri.",
 
@@ -1338,6 +1337,22 @@ const ro: TranslationDictionary = {
     "Rută de penalizare ({count}) — doar dacă pasul RFID din Lab eșuează de două ori",
   "story.ticketBranchKeptCase": "Dacă păstrezi servieta",
   "story.ticketBranchPraporCase": "Dacă o dai lui Prapor",
+  "catalog.unlocksTotalReadout": "{total} deblocări",
+  "items.scopeNowTooltip":
+    "Sarcini active, disponibile și din nivelul actual de loialitate plus următoarele modernizări ale ascunzătorii",
+  "verdict.currencyHeading": "Rezervă de numerar",
+  "verdict.keepCurrency": "Păstrează — necesar pentru sarcini și ascunzătoare",
+  "verdict.surplusCurrency": "Soldul acoperă toate cerințele urmărite",
+  "verdict.surplusVariants": "Obiecte în surplus: {items}",
+  "verdict.variantSpecificDemandNote":
+    "+{count} necesare pentru variante specifice în alte sarcini sau niveluri ale ascunzătorii",
+  "dashboard.gunsmithAnyOne": "oricare 1",
+  "pin.pinItemTitle": "Fixează obiectul în lista urmărită",
+  "pin.unpinItemTitle": "Anulează fixarea obiectului",
+  "pin.pinAchievementTitle": "Fixează realizarea",
+  "pin.unpinAchievementTitle": "Anulează fixarea realizării",
+  "achievements.showAllCriteria": "Afișează toate cele {count} criterii",
+  "settings.seasonalEventsSummary": "Sarcini sezoniere și de eveniment ({count})",
 };
 
 export default ro;

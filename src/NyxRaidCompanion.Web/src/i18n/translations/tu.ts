@@ -362,7 +362,7 @@ const tu: TranslationDictionary = {
     "Canlı durum, zula dağılımı, sığınak ve beceriler için izlenecek SPT profilini seçin.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
-  "settings.visibilityTitle": "Görev Görünürlük Filtreleri",
+  "settings.visibilityTitle": "Görünürlük Filtreleri",
   "settings.visibilityDesc":
     "Görünürlüğü değiştirmek arka planda indeks oluşturmayı tetikler ve tüm görünümleri yeniler.",
   "settings.visChristmas": "Yılbaşı Etkinlik Görevleri",
@@ -467,7 +467,7 @@ const tu: TranslationDictionary = {
 
   "catalog.unlockSearchPlaceholder": "Açılan eşya, mühimmat, üretim, kıyafet veya hizmet ara…",
   "catalog.allRewardTypes": "Tüm Ödül Türleri",
-  "catalog.unlocksCountReadout": "{shown} / {total} açılım",
+  "catalog.unlocksCountReadout": "{total} açılımdan {shown} tanesi gösteriliyor",
   "catalog.colUnlock": "Açılan Ödül",
   "catalog.colUnlockType": "Tür",
   "catalog.colUnlockQuest": "Açan Görev",
@@ -481,7 +481,7 @@ const tu: TranslationDictionary = {
   "dashboard.readyTurnInXp": "Teslime Hazır",
   "dashboard.activeInProgressXp": "Devam Edenler",
   "dashboard.xpQuestsSummary": "{count} görev · +{xp} DP → Sv {level}",
-  "dashboard.milestonesCrossed": "Açılan Dönüm Noktaları:",
+  "dashboard.milestonesCrossed": "Ulaşılan Seviye Eşikleri:",
   "dashboard.milestoneFlea": "Bit Pazarı (Sv {level})",
   "dashboard.milestoneReady": "Hazır",
   "dashboard.milestoneActive": "Aktif",
@@ -747,7 +747,7 @@ const tu: TranslationDictionary = {
   "overview.craftEmptyHint":
     "Şu anda aktif üretim, sabit üretim veya eksikleri karşılayan üretilebilir öğe yok.",
 
-  "dashboard.scopeNow": "Şimdi (Aktif ve Sıradaki)",
+  "dashboard.scopeNow": "Mevcut Kademe",
   "dashboard.scopeAll": "Kalanların Tümü",
   "dashboard.scopePinned": "Yalnızca Sabitler",
   "dashboard.sourceQuestsShort": "Görevler",
@@ -900,8 +900,7 @@ const tu: TranslationDictionary = {
   "settings.importErrorInvalidPayload":
     "Yedek dosyasında gerekli alanlar eksik veya geçersiz değerler içeriyor.",
   "settings.importErrorFailed": "Yedek uygulanamadı: {error}",
-  "settings.pinsCleared":
-    "Aktif profil için tüm görev, Sığınak ve üretim sabitlemeleri temizlendi.",
+  "settings.pinsCleared": "Profildeki tüm sabitlemeler temizlendi.",
   "settings.shortcutsTitle": "Klavye Kısayolları",
   "settings.shortcutsDesc": "Baskın panosu genelinde hızlı klavye kontrolleri.",
 
@@ -1327,6 +1326,22 @@ const tu: TranslationDictionary = {
     "Ceza Yedek Adımları ({count}) — yalnızca Laboratuvar RFID adımı iki kez başarısız olursa",
   "story.ticketBranchKeptCase": "Çantayı tutarsan",
   "story.ticketBranchPraporCase": "Çantayı Prapor’a verirsen",
+  "catalog.unlocksTotalReadout": "{total} açılım",
+  "items.scopeNowTooltip":
+    "Aktif, alınabilir ve açık tüccar sadakat kademesi görevleri ile sıradaki Sığınak geliştirmeleri",
+  "verdict.currencyHeading": "Nakit Rezervi",
+  "verdict.keepCurrency": "Tut — görevler ve Sığınak için gerekli",
+  "verdict.surplusCurrency": "Bakiye takip edilen tüm gereksinimleri karşılıyor",
+  "verdict.surplusVariants": "Fazla eşyalar: {items}",
+  "verdict.variantSpecificDemandNote":
+    "Diğer görevler veya Sığınak seviyelerinde belirli varyantlar için +{count} adet gerekli",
+  "dashboard.gunsmithAnyOne": "herhangi 1",
+  "pin.pinItemTitle": "Eşyayı takip listesine sabitle",
+  "pin.unpinItemTitle": "Eşya sabitlemesini kaldır",
+  "pin.pinAchievementTitle": "Başarımı sabitle",
+  "pin.unpinAchievementTitle": "Başarım sabitlemesini kaldır",
+  "achievements.showAllCriteria": "Tüm {count} kriteri göster",
+  "settings.seasonalEventsSummary": "Sezonluk ve Etkinlik Görevleri ({count})",
 };
 
 export default tu;

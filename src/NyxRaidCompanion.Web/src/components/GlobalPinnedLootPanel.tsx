@@ -168,9 +168,11 @@ export function GlobalPinnedLootPanel({
               </span>
             )}
             <span class="nrc-tag">
-              {t("globalLoot.itemsCount", {
-                count: formatNumber(items.length, locale),
-              })}
+              {items.length === 1 && locale.startsWith("en")
+                ? "1 item"
+                : t("globalLoot.itemsCount", {
+                    count: formatNumber(items.length, locale),
+                  })}
             </span>
           </span>
         </div>

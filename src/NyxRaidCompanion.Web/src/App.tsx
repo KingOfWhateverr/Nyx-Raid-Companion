@@ -41,7 +41,7 @@ export function App(): JSX.Element {
   const hasOpenDrawer = Boolean(
     activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
   );
-  const isInRaidHudActive = Boolean(state.inRaid && state.inRaidHudOpen);
+  const isInRaidHudActive = Boolean(state.inRaidHudOpen);
   const isTreeInspectorDocked = Boolean(
     !isInRaidHudActive && state.route.view === "tree" && isDesktopTreeWidth && hasOpenDrawer
   );
