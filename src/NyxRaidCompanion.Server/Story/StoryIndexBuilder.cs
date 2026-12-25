@@ -163,16 +163,16 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         if (curated != null) return curated;
         if (conditionType == "Quest")
         {
+            if (MapLocaleTextMatcher.TryMatchSingleCanonicalMap(text, out var matchedMapId))
+            {
+                return ResolveMap(context, matchedMapId, MapSource.LocaleHint);
+            }
+
             var linkedId = Empty(condition.FirstTarget());
             if (linkedId != null && context.Data.Tasks.TryGetValue(linkedId, out var linkedTask))
             {
                 var linkedLoc = ResolveMap(context, linkedTask.Str("location"), MapSource.LocationId);
                 if (linkedLoc != null) return linkedLoc;
-            }
-
-            if (MapLocaleTextMatcher.TryMatchSingleCanonicalMap(text, out var matchedMapId))
-            {
-                return ResolveMap(context, matchedMapId, MapSource.LocaleHint);
             }
 
             return null;

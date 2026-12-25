@@ -1801,24 +1801,28 @@ export function RaidPrepPanel({
                         data-story-step-id={step.stepId}
                       >
                         <div class="nrc-checklist-task-head">
-                          <button
-                            type="button"
-                            class="nrc-link-btn"
-                            onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
-                          >
-                            <strong>{step.stepTitle}</strong>
-                          </button>
-                          <button
-                            type="button"
-                            class="nrc-tag nrc-story-source-badge is-interactive"
-                            onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
-                          >
-                            {step.chapterName}
-                          </button>
-                          {visibleTraderName && (
-                            <span class="nrc-text-muted nrc-text-xs">{visibleTraderName}</span>
-                          )}
-                          <TaskStatusBadge status={step.status} compact />
+                          <div class="nrc-checklist-task-identity">
+                            <button
+                              type="button"
+                              class="nrc-link-btn"
+                              onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                            >
+                              <strong>{step.stepTitle}</strong>
+                            </button>
+                            <button
+                              type="button"
+                              class="nrc-tag nrc-story-source-badge is-interactive"
+                              onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                            >
+                              {step.chapterName}
+                            </button>
+                            {visibleTraderName && (
+                              <span class="nrc-text-muted nrc-text-xs">{visibleTraderName}</span>
+                            )}
+                          </div>
+                          <span class="nrc-checklist-task-actions">
+                            <TaskStatusBadge status={step.status} compact />
+                          </span>
                         </div>
                         {step.objectives.length > 0 && (
                           <ul class="nrc-checklist-objs">
@@ -2359,14 +2363,36 @@ export function RaidPrepPanel({
                               class={`nrc-checklist-task ${group.isRepeatable ? "is-repeatable" : ""}`}
                             >
                               <div class="nrc-checklist-task-head">
-                                {group.isRepeatable ? (
-                                  group.traderId ? (
+                                <div class="nrc-checklist-task-identity">
+                                  {group.isRepeatable ? (
+                                    group.traderId ? (
+                                      <button
+                                        type="button"
+                                        class="nrc-link-chip nrc-trader-inline"
+                                        onClick={() =>
+                                          appStore.openOperationalTask(group.traderId, group.taskId)
+                                        }
+                                      >
+                                        <span
+                                          class="nrc-trader-dot"
+                                          style={{ backgroundColor: group.traderColor }}
+                                        />
+                                        <strong>{group.title}</strong>
+                                      </button>
+                                    ) : (
+                                      <span class="nrc-trader-inline">
+                                        <span
+                                          class="nrc-trader-dot"
+                                          style={{ backgroundColor: group.traderColor }}
+                                        />
+                                        <strong>{group.title}</strong>
+                                      </span>
+                                    )
+                                  ) : (
                                     <button
                                       type="button"
-                                      class="nrc-link-chip nrc-trader-inline"
-                                      onClick={() =>
-                                        appStore.openOperationalTask(group.traderId, group.taskId)
-                                      }
+                                      class="nrc-link-btn"
+                                      onClick={() => appStore.openTaskDrawer(group.taskId)}
                                     >
                                       <span
                                         class="nrc-trader-dot"
@@ -2374,40 +2400,20 @@ export function RaidPrepPanel({
                                       />
                                       <strong>{group.title}</strong>
                                     </button>
-                                  ) : (
-                                    <span class="nrc-trader-inline">
-                                      <span
-                                        class="nrc-trader-dot"
-                                        style={{ backgroundColor: group.traderColor }}
-                                      />
-                                      <strong>{group.title}</strong>
-                                    </span>
-                                  )
-                                ) : (
-                                  <button
-                                    type="button"
-                                    class="nrc-link-btn"
-                                    onClick={() => appStore.openTaskDrawer(group.taskId)}
-                                  >
-                                    <span
-                                      class="nrc-trader-dot"
-                                      style={{ backgroundColor: group.traderColor }}
+                                  )}
+                                  <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
+                                  {group.isRepeatable && (
+                                    <RepeatableCategoryBadge
+                                      category={group.repeatableCategory}
+                                      compact
                                     />
-                                    <strong>{group.title}</strong>
-                                  </button>
-                                )}
-                                <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
-                                {group.isRepeatable && (
-                                  <RepeatableCategoryBadge
-                                    category={group.repeatableCategory}
-                                    compact
-                                  />
-                                )}
-                                {expiry && (
-                                  <span class="nrc-timegate-pill">
-                                    {t("repeatable.expiresIn", { duration: expiry })}
-                                  </span>
-                                )}
+                                  )}
+                                  {expiry && (
+                                    <span class="nrc-timegate-pill">
+                                      {t("repeatable.expiresIn", { duration: expiry })}
+                                    </span>
+                                  )}
+                                </div>
                                 <span class="nrc-checklist-task-actions">
                                   <TaskStatusBadge status={group.status} compact />
                                   <span class="nrc-checklist-pin">

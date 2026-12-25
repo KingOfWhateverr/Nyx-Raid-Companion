@@ -376,14 +376,42 @@ function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: strin
   return deriveFallbackMultiItemTitle(options);
 }
 
+const TITLE_CASE_MINOR_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "as",
+  "at",
+  "by",
+  "for",
+  "from",
+  "in",
+  "nor",
+  "of",
+  "on",
+  "or",
+  "per",
+  "the",
+  "to",
+  "with",
+]);
+
 export function formatItemGroupTitle(
   group: Pick<ItemAllocationGroup, "title" | "targetItemTpls">,
   locale = "en"
 ): string {
   if (group.targetItemTpls.length <= 1) return group.title;
+  const isEnglish = locale.toLowerCase().startsWith("en");
+  let wordIndex = 0;
   return group.title.replace(
-    /(^|[\s/-])(\p{Ll})/gu,
-    (_, separator, letter) => separator + letter.toLocaleUpperCase(locale)
+    /(^|[\s/-])(\p{L}[\p{L}\p{N}'"-]*)/gu,
+    (_, separator, word: string) => {
+      const idx = wordIndex++;
+      if (isEnglish && idx > 0 && TITLE_CASE_MINOR_WORDS.has(word.toLowerCase())) {
+        return separator + word.toLowerCase();
+      }
+      return separator + word[0].toLocaleUpperCase(locale) + word.slice(1);
+    }
   );
 }
 

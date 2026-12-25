@@ -834,6 +834,7 @@ export function TaskTreeView({
   const handleSelectPreset = (preset: MilestonePresetId) => {
     if (isPresetActive(preset)) {
       setActivePreset(null);
+      appStore.clearTreeHighlight();
       if (mode === "focus") {
         appStore.navigate({ focus: null });
       }
@@ -843,6 +844,7 @@ export function TaskTreeView({
     setActivePreset(preset);
     setTierFilter("all");
     if (preset === "pinned" || preset === "labyrinth") {
+      appStore.clearTreeHighlight();
       if (focusTaskId) appStore.navigate({ focus: null });
       return;
     }
@@ -856,6 +858,7 @@ export function TaskTreeView({
       return;
     }
 
+    appStore.clearTreeHighlight();
     const res = resolveMilestonePreset(preset, taskIndex, { pinnedTaskIds, statusMaps });
     const hasMatchInCurrentTrader =
       mode === "trader" &&

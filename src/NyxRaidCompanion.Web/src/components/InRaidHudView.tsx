@@ -334,12 +334,22 @@ export function InRaidHudView({
       }
       return ex.eligibleForPmc !== false;
     });
+    const deduped: MapExfilDto[] = [];
+    const seen = new Set<string>();
+    for (const ex of eligible) {
+      const labelKey = (ex.displayName || ex.exitName).trim().toLowerCase();
+      const reqKey = (ex.passageRequirement ?? "none").trim().toLowerCase();
+      const sig = `${labelKey}|${reqKey}|${ex.isTransit ? 1 : 0}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      deduped.push(ex);
+    }
     const score = (ex: MapExfilDto) => {
       if (ex.isTransit) return 2;
       const req = (ex.passageRequirement ?? "").trim().toLowerCase();
       return req && req !== "none" ? 0 : 1;
     };
-    return [...eligible].sort((a, b) => score(a) - score(b));
+    return deduped.sort((a, b) => score(a) - score(b));
   }, [rawExfils, isScavRaid]);
 
   const checkedKeys = state.inRaidCheckedKeys;
