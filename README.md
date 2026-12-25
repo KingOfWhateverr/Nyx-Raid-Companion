@@ -1,102 +1,124 @@
 # Nyx Raid Companion
 
-By [KingOfWhateverr](https://github.com/KingOfWhateverr/Nyx-Raid-Companion).
+**SPT 5.0.0** · Server-only mod · No client plugin · MIT License
 
-Nyx Raid Companion is a standalone SPT server mod written in C# (.NET 10) that serves a live raid-planning web UI at
-`https://127.0.0.1:6969/raidboard`. It reads task, storyline, Hideout, item, and profile data directly from SPT in
-memory and serves the frontend from embedded resources inside `NyxRaidCompanion-Server.dll`.
+A live raid board for **Single Player Tarkov** that runs in your browser on a second monitor, tablet, or phone. It reads
+your active profile straight from the running SPT server, so your quests, keys, Hideout upgrades, stash keep/sell counts,
+and EFT 1.0 storyline progress update automatically as you play. No wiki alt-tabbing and no manually ticking off quests.
 
-- No external mod dependencies and no client plugin required
-- Does not edit SPT database files, profiles, or the in-game version watermark
-- No outbound network requests, telemetry, or analytics
+![Raid Prep on Customs showing active tasks, story objectives, loadout checks, and key status](./docs/images/raid-prep.png)
 
-## What It Tracks
+## What's Inside
 
-The web UI is split into seven views (`1`–`7` hotkeys):
+- **Raid Prep & In-Raid View:** Shows which map gives you the most task overlap right now, checks whether your keys are
+  in your pouch, stash, or missing (with trader barters if you need one), lists map extracts and transits, and checks
+  your loadout before you queue. Includes a **Scav Run** tab and a stripped-down **In-Raid View** built for a second
+  monitor.
+- **EFT 1.0 Storyline:** Tracks all 10 story chapters, all 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`),
+  Kerman's evidence board, audio tapes, and missable choices or side-task traps. Starts spoiler-safe by default; flip to
+  **All Spoilers** whenever you want the full ending planner and flowchart.
+- **Tasks & Task Tree:** Browse tasks by trader, map, or unlock rewards, keep personal notes on any quest, and view an
+  interactive prerequisite tree per trader or focused straight on **Kappa**, **Lightkeeper**, **Gunsmith**, or **The
+  Labyrinth**.
+- **Stash, Hideout & Gunsmith:** Tells you what to keep and what's safe to sell across active/upcoming tasks, story
+  steps, Hideout upgrades, and pinned crafts, alongside Hideout upgrade paths and Gunsmith build checks.
+- **Profile & Endgame:** Level and XP forecast, EFT 1.0 **Kappa / Collector** checklist, **Prestige 1–6** tracking,
+  skills, and pinnable achievements.
+- **Quality of Life:** `Ctrl+K` quick lookup for any item or quest, Dark & Light themes, post-raid recap, all 17 SPT
+  languages, and JSON backup/restore for your pins and notes.
 
-- **Raid Prep** — Next-raid map rankings, map synergies, key readiness (`In Pouch` / `On PMC` / `In Stash` /
-  `Missing`), required extracts and transits, a live pre-raid loadout check, and pinned loot goals.
-- **Story** — EFT 1.0 storyline tracker for all 10 chapters, 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`),
-  interactive decision flowchart, Mr. Kerman's 9 Major + 36 Minor evidence board, 18 audio tapes with spoiler-guarded
-  transcripts, and a watchlist for missable steps and side-task conflicts. Starts in Safe Mode by default.
-- **Tasks** — `By Trader`, `By Map`, and `Unlocks` views with locked-trader hints, task chains, daily/weekly tasks,
-  `Modded` / `Has Note` filters, and per-task personal notes.
-- **Task Tree** — Interactive per-trader prerequisite graph with Focus Path filtering, choice-fork and trader-derank
-  warnings, and live time-gate countdowns.
-- **Stash & Hideout** — Shared item allocator across tasks, storyline, Hideout, and pinned crafts with Keep / Safe to
-  Sell verdicts, surplus filtering, trader buy/barter hints, Hideout upgrade chains, and Gunsmith / Gunsmith Master
-  build checks.
-- **Profile** — XP/level forecast, ready-to-hand-in and in-raid task pouch alerts, EFT 1.0 Kappa / Collector
-  readiness, Prestige 1–6 tracking, skills, Arena league rank, and SPT achievements.
-- **Settings & Shortcuts** — `Ctrl+K` global search with keep/sell verdicts, `?` shortcut help, post-raid recap feed,
-  17 SPT languages, JSON backup/restore, and one-click redacted diagnostics.
+## Screenshots
 
-## Requirements
+| In-Raid View | Task Tree |
+| :---: | :---: |
+| ![In-Raid View on Customs](./docs/images/in-raid-view.png) | ![Interactive Therapist Task Tree](./docs/images/task-tree.png) |
 
-- **SPT:** `5.0.0` (`5.0.x`; use the `spt-4.1` branch for SPT 4.1.x)
-- **Dependencies:** None
-- **Client plugin:** None — runs entirely inside the SPT server and opens in any browser
+| Stash & Hideout (Keep / Safe to Sell) | Profile — Traders & Kappa |
+| :---: | :---: |
+| ![Stash Required Items with surplus values](./docs/images/stash-hideout.png) | ![Trader loyalty progress and Collector checklist](./docs/images/profile-kappa.png) |
 
-## Installation
+| Story — Active Chapters | Light Theme & Quick Search (`Ctrl+K`) |
+| :---: | :---: |
+| ![Story chapter progress on Falling Skies](./docs/images/story-chapters.png) | ![Light theme with Ctrl+K LEDX keep/sell lookup](./docs/images/light-theme-search.png) |
 
-1. Download `nyxraidcompanion-<version>.zip` from Releases.
-2. Extract it into your SPT root folder so the mod lands in `SPT_Runtime/user/mods/NyxRaidCompanion/`.
+<details>
+<summary><strong>Story Endings &amp; Flowchart preview (contains EFT 1.0 ending spoilers)</strong></summary>
+
+<br>
+
+![Story Endings view in All Spoilers mode](./docs/images/story-endings.png)
+
+</details>
+
+## Install
+
+Requires **SPT 5.0.0** (`5.0.x`). Playing on **SPT 4.1.x**? Use the
+[`spt-4.1`](https://github.com/KingOfWhateverr/Nyx-Raid-Companion/tree/spt-4.1) branch instead.
+
+1. Download `nyxraidcompanion-<version>.zip` from **Releases** (or SPT Forge).
+2. Extract it into your SPT root folder so the mod lands at `SPT_Runtime/user/mods/NyxRaidCompanion/`.
 3. Start `SPT.Server.exe`.
-4. Open [https://127.0.0.1:6969/raidboard](https://127.0.0.1:6969/raidboard) and accept SPT's local self-signed HTTPS
-   certificate prompt.
+4. Open [https://127.0.0.1:6969/raidboard](https://127.0.0.1:6969/raidboard) in your browser and pick your profile in
+   the top bar.
 
-To **update**, remove the old `NyxRaidCompanion` folder before extracting the new zip (keep `data/*.json` if you want
-to preserve existing pins and notes). To **uninstall**, stop the server and delete
-`SPT_Runtime/user/mods/NyxRaidCompanion/`.
+Your browser will show a self-signed HTTPS warning the first time you open `/raidboard`. That's normal for SPT's local
+server — click through it once and you're set.
 
-## Usage Notes
+- **Updating:** Delete the old `NyxRaidCompanion` folder before extracting the new zip. Keep the `data/` folder inside
+  it if you want to keep your existing pins, notes, and settings.
+- **Uninstalling:** Stop `SPT.Server.exe` and delete `SPT_Runtime/user/mods/NyxRaidCompanion/`.
 
-- **Live Sync:** Pick your profile from the top bar. Stash, gear, Hideout, task, and storyline changes poll
-  automatically while the SPT server is running.
-- **Saved State:** Pins, notes, language, and visibility settings are stored per install under
-  `SPT_Runtime/user/mods/NyxRaidCompanion/data/`.
-- **Second Screen / Phone (LAN):** Raid Board uses SPT's HTTP bind address (`127.0.0.1` by default). Its endpoints are
-  unauthenticated and meant for single-user use. If you bind SPT to a LAN IP in `SPT_Data/configs/http.json`, you can
-  open `https://<host-lan-ip>:6969/raidboard` on another device—just note that any device on that LAN can then reach
-  the Raid Board endpoints.
+## Good to Know
 
-## Troubleshooting
+- **Server-only, zero dependencies:** Nothing goes in `BepInEx/plugins` and no other mods are required.
+- **Read-only against SPT:** Never edits your profile, SPT database files, or the in-game version watermark. Your pins,
+  notes, and UI settings stay in `SPT_Runtime/user/mods/NyxRaidCompanion/data/`.
+- **Mod friendly:** Built to pick up custom traders, custom quests, and SVM tweaks cleanly.
+- **100% local:** No telemetry, no analytics, and no outbound internet requests.
+- **Phone / tablet on LAN:** Raid Board listens on SPT's HTTP address (`127.0.0.1` by default). If you bind SPT to your
+  LAN IP in `SPT_Data/configs/http.json`, you can open `https://<host-lan-ip>:6969/raidboard` from another device on
+  your network. Just keep in mind the endpoints are unauthenticated and meant for single-user / trusted LAN use.
 
-- **HTTPS browser warning:** Normal for SPT's local self-signed Kestrel cert; accept the warning to load `/raidboard`.
-- **Fresh profile:** If you open `/raidboard` before creating a PMC, it shows a waiting banner and loads automatically
-  once your character exists.
-- **Bug reports:** Include the output from **Settings -> Copy Diagnostics** (automatically redacts nickname and profile
-  ID), any `[Nyx Raid Companion]` lines from `SPT_Runtime/user/logs/`, and your mod list.
+## Troubleshooting & Bug Reports
 
-## Building from Source
+- **Browser security warning:** Normal for SPT's local HTTPS certificate. Accept the prompt to load `/raidboard`.
+- **Brand new profile:** Opening `/raidboard` before creating a PMC shows a waiting banner and loads automatically as
+  soon as your character exists.
+- **Reporting a bug:** Open **Settings -> Copy Diagnostics** (automatically strips your nickname and profile ID), and
+  include that along with any `[Nyx Raid Companion]` lines from `SPT_Runtime/user/logs/` and your mod list.
 
-Requires the **.NET 10 SDK**, **Node.js** (`npm` / `npx`), and a local SPT 5.0 install (optional `NYX_SPT_ROOT` env var
-for auto-deploy).
+## Building from Source & Maintainer Docs
+
+<details>
+<summary>Developer setup, build commands, and technical docs</summary>
+
+Requires the **.NET 10 SDK**, **Node.js** (`npm` / `npx`), and a local SPT 5.0 install (set `NYX_SPT_ROOT` if you want
+auto-deploy).
 
 ```powershell
-# Build (compiles Web SPA into embedded resources, then builds .NET)
+# Build web bundle + .NET mod
 pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
 
-# Full verification (dotnet format, Biome, typecheck, Vitest, dotnet test, markdown/i18n/PS lint)
+# Run full lint, typecheck, Vitest, and dotnet test suite
 pwsh -File .\scripts\tasks.ps1 -Task ci
 
-# Build packaged release zip + sha256 under dist/
+# Package release zip + sha256 into dist/
 pwsh -File .\scripts\tasks.ps1 -Task release -Configuration Release -NoDeploy -WarningsAsErrors
 
 # Run live HTTP smoke checks against a running SPT server
 pwsh -File .\scripts\smoke-live-server.ps1
 ```
 
-## Documentation
-
 - [docs/architecture.md](./docs/architecture.md) — Startup flow, security boundaries, algorithms, and file map
 - [docs/development.md](./docs/development.md) — Local workflow, headless testing, and deploy setup
 - [docs/api.md](./docs/api.md) — HTTP routes, mutation rules, and request limits
 - [docs/data-formats.md](./docs/data-formats.md) — DTO shapes, condition flattening, and map resolution
-- [docs/conditions.md](./docs/conditions.md) and [docs/rewards.md](./docs/rewards.md) — Domain parsing notes
+- [docs/conditions.md](./docs/conditions.md) & [docs/rewards.md](./docs/rewards.md) — Domain parsing notes
 - [CHANGELOG.md](./CHANGELOG.md) — Version history
+
+</details>
 
 ## License
 
-MIT License — see [LICENSE](./LICENSE). Third-party frontend packages (`preact`, `@dagrejs/dagre`, `@dagrejs/graphlib`,
-all MIT) are listed in [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt).
+MIT License — see [LICENSE](./LICENSE). Third-party frontend packages (`preact`, `@dagrejs/dagre`, `@dagrejs/graphlib`)
+are listed in [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt).
