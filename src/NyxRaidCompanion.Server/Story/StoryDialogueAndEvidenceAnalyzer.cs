@@ -18,7 +18,12 @@ public sealed class StoryDialogueAndEvidenceAnalyzer(StoryLocalizationResolver l
         var lines = data.Dialogue.Rows("elements").SelectMany(dialog => dialog.Rows("Lines").Select(line => (Dialog: dialog, Line: line))).ToArray();
         var sources = steps.SelectMany(candidate => candidate.Objectives.Select(objective => (objective.TargetId, Step: candidate))).ToLookup(row => row.TargetId, row => row.Step);
         var catalog = BuildCatalog(data, chapters, steps, lines, sources);
-        var tapes = data.Tapes.Select(tape => BuildTape(tape, chapters, catalog, sources, advisories)).ToArray();
+        var chapterOrderById = chapters.ToDictionary(c => c.ChapterId, c => c.Order, StringComparer.OrdinalIgnoreCase);
+        var tapes = data.Tapes
+            .Select(tape => BuildTape(tape, chapters, catalog, sources, advisories))
+            .OrderBy(tape => tape.ChapterId != null && chapterOrderById.TryGetValue(tape.ChapterId, out var ord) ? ord : int.MaxValue)
+            .ThenBy(tape => tape, NaturalTapeComparer.Instance)
+            .ToArray();
         return (catalog, tapes, BuildForks(lines, steps));
     }
 
@@ -73,16 +78,70 @@ public sealed class StoryDialogueAndEvidenceAnalyzer(StoryLocalizationResolver l
         ILookup<string?, StoryStepDto> sources, IReadOnlyList<StoryFieldAdvisoryDto> advisories)
     {
         var id = tape.Str("id");
+        var name = locale.Text(id + " Name", fallback: id);
         var item = catalog.MajorItems.Concat(catalog.MinorItems).FirstOrDefault(row => row.ItemTpl == id);
         var step = sources[id].FirstOrDefault();
         var ids = sources[id].Select(candidate => candidate.StepId).Distinct().ToArray();
         if (ids.Length == 0 && item?.SourceStepId is string delivery) ids = [delivery];
+        var chapterId = step?.ChapterId ?? item?.ChapterId;
+        if (chapterId == null
+            && (id is StorylineIds.RusPostTape001Tpl or StorylineIds.RusPostTape002Tpl
+                || name.StartsWith("Rus Post", StringComparison.OrdinalIgnoreCase))
+            && chapters.Any(chapter => chapter.ChapterId == StorylineIds.BlueFireChapter))
+        {
+            chapterId = StorylineIds.BlueFireChapter;
+        }
+        var chapterName = chapters.FirstOrDefault(chapter => chapter.ChapterId == chapterId)?.Name ?? item?.ChapterName;
         var hazard = advisories.FirstOrDefault(actionRow => actionRow.Category == "TapeOrder" && actionRow.StepIds.Intersect(ids).Any());
         var subs = tape.Rows("subtitles").Select(row => new StoryTapeSubtitleDto(row.Str("id"), row.Number("start"), row.Number("end"), locale.Text(row.Str("id")))).ToArray();
-        return new StoryTapeDto(id, locale.Text(id + " Name", fallback: id), step?.ChapterId ?? item?.ChapterId,
-            chapters.FirstOrDefault(chapter => chapter.ChapterId == step?.ChapterId)?.Name ?? item?.ChapterName,
+        return new StoryTapeDto(id, name, chapterId, chapterName,
             ids, item != null, item?.Tier, hazard?.Severity, hazard?.Message, subs);
+    }
 
+    private sealed class NaturalTapeComparer : IComparer<StoryTapeDto>
+    {
+        internal static readonly NaturalTapeComparer Instance = new();
+
+        public int Compare(StoryTapeDto? x, StoryTapeDto? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+            var cmp = CompareNaturalText(x.Name, y.Name);
+            return cmp != 0 ? cmp : string.Compare(x.TapeId, y.TapeId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int CompareNaturalText(string? a, string? b)
+        {
+            var sa = a ?? string.Empty;
+            var sb = b ?? string.Empty;
+            int ia = 0, ib = 0;
+            while (ia < sa.Length && ib < sb.Length)
+            {
+                if (char.IsDigit(sa[ia]) && char.IsDigit(sb[ib]))
+                {
+                    int startA = ia, startB = ib;
+                    while (ia < sa.Length && char.IsDigit(sa[ia])) ia++;
+                    while (ib < sb.Length && char.IsDigit(sb[ib])) ib++;
+                    var spanA = sa.AsSpan(startA, ia - startA).TrimStart('0');
+                    var spanB = sb.AsSpan(startB, ib - startB).TrimStart('0');
+                    if (spanA.Length != spanB.Length) return spanA.Length.CompareTo(spanB.Length);
+                    var numCmp = spanA.CompareTo(spanB, StringComparison.Ordinal);
+                    if (numCmp != 0) return numCmp;
+                    var rawLenCmp = (ia - startA).CompareTo(ib - startB);
+                    if (rawLenCmp != 0) return rawLenCmp;
+                    continue;
+                }
+
+                var ca = char.ToUpperInvariant(sa[ia]);
+                var cb = char.ToUpperInvariant(sb[ib]);
+                if (ca != cb) return ca.CompareTo(cb);
+                ia++;
+                ib++;
+            }
+
+            return (sa.Length - ia).CompareTo(sb.Length - ib);
+        }
     }
 
     private StoryDecisionForkDto[] BuildForks((JsonElement Dialog, JsonElement Line)[] lines, StoryStepDto[] steps)

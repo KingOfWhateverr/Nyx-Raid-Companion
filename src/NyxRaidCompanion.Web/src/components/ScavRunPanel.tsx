@@ -1,9 +1,10 @@
 import { useMemo, useState } from "preact/hooks";
 import { BITCOIN_TPL, GPU_TPL, LEDX_TPL, SUGAR_TPL } from "../domain/eftIds";
 import { isHideoutNextStageAvailable } from "../domain/hideoutIntel";
-import { buildItemAllocations } from "../domain/itemAllocation";
+import { buildItemAllocations, formatItemGroupTitle } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildLowercaseRecordMap } from "../domain/lookup";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type { RaidPrepPanelProps } from "./RaidPrepPanel";
 
@@ -29,6 +30,7 @@ export function ScavRunPanel({
   statusMaps,
   inventoryStacks,
 }: Pick<RaidPrepPanelProps, "taskIndex" | "statusMaps" | "inventoryStacks">) {
+  const { locale } = useTranslation();
   const {
     hideoutProgress,
     pinnedItemTpls,
@@ -114,28 +116,30 @@ export function ScavRunPanel({
     const tasks: LootRow[] = [],
       hideout: LootRow[] = [];
     const needed = new Map<string, string>();
+    const rows = new Map<string, LootRow>();
     for (const group of itemGroups) {
-      const rows = new Map<string, LootRow>();
+      const displayTitle = formatItemGroupTitle(group, locale);
       for (const c of group.commitments) {
         if (c.source === "task" && !c.foundInRaid) continue;
         if (c.source === "task" && !upcoming && c.tier !== "active") continue;
         if (c.shortage > 0 && group.shortageTotal > 0)
-          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), group.title);
+          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), displayTitle);
         const upgrade = byUpgrade && c.source === "hideout" ? c.taskTitle : "";
-        const key = `${group.key}:${c.source}:${c.foundInRaid}:${upgrade}`;
+        const bucket = c.source === "hideout" ? "hideout" : "task";
+        const key = `${bucket}:${displayTitle.toLowerCase()}:${c.foundInRaid}:${c.source === "story"}:${upgrade}`;
         let row = rows.get(key);
         if (!row) {
           row = {
             key,
             upgrade,
-            title: group.title,
+            title: displayTitle,
             have: 0,
             need: 0,
             fir: c.foundInRaid,
             isStory: c.source === "story",
           };
           rows.set(key, row);
-          (c.source === "task" || c.source === "story" ? tasks : hideout).push(row);
+          (bucket === "task" ? tasks : hideout).push(row);
         }
         row.have += c.allocatedFromStash;
         row.need += c.remainingNeeded;
@@ -153,6 +157,7 @@ export function ScavRunPanel({
     upcoming,
     storyIndex,
     storyStatus,
+    locale,
   ]);
   const resolveScavAlertName = (tpl: string, rawTemplateId: string): string | null => {
     const neededName = needed.get(tpl);
@@ -215,9 +220,15 @@ export function ScavRunPanel({
   return (
     <div class="nrc-raidprep-grid nrc-scav-run">
       {alerts.length > 0 && (
-        <div class="nrc-prep-card nrc-prep-card-wide nrc-gold-text" role="status">
-          <strong>Scav Spawn Alert</strong> · Your Scav spawned with {alerts.join(", ")} — extract
-          to keep {isPluralAlert ? "them" : "it"}!
+        <div
+          class="nrc-prep-card nrc-prep-card-wide nrc-gold-text nrc-scav-alert-banner"
+          role="status"
+        >
+          <span class="nrc-tag nrc-gold-text">Scav Spawn Alert</span>
+          <span>
+            Your Scav spawned with {alerts.join(", ")} — extract to keep{" "}
+            {isPluralAlert ? "them" : "it"}!
+          </span>
         </div>
       )}
       <div class="nrc-filter-toggles nrc-prep-card-wide">

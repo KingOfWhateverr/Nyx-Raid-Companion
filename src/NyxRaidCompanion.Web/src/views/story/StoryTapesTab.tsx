@@ -49,9 +49,28 @@ export function StoryTapesTab({
     [tapeStateByLowerId]
   );
 
+  const orderedTapes = useMemo(() => {
+    const chapterOrderById = new Map<string, number>();
+    for (const ch of storyIndex.chapters ?? []) {
+      chapterOrderById.set(ch.chapterId.trim().toLowerCase(), ch.order);
+    }
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    return [...storyIndex.tapes].sort((a, b) => {
+      const ordA = a.chapterId
+        ? (chapterOrderById.get(a.chapterId.trim().toLowerCase()) ?? 999)
+        : 999;
+      const ordB = b.chapterId
+        ? (chapterOrderById.get(b.chapterId.trim().toLowerCase()) ?? 999)
+        : 999;
+      if (ordA !== ordB) return ordA - ordB;
+      const nameCmp = collator.compare(a.name, b.name);
+      return nameCmp !== 0 ? nameCmp : a.tapeId.localeCompare(b.tapeId);
+    });
+  }, [storyIndex.tapes, storyIndex.chapters]);
+
   const filteredTapes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return storyIndex.tapes.filter((tape) => {
+    return orderedTapes.filter((tape) => {
       const liveState = getTapeState(tape.tapeId);
       if (statusFilter !== "all" && liveState !== statusFilter) return false;
       if (q) {
@@ -60,7 +79,7 @@ export function StoryTapesTab({
       }
       return true;
     });
-  }, [storyIndex.tapes, search, statusFilter, getTapeState]);
+  }, [orderedTapes, search, statusFilter, getTapeState]);
 
   const toggleTranscript = (tapeId: string) => {
     setExpandedTapeIds((prev) => {
@@ -176,9 +195,9 @@ export function StoryTapesTab({
                   <div
                     class={`nrc-story-warning-banner ${tape.hazardSeverity === "Critical" ? "is-critical" : "is-warning"}`}
                   >
-                    <div class="nrc-story-warning-head">
+                    <div class="nrc-story-tape-hazard-row">
                       <IconAlert size={13} />
-                      <span>{tape.hazardNote}</span>
+                      <span class="nrc-story-warning-body">{tape.hazardNote}</span>
                     </div>
                   </div>
                 )}

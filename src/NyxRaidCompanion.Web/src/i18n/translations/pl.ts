@@ -804,6 +804,7 @@ const pl: TranslationDictionary = {
   "traders.tasksLevelBadge": "Zadania Poz. {level}+",
   "traders.tasksLockedBadge": "Zadania zablokowane",
   "traders.unlockViaQuest": "Odblokuj przez {quest}",
+  "traders.unlockBtrInRaid": "Spotkaj kierowcę BTR w rajdzie",
   "traders.tasksLevelHint": "Osiągnij Poz. {level}+ dla {quest}",
   "traders.tasksLockedTitle": "Zadania handlarza {trader} są obecnie zablokowane",
   "traders.tasksLevelRequirement":
@@ -1157,7 +1158,8 @@ const pl: TranslationDictionary = {
   "story.jumpToChapter": "Otwórz rozdział",
   "story.chaptersRailAria": "Rozdziały fabuły",
   "story.chaptersHeading": "Rozdziały ({count})",
-  "story.failPointsBadge": "{count} punkt(y) porażki",
+  "story.failPointsBadge": "{count} punkty porażki",
+  "story.failPointSingle": "{count} punkt porażki",
   "story.stepOptional": "Opcjonalne",
   "story.stepFinisher": "Finał rozdziału",
   "story.stepHidden": "Ukryty krok",

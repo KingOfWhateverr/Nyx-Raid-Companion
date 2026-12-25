@@ -31,6 +31,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var built = chapters.Select((chapter, order) => BuildChapter(context, chapter, order)).ToArray();
         var (catalog, tapes, forks) = analyzer.Analyze(data, built, advisories.Entries);
         AddSideTaskUnlocks(context);
+        AddCuratedStoryMapUnlocks(context, built);
         AddBatyaImpacts(context, built);
         var linked = LinkEvidence(built, catalog, forks);
         var dto = new StoryIndexResponseDto(RaidBoardVersions.ApiVersion, "", locale.Locale, default, linked, endings,
@@ -160,6 +161,22 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         if (taskId == StorylineIds.ArrsSpecifications) return null;
         var curated = TryResolveCuratedStoryConditionMap(context, taskId, conditionType, text);
         if (curated != null) return curated;
+        if (conditionType == "Quest")
+        {
+            var linkedId = Empty(condition.FirstTarget());
+            if (linkedId != null && context.Data.Tasks.TryGetValue(linkedId, out var linkedTask))
+            {
+                var linkedLoc = ResolveMap(context, linkedTask.Str("location"), MapSource.LocationId);
+                if (linkedLoc != null) return linkedLoc;
+            }
+
+            if (MapLocaleTextMatcher.TryMatchSingleCanonicalMap(text, out var matchedMapId))
+            {
+                return ResolveMap(context, matchedMapId, MapSource.LocaleHint);
+            }
+
+            return null;
+        }
         if (IsNonMapConditionType(conditionType)) return null;
 
         // Shoreline-to-Terminal entrance checks mention "Terminal" in their text, which would
@@ -285,13 +302,25 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             }
         }
 
-        var builtRaw = initialSteps
+        var filteredRaw = initialSteps
             .Where(step => !dropJoinIds.Contains(step.StepId))
-            .Select((step, position) => step with
+            .Select(step => step with
             {
-                Order = position,
                 IsFinisher = step.IsFinisher || promotedFinisherIds.Contains(step.StepId),
             })
+            .ToArray();
+
+        // Keep terminal chapter finishers at the end when BSG appends mid-chapter side-quest bridges after them (e.g. Boreas #33-#34).
+        var referencedAsPrereq = filteredRaw
+            .Where(s => !s.IsFinisher)
+            .SelectMany(s => s.StartRequirements.Select(r => r.TaskId ?? r.TargetId)
+                .Concat(s.Objectives.Where(o => o.ConditionType == "Quest").Select(o => o.TargetId)))
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)!;
+
+        var builtRaw = filteredRaw
+            .OrderBy(step => promotedFinisherIds.Contains(step.StepId) && !referencedAsPrereq.Contains(step.StepId) ? 1 : 0)
+            .Select((step, position) => step with { Order = position })
             .ToArray();
 
         // Second pass resolves sibling step titles for QuestCompleted/QuestFailed fail triggers
@@ -309,8 +338,14 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
             return step with { FailTriggers = failTriggers };
         }).ToArray();
 
+        var advisoryOnlyFailCount = advisories.Entries.Count(advisory =>
+            advisory.Severity is "Critical" or "Warning"
+            && steps.Any(step => step.FailTriggers.Count == 0
+                && step.AdvisoryIds.Contains(advisory.AdvisoryId, StringComparer.OrdinalIgnoreCase)));
+        var totalFailPointCount = steps.Sum(step => step.FailTriggers.Count) + advisoryOnlyFailCount;
+
         return new(chapter, order, name, locale.Text(chapter + " description", root),
-            context.Data.Notes.Count(note => note.Str("chapterId") == chapter), steps.Sum(step => step.FailTriggers.Count), [], steps);
+            context.Data.Notes.Count(note => note.Str("chapterId") == chapter), totalFailPointCount, [], steps);
     }
 
     private string ResolveFunctionalStoryTrader(string chapter, string stepId, string rawTraderId, string title, StoryObjectiveDto[] objectives)
@@ -367,8 +402,15 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         {
             AddNote(notes, task, task.Field("notes").Str(stage), stage);
         }
-        var objectives = conditions.Rows("AvailableForFinish")
+        var rawObjectives = conditions.Rows("AvailableForFinish")
             .Select(condition => BuildObjective(context, chapter, name, id, task, map, notes, condition)).ToArray();
+        // Drop unlocalized internal post-quest GlobalVariableValue flag rows when a step already has concrete visible objectives (e.g. Blue Fire #5).
+        var filteredObjectives = rawObjectives.Length > 1
+            ? rawObjectives.Where(objective => !(objective.ConditionType == "GlobalVariableValue"
+                && objective.ShowCounter == false
+                && string.Equals(objective.Text, "Complete the required story step", StringComparison.Ordinal))).ToArray()
+            : rawObjectives;
+        var objectives = filteredObjectives.Length > 0 ? filteredObjectives : rawObjectives;
         var hasRaidFailCondition = conditions.Rows("Fail").Any(c => string.Equals(c.Str("conditionType"), "CounterCreator", StringComparison.Ordinal));
         if (id == StorylineIds.ArrsSpecifications)
         {
@@ -592,6 +634,37 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
                 if (related != null)
                     context.Impacts.Add(new(id, Name(context, id), "UnlocksStoryLocation", "Info", related.ChapterId!, Name(context, related.ChapterId!), related.SourceId, [], $"Unlocks {mapName}."));
             }
+        }
+    }
+
+    private void AddCuratedStoryMapUnlocks(BuildContext context, StoryChapterDto[] built)
+    {
+        // Endgame story maps (Terminal, The Labyrinth, Icebreaker) are gated by story progression rather than LocationUnlock reward rows.
+        var curated = new (string MapKey, string ChapterId, string StepId)[]
+        {
+            ("terminal", StorylineIds.TicketChapter, StorylineIds.TerminalFinaleSavior),
+            ("labyrinth", StorylineIds.LabyrinthChapter, StorylineIds.LabyrinthKeycardsWait),
+            ("icebreaker", StorylineIds.BoreasChapter, StorylineIds.BoreasHovercraftBoarding),
+        };
+
+        foreach (var (mapKey, chapterId, stepId) in curated)
+        {
+            if (context.Maps.Any(unlock => string.Equals(unlock.MapId, mapKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var chapter = built.FirstOrDefault(c => string.Equals(c.ChapterId, chapterId, StringComparison.OrdinalIgnoreCase));
+            var step = chapter?.Steps.FirstOrDefault(s => string.Equals(s.StepId, stepId, StringComparison.OrdinalIgnoreCase));
+            if (chapter == null || step == null)
+            {
+                continue;
+            }
+
+            var resolved = ResolveMap(context, mapKey, MapSource.RuleBased);
+            var mapId = resolved?.Id ?? mapKey;
+            var mapName = resolved?.Name ?? (EnglishFallbacks.TryGetMapName(mapId, out var english) ? english : mapId);
+            context.Maps.Add(new(mapId, mapName, "StoryStep", chapter.ChapterId, step.StepId, step.Title));
         }
     }
 

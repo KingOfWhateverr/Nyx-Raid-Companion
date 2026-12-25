@@ -15,7 +15,7 @@
     <NyxAutoDeploy Condition="'$(NyxAutoDeploy)' == ''">true</NyxAutoDeploy>
 
     <NyxSptInstallRoot Condition="'$(NyxSptInstallRoot)' == ''">$(NYX_SPT_ROOT)</NyxSptInstallRoot>
-    <NyxModFolder Condition="'$(NyxModFolder)' == ''">$(NYX_SPT_MODFOLDER)</NyxModFolder>
+    <NyxModFolder Condition="'$(NyxModFolder)' == '' AND '$(NYX_SPT_MODFOLDER)' != 'NyxsQuestTracker'">$(NYX_SPT_MODFOLDER)</NyxModFolder>
     <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxRaidCompanion</NyxModFolder>
 
     <!-- Accept SPT 5.0 install-root, legacy install-root, or server-root input. -->

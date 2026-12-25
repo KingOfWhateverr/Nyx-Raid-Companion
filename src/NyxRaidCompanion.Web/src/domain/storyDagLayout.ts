@@ -70,7 +70,7 @@ const CANVAS_PAD = 36;
 const MIN_EDGE_MARGIN = 16;
 
 function estimateEdgeLabelWidth(label: string): number {
-  return Math.round(Math.min(184, Math.max(88, label.length * 6.8 + 20)));
+  return Math.round(Math.min(268, Math.max(88, label.length * 6.8 + 20)));
 }
 
 function getDisplayTraderName(

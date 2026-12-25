@@ -13,6 +13,17 @@ public static class StorylineIds
     public const string TourChapter = "68cbd33676fe74b1e80bfd91";
     public const string TicketChapter = "68da33fe00868edcb6025ac4";
     public const string BatyaChapter = "68da36cf7cff54fc6109874a";
+    public const string BlueFireChapter = "68e784b7fa3f1fa3770094ba";
+    public const string LabyrinthChapter = "68e3a35002661eb2d30ce387";
+    public const string BoreasChapter = "69d38381cea4b428690ea1d9";
+
+    // Story location-unlock milestones without explicit LocationUnlock reward rows
+    public const string LabyrinthKeycardsWait = "68e4cf5136a9240a3704e777";
+    public const string BoreasHovercraftBoarding = "69ba8cd91c440c14bb09a955";
+
+    // World-spawn Rus Post lore tapes in Blue Fire
+    public const string RusPostTape001Tpl = "68889451ad1e91bfa40db8fd";
+    public const string RusPostTape002Tpl = "688894da0bc983c31509f32a";
 
     // Terminal finale steps (all four share BSG's Shoreline entrance title)
     public const string TerminalFinaleSavior = "67bdf8c066ca1d79a202463a";

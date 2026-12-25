@@ -809,6 +809,7 @@ const ge: TranslationDictionary = {
   "traders.tasksLevelBadge": "Aufgaben ab St. {level}",
   "traders.tasksLockedBadge": "Aufgaben gesperrt",
   "traders.unlockViaQuest": "Freischaltung über {quest}",
+  "traders.unlockBtrInRaid": "BTR-Fahrer im Raid treffen",
   "traders.tasksLevelHint": "Erreicht St. {level}+ für {quest}",
   "traders.tasksLockedTitle": "Aufgaben von {trader} sind derzeit gesperrt",
   "traders.tasksLevelRequirement":
@@ -1162,7 +1163,8 @@ const ge: TranslationDictionary = {
   "story.jumpToChapter": "Kapitel öffnen",
   "story.chaptersRailAria": "Handlungskapitel",
   "story.chaptersHeading": "Kapitel ({count})",
-  "story.failPointsBadge": "{count} Fehlschlagpunkt(e)",
+  "story.failPointsBadge": "{count} Fehlschlagpunkte",
+  "story.failPointSingle": "{count} Fehlschlagpunkt",
   "story.stepOptional": "Freiwillig",
   "story.stepFinisher": "Kapitelfinale",
   "story.stepHidden": "Verborgener Schritt",

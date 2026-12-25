@@ -1742,6 +1742,19 @@ export function computeTargetPathCost(
       ) {
         const traderInfo = lookupMapCI(traderStatusById, req.traderId);
         const reqKind: "loyalty" | "standing" = kind === "traderloyalty" ? "loyalty" : "standing";
+        if (reqKind === "loyalty") {
+          const cmp = (req.compareMethod ?? ">=").trim();
+          const effectiveLl = cmp === ">" ? Math.floor(req.value) + 1 : Math.ceil(req.value);
+          if (effectiveLl > 1 && cmp !== "<" && cmp !== "<=") {
+            const reqTraderMeta = lookupMapCI(taskIndex.traderById, req.traderId);
+            const llThreshold = reqTraderMeta?.loyaltyThresholds
+              ? resolveLoyaltyThresholdForLevel(reqTraderMeta.loyaltyThresholds, effectiveLl)
+              : undefined;
+            if (llThreshold && llThreshold.minLevel > maxMinLevel) {
+              maxMinLevel = llThreshold.minLevel;
+            }
+          }
+        }
         const currentValue =
           reqKind === "loyalty" ? (traderInfo?.loyaltyLevel ?? 0) : (traderInfo?.standing ?? 0);
         if (!isNumericRequirementMet(currentValue, req.compareMethod, req.value)) {

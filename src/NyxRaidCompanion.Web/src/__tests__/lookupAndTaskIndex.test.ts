@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CaseInsensitiveMap, getConditionProgress, lookupMapCI } from "../domain/lookup";
 import {
   computeKappaReadiness,
+  computeTargetPathCost,
   evaluateTraderDerankRisks,
   getDirectedTaskConsequences,
 } from "../domain/progressionIntel";
@@ -22,6 +23,7 @@ import {
   isInactiveBtrChoiceTask,
   LIGHTKEEPER_TRADER_ID,
   normalizeMapBucketId,
+  pickDefaultTraderId,
   resolveBtrActiveFamilyMember,
 } from "../domain/taskIndex";
 import type {
@@ -741,5 +743,210 @@ describe("BuiltTaskIndex reverse indices & task indexing", () => {
     expect(formatDurationRangeSeconds(90, null)).toBe("1m 30s");
     expect(formatDurationRangeSeconds(0, 0)).toBe("");
     expect(formatDurationRangeSeconds(Number.NaN, undefined)).toBe("");
+  });
+
+  it("handles EFT 1.0 Lightkeeper unlock, Gunsmith pool order, smart default trader, and TraderLoyalty path level", () => {
+    const qTrustButVerify = makeTask({
+      taskId: "q-ttl-1",
+      title: "To the Light - Trust but Verify",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+    });
+    const qGettingAcquainted = makeTask({
+      taskId: "q-ttl-ga",
+      title: "To the Light - Getting Acquainted",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      prerequisiteTaskIds: ["q-ttl-1"],
+      unlockedBy: [
+        {
+          sourceTaskId: "q-ttl-1",
+          targetTaskId: "q-ttl-ga",
+          targetTraderId: TEST_TRADER_IDS.MECHANIC,
+          targetStatuses: [TaskStatus.Success],
+          trigger: "OnComplete",
+          availableAfterSeconds: 0,
+        },
+      ],
+    });
+    const qRefArena1 = makeTask({
+      taskId: "q-ref-1",
+      title: "Easy Money - Part 1",
+      traderId: "6617beeaa9cfa777ca915b7c",
+    });
+    const qRefArena2 = makeTask({
+      taskId: "q-ref-2",
+      title: "Between Two Fires",
+      traderId: "6617beeaa9cfa777ca915b7c",
+      prerequisiteTaskIds: ["q-ref-1"],
+    });
+    const qLkInfoSource = makeTask({
+      taskId: "q-lk-info",
+      title: "Information Source",
+      traderId: LIGHTKEEPER_TRADER_ID,
+    });
+    const qLkSurpriseGift = makeTask({
+      taskId: "q-lk-surprise",
+      title: "Surprise Gift [PVE ZONE]",
+      traderId: LIGHTKEEPER_TRADER_ID,
+      prerequisiteTaskIds: ["q-ref-2"],
+    });
+
+    const gsMpx = makeTask({
+      taskId: "gs-mpx",
+      title: "Gunsmith - MPX",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      questPool: {
+        poolId: "mech-ll3",
+        traderId: TEST_TRADER_IDS.MECHANIC,
+        loyaltyLevel: 3,
+        waveThreshold: 5,
+        poolTaskCount: 8,
+      },
+    });
+    const gsAks = makeTask({
+      taskId: "gs-aks",
+      title: "Gunsmith - AKS-74U",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      questPool: {
+        poolId: "mech-ll1",
+        traderId: TEST_TRADER_IDS.MECHANIC,
+        loyaltyLevel: 1,
+        waveThreshold: 1,
+        poolTaskCount: 8,
+      },
+    });
+    const gsMp133 = makeTask({
+      taskId: "gs-mp133",
+      title: "Gunsmith - MP-133",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      questPool: {
+        poolId: "mech-ll1",
+        traderId: TEST_TRADER_IDS.MECHANIC,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+      },
+    });
+    const gsMaster1 = makeTask({
+      taskId: "gs-master-1",
+      title: "Gunsmith Master - Part 1",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+      minLevel: 1,
+      startRequirements: [
+        {
+          kind: "TraderLoyalty",
+          compareMethod: ">=",
+          value: 4,
+          taskId: null,
+          traderId: TEST_TRADER_IDS.MECHANIC,
+          statuses: null,
+          availableAfterSecondsMin: null,
+          availableAfterSecondsMax: null,
+        },
+      ],
+    });
+    const qTherapistActive = makeTask({
+      taskId: "q-th-1",
+      title: "First Aid",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+    });
+    const qPraporLocked = makeTask({
+      taskId: "q-pr-1",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+
+    const { built } = makeTestIndex(
+      [
+        qTrustButVerify,
+        qGettingAcquainted,
+        qRefArena1,
+        qRefArena2,
+        qLkInfoSource,
+        qLkSurpriseGift,
+        gsMpx,
+        gsAks,
+        gsMp133,
+        gsMaster1,
+        qTherapistActive,
+        qPraporLocked,
+      ],
+      {
+        meta: {
+          traders: [
+            makeTrader({ traderId: TEST_TRADER_IDS.PRAPOR, name: "Prapor", order: 0 }),
+            makeTrader({ traderId: TEST_TRADER_IDS.THERAPIST, name: "Therapist", order: 1 }),
+            makeTrader({
+              traderId: TEST_TRADER_IDS.MECHANIC,
+              name: "Mechanic",
+              order: 2,
+              loyaltyThresholds: [
+                { loyaltyLevel: 1, minLevel: 1, minSalesSum: 0, minStanding: 0 },
+                { loyaltyLevel: 2, minLevel: 15, minSalesSum: 750000, minStanding: 0.15 },
+                { loyaltyLevel: 3, minLevel: 26, minSalesSum: 1600000, minStanding: 0.3 },
+                { loyaltyLevel: 4, minLevel: 40, minSalesSum: 2500000, minStanding: 0.6 },
+              ],
+            }),
+            makeTrader({ traderId: "6617beeaa9cfa777ca915b7c", name: "Ref", order: 3 }),
+            makeTrader({ traderId: LIGHTKEEPER_TRADER_ID, name: "Lightkeeper", order: 4 }),
+          ],
+        },
+      }
+    );
+
+    // 1. Mainline "To the Light - Getting Acquainted" beats Ref's Arena crossover "Surprise Gift"
+    expect(built.lightkeeperUnlockTaskId).toBe("q-ttl-ga");
+
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-th-1",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new CaseInsensitiveMap<TaskStatusTraderInfoDto>([
+      [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR, { unlocked: false })],
+      [TEST_TRADER_IDS.THERAPIST, makeTraderStatus(TEST_TRADER_IDS.THERAPIST, { unlocked: true })],
+      [TEST_TRADER_IDS.MECHANIC, makeTraderStatus(TEST_TRADER_IDS.MECHANIC, { loyaltyLevel: 1 })],
+      [LIGHTKEEPER_TRADER_ID, makeTraderStatus(LIGHTKEEPER_TRADER_ID, { unlocked: false })],
+    ]);
+
+    const lkAccess = getTraderAccessState(
+      LIGHTKEEPER_TRADER_ID,
+      [qLkInfoSource, qLkSurpriseGift],
+      built,
+      statusMaps,
+      traderStatusById,
+      3
+    );
+    expect(lkAccess.unlockTaskTitle).toBe("To the Light - Getting Acquainted");
+
+    // 2. Smart default trader skips locked Prapor and selects unlocked Therapist with active work
+    expect(pickDefaultTraderId(built, statusMaps, traderStatusById)).toBe(
+      TEST_TRADER_IDS.THERAPIST
+    );
+
+    // 3. Gunsmith weapon builds order by Mechanic questPool loyaltyLevel + waveThreshold
+    const gsTitles = extractGunsmithTasks(built).map((e) => e.title);
+    expect(gsTitles).toEqual([
+      "Gunsmith - MP-133",
+      "Gunsmith - AKS-74U",
+      "Gunsmith - MPX",
+      "Gunsmith Master - Part 1",
+    ]);
+
+    // 4. Multi-target path cost accounts for TraderLoyalty startRequirements (Mechanic LL4 -> Lv 40)
+    const gsCost = computeTargetPathCost(
+      ["gs-mp133", "gs-master-1"],
+      built,
+      statusMaps,
+      traderStatusById,
+      3
+    );
+    expect(gsCost.maxMinLevel).toBe(40);
   });
 });

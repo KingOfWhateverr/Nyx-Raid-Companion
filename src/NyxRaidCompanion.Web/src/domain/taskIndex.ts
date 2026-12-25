@@ -341,7 +341,8 @@ function buildTraderFallbackList(tree: TaskTreeIndexResponseDto): RaidBoardMetaT
   });
 }
 
-const LIGHTKEEPER_UNLOCK_TITLE_RE = /^to\s+the\s+light$/i;
+const LIGHTKEEPER_UNLOCK_TITLE_RE =
+  /^(?:to\s+the\s+light(?:\s*[-–—:]\s*getting\s+acquainted)?|getting\s+acquainted)$/i;
 
 function isLightkeeperUnlockTask(task: TaskBranchDto, lkTraderId: string | null): boolean {
   const lkIdLower = (lkTraderId ?? LIGHTKEEPER_TRADER_ID).toLowerCase();
@@ -455,10 +456,14 @@ function detectLightkeeperInfo(
     true
   );
 
-  // In EFT 1.0, Lightkeeper tasks may not carry direct task prerequisites back to
-  // the unlock chain ("To the Light"); prefer the explicit unlock task when bestRoot is unlinked.
+  // In EFT 1.0, Lightkeeper tasks do not carry direct task prerequisites back to
+  // Mechanic's unlock chain ("To the Light - Getting Acquainted"), while Arena
+  // crossover quests (e.g. "Surprise Gift") link back to Ref instead. Prefer the
+  // explicit unlock task whenever bestRoot does not already descend from it.
+  const unlockTaskLinkedIntoLkRoot =
+    bestUnlockTask !== null && bestChain.has(bestUnlockTask.taskId);
   const unlockTaskId =
-    bestChain.size <= 1 && bestUnlockTask ? bestUnlockTask.taskId : bestRoot.taskId;
+    bestUnlockTask && !unlockTaskLinkedIntoLkRoot ? bestUnlockTask.taskId : bestRoot.taskId;
 
   return {
     lightkeeperTraderId: lkTrader?.traderId ?? null,
@@ -1356,16 +1361,24 @@ export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[]
     const compareEntries = (a: GunsmithTaskEntry, b: GunsmithTaskEntry): number => {
       const lvlA = a.task.minLevel ?? Number.MAX_SAFE_INTEGER;
       const lvlB = b.task.minLevel ?? Number.MAX_SAFE_INTEGER;
+      const poolLlA = a.task.questPool?.loyaltyLevel ?? Number.MAX_SAFE_INTEGER;
+      const poolLlB = b.task.questPool?.loyaltyLevel ?? Number.MAX_SAFE_INTEGER;
+      const poolWaveA = a.task.questPool?.waveThreshold ?? Number.MAX_SAFE_INTEGER;
+      const poolWaveB = b.task.questPool?.waveThreshold ?? Number.MAX_SAFE_INTEGER;
       const pA = a.partNumber ?? Number.MAX_SAFE_INTEGER;
       const pB = b.partNumber ?? Number.MAX_SAFE_INTEGER;
       if (preferPartNumberFirst) {
         if (pA !== pB) return pA - pB;
         if (lvlA !== lvlB) return lvlA - lvlB;
+        if (poolLlA !== poolLlB) return poolLlA - poolLlB;
+        if (poolWaveA !== poolWaveB) return poolWaveA - poolWaveB;
       } else {
         if (lvlA !== lvlB) return lvlA - lvlB;
+        if (poolLlA !== poolLlB) return poolLlA - poolLlB;
+        if (poolWaveA !== poolWaveB) return poolWaveA - poolWaveB;
         if (pA !== pB) return pA - pB;
       }
-      return a.title.localeCompare(b.title);
+      return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
     };
 
     const remaining = new Set(bucket.map((e) => e.task.taskId));
@@ -1722,8 +1735,12 @@ export function getTraderAccessState(
     ) {
       const lkRoot = lookupMapCI(taskIndex.taskById, taskIndex.lightkeeperUnlockTaskId);
       if (lkRoot) {
-        const unmet = getUnmetPrerequisites(lkRoot, traderId, taskIndex, statusMaps);
-        unlockTask = unmet[0]?.task ?? lkRoot;
+        if (lkRoot.traderId.trim().toLowerCase() !== normTraderId) {
+          unlockTask = lkRoot;
+        } else {
+          const unmet = getUnmetPrerequisites(lkRoot, traderId, taskIndex, statusMaps);
+          unlockTask = unmet[0]?.task ?? lkRoot;
+        }
       }
     }
 
@@ -1808,4 +1825,47 @@ export function getTraderAccessState(
     completedCount,
     lockedTaskCount,
   };
+}
+
+export function pickDefaultTraderId(
+  taskIndex: BuiltTaskIndex,
+  statusMaps?: LiveStatusMaps | null,
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null
+): string {
+  if (taskIndex.traders.length === 0) {
+    return "";
+  }
+
+  const hasPlayableByTrader = new Set<string>();
+  const hasAnyTasksByTrader = new Set<string>();
+  for (const task of taskIndex.allTasks) {
+    const tLower = task.traderId.trim().toLowerCase();
+    hasAnyTasksByTrader.add(tLower);
+    const st = getTaskStatus(task.taskId, statusMaps);
+    if (isTaskActiveStatus(st) || isTaskAvailableStatus(st)) {
+      hasPlayableByTrader.add(tLower);
+    }
+  }
+
+  for (const trader of taskIndex.traders) {
+    if (isTraderLocked(trader.traderId, traderStatusById)) continue;
+    if (hasPlayableByTrader.has(trader.traderId.trim().toLowerCase())) {
+      return trader.traderId;
+    }
+  }
+
+  for (const trader of taskIndex.traders) {
+    if (isTraderLocked(trader.traderId, traderStatusById)) continue;
+    if (hasAnyTasksByTrader.has(trader.traderId.trim().toLowerCase())) {
+      return trader.traderId;
+    }
+  }
+
+  for (const trader of taskIndex.traders) {
+    if (!isTraderLocked(trader.traderId, traderStatusById)) {
+      return trader.traderId;
+    }
+  }
+
+  return taskIndex.traders[0]?.traderId ?? "";
 }

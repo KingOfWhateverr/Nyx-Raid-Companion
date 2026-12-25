@@ -805,6 +805,7 @@ const hu: TranslationDictionary = {
   "traders.tasksLevelBadge": "Feladatok Sz.{level}+",
   "traders.tasksLockedBadge": "Feladatok zárolva",
   "traders.unlockViaQuest": "Feloldás: {quest}",
+  "traders.unlockBtrInRaid": "Találkozz a BTR-sofőrrel raidben",
   "traders.tasksLevelHint": "Eléri a(z) {level}+ szintet ehhez: {quest}",
   "traders.tasksLockedTitle": "{trader} feladatai jelenleg zárolva vannak",
   "traders.tasksLevelRequirement":
@@ -1161,6 +1162,7 @@ const hu: TranslationDictionary = {
   "story.chaptersRailAria": "Történet fejezetei",
   "story.chaptersHeading": "Fejezetek ({count})",
   "story.failPointsBadge": "{count} bukási pont",
+  "story.failPointSingle": "{count} bukási pont",
   "story.stepOptional": "Opcionális",
   "story.stepFinisher": "Fejezet finálé",
   "story.stepHidden": "Rejtett lépés",

@@ -1,7 +1,11 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { BuiltTaskIndex, TraderAccessInfo } from "../domain/taskIndex";
-import type { Translator } from "../i18n";
+import {
+  BTR_DRIVER_TRADER_ID,
+  type BuiltTaskIndex,
+  type TraderAccessInfo,
+} from "../domain/taskIndex";
+import { type Translator, translateWithFallback as tr } from "../i18n";
 import { IconLock } from "./Icons";
 
 interface TraderAvatarProps {
@@ -99,6 +103,7 @@ export function describeTraderAccess(
     (!access.unlockTaskId || unlockTask?.traderId === traderId);
 
   if (isHardLocked) {
+    const isBtrDriver = traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
     return {
       kind: access.kind,
       isHardLocked: true,
@@ -115,7 +120,9 @@ export function describeTraderAccess(
             ? t("traders.unlockViaQuest", { quest: access.unlockTaskTitle })
             : access.unlockLevel !== null
               ? t("common.levelPlus", { level: access.unlockLevel })
-              : t("status.locked"),
+              : isBtrDriver
+                ? tr(t, "traders.unlockBtrInRaid", "Meet BTR Driver in raid")
+                : t("status.locked"),
     };
   }
 

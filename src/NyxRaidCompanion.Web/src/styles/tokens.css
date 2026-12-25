@@ -94,9 +94,9 @@
   --nrc-status-complete-fg: #345c25;
   --nrc-status-complete-bg: rgba(52, 92, 37, 0.14);
   --nrc-status-complete-border: rgba(52, 92, 37, 0.4);
-  --nrc-status-active-fg: #8c590a;
-  --nrc-status-active-bg: rgba(140, 89, 10, 0.14);
-  --nrc-status-active-border: rgba(140, 89, 10, 0.42);
+  --nrc-status-active-fg: #754705;
+  --nrc-status-active-bg: rgba(117, 71, 5, 0.14);
+  --nrc-status-active-border: rgba(117, 71, 5, 0.44);
   --nrc-status-available-fg: #2b506e;
   --nrc-status-available-bg: rgba(43, 80, 110, 0.13);
   --nrc-status-available-border: rgba(43, 80, 110, 0.38);

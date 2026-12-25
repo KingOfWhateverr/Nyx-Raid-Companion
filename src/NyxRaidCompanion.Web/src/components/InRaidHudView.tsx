@@ -5,7 +5,11 @@ import {
   buildUnlockedHideoutLootList,
   isHideoutNextStageAvailable,
 } from "../domain/hideoutIntel";
-import { buildItemAllocations, isCurrencyTemplateId } from "../domain/itemAllocation";
+import {
+  buildItemAllocations,
+  formatItemGroupTitle,
+  isCurrencyTemplateId,
+} from "../domain/itemAllocation";
 import { analyzeTaskInventory, buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildLowercaseRecordMap } from "../domain/lookup";
 import { buildRaidPrepSummary, extractActiveStoryMapItems } from "../domain/raidPrep";
@@ -170,25 +174,38 @@ export function InRaidHudView({
         if (group.shortageTotal <= 0) continue;
         const tplLower = (group.targetItemTpls[0] ?? "").trim().toLowerCase();
         if (isCurrencyTemplateId(tplLower)) continue;
-        const firTaskNeeded = group.commitments.some(
-          (c) => c.shortage > 0 && c.foundInRaid && (c.source === "task" || c.source === "story")
-        );
-        const hideoutShortage = group.commitments.some(
-          (c) => c.shortage > 0 && c.source === "hideout"
-        );
-        if (!firTaskNeeded && !hideoutShortage) continue;
-        const hasFirCommitment = group.commitments.some((c) => c.shortage > 0 && c.foundInRaid);
-        byKey.set(`alloc:${group.key}`, {
-          key: `alloc:${group.key}`,
-          label: group.title,
-          need: group.shortageTotal,
-          have: group.inStashTotal,
-          fir: hasFirCommitment,
-          sourceTag: firTaskNeeded
-            ? t("dashboard.sourceQuestsShort")
-            : t("dashboard.sourceHideoutShort"),
-          iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
+        const activeCommitments = group.commitments.filter((c) => {
+          if (c.shortage <= 0) return false;
+          if (c.source === "hideout") return true;
+          if (c.source === "story") return c.foundInRaid;
+          if (c.source === "task") return c.tier === "active" && c.foundInRaid;
+          return false;
         });
+        if (activeCommitments.length === 0) continue;
+        const activeNeed = activeCommitments.reduce((sum, c) => sum + c.shortage, 0);
+        if (activeNeed <= 0) continue;
+        const firTaskNeeded = activeCommitments.some(
+          (c) => c.foundInRaid && (c.source === "task" || c.source === "story")
+        );
+        const hasFirCommitment = activeCommitments.some((c) => c.foundInRaid);
+        const displayLabel = formatItemGroupTitle(group, locale);
+        const dedupeKey = `alloc:${displayLabel.toLowerCase()}:${firTaskNeeded ? "q" : "h"}:${hasFirCommitment ? "fir" : "any"}`;
+        const existing = byKey.get(dedupeKey);
+        if (existing) {
+          existing.need += activeNeed;
+        } else {
+          byKey.set(dedupeKey, {
+            key: dedupeKey,
+            label: displayLabel,
+            need: activeNeed,
+            have: group.inStashTotal,
+            fir: hasFirCommitment,
+            sourceTag: firTaskNeeded
+              ? t("dashboard.sourceQuestsShort")
+              : t("dashboard.sourceHideoutShort"),
+            iconUrl: handbookByLowerTpl.get(tplLower)?.iconUrl ?? null,
+          });
+        }
       }
     } else {
       for (const item of raidPrep?.taskItemsToExtract ?? []) {
@@ -299,19 +316,31 @@ export function InRaidHudView({
     state.pinnedItemTpls,
     handbookByLowerTpl,
     itemLabels,
+    locale,
     t,
   ]);
 
   const bosses = (normalizedMapId ? state.meta?.mapBossSpawns?.[normalizedMapId] : null) ?? [];
   const rawExfils = activeMap?.exfils ?? [];
   const sortedExfils = useMemo(() => {
+    const eligible = rawExfils.filter((ex) => {
+      if (isScavRaid) {
+        if (ex.eligibleForScav === false) return false;
+        if (ex.eligibleForScav === true) return true;
+        const req = (ex.passageRequirement ?? "").trim().toLowerCase();
+        if (req === "transferitem" || req === "secrettransferitem") return false;
+        if (/_(?:pmc|secret)_/i.test(ex.exitName)) return false;
+        return true;
+      }
+      return ex.eligibleForPmc !== false;
+    });
     const score = (ex: MapExfilDto) => {
       if (ex.isTransit) return 2;
       const req = (ex.passageRequirement ?? "").trim().toLowerCase();
       return req && req !== "none" ? 0 : 1;
     };
-    return [...rawExfils].sort((a, b) => score(a) - score(b));
-  }, [rawExfils]);
+    return [...eligible].sort((a, b) => score(a) - score(b));
+  }, [rawExfils, isScavRaid]);
 
   const checkedKeys = state.inRaidCheckedKeys;
   const hasPouchRisk = Boolean(taskInventory && taskInventory.atRiskCount > 0);
@@ -479,6 +508,35 @@ export function InRaidHudView({
                             {storyItem.chapterName}
                           </button>
                         </div>
+                        {storyItem.objectives.length > 0 && (
+                          <ul class="nrc-inraid-obj-list">
+                            {storyItem.objectives.map((obj) => {
+                              const objKey = `story-obj:${storyItem.stepId}:${obj.conditionId}`;
+                              const objChecked = checked || checkedKeys.has(objKey);
+                              return (
+                                <li
+                                  key={obj.conditionId}
+                                  class={`nrc-inraid-check-row ${objChecked ? "is-checked" : ""}`}
+                                >
+                                  <label class="nrc-inraid-check-label">
+                                    <input
+                                      type="checkbox"
+                                      checked={objChecked}
+                                      onChange={() => appStore.toggleInRaidCheck(objKey)}
+                                    />
+                                    <span>{obj.text}</span>
+                                  </label>
+                                  {obj.showCounter !== false && obj.target > 1 && (
+                                    <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                      {formatNumber(obj.current, locale)}/
+                                      {formatNumber(obj.target, locale)}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </div>
                     );
                   })}

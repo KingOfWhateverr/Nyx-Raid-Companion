@@ -50,6 +50,7 @@ import {
   buildTaskIndex,
   type LiveStatusMaps,
   normalizeMapBucketId,
+  pickDefaultTraderId,
 } from "../domain/taskIndex";
 import { normalizeSptLocaleCode } from "../i18n";
 import type {
@@ -1416,8 +1417,17 @@ export class AppStore {
     }
     const shouldSeedTrader =
       (route.view === "tasks" && route.mode === "trader") || route.view === "tree";
-    if (!nextTrader && shouldSeedTrader && taskIndex.traders.length > 0) {
-      nextTrader = taskIndex.traders[0].traderId;
+    if (
+      !nextTrader &&
+      shouldSeedTrader &&
+      taskIndex.traders.length > 0 &&
+      this.state.traderStatusById.size > 0
+    ) {
+      nextTrader = pickDefaultTraderId(
+        taskIndex,
+        this.state.statusMaps,
+        this.state.traderStatusById
+      );
       changed = true;
     }
 
@@ -2648,8 +2658,15 @@ export class AppStore {
       ((view === "tasks" && this.state.route.mode === "trader") || view === "tree") &&
       !this.state.route.trader &&
       this.state.taskIndex &&
-      this.state.taskIndex.traders.length > 0
-        ? { trader: this.state.taskIndex.traders[0].traderId }
+      this.state.taskIndex.traders.length > 0 &&
+      this.state.traderStatusById.size > 0
+        ? {
+            trader: pickDefaultTraderId(
+              this.state.taskIndex,
+              this.state.statusMaps,
+              this.state.traderStatusById
+            ),
+          }
         : {};
     if (
       view === "stash" &&
@@ -2696,8 +2713,15 @@ export class AppStore {
       mode === "trader" &&
       !this.state.route.trader &&
       this.state.taskIndex &&
-      this.state.taskIndex.traders.length > 0
-        ? { trader: this.state.taskIndex.traders[0].traderId }
+      this.state.taskIndex.traders.length > 0 &&
+      this.state.traderStatusById.size > 0
+        ? {
+            trader: pickDefaultTraderId(
+              this.state.taskIndex,
+              this.state.statusMaps,
+              this.state.traderStatusById
+            ),
+          }
         : {};
     this.navigate({ view: "tasks", mode, task: null, focus: null, ...traderPatch });
   }

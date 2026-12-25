@@ -806,6 +806,7 @@ const esMx: TranslationDictionary = {
   "traders.tasksLevelBadge": "Misiones Nv {level}+",
   "traders.tasksLockedBadge": "Misiones bloqueadas",
   "traders.unlockViaQuest": "Desbloquea con {quest}",
+  "traders.unlockBtrInRaid": "Encuentra al conductor del BTR en incursión",
   "traders.tasksLevelHint": "Alcanza Nv {level}+ para {quest}",
   "traders.tasksLockedTitle": "Las misiones de {trader} están bloqueadas",
   "traders.tasksLevelRequirement":
@@ -1157,7 +1158,8 @@ const esMx: TranslationDictionary = {
   "story.jumpToChapter": "Abrir capítulo",
   "story.chaptersRailAria": "Capítulos de historia",
   "story.chaptersHeading": "Capítulos ({count})",
-  "story.failPointsBadge": "{count} punto(s) de fallo",
+  "story.failPointsBadge": "{count} puntos de fallo",
+  "story.failPointSingle": "{count} punto de fallo",
   "story.stepOptional": "Opcional",
   "story.stepFinisher": "Cierre de capítulo",
   "story.stepHidden": "Paso oculto",

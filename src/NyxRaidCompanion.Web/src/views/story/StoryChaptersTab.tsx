@@ -825,7 +825,9 @@ export function StoryChaptersTab({
                   {chapter.failPointCount > 0 && (
                     <span class="nrc-story-fail-count">
                       <IconAlert size={11} />{" "}
-                      {t("story.failPointsBadge", { count: chapter.failPointCount })}
+                      {chapter.failPointCount === 1
+                        ? tr(t, "story.failPointSingle", "{count} fail point", { count: 1 })
+                        : t("story.failPointsBadge", { count: chapter.failPointCount })}
                     </span>
                   )}
                 </div>

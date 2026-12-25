@@ -346,6 +346,7 @@ export interface MapExfilDto {
   requiredSlot?: string | null;
   requirementTip?: string | null;
   eligibleForPmc?: boolean | null;
+  eligibleForScav?: boolean | null;
   requirements?: MapExfilRequirementDto[] | null;
   isTransit?: boolean;
   targetMapId?: string | null;

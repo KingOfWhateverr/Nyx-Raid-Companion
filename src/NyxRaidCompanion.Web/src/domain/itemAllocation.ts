@@ -376,6 +376,17 @@ function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: strin
   return deriveFallbackMultiItemTitle(options);
 }
 
+export function formatItemGroupTitle(
+  group: Pick<ItemAllocationGroup, "title" | "targetItemTpls">,
+  locale = "en"
+): string {
+  if (group.targetItemTpls.length <= 1) return group.title;
+  return group.title.replace(
+    /(^|[\s/-])(\p{Ll})/gu,
+    (_, separator, letter) => separator + letter.toLocaleUpperCase(locale)
+  );
+}
+
 export function stackMatchesQualifiers(
   tplSet: Set<string>,
   qualifiers: ItemQualifierInfo,

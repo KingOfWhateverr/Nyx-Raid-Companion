@@ -431,9 +431,11 @@
   flex: 1 1 auto;
 }
 .nrc-global-loot-item-name {
+  display: block;
   font-weight: 600;
   color: var(--nrc-text-heading);
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -321,12 +321,14 @@ export function GunsmithTab({
       : null;
 
   const task = activeItem?.entry.task;
+  const rawTaskName = task?.taskName?.trim() ?? "";
+  const cleanTaskName = /^[0-9a-f]{24}(?:[_\s]name)?$/i.test(rawTaskName) ? "" : rawTaskName;
   const wikiTitle =
     activeItem?.entry.group === "gunsmith_master" && activeItem.entry.partNumber
       ? `Gunsmith Master - Part ${activeItem.entry.partNumber}`
       : activeItem?.entry.group === "gunsmith" && activeItem.entry.partNumber
         ? `Gunsmith - Part ${activeItem.entry.partNumber}`
-        : task?.taskName || activeItem?.entry.title;
+        : cleanTaskName || activeItem?.entry.title;
   const followUps = (task?.leadsTo ?? []).flatMap((link) => {
     const target = enriched.find((item) => item.entry.task.taskId === link.targetTaskId);
     return target ? [{ link, target }] : [];

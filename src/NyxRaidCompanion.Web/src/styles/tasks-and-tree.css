@@ -1111,11 +1111,21 @@
   align-items: center;
   justify-content: flex-end;
   margin-inline-start: auto;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
 }
 .nrc-kappa-search-input {
-  width: min(240px, 100%);
+  width: 210px;
+  flex: 0 1 210px;
+}
+@media (max-width: 720px) {
+  .nrc-kappa-section-controls {
+    flex-wrap: wrap;
+  }
+  .nrc-kappa-search-input {
+    width: min(240px, 100%);
+    flex: 1 1 180px;
+  }
 }
 .nrc-kappa-grid {
   display: grid;

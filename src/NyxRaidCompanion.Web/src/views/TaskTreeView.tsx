@@ -40,6 +40,7 @@ import {
   isTaskAvailableStatus,
   isTaskFailedStatus,
   type LiveStatusMaps,
+  pickDefaultTraderId,
 } from "../domain/taskIndex";
 import { translateWithFallback } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
@@ -89,7 +90,7 @@ export function TaskTreeView({
   const activeTraderId =
     selectedTraderId && taskIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
-      : (taskIndex.traders[0]?.traderId ?? "");
+      : pickDefaultTraderId(taskIndex, statusMaps, traderStatusById);
 
   const [focusScope, setFocusScope] = useState<FocusScope>("remaining");
   const [includeDownstream, setIncludeDownstream] = useState(false);
@@ -518,10 +519,13 @@ export function TaskTreeView({
     const raf = window.requestAnimationFrame(() => {
       const viewport = viewportRef.current;
       if (!viewport || viewport.clientWidth <= 0 || viewport.clientHeight <= 0) return;
-      if (highlightedNode) {
+      if (highlightedNode && mode !== "focus") {
         centerOnNode(highlightedNode, 0.85);
         lastCenteredHighlight.current = treeHighlightedTaskId;
       } else {
+        if (highlightedNode) {
+          lastCenteredHighlight.current = treeHighlightedTaskId;
+        }
         centerInitialCamera();
       }
       lastCenteredNavigationKey.current = navigationKey;

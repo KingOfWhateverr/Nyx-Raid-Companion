@@ -458,5 +458,47 @@ public sealed class SptMapExfilCatalogTests
 
         var exfil = Assert.Single(SptMapExfilCatalog.ExtractExfils(locationBase, localeCatalog, displayNameResolver));
         Assert.Equal("Smugglers' Tunnel", exfil.DisplayName);
+        Assert.False(exfil.EligibleForScav);
+    }
+
+    [Fact]
+    public void AllExtractsPopulateScavEligibilityAndSurfaceScavOnlyExtracts()
+    {
+        var (localeCatalog, displayNameResolver) = CreateLocalizationStack(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ex_customs_pmc_auto"] = "Dorms V-Ex",
+                ["ex_customs_coop_boiler"] = "Boiler Room Basement (Co-op)",
+                ["ex_customs_scav_admin"] = "Administration Gate",
+            });
+        var locationBase = CreateLocationBase(
+            "bigmap",
+            exits:
+            [
+                CreateExit("ex_customs_pmc_auto", RequirementState.TransferItem, id: "5449016a4bdc2d6f028b456f", count: 5000, eligibleForPmc: true),
+                CreateExit("ex_customs_coop_boiler", RequirementState.ScavCooperation, eligibleForPmc: true),
+            ]);
+        var allExtracts = new object[]
+        {
+            new { Name = "ex_customs_pmc_auto", Side = "Pmc", PassageRequirement = "TransferItem" },
+            new { Name = "ex_customs_coop_boiler", Side = "Coop", PassageRequirement = "ScavCooperation" },
+            new { Name = "ex_customs_scav_admin", Side = "Scav", PassageRequirement = "None" },
+        };
+
+        var exfils = SptMapExfilCatalog.ExtractExfils(locationBase, localeCatalog, displayNameResolver, allExtracts: allExtracts);
+        Assert.Equal(3, exfils.Count);
+
+        var vex = Assert.Single(exfils, e => e.ExitName == "ex_customs_pmc_auto");
+        Assert.True(vex.EligibleForPmc);
+        Assert.False(vex.EligibleForScav);
+
+        var coop = Assert.Single(exfils, e => e.ExitName == "ex_customs_coop_boiler");
+        Assert.True(coop.EligibleForPmc);
+        Assert.True(coop.EligibleForScav);
+
+        var scavAdmin = Assert.Single(exfils, e => e.ExitName == "ex_customs_scav_admin");
+        Assert.Equal("Administration Gate", scavAdmin.DisplayName);
+        Assert.False(scavAdmin.EligibleForPmc);
+        Assert.True(scavAdmin.EligibleForScav);
     }
 }

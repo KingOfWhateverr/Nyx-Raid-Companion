@@ -61,10 +61,16 @@
   gap: 6px;
 }
 .nrc-map-card-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   font-weight: 700;
   color: var(--nrc-text-heading);
   overflow-wrap: anywhere;
+}
+.nrc-map-card-name > svg {
+  flex-shrink: 0;
 }
 .nrc-map-card-counts {
   display: flex;
@@ -1558,11 +1564,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
   padding: 6px 8px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-base);
   flex-wrap: nowrap;
+}
+.nrc-scav-alert-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 .nrc-inraid-loot-row > .nrc-global-loot-item-cell,
 .nrc-inraid-extract-row > .nrc-global-loot-item-name {

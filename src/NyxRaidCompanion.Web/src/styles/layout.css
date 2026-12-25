@@ -1624,7 +1624,7 @@ select {
   flex-shrink: 0;
 }
 [data-theme="light"] .nrc-profile-faction-crest {
-  filter: drop-shadow(0 0 1px rgba(20, 18, 15, 0.6)) brightness(0.72) contrast(1.2);
+  filter: brightness(0.16) contrast(1.15);
 }
 .nrc-profile-cash-strip {
   display: inline-flex;

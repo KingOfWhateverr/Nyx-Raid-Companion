@@ -19,6 +19,7 @@ import {
   type AllocationSourceTier,
   buildItemAllocations,
   collectActiveStoryItemRequirements,
+  formatItemGroupTitle,
   getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
@@ -199,14 +200,6 @@ function recomputeGroupFromCommitments(
     activeShortage,
     commitments: [...commitments],
   };
-}
-
-function formatItemGroupTitle(group: ItemAllocationGroup, locale: string): string {
-  if (group.targetItemTpls.length <= 1) return group.title;
-  return group.title.replace(
-    /(^|[\s/-])(\p{Ll})/gu,
-    (_, separator, letter) => separator + letter.toLocaleUpperCase(locale)
-  );
 }
 
 const isHandInReadyGroup = (group: ItemAllocationGroup): boolean =>

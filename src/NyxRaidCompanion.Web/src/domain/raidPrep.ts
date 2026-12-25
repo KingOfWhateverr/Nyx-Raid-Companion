@@ -3397,10 +3397,25 @@ export function buildLockedMapUnlockMap(
     if (norm) unlockedSet.add(norm);
   }
 
+  const stepStatusByLower = buildLowercaseRecordMap(storyStatus?.stepStatuses);
   const chapterNameById = new Map<string, string>();
   for (const ch of storyIndex?.chapters ?? []) {
     if (ch.chapterId) {
       chapterNameById.set(ch.chapterId.trim().toLowerCase(), ch.name);
+    }
+    for (const step of ch.steps ?? []) {
+      const st = stepStatusByLower.get(step.stepId.trim().toLowerCase())?.status;
+      if (
+        st === TaskStatus.AvailableForStart ||
+        st === TaskStatus.Started ||
+        st === TaskStatus.AvailableForFinish ||
+        st === TaskStatus.Success
+      ) {
+        for (const mid of extractMapIdsFromRef(step.map)) {
+          const normStepMap = normalizeMapBucketId(mid);
+          if (normStepMap) unlockedSet.add(normStepMap);
+        }
+      }
     }
   }
 
@@ -3409,7 +3424,7 @@ export function buildLockedMapUnlockMap(
     if (!normId || unlockedSet.has(normId)) continue;
     if (
       unlock.sourceId &&
-      storyStatus?.stepStatuses?.[unlock.sourceId]?.status === TaskStatus.Success
+      stepStatusByLower.get(unlock.sourceId.trim().toLowerCase())?.status === TaskStatus.Success
     ) {
       continue;
     }

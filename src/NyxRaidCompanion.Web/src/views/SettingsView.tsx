@@ -761,11 +761,11 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                 <span class="nrc-text-muted">{t("settings.completedUtc")}</span>
                 <span class="nrc-mono">
                   {rebuild?.completedUtc
-                    ? `${new Intl.DateTimeFormat(getBcp47LocaleTag(locale), {
+                    ? new Intl.DateTimeFormat(getBcp47LocaleTag(locale), {
                         dateStyle: "medium",
                         timeStyle: "medium",
                         timeZone: "UTC",
-                      }).format(new Date(rebuild.completedUtc))} UTC`
+                      }).format(new Date(rebuild.completedUtc))
                     : "—"}
                 </span>
               </div>

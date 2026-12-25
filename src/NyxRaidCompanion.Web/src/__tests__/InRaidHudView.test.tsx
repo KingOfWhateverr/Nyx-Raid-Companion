@@ -651,4 +651,172 @@ describe("InRaidHudView", () => {
     act(() => findButtonByText(container, "Exit In-Raid View").click());
     expect(appStore.getState().inRaidHudOpen).toBe(false);
   });
+
+  it("filters Scav In-Raid View to active FIR task loot & Scav-eligible extracts, and renders Story sub-objectives in PMC mode", () => {
+    const qActiveFir = makeTask({
+      taskId: "q-active-fir",
+      title: "Active FIR Task",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      objectives: [
+        makeHandoverObjective("q-active-fir", 0, [TEST_ITEM_TPLS.GASAN], ["Gas analyzer"], 1, true),
+      ],
+    });
+    const qLockedFutureFir = makeTask({
+      taskId: "q-locked-collector",
+      title: "Collector",
+      traderId: TEST_TRADER_IDS.FENCE,
+      objectives: [
+        makeHandoverObjective(
+          "q-locked-collector",
+          0,
+          [TEST_ITEM_TPLS.HOSE],
+          ["Corrugated hose"],
+          1,
+          true
+        ),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qActiveFir, qLockedFutureFir], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 1,
+            bannerUrl: null,
+            isSynthetic: false,
+            exfils: [
+              {
+                exitName: "ex_customs_pmc_auto",
+                displayName: "Dorms V-Ex",
+                passageRequirement: "TransferItem",
+                eligibleForPmc: true,
+                eligibleForScav: false,
+              },
+              {
+                exitName: "ex_customs_scav_admin",
+                displayName: "Administration Gate",
+                eligibleForPmc: false,
+                eligibleForScav: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-active-fir",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const scavView = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: false,
+        inRaidHudOpen: true,
+        raidPrepMode: "scav",
+        route: { ...appStore.getState().route, view: "raid-prep", map: "bigmap" },
+      },
+      { reset: true }
+    );
+    expect(scavView.container.textContent).toContain("Gas analyzer");
+    expect(scavView.container.textContent).not.toContain("Corrugated hose");
+    expect(scavView.container.textContent).toContain("Administration Gate");
+    expect(scavView.container.textContent).not.toContain("Dorms V-Ex");
+    scavView.unmount();
+
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: "Tour",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-tour-customs",
+                chapterId: "tour",
+                map: { id: "bigmap", name: "Customs", source: "LocationId" },
+                title: "Talk to Ragman",
+                objectives: [
+                  {
+                    conditionId: "cond-visit-3",
+                    conditionType: "CounterCreator",
+                    text: "Survive and extract from Customs or visit Customs 3 times",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: { id: "bigmap", name: "Customs", source: "LocationId" },
+                    requiredItems: [],
+                    showCounter: true,
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-tour-customs": {
+            stepId: "step-tour-customs",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {
+              "cond-visit-3": { current: 1, target: 3 },
+            },
+          },
+        },
+      },
+    });
+
+    const pmcView = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        storyIndex,
+        storyStatus,
+        inRaid: false,
+        inRaidHudOpen: true,
+        raidPrepMode: "pmc",
+        route: { ...appStore.getState().route, view: "raid-prep", map: "bigmap" },
+      },
+      { reset: true }
+    );
+    expect(pmcView.container.textContent).toContain(
+      "Survive and extract from Customs or visit Customs 3 times"
+    );
+    expect(pmcView.container.textContent).toContain("1/3");
+    expect(pmcView.container.textContent).toContain("Dorms V-Ex");
+    expect(pmcView.container.textContent).not.toContain("Administration Gate");
+  });
 });
