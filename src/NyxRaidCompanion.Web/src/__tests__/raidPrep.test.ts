@@ -952,6 +952,19 @@ describe("raidPrep engine", () => {
       ])
     ).toBe("Suppressor A / Suppressor B / Suppressor C (+2)");
 
+    // Shared required prefix item (e.g. Scav Vest across multiple Ushanka variants) is factored once
+    expect(
+      summarizeConstraintGroups(
+        [
+          ["Scav Vest", "Ushanka ear flap hat"],
+          ["Scav Vest", "Domontovich ushanka hat"],
+          ["Scav Vest", "New Year ushanka hat"],
+          ["Scav Vest", "Christmas ushanka hat"],
+        ],
+        2
+      )
+    ).toBe("Scav Vest + Ushanka ear flap hat / Domontovich ushanka hat (+2)");
+
     const praporId = "54cb50c76803fa8b248b4571";
     const suppressors = Array.from({ length: 12 }, (_, idx) => [`Suppressor ${idx + 1}`]);
     const suppressorTpls = Array.from({ length: 12 }, (_, idx) => [`tpl-supp-${idx + 1}`]);

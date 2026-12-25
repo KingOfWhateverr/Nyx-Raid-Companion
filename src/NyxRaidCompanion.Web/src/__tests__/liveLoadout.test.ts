@@ -2519,4 +2519,53 @@ describe("liveLoadout domain engine", () => {
     expect(evalBlockedExfil.blockedRequiredExfilCount).toBe(1);
     expect(evalBlockedExfil.overallStatus).toBe("missing");
   });
+
+  it("summarizes multi-weapon OR alternatives with slash separator and exposes acceptedAlternatives", () => {
+    const setupTask = makeTask("q-setup", "Setup", PRAPOR_ID, [
+      {
+        objectiveId: "obj-setup",
+        conditionId: "c-setup",
+        rootConditionId: "c-setup",
+        taskId: "q-setup",
+        map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        taskType: "Kills",
+        targetTaskId: null,
+        conditionText: "Eliminate PMCs with Scav weapons",
+        requiredCount: 15,
+        requiredItems: null,
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+        raidConstraints: {
+          weaponTpls: ["w-133", "w-153", "w-155", "w-43", "w-sks"],
+          weaponLabels: [
+            "MP-133 12ga shotgun",
+            "MP-153 12ga shotgun",
+            "MP-155 12ga shotgun",
+            "MP-43-1C shotgun",
+            "OP-SKS carbine",
+          ],
+        },
+      },
+    ]);
+
+    const built = makeIndex([setupTask]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-setup", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const evalRes = evaluateRaidLoadout(
+      "bigmap",
+      built,
+      statusMaps,
+      [],
+      makeLiveLoadout({ equippedWeapons: [], equippedGear: [], carriedItems: [] })
+    );
+    const weaponCheck = evalRes.checks.find((c) => c.kind === "weapon");
+    expect(weaponCheck).toBeDefined();
+    expect(weaponCheck?.label).toBe("MP-133 12ga shotgun / MP-153 12ga shotgun (+3)");
+    expect(weaponCheck?.label).not.toContain(" + ");
+    expect(weaponCheck?.acceptedAlternatives).toHaveLength(5);
+  });
 });

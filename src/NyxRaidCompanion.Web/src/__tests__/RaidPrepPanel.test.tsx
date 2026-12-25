@@ -1209,4 +1209,109 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     // 1 shared FIR med-a allocated across 3 + 5 = 8 total needed (not double-counted as 2 / 8)
     expect(medRows[0].textContent).toContain("1 / 8");
   });
+
+  it("renders weapon attachments in a structured popover, summarizes multi-weapon pills, and hides duplicate weapon missing badge", () => {
+    const setupTask = makeTask({
+      taskId: "q-setup-ui",
+      title: "Setup",
+      traderId: TEST_TRADER_IDS.SKIER,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-setup-ui",
+          conditionId: "c-setup-ui",
+          taskId: "q-setup-ui",
+          taskType: "Kills",
+          conditionText: "Eliminate PMCs with common Scav weapons on Customs",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          requiredCount: 15,
+          raidConstraints: {
+            weaponTpls: ["w-133", "w-153", "w-155", "w-43"],
+            weaponLabels: ["MP-133", "MP-153", "MP-155", "MP-43-1C"],
+            equipmentGroups: [
+              ["eq-vest", "eq-hat1"],
+              ["eq-vest", "eq-hat2"],
+              ["eq-vest", "eq-hat3"],
+            ],
+            equipmentGroupLabels: [
+              ["Scav Vest", "Ushanka ear flap hat"],
+              ["Scav Vest", "Domontovich ushanka hat"],
+              ["Scav Vest", "New Year ushanka hat"],
+            ],
+          },
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([setupTask]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-setup-ui",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const { container } = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="bigmap"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        raidPrepMode: "pmc",
+        loadout: {
+          equippedWeapons: [
+            {
+              slotId: "FirstPrimaryWeapon",
+              templateId: "m4a1",
+              label: "Colt M4A1",
+              attachedMods: [
+                { templateId: "mod-1", label: "AR-15 14.5 inch barrel" },
+                { templateId: "mod-2", label: "EOTech EXPS3-0" },
+              ],
+            },
+          ],
+          equippedGear: [],
+          carriedItems: [],
+          taskRaidItems: [],
+          taskStashItems: [],
+        },
+      },
+      { reset: true }
+    );
+
+    // 1. Equipped weapon renders a structured popover list rather than a flat comma title attribute
+    const weaponChipBtn = mustQuery(container, "button.nrc-loadout-weapon-chip");
+    expect(weaponChipBtn.getAttribute("title")).toBeNull();
+    const modItems = Array.from(container.querySelectorAll(".nrc-weapon-mods-list li")).map(
+      (li) => li.textContent
+    );
+    expect(modItems).toEqual(["AR-15 14.5 inch barrel", "EOTech EXPS3-0"]);
+
+    // 2. Multi-weapon loadout check uses OR slash summary, exposes "Show all 4 accepted items", and omits redundant Missing badge
+    const weaponRow = Array.from(container.querySelectorAll(".nrc-loadout-check-row")).find((el) =>
+      el.textContent?.includes("MP-133 / MP-153 (+2)")
+    );
+    expect(weaponRow).toBeDefined();
+    expect(weaponRow?.querySelector(".nrc-tag-timegate")).toBeNull();
+    expect(weaponRow?.querySelector(".nrc-loadout-alts-summary")?.textContent).toContain("4");
+
+    // 3. Task card constraint pills summarize weapons + factored gear cleanly with multiline tooltips
+    const weaponPill = mustQuery(container, ".nrc-tag-constraint.is-weapon");
+    expect(weaponPill.textContent).toContain("MP-133 / MP-153 (+2)");
+    expect(weaponPill.getAttribute("title")).toContain("• MP-43-1C");
+
+    const gearPill = mustQuery(container, ".nrc-tag-constraint.is-gear");
+    expect(gearPill.textContent).toContain(
+      "Scav Vest + Ushanka ear flap hat / Domontovich ushanka hat (+1)"
+    );
+  });
 });

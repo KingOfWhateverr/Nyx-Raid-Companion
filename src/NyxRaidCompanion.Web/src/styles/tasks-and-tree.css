@@ -767,6 +767,8 @@
 }
 .nrc-obj-body {
   flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: grid;
   gap: 4px;
 }
@@ -775,6 +777,8 @@
   align-items: center;
   gap: 5px 6px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .nrc-obj-meta-type,
 .nrc-obj-meta-label {
@@ -1230,6 +1234,13 @@
   background: var(--nrc-status-complete-bg);
   color: var(--nrc-status-complete-fg);
   font-weight: 600;
+}
+.nrc-tag-constraint {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  line-height: 1.35;
+  text-align: left;
 }
 .nrc-tag-constraint.is-time {
   border-color: var(--nrc-status-available-border);

@@ -1,8 +1,41 @@
 /* Responsive Breakpoint Ladder */
 
-/* Progressive TopBar telemetry diet so primary nav stays single-row on 1080p @ 125% & 1440px */
-@media (max-width: 1440px) {
-  .nrc-brand-text,
+/* Progressive TopBar telemetry diet so primary nav stays single-row across desktop widths */
+@media (min-width: 1180px) {
+  .nrc-topbar-inner,
+  .nrc-topbar-left,
+  .nrc-topbar-right,
+  .nrc-nav {
+    flex-wrap: nowrap;
+  }
+  .nrc-nav-tab {
+    white-space: nowrap;
+  }
+  .nrc-search-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1680px) {
+  .nrc-topbar-inner {
+    padding: 7px 14px;
+    gap: 8px;
+  }
+  .nrc-brand-text {
+    display: none;
+  }
+  .nrc-nav-tab {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  .nrc-search-trigger {
+    max-width: 185px;
+  }
+}
+
+@media (max-width: 1480px) {
   .nrc-profile-cash-strip,
   .nrc-topbar-cash-divider {
     display: none;

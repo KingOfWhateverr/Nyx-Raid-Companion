@@ -604,6 +604,7 @@ select {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 .nrc-brand-btn {
   display: inline-flex;
@@ -680,16 +681,23 @@ select {
   color: var(--nrc-text-secondary);
   font-family: var(--nrc-font-mono);
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nrc-profile-box {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .nrc-profile-select {
   height: 30px;
-  max-width: 170px;
+  max-width: 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-color: var(--nrc-border-subtle);
 }
 .nrc-profile-select:hover {

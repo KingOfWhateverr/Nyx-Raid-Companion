@@ -239,6 +239,7 @@ export function TopBar({
             <select
               class="nrc-select nrc-profile-select"
               aria-label={t("topbar.profileAria")}
+              title={activeProfile?.nickname || selectedProfileId || undefined}
               value={selectedProfileId}
               onChange={(e) => {
                 const target = e.currentTarget;

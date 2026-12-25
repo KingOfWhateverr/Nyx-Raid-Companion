@@ -134,13 +134,19 @@ function isTaskIncludedForChecklist(
 }
 
 function resolveRequirementLabel(req: TaskItemRequirementDto): string {
-  const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+  const labels = dedupePreserveCase(req.targetItemLabels ?? []);
   if (labels.length > 0) {
-    return Array.from(new Set(labels)).join(" / ");
+    return summarizeConstraintGroups(
+      labels.map((l) => [l]),
+      2
+    );
   }
-  const tpls = (req.targetItemTpls ?? []).map((t) => t.trim()).filter(Boolean);
+  const tpls = dedupePreserveCase(req.targetItemTpls ?? []);
   if (tpls.length > 0) {
-    return Array.from(new Set(tpls)).join(" / ");
+    return summarizeConstraintGroups(
+      tpls.map((t) => [t]),
+      2
+    );
   }
   return "(Unknown item)";
 }
@@ -430,6 +436,7 @@ export interface RaidLoadoutCheckItem {
   matchedItems?: string[];
   missingItems?: string[];
   offendingItems?: string[];
+  acceptedAlternatives?: string[];
   exfilName?: string;
   exfilDisplayName?: string;
   requiredItemTpl?: string;
@@ -1275,6 +1282,10 @@ function evaluateBringItemCheck(
 
   const tplSet = new Set(tpls);
   const label = resolveRequirementLabel(req);
+  const rawAlternatives = dedupePreserveCase(
+    req.targetItemLabels && req.targetItemLabels.length > 0 ? req.targetItemLabels : tpls
+  );
+  const bringAlternatives = rawAlternatives.length > 2 ? rawAlternatives : undefined;
 
   const primaryKey = tpls[0] ?? label.toLowerCase();
 
@@ -1414,6 +1425,7 @@ function evaluateBringItemCheck(
     ...(inSpecialSlot > 0 ? { inSpecialSlotCount: inSpecialSlot } : {}),
     matchedItems: packedOnPmc > 0 ? [label] : undefined,
     missingItems: packedOnPmc >= needed ? [] : [label],
+    acceptedAlternatives: bringAlternatives,
   };
 }
 
@@ -1583,9 +1595,14 @@ function evaluateObjectiveWeaponConstraints(
 
   const allowedSet = new Set(weaponTpls);
   const matchingWeapons = equippedWeapons.filter((w) => allowedSet.has(normalizeTpl(w.templateId)));
-  const weaponDisplayList =
-    rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? weaponTpls);
-  const weaponLabel = summarizeConstraintGroups([weaponDisplayList]);
+  const weaponDisplayList = dedupePreserveCase(
+    rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? weaponTpls)
+  );
+  const weaponLabel = summarizeConstraintGroups(
+    weaponDisplayList.map((w) => [w]),
+    2
+  );
+  const weaponAlternatives = weaponDisplayList.length > 2 ? weaponDisplayList : undefined;
 
   if (matchingWeapons.length === 0) {
     const weaponInStash = weaponTpls.some((tpl) => (ownedCountByTpl.get(tpl) ?? 0) > 0);
@@ -1605,6 +1622,7 @@ function evaluateObjectiveWeaponConstraints(
       guidanceKind: weaponInStash ? "weapon_in_stash" : "weapon_missing",
       guidanceParams: { item: weaponLabel },
       missingItems: [weaponLabel],
+      acceptedAlternatives: weaponAlternatives,
     });
 
     if (hasModReq) {
@@ -1650,6 +1668,7 @@ function evaluateObjectiveWeaponConstraints(
     guidanceKind: "weapon_equipped",
     guidanceParams: { items: matchedWeaponNames.join(", ") },
     matchedItems: matchedWeaponNames,
+    acceptedAlternatives: weaponAlternatives,
   });
 
   checks.push(

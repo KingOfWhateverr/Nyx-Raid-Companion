@@ -364,13 +364,21 @@ export function objectiveMatchesMap(
 }
 
 function resolveItemLabel(req: TaskItemRequirementDto): string {
-  const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+  const labels = Array.from(
+    new Set((req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean))
+  );
   if (labels.length > 0) {
-    return Array.from(new Set(labels)).join(" / ");
+    return summarizeConstraintGroups(
+      labels.map((l) => [l]),
+      3
+    );
   }
-  const tpls = (req.targetItemTpls ?? []).map((t) => t.trim()).filter(Boolean);
+  const tpls = Array.from(new Set((req.targetItemTpls ?? []).map((t) => t.trim()).filter(Boolean)));
   if (tpls.length > 0) {
-    return Array.from(new Set(tpls)).join(" / ");
+    return summarizeConstraintGroups(
+      tpls.map((t) => [t]),
+      3
+    );
   }
   return "";
 }
@@ -625,7 +633,7 @@ export function summarizeConstraintGroups(
     return "";
   }
 
-  const options: string[] = [];
+  const normalizedGroups: string[][] = [];
   const seenOuter = new Set<string>();
 
   for (const group of groups) {
@@ -641,18 +649,54 @@ export function summarizeConstraintGroups(
     }
 
     if (innerItems.length === 0) continue;
-    const combo = innerItems.join(" + ");
-    const outerKey = combo.toLowerCase();
+    const outerKey = innerItems.join(" + ").toLowerCase();
     if (seenOuter.has(outerKey)) continue;
     seenOuter.add(outerKey);
-    options.push(combo);
+    normalizedGroups.push(innerItems);
   }
 
-  if (options.length === 0) {
+  if (normalizedGroups.length === 0) {
     return "";
   }
 
   const limit = Number.isFinite(maxOptions) ? Math.max(1, Math.floor(maxOptions)) : 3;
+
+  // Factor common required items shared by every option (e.g. "Scav Vest" across 9 Ushanka variants)
+  // so multi-variant DNF constraints read "Scav Vest + Hat A / Hat B (+7)" instead of repeating the prefix.
+  if (normalizedGroups.length >= 2 && normalizedGroups.every((g) => g.length >= 2)) {
+    const sharedKeys = new Set(normalizedGroups[0].map((item) => item.toLowerCase()));
+    for (let i = 1; i < normalizedGroups.length && sharedKeys.size > 0; i++) {
+      const nextKeys = new Set(normalizedGroups[i].map((item) => item.toLowerCase()));
+      for (const k of Array.from(sharedKeys)) {
+        if (!nextKeys.has(k)) sharedKeys.delete(k);
+      }
+    }
+
+    if (sharedKeys.size > 0) {
+      const sharedItems = normalizedGroups[0].filter((item) => sharedKeys.has(item.toLowerCase()));
+      const variantOptions: string[] = [];
+      const seenVariants = new Set<string>();
+      for (const g of normalizedGroups) {
+        const rest = g.filter((item) => !sharedKeys.has(item.toLowerCase()));
+        if (rest.length === 0) continue;
+        const label = rest.join(" + ");
+        const key = label.toLowerCase();
+        if (seenVariants.has(key)) continue;
+        seenVariants.add(key);
+        variantOptions.push(label);
+      }
+
+      if (variantOptions.length > 0) {
+        const variantText =
+          variantOptions.length <= limit
+            ? variantOptions.join(" / ")
+            : `${variantOptions.slice(0, limit).join(" / ")} (+${variantOptions.length - limit})`;
+        return `${sharedItems.join(" + ")} + ${variantText}`;
+      }
+    }
+  }
+
+  const options = normalizedGroups.map((g) => g.join(" + "));
   if (options.length <= limit) {
     return options.join(" / ");
   }
@@ -2232,7 +2276,15 @@ function buildRaidPrepSummaryCore(
           rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? []);
         const cleanWeapons = weaponLabels.map((w) => w.trim()).filter(Boolean);
         if (cleanWeapons.length > 0) {
-          addLoadoutConstraint("Weapon", cleanWeapons.join(" / "), taskId, title);
+          addLoadoutConstraint(
+            "Weapon",
+            summarizeConstraintGroups(
+              cleanWeapons.map((w) => [w]),
+              2
+            ),
+            taskId,
+            title
+          );
         }
 
         const modGroups =

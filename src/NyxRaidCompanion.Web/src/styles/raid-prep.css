@@ -277,6 +277,8 @@
   background: var(--nrc-bg-surface);
   display: grid;
   gap: 6px;
+  min-width: 0;
+  overflow: hidden;
 }
 .nrc-checklist-task-head {
   display: flex;
@@ -310,9 +312,12 @@
   align-items: flex-start;
   gap: 6px;
   font-size: 12px;
+  min-width: 0;
 }
 .nrc-checklist-obj-text {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .nrc-rec-rank {
@@ -386,6 +391,8 @@
 }
 .nrc-checklist-obj-body {
   flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: grid;
   gap: 4px;
 }
@@ -888,17 +895,76 @@
   color: var(--nrc-text-secondary);
   white-space: nowrap;
 }
+.nrc-loadout-weapon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
 .nrc-loadout-weapon-chip {
   border-color: var(--nrc-gold-border);
   color: var(--nrc-text-heading);
+}
+.nrc-loadout-weapon-chip.is-interactive {
+  cursor: pointer;
+}
+.nrc-loadout-weapon-chip.is-interactive:hover,
+.nrc-loadout-weapon-chip.is-interactive.is-open {
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold);
 }
 .nrc-loadout-mod-count {
   color: var(--nrc-gold);
   font-size: 11px;
 }
+.nrc-weapon-mods-popover {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 260px;
+  max-width: min(360px, 85vw);
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-strong);
+  background: var(--nrc-bg-elevated);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--nrc-shadow) 65%, transparent);
+  gap: 6px;
+}
+.nrc-loadout-weapon-wrap:hover > .nrc-weapon-mods-popover,
+.nrc-loadout-weapon-wrap:focus-within > .nrc-weapon-mods-popover,
+.nrc-loadout-weapon-wrap.is-pinned > .nrc-weapon-mods-popover {
+  display: grid;
+}
+.nrc-weapon-mods-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nrc-text-heading);
+}
+.nrc-weapon-mods-list {
+  margin: 0;
+  padding: 0 0 0 14px;
+  display: grid;
+  gap: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--nrc-text-primary);
+}
+.nrc-weapon-mods-list li::marker {
+  color: var(--nrc-gold);
+}
 .nrc-loadout-checks {
   display: grid;
   gap: 7px;
+  min-width: 0;
 }
 .nrc-loadout-check-row {
   display: flex;
@@ -908,6 +974,8 @@
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
+  min-width: 0;
+  max-width: 100%;
 }
 .nrc-loadout-check-row.is-forbidden_equipped {
   border-color: var(--nrc-status-failed-border);
@@ -919,6 +987,7 @@
 .nrc-loadout-check-body {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   display: grid;
   gap: 4px;
 }
@@ -928,10 +997,36 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .nrc-loadout-check-label {
   color: var(--nrc-text-heading);
   font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nrc-loadout-check-row .nrc-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  line-height: 1.35;
+}
+.nrc-loadout-alts-details {
+  width: 100%;
+}
+.nrc-loadout-alts-summary {
+  cursor: pointer;
+  user-select: none;
+}
+.nrc-loadout-alts-list {
+  margin: 5px 0 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 2px 14px;
+  font-size: 11.5px;
+  color: var(--nrc-text-secondary);
 }
 
 /* Hand-In Readiness and Task Item Storage */

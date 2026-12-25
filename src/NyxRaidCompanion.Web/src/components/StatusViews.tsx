@@ -244,7 +244,22 @@ export function RaidConstraintsPills({
   daytimeTo?: number | null;
 }): JSX.Element | null {
   const { t: tr } = useTranslation();
-  const pills: Array<{ key: string; label: string; kind: string }> = [];
+  const pills: Array<{ key: string; label: string; kind: string; title?: string }> = [];
+
+  const formatTooltipList = (items: readonly string[]): string | undefined => {
+    const unique = Array.from(new Set(items.map((i) => i.trim()).filter(Boolean)));
+    return unique.length > 2 ? unique.map((i) => `• ${i}`).join("\n") : undefined;
+  };
+  const formatGroupTooltipList = (groups: readonly (readonly string[])[]): string | undefined => {
+    const combos = Array.from(
+      new Set(
+        groups
+          .map((g) => Array.from(new Set(g.map((i) => i.trim()).filter(Boolean))).join(" + "))
+          .filter(Boolean)
+      )
+    );
+    return combos.length > 2 ? combos.map((c) => `• ${c}`).join("\n") : undefined;
+  };
 
   const fromH = daytimeFrom ?? constraints?.daytimeFrom;
   const toH = daytimeTo ?? constraints?.daytimeTo;
@@ -266,10 +281,15 @@ export function RaidConstraintsPills({
         : (constraints.weaponTpls ?? []);
     const cleanWeapons = weapons.map((w) => w.trim()).filter(Boolean);
     if (cleanWeapons.length > 0) {
+      const weaponSummary = summarizeConstraintGroups(
+        cleanWeapons.map((w) => [w]),
+        2
+      );
       pills.push({
         key: "weapon",
         kind: "weapon",
-        label: tr("constraint.weapon", { value: cleanWeapons.join(" / ") }),
+        label: tr("constraint.weapon", { value: weaponSummary }),
+        title: formatTooltipList(cleanWeapons),
       });
     }
 
@@ -277,12 +297,13 @@ export function RaidConstraintsPills({
       constraints.weaponModGroupLabels && constraints.weaponModGroupLabels.length > 0
         ? constraints.weaponModGroupLabels
         : (constraints.weaponModGroups ?? []);
-    const modSummary = summarizeConstraintGroups(modGroups, 3);
+    const modSummary = summarizeConstraintGroups(modGroups, 2);
     if (modSummary) {
       pills.push({
         key: "mods",
         kind: "mod",
         label: tr("constraint.mods", { value: modSummary }),
+        title: formatGroupTooltipList(modGroups),
       });
     }
 
@@ -291,12 +312,13 @@ export function RaidConstraintsPills({
       constraints.weaponModExclusiveGroupLabels.length > 0
         ? constraints.weaponModExclusiveGroupLabels
         : (constraints.weaponModExclusiveGroups ?? []);
-    const modExclSummary = summarizeConstraintGroups(modExclGroups, 3);
+    const modExclSummary = summarizeConstraintGroups(modExclGroups, 2);
     if (modExclSummary) {
       pills.push({
         key: "no-mods",
         kind: "forbidden",
         label: tr("constraint.noMods", { value: modExclSummary }),
+        title: formatGroupTooltipList(modExclGroups),
       });
     }
 
@@ -304,12 +326,13 @@ export function RaidConstraintsPills({
       constraints.equipmentGroupLabels && constraints.equipmentGroupLabels.length > 0
         ? constraints.equipmentGroupLabels
         : (constraints.equipmentGroups ?? []);
-    const eqSummary = summarizeConstraintGroups(eqGroups, 3);
+    const eqSummary = summarizeConstraintGroups(eqGroups, 2);
     if (eqSummary) {
       pills.push({
         key: "gear",
         kind: "gear",
         label: tr("constraint.gear", { value: eqSummary }),
+        title: formatGroupTooltipList(eqGroups),
       });
     }
 
@@ -318,12 +341,13 @@ export function RaidConstraintsPills({
       constraints.equipmentExclusiveGroupLabels.length > 0
         ? constraints.equipmentExclusiveGroupLabels
         : (constraints.equipmentExclusiveGroups ?? []);
-    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 3);
+    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 2);
     if (eqExclSummary) {
       pills.push({
         key: "no-gear",
         kind: "forbidden",
         label: tr("constraint.noGear", { value: eqExclSummary }),
+        title: formatGroupTooltipList(eqExclGroups),
       });
     }
 
@@ -344,7 +368,11 @@ export function RaidConstraintsPills({
   return (
     <>
       {pills.map((pill) => (
-        <span key={pill.key} class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}>
+        <span
+          key={pill.key}
+          class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}
+          title={pill.title}
+        >
           {pill.label}
         </span>
       ))}

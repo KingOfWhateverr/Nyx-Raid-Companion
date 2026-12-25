@@ -577,6 +577,71 @@ function formatExfilCheckGuidance(
   }
 }
 
+function EquippedWeaponChip({
+  weapon,
+  locale,
+  t,
+}: {
+  weapon: {
+    slotId?: string | null;
+    templateId: string;
+    label: string;
+    attachedMods: ReadonlyArray<{ templateId: string; label: string }>;
+  };
+  locale: string;
+  t: Translator;
+}): JSX.Element {
+  const [pinned, setPinned] = useState(false);
+  const hasMods = weapon.attachedMods.length > 0;
+
+  if (!hasMods) {
+    return (
+      <span class="nrc-tag nrc-loadout-weapon-chip">
+        <span>{weapon.label}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span class={`nrc-loadout-weapon-wrap ${pinned ? "is-pinned" : ""}`}>
+      <button
+        type="button"
+        class={`nrc-tag nrc-loadout-weapon-chip is-interactive ${pinned ? "is-open" : ""}`}
+        aria-expanded={pinned}
+        onClick={() => setPinned((prev) => !prev)}
+        onBlur={(e) => {
+          const nextTarget = e.relatedTarget as Node | null;
+          if (!nextTarget || !e.currentTarget.parentElement?.contains(nextTarget)) {
+            setPinned(false);
+          }
+        }}
+      >
+        <span>{weapon.label}</span>
+        <span class="nrc-loadout-mod-count nrc-mono">
+          {t("loadout.modCount", {
+            count: formatNumber(weapon.attachedMods.length, locale),
+          })}
+        </span>
+      </button>
+      <div class="nrc-weapon-mods-popover" role="region" aria-label={weapon.label}>
+        <div class="nrc-weapon-mods-head">
+          <span>{weapon.label}</span>
+          <span class="nrc-mono nrc-text-muted">
+            {t("loadout.modCount", {
+              count: formatNumber(weapon.attachedMods.length, locale),
+            })}
+          </span>
+        </div>
+        <ul class="nrc-weapon-mods-list">
+          {weapon.attachedMods.map((mod, idx) => (
+            <li key={`${mod.templateId}-${idx}`}>{mod.label}</li>
+          ))}
+        </ul>
+      </div>
+    </span>
+  );
+}
+
 export function RaidPrepPanel({
   taskIndex,
   statusMaps,
@@ -2134,28 +2199,14 @@ export function RaidPrepPanel({
                                 </span>
                               ) : (
                                 <div class="nrc-tag-row">
-                                  {loadoutEval.equippedWeapons.map((w) => {
-                                    const modTitle =
-                                      w.attachedMods.length > 0
-                                        ? w.attachedMods.map((m) => m.label).join(", ")
-                                        : undefined;
-                                    return (
-                                      <span
-                                        key={w.slotId || w.templateId}
-                                        class="nrc-tag nrc-loadout-weapon-chip"
-                                        title={modTitle}
-                                      >
-                                        <span>{w.label}</span>
-                                        {w.attachedMods.length > 0 && (
-                                          <span class="nrc-loadout-mod-count nrc-mono">
-                                            {t("loadout.modCount", {
-                                              count: formatNumber(w.attachedMods.length, locale),
-                                            })}
-                                          </span>
-                                        )}
-                                      </span>
-                                    );
-                                  })}
+                                  {loadoutEval.equippedWeapons.map((w) => (
+                                    <EquippedWeaponChip
+                                      key={w.slotId || w.templateId}
+                                      weapon={w}
+                                      locale={locale}
+                                      t={t}
+                                    />
+                                  ))}
                                   {loadoutEval.equippedGear.map((g, idx) => (
                                     <span
                                       key={`${g.slotId ?? "gear"}-${g.templateId}-${idx}`}
@@ -2294,7 +2345,12 @@ export function RaidPrepPanel({
                                                   </span>
                                                 )}
                                               {check.missingItems &&
-                                                check.missingItems.length > 0 && (
+                                                check.missingItems.length > 0 &&
+                                                !(
+                                                  check.kind === "weapon" &&
+                                                  check.missingItems.length === 1 &&
+                                                  check.missingItems[0] === check.label
+                                                ) && (
                                                   <span class="nrc-tag nrc-tag-timegate">
                                                     {t("loadout.missingLabel", {
                                                       items: check.missingItems.join(", "),
@@ -2303,6 +2359,25 @@ export function RaidPrepPanel({
                                                 )}
                                             </div>
                                           )}
+
+                                          {check.acceptedAlternatives &&
+                                            check.acceptedAlternatives.length > 2 && (
+                                              <details class="nrc-loadout-alts-details">
+                                                <summary class="nrc-loadout-alts-summary nrc-text-xs nrc-text-muted">
+                                                  {t("dashboard.acceptedShowAll", {
+                                                    count: formatNumber(
+                                                      check.acceptedAlternatives.length,
+                                                      locale
+                                                    ),
+                                                  })}
+                                                </summary>
+                                                <ul class="nrc-loadout-alts-list">
+                                                  {check.acceptedAlternatives.map((alt) => (
+                                                    <li key={alt}>{alt}</li>
+                                                  ))}
+                                                </ul>
+                                              </details>
+                                            )}
 
                                           {(check.kind === "forbidden_mod" ||
                                             check.kind === "forbidden_gear") &&
