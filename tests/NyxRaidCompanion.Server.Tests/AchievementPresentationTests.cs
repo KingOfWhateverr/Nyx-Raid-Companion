@@ -264,4 +264,54 @@ public sealed class AchievementPresentationTests
         Assert.Equal("CustomizationUnlock", entry.Rewards[1].Type);
         Assert.Equal("Adik tracksuit", entry.Rewards[1].Label);
     }
+
+    [Fact]
+    public void CustomizationDirectTraversesMultiHopParentsAndBreaksCycles()
+    {
+        const string leafHideoutId = "675467e643b934b1a7089a01";
+        const string midNodeId = "675467e643b934b1a7089a02";
+        const string cycleAId = "675467e643b934b1a7089a03";
+        const string cycleBId = "675467e643b934b1a7089a04";
+        var templates = CreateTemplates();
+        templates.Customization[new MongoId(midNodeId)] = new CustomizationItem
+        {
+            Id = new MongoId(midNodeId),
+            Name = "HideoutSubGroup",
+            Parent = new MongoId("67373ef90eca6e03ab0d538c"),
+            Type = "Node",
+        };
+        templates.Customization[new MongoId(leafHideoutId)] = new CustomizationItem
+        {
+            Id = new MongoId(leafHideoutId),
+            Name = "DeepHideoutTarget",
+            Parent = new MongoId(midNodeId),
+            Type = "Item",
+        };
+        templates.Customization[new MongoId(cycleAId)] = new CustomizationItem
+        {
+            Id = new MongoId(cycleAId),
+            Name = "CycleA",
+            Parent = new MongoId(cycleBId),
+            Type = "Item",
+        };
+        templates.Customization[new MongoId(cycleBId)] = new CustomizationItem
+        {
+            Id = new MongoId(cycleBId),
+            Name = "CycleB",
+            Parent = new MongoId(cycleAId),
+            Type = "Item",
+        };
+        templates.Achievements.Add(CreateAchievement("6514143d59647d2cb3213c94") with
+        {
+            Rewards =
+            [
+                new Reward { Type = RewardType.CustomizationDirect, Target = leafHideoutId },
+                new Reward { Type = RewardType.CustomizationDirect, Target = cycleAId },
+            ],
+        });
+
+        var entry = Assert.Single(CreateAchievementCatalog(templates).LoadAll());
+        Assert.Equal("CustomizationDirect", entry.Rewards[0].Type);
+        Assert.Equal("CustomizationUnlock", entry.Rewards[1].Type);
+    }
 }

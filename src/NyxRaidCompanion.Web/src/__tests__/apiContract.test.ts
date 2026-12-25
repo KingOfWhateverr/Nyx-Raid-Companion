@@ -10,6 +10,7 @@ import type {
   AchievementProgressResponseDto,
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
+  PinnedTasksResponseDto,
   RaidBoardMetaDto,
   RaidBoardVersionsResponseDto,
   RequiredItemInventoryResponseDto,
@@ -34,12 +35,14 @@ interface GoldenApiContractSnapshot {
   achievements: AchievementProgressResponseDto;
   storyIndex: StoryIndexResponseDto;
   storyStatus: StoryStatusResponseDto;
+  pinsGet: PinnedTasksResponseDto;
+  pinsPost: PinnedTasksResponseDto;
   taskVisibilityGet: TaskVisibilitySettingsDto;
   taskVisibilityPost: TaskVisibilityUpdateResponseDto;
   rebuildStates: IndexBuildStateSnapshotDto[];
 }
 
-const SNAPSHOT_PATH = resolve(__dirname, "../../../../tests/Fixtures/api-contract.snapshot.json");
+const SNAPSHOT_PATH = resolve(__dirname, "../../../../tests/fixtures/api-contract.snapshot.json");
 const snapshot = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8")) as GoldenApiContractSnapshot;
 
 afterEach(() => {
@@ -57,12 +60,49 @@ describe("C# -> TypeScript Golden Wire-Contract Snapshot", () => {
     expect(snapshot.meta.traderPurchasesAreFoundInRaid).toBe(snapshot.meta.traderPurchasesAreFir);
 
     // Single-template item objectives emit "Exact" and multi-template emit "AnyOf"
-    const objectives = snapshot.index.traders[0]?.tasks[0]?.objectives ?? [];
+    const firstTask = snapshot.index.traders[0]?.tasks[0];
+    const objectives = firstTask?.objectives ?? [];
     const targetMatches = objectives.flatMap((objective) =>
       (objective.requiredItems ?? []).map((req) => req.targetMatch)
     );
     expect(targetMatches).toContain("Exact");
     expect(targetMatches).toContain("AnyOf");
+
+    // 2.0.0 EFT 1.0 wire contracts: questPool, eligibleForScav exfils, pins (ending + achievements), rich story, achievements
+    expect(firstTask?.questPool).toMatchObject({
+      poolId: "pool-prapor-ll2",
+      loyaltyLevel: 2,
+      waveThreshold: 1,
+      poolTaskCount: 8,
+      isMember: true,
+    });
+
+    const customsExfils = snapshot.meta.maps.find((m) => m.mapId === "bigmap")?.exfils ?? [];
+    expect(customsExfils.length).toBeGreaterThanOrEqual(4);
+    expect(
+      customsExfils.some((e) => e.eligibleForScav === false && e.eligibleForPmc === true)
+    ).toBe(true);
+    expect(
+      customsExfils.some((e) => e.eligibleForScav === true && e.eligibleForPmc === false)
+    ).toBe(true);
+    expect(customsExfils.some((e) => e.isTransit === true && e.eligibleForScav === true)).toBe(
+      true
+    );
+
+    expect(snapshot.pinsPost.pinnedEndingId).toBe("68a6e8f1a7455e5e23099ad8");
+    expect(snapshot.pinsPost.pinnedAchievementIds).toEqual(["660000000000000000000ac1"]);
+    expect(snapshot.pinsGet.initialized).toBe(true);
+    expect(snapshot.pinsGet.pinnedEndingId).toBe("68a6e8f1a7455e5e23099ad8");
+    expect(snapshot.pinsGet.pinnedAchievementIds).toEqual(["660000000000000000000ac1"]);
+
+    expect(snapshot.storyIndex.chapters[0]?.steps[0]?.map?.id).toBe("bigmap");
+    expect(snapshot.storyIndex.evidenceCatalog.minorItems.length).toBeGreaterThan(0);
+    expect(snapshot.storyIndex.tapes[0]?.subtitles.length).toBeGreaterThan(0);
+    expect(snapshot.storyIndex.traderUnlocks.length).toBeGreaterThan(0);
+    expect(snapshot.storyIndex.locationUnlocks.length).toBeGreaterThan(0);
+
+    expect(snapshot.achievements.achievements.length).toBeGreaterThan(0);
+    expect(typeof snapshot.achievements.achievements[0]?.isUnobtainable).toBe("boolean");
 
     // POST /settings/task-visibility emits flat C# fields with no synthetic "settings" wrapper
     expect("settings" in snapshot.taskVisibilityPost).toBe(false);

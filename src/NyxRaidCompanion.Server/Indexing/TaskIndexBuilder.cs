@@ -585,17 +585,17 @@ public sealed partial class TaskIndexBuilder
         };
     }
 
-    private sealed record QuestPoolMeta(
+    internal sealed record QuestPoolMeta(
         string PoolId,
         string TraderId,
         int LoyaltyLevel,
         HashSet<string> MemberTaskIds);
 
-    private sealed record QuestPoolCatalog(
+    internal sealed record QuestPoolCatalog(
         Dictionary<string, QuestPoolMeta> PoolById,
         Dictionary<string, QuestPoolMeta> PoolByMemberTaskId);
 
-    private QuestPoolCatalog BuildQuestPoolCatalog(
+    internal QuestPoolCatalog BuildQuestPoolCatalog(
         IReadOnlyList<TaskPreparedDefinitionBuildModel> preparedDefinitions,
         IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
     {
@@ -709,7 +709,7 @@ public sealed partial class TaskIndexBuilder
         return new QuestPoolCatalog(poolById, poolByMember);
     }
 
-    private (TaskQuestPoolDto? QuestPool, IReadOnlyList<TaskStartRequirementDto> PoolStartRequirements) ResolveTaskQuestPool(
+    internal (TaskQuestPoolDto? QuestPool, IReadOnlyList<TaskStartRequirementDto> PoolStartRequirements) ResolveTaskQuestPool(
         TaskDefinitionBuildModel definition,
         IReadOnlyList<JsonElement>? serializedStartConditions,
         QuestPoolCatalog catalog)
@@ -791,7 +791,7 @@ public sealed partial class TaskIndexBuilder
         return (null, startReqs);
     }
 
-    private static List<(string TargetId, string? CompareMethod, double Value)> ReadGlobalVariableStartConditions(
+    internal static List<(string TargetId, string? CompareMethod, double Value)> ReadGlobalVariableStartConditions(
         IReadOnlyList<JsonElement> startRoots)
     {
         var results = new List<(string, string?, double)>();

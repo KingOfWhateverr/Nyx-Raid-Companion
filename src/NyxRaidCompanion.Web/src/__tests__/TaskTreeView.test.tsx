@@ -575,4 +575,75 @@ describe("TaskTreeView", () => {
     expect(findButtonByText(container, /^All$/).getAttribute("aria-pressed")).toBe("true");
     expect(container.textContent).toContain("Ballet Lover");
   });
+
+  it("clears stale treeHighlightedTaskId when switching from Lightkeeper Focus preset to Gunsmith Trader preset and on trader tab click", () => {
+    const qToTheLight = makeTask({
+      taskId: "q-ttl-ga",
+      title: "To the Light - Getting Acquainted",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+    });
+    const qGunsmith = makeTask({
+      taskId: "q-gs-mp133",
+      title: "Gunsmith - MP-133",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qToTheLight, qGunsmith], {
+      meta: {
+        traders: [
+          makeTrader({ traderId: TEST_TRADER_IDS.MECHANIC, name: "Mechanic", order: 0 }),
+          makeTrader({ traderId: "638f541a29ffd1183d187f57", name: "Lightkeeper", order: 1 }),
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    function Harness() {
+      const s = useAppStore();
+      return (
+        <TaskTreeView
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          selectedTraderId={s.route.trader ?? TEST_TRADER_IDS.MECHANIC}
+          focusTaskId={s.route.focus}
+          selectedDrawerTaskId={s.route.task}
+          onOpenSearch={() => {}}
+        />
+      );
+    }
+
+    const { container } = renderWithStore(
+      <Harness />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        route: {
+          ...appStore.getState().route,
+          view: "tree",
+          trader: TEST_TRADER_IDS.MECHANIC,
+          task: "q-gs-mp133",
+        },
+      },
+      { reset: true }
+    );
+
+    const presetStrip = mustQuery(container, ".nrc-preset-strip");
+    act(() => findButtonByText(presetStrip, /Lightkeeper/i).click());
+    expect(appStore.getState().route.focus).toBe("q-ttl-ga");
+    expect(appStore.getState().treeHighlightedTaskId).toBe("q-ttl-ga");
+
+    // Switching straight from Lightkeeper focus preset to Gunsmith clears stale highlight
+    act(() => findButtonByText(presetStrip, /Gunsmith/i).click());
+    expect(appStore.getState().route.focus).toBeNull();
+    expect(appStore.getState().treeHighlightedTaskId).toBeNull();
+
+    // Clicking a trader tab closes any open task drawer and clears highlight
+    act(() => appStore.applyTestState({ treeHighlightedTaskId: "q-gs-mp133" }));
+    act(() => appStore.openTaskDrawer("q-gs-mp133"));
+    const mechTab = findButtonByText(container, /Mechanic/);
+    act(() => mechTab.click());
+    expect(appStore.getState().treeHighlightedTaskId).toBeNull();
+    expect(appStore.getState().route.task).toBeNull();
+  });
 });

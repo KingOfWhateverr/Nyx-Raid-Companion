@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLockedMapUnlockMap,
   buildRaidPrepSummary,
   collectAllMapExfilRequirements,
   collectMapExfilRequirements,
@@ -2175,5 +2176,108 @@ describe("raidPrep engine", () => {
     expect(prep.hasTimeWindowConflict).toBe(true);
     expect(prep.loadoutConflicts.length).toBeGreaterThan(0);
     expect(prep.synergyClusters.length).toBeGreaterThan(0);
+  });
+
+  it("computes locked maps from Story locationUnlocks and auto-unlocks via profile, completed sourceId, or active map step", () => {
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 0,
+            name: "Tour",
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-unlock-customs",
+                chapterId: "tour",
+                title: "Talk to Ragman",
+                map: { id: "interchange", name: "Interchange", source: "LocationId" },
+              }),
+            ],
+          },
+          {
+            chapterId: "boreas",
+            order: 9,
+            name: "Boreas",
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-icebreaker-visit",
+                chapterId: "boreas",
+                title: "Arrive at the icebreaker",
+                map: { id: "icebreaker", name: "Icebreaker", source: "LocationId" },
+              }),
+            ],
+          },
+        ],
+        locationUnlocks: [
+          {
+            mapId: "bigmap",
+            mapName: "Customs",
+            sourceKind: "StoryStep",
+            chapterId: "tour",
+            sourceId: "step-unlock-customs",
+            sourceTitle: "Talk to Ragman",
+          },
+          {
+            mapId: "tarkovstreets",
+            mapName: "Streets of Tarkov",
+            sourceKind: "StoryStep",
+            chapterId: "tour",
+            sourceId: "step-unlock-streets",
+            sourceTitle: "Pay Therapist",
+          },
+          {
+            mapId: "icebreaker",
+            mapName: "Icebreaker",
+            sourceKind: "StoryStep",
+            chapterId: "boreas",
+            sourceId: "step-hovercraft",
+            sourceTitle: "Board hovercraft",
+          },
+          {
+            mapId: "terminal",
+            mapName: "Terminal",
+            sourceKind: "StoryStep",
+            chapterId: "ticket",
+            sourceId: "step-terminal",
+            sourceTitle: "Terminal Escape",
+          },
+        ],
+      },
+      storyStatus: {
+        unlockedLocations: ["tarkovstreets"],
+        stepStatuses: {
+          "STEP-UNLOCK-CUSTOMS": {
+            stepId: "STEP-UNLOCK-CUSTOMS",
+            status: TaskStatus.Success,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+          "step-icebreaker-visit": {
+            stepId: "step-icebreaker-visit",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+        },
+      },
+    });
+
+    const locked = buildLockedMapUnlockMap(storyIndex, storyStatus, []);
+    expect(locked.has("tarkovstreets")).toBe(false);
+    expect(locked.has("bigmap")).toBe(false);
+    expect(locked.has("icebreaker")).toBe(false);
+    expect(locked.get("terminal")).toMatchObject({
+      mapId: "terminal",
+      sourceTitle: "Terminal Escape",
+    });
   });
 });

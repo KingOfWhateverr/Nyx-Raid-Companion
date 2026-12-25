@@ -819,4 +819,94 @@ describe("InRaidHudView", () => {
     expect(pmcView.container.textContent).toContain("Dorms V-Ex");
     expect(pmcView.container.textContent).not.toContain("Administration Gate");
   });
+
+  it("deduplicates identical display-name extracts while preserving distinct transits and applying Scav fallback filters", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [
+          {
+            mapId: "bigmap",
+            name: "Customs",
+            order: 1,
+            bannerUrl: null,
+            isSynthetic: false,
+            exfils: [
+              // Identical Scav extracts with two exit IDs sharing one displayName -> dedupe to 1
+              {
+                exitName: "ex_customs_pmc_rail_milbase",
+                displayName: "Railroad to Reserve",
+                eligibleForPmc: true,
+                eligibleForScav: true,
+              },
+              {
+                exitName: "ex_customs_scav_rail_milbase",
+                displayName: "Railroad to Reserve",
+                eligibleForPmc: false,
+                eligibleForScav: true,
+              },
+              // Distinct transits sharing a generic label must NOT be collapsed
+              {
+                exitName: "tr_customs_a",
+                displayName: "Transit",
+                isTransit: true,
+                targetMapId: "factory4_day",
+                eligibleForScav: true,
+              },
+              {
+                exitName: "tr_customs_b",
+                displayName: "Transit",
+                isTransit: true,
+                targetMapId: "woods",
+                eligibleForScav: true,
+              },
+              // Fallback filtering when eligibleForScav is omitted: V-Ex, _pmc_, _secret_ excluded
+              {
+                exitName: "fallback_vex",
+                displayName: "Paid V-Ex",
+                passageRequirement: "TransferItem",
+              },
+              {
+                exitName: "ex_customs_pmc_zb1011",
+                displayName: "ZB-1011",
+              },
+              {
+                exitName: "ex_customs_secret_boat",
+                displayName: "Smugglers' Boat",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: false,
+        inRaidHudOpen: true,
+        raidPrepMode: "scav",
+        route: { ...appStore.getState().route, view: "raid-prep", map: "bigmap" },
+      },
+      { reset: true }
+    );
+
+    const extractNames = Array.from(
+      container.querySelectorAll(".nrc-inraid-extract-row .nrc-global-loot-item-name"),
+      (el) => el.textContent?.trim()
+    );
+    expect(extractNames.filter((n) => n === "Railroad to Reserve")).toHaveLength(1);
+    expect(extractNames.filter((n) => n === "Transit")).toHaveLength(2);
+    expect(extractNames).not.toContain("Paid V-Ex");
+    expect(extractNames).not.toContain("ZB-1011");
+    expect(extractNames).not.toContain("Smugglers' Boat");
+  });
 });

@@ -520,6 +520,18 @@ public sealed class TaskStatusDeriverTests
         Assert.Equal(ObjectiveProgressState.Complete, handover.State);
     }
 
+    [Theory]
+    [InlineData("Continue exploring the icebreaker", true, "icebreaker")]
+    [InlineData("Arrive at Icebreaker", true, "icebreaker")]
+    [InlineData("Eliminate any target on the icebreaker", true, "icebreaker")]
+    [InlineData("Break the ice with Prapor", false, "")]
+    public void MapLocaleTextMatcherResolvesIcebreakerCaseInsensitively(string text, bool expectedMatch, string expectedMapId)
+    {
+        var matched = MapLocaleTextMatcher.TryMatchSingleCanonicalMap(text, out var mapId);
+        Assert.Equal(expectedMatch, matched);
+        Assert.Equal(expectedMapId, mapId);
+    }
+
     private static TaskStatusProjection ProjectionWithSingleObjective(
         string taskId,
         string objectiveId,

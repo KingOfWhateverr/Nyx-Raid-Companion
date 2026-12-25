@@ -1143,4 +1143,70 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     ).toBeNull();
     streets.unmount();
   });
+
+  it("merges duplicate same-title FIR category rows in ScavRunPanel without double-counting stash", () => {
+    const qActive = makeTask({
+      taskId: "q-med-active",
+      title: "Shortage",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      objectives: [
+        makeHandoverObjective("q-med-active", 0, ["med-a", "med-b"], ["Salewa", "Car"], 3, true),
+      ],
+    });
+    qActive.objectives[0].conditionText = "Hand over medicine items";
+    const qUpcoming = makeTask({
+      taskId: "q-med-upcoming",
+      title: "Future Meds",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      objectives: [
+        makeHandoverObjective("q-med-upcoming", 0, ["med-a", "med-c"], ["Salewa", "IFAK"], 5, true),
+      ],
+    });
+    qUpcoming.objectives[0].conditionText = "Hand over medicine items";
+
+    const { built: taskIndex, meta } = makeTestIndex([qActive, qUpcoming]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-med-active",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-med-upcoming",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const stacks = [{ templateId: "med-a", count: 1, foundInRaid: true }];
+
+    const { container } = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={stacks}
+        selectedMapId="bigmap"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      { meta, taskIndex, statusMaps, raidPrepMode: "scav" },
+      { reset: true }
+    );
+
+    const upcomingChk = Array.from(container.querySelectorAll("label.nrc-toggle-chip"))
+      .find((el) => el.textContent?.includes("Include upcoming tasks"))
+      ?.querySelector<HTMLInputElement>("input");
+    expect(upcomingChk).toBeDefined();
+    act(() => upcomingChk?.click());
+
+    const medRows = Array.from(container.querySelectorAll(".nrc-scav-run .nrc-prep-item")).filter(
+      (el) => el.textContent?.includes("Medicine Items")
+    );
+    expect(medRows).toHaveLength(1);
+    // 1 shared FIR med-a allocated across 3 + 5 = 8 total needed (not double-counted as 2 / 8)
+    expect(medRows[0].textContent).toContain("1 / 8");
+  });
 });

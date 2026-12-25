@@ -89,3 +89,41 @@ jobs:
             ('| Package | `{0}` |' -f $zipName)
             ('| SHA-256 | `{0}` |' -f $shaValue)
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+  linux-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            src/NyxRaidCompanion.Core/packages.lock.json
+            src/NyxRaidCompanion.Server/packages.lock.json
+            tests/NyxRaidCompanion.Core.Tests/packages.lock.json
+            tests/NyxRaidCompanion.Server.Tests/packages.lock.json
+            tools/NyxRaidCompanion.DataAudit/packages.lock.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: src/NyxRaidCompanion.Web/package-lock.json
+
+      - name: Run Web SPA tests and build bundle
+        working-directory: src/NyxRaidCompanion.Web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build:bundle
+
+      - name: Run .NET tests on Linux
+        run: |
+          dotnet restore NyxRaidCompanion.sln --locked-mode
+          dotnet test NyxRaidCompanion.sln -c Release -p:NyxAutoDeploy=false -p:NyxSkipWebBuild=true -p:TreatWarningsAsErrors=true --no-restore

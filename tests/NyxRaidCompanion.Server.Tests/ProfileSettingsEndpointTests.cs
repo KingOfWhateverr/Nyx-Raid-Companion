@@ -204,4 +204,97 @@ public sealed class ProfileSettingsEndpointTests
             tempDir.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public async Task PinsEndpointsValidateAndPersistPinnedEndingIdAndAchievements()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("nrc-pins-ending-");
+        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+        try
+        {
+            var pinsStore = new PinnedTasksStore(logger, IOPath.Combine(tempDir.FullName, "pins.json"));
+            var profileResolver = CreateProfileResolver(
+                logger,
+                IOPath.Combine(tempDir.FullName, "profile-selection.json"),
+                CreateSptProfile(ProfileAId, "Alpha", "Usec", 20, "standard"));
+
+            await using var services = new ServiceCollection()
+                .AddSingleton(pinsStore)
+                .AddSingleton(profileResolver)
+                .BuildServiceProvider();
+
+            // 1. Saving only pinnedEndingId sets initialized: true and persists cleanly
+            var setEnding = CreateJsonPostContext(
+                services,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedEndingId":"68a6e8f1a7455e5e23099ad8"}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(setEnding, logger);
+            Assert.Equal(StatusCodes.Status200OK, setEnding.Response.StatusCode);
+            using (var doc = ReadResponseJson(setEnding))
+            {
+                Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("68a6e8f1a7455e5e23099ad8", doc.RootElement.GetProperty("pinnedEndingId").GetString());
+            }
+
+            var getAfterSet = CreateGetContext(services, $"?profileId={ProfileAId}");
+            await RaidBoardSettingsEndpoints.HandlePinsGetAsync(getAfterSet, logger);
+            Assert.Equal(StatusCodes.Status200OK, getAfterSet.Response.StatusCode);
+            using (var doc = ReadResponseJson(getAfterSet))
+            {
+                Assert.True(doc.RootElement.GetProperty("initialized").GetBoolean());
+                Assert.Equal("68a6e8f1a7455e5e23099ad8", doc.RootElement.GetProperty("pinnedEndingId").GetString());
+            }
+
+            // 2. Saving pinnedAchievementIds persists alongside pinnedEndingId
+            var setAch = CreateJsonPostContext(
+                services,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedAchievementIds":["ach-1","ach-2"]}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(setAch, logger);
+            Assert.Equal(StatusCodes.Status200OK, setAch.Response.StatusCode);
+            using (var doc = ReadResponseJson(setAch))
+            {
+                var ids = doc.RootElement.GetProperty("pinnedAchievementIds").EnumerateArray().Select(e => e.GetString()!).ToArray();
+                Assert.Equal(["ach-1", "ach-2"], ids);
+                Assert.Equal("68a6e8f1a7455e5e23099ad8", doc.RootElement.GetProperty("pinnedEndingId").GetString());
+            }
+
+            // 3. Clearing pinnedEndingId with null clears it while preserving achievements
+            var clearEnding = CreateJsonPostContext(
+                services,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedEndingId":null}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(clearEnding, logger);
+            Assert.Equal(StatusCodes.Status200OK, clearEnding.Response.StatusCode);
+            using (var doc = ReadResponseJson(clearEnding))
+            {
+                Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("pinnedEndingId").ValueKind);
+                Assert.Equal(2, doc.RootElement.GetProperty("pinnedAchievementIds").GetArrayLength());
+            }
+
+            // 4. Non-string / non-null pinnedEndingId returns HTTP 400 invalid_pinned_ending_id
+            foreach (var badEnding in new[] { "123", "true", "[]", "{}" })
+            {
+                var badPost = CreateJsonPostContext(
+                    services,
+                    $$"""{"profileId":"{{ProfileAId}}","pinnedEndingId":{{badEnding}}}""");
+                await RaidBoardSettingsEndpoints.HandlePinsPostAsync(badPost, logger);
+                Assert.Equal(StatusCodes.Status400BadRequest, badPost.Response.StatusCode);
+                using var doc = ReadResponseJson(badPost);
+                Assert.Equal("invalid_pinned_ending_id", doc.RootElement.GetProperty("error").GetString());
+            }
+
+            // 5. Non-string-array pinnedAchievementIds returns HTTP 400 invalid_pinned_achievement_ids
+            var badAchPost = CreateJsonPostContext(
+                services,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedAchievementIds":"not-an-array"}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(badAchPost, logger);
+            Assert.Equal(StatusCodes.Status400BadRequest, badAchPost.Response.StatusCode);
+            using (var doc = ReadResponseJson(badAchPost))
+            {
+                Assert.Equal("invalid_pinned_achievement_ids", doc.RootElement.GetProperty("error").GetString());
+            }
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
 }

@@ -210,6 +210,8 @@ public sealed class StoryEndingViabilityEvaluatorTests
     [InlineData("hangover", StorylineIds.Hangover)]
     [InlineData("trust", StorylineIds.MakeAmends)]
     [InlineData("batya-trust", StorylineIds.MakeAmendsAlternate)]
+    [InlineData("arrs", StorylineIds.ArrsFlashDrive)]
+    [InlineData("batya", StorylineIds.BatyaReport)]
     [InlineData("blue", "second")]
     [InlineData("reserve", "second")]
     [InlineData("interchange", "first")]
@@ -229,5 +231,38 @@ public sealed class StoryEndingViabilityEvaluatorTests
         if (id == "read") _items["item"] = "Completed";
         else _steps[resolution] = id is "interchange" or "shoreline" or "loot" ? 3 : 4;
         Assert.Empty(Evaluate(index, Profile()).ActiveHazards);
+    }
+
+    [Fact]
+    public void ReserveReadAndCaseInsensitiveStatusesEvaluateEdgeCasesCleanly()
+    {
+        // Reserve advisory clears once the first step succeeds (even while second is active) or when only one step is configured
+        var reserveIndex = Index() with { Advisories = [new("reserve", "chapter", ["first", "second"], null, "Warning", "Risk", "", "")] };
+        _steps["chapter"] = 2;
+        _steps["first"] = 4;
+        _steps["second"] = 2;
+        Assert.Empty(Evaluate(reserveIndex, Profile()).ActiveHazards);
+
+        var singleStepReserve = Index() with { Advisories = [new("reserve", "chapter", ["first"], null, "Warning", "Risk", "", "")] };
+        _steps["first"] = 2;
+        Assert.Empty(Evaluate(singleStepReserve, Profile()).ActiveHazards);
+
+        // Read advisory stays active while at least one completable item is InInventory
+        var readIndex = Index() with { Advisories = [new("read", "chapter", ["first"], null, "Tip", "TapeOrder", "", "")] };
+        _items["item-done"] = "Completed";
+        _items["item-held"] = "InInventory";
+        Assert.Single(Evaluate(readIndex, Profile()).ActiveHazards);
+        _items["item-held"] = "Completed";
+        Assert.Empty(Evaluate(readIndex, Profile()).ActiveHazards);
+
+        // Case-insensitive StepStatuses and AchievedEndingIds
+        var upperSteps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            [("final" + Savior).ToUpperInvariant()] = 2,
+        };
+        var upperAchieved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Savior.ToUpperInvariant() };
+        var snapshot = new StoryProfileSnapshot(upperSteps, upperSteps, _variables, _items, upperAchieved, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0, 0, 0);
+        var evaluated = Evaluate(Index(), snapshot);
+        Assert.Equal("Achieved", evaluated.EndingStates.Single(e => e.EndingId == Savior).State);
     }
 }

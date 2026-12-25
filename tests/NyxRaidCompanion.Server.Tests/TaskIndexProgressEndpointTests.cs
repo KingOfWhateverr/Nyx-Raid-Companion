@@ -119,7 +119,7 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
         => CreateProgressServices(tempDir, logger, out indexBuilder, includeHideoutTasks);
 
     internal static ServiceProvider CreateProgressServices(TempTestDirectory tempDir, ISptLogger<NyxRaidCompanionMod> logger,
-        out TaskIndexBuilder indexBuilder, bool includeHideoutTasks = true)
+        out TaskIndexBuilder indexBuilder, bool includeHideoutTasks = true, Action<IServiceCollection>? configureServices = null)
     {
         var jsonUtil = CreateJsonUtil();
         var profileResolver = CreateProfileResolver(out var saves,
@@ -271,7 +271,7 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
             displayNames,
             snapshotCache);
 
-        return new ServiceCollection()
+        var collection = new ServiceCollection()
                         .AddSingleton(saves)
                         .AddSingleton(mapLocale)
                         .AddSingleton(traderLocale)
@@ -287,8 +287,9 @@ public sealed class TaskIndexProgressEndpointTests : IDisposable
                         .AddSingleton(achProvider)
                         .AddSingleton(pinsStore)
                         .AddSingleton(notesStore)
-                        .AddSingleton(visibilityStore)
-        .BuildServiceProvider();
+                        .AddSingleton(visibilityStore);
+        configureServices?.Invoke(collection);
+        return collection.BuildServiceProvider();
     }
 
     [Fact]

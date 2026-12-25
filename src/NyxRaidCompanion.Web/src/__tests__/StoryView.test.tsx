@@ -1675,4 +1675,120 @@ describe("StoryView & Storyline tabs", () => {
     expect(ticketMount.container.textContent).toContain("Terminal Escape — Survivor Route");
     ticketMount.unmount();
   });
+
+  it("sorts Audio Tapes naturally by chapter and number, and singularizes 1 fail point in StoryChaptersTab", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "ch-bf",
+            order: 0,
+            name: "Blue Fire",
+            description: null,
+            noteCount: 0,
+            failPointCount: 1,
+            majorEvidenceIds: [],
+            steps: [makeStoryStep({ stepId: "s-bf", chapterId: "ch-bf", title: "Step BF" })],
+          },
+          {
+            chapterId: "ch-ah",
+            order: 1,
+            name: "They Are Already Here",
+            description: null,
+            noteCount: 0,
+            failPointCount: 4,
+            majorEvidenceIds: [],
+            steps: [makeStoryStep({ stepId: "s-ah", chapterId: "ch-ah", title: "Step AH" })],
+          },
+        ],
+        tapes: [
+          {
+            tapeId: "t-ah-2",
+            name: "Cult victim audio tape #2",
+            chapterId: "ch-ah",
+            chapterName: "They Are Already Here",
+            stepIds: [],
+            isKermanEvidence: false,
+            evidenceTier: null,
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [],
+          },
+          {
+            tapeId: "t-bf-3",
+            name: "Rus Post audio tape 11.05 / 003",
+            chapterId: "ch-bf",
+            chapterName: "Blue Fire",
+            stepIds: [],
+            isKermanEvidence: false,
+            evidenceTier: null,
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [],
+          },
+          {
+            tapeId: "t-ah-1",
+            name: "Cult victim audio tape #1",
+            chapterId: "ch-ah",
+            chapterName: "They Are Already Here",
+            stepIds: [],
+            isKermanEvidence: false,
+            evidenceTier: null,
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [],
+          },
+          {
+            tapeId: "t-bf-1",
+            name: "Rus Post audio tape 11.05 / 001",
+            chapterId: "ch-bf",
+            chapterName: "Blue Fire",
+            stepIds: [],
+            isKermanEvidence: false,
+            evidenceTier: null,
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [],
+          },
+        ],
+      },
+    });
+
+    const tapesMount = renderWithStore(
+      <StoryTapesTab storyIndex={storyIndex} storyStatus={storyStatus} spoilerMode="full" />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus },
+      { reset: true }
+    );
+    const renderedTitles = Array.from(
+      tapesMount.container.querySelectorAll(".nrc-story-tape-title"),
+      (el) => el.textContent?.trim()
+    );
+    expect(renderedTitles).toEqual([
+      "Rus Post audio tape 11.05 / 001",
+      "Rus Post audio tape 11.05 / 003",
+      "Cult victim audio tape #1",
+      "Cult victim audio tape #2",
+    ]);
+    tapesMount.unmount();
+
+    const chaptersMount = renderWithStore(
+      <StoryChaptersTab
+        storyIndex={storyIndex}
+        storyStatus={storyStatus}
+        taskIndex={taskIndex}
+        selectedChapterId="ch-bf"
+        spoilerMode="progressive"
+      />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus },
+      { reset: true }
+    );
+    const failCounts = Array.from(
+      chaptersMount.container.querySelectorAll(".nrc-story-fail-count"),
+      (el) => el.textContent?.trim()
+    );
+    expect(failCounts).toEqual(["1 fail point", "4 fail points"]);
+    chaptersMount.unmount();
+  });
 });

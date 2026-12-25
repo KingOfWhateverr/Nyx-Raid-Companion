@@ -111,6 +111,11 @@ foreach ($file in $localeFiles) {
     $errors.Add("$($file.Name): duplicate key(s): $($parsed.Duplicates -join ', ')")
   }
 
+  $emptyKeys = @($entries.Keys | Where-Object { [string]::IsNullOrWhiteSpace($entries[$_]) })
+  if ($emptyKeys.Count -gt 0) {
+    $errors.Add("$($file.Name): empty translation value(s): $($emptyKeys -join ', ')")
+  }
+
   if ($locale -ne 'en') {
     $missingKeys = @($enEntries.Keys | Where-Object { -not $entries.ContainsKey($_) })
     if ($missingKeys.Count -gt 0) {

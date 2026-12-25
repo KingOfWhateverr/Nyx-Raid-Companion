@@ -1427,5 +1427,64 @@ describe("DashboardView & dashboard tabs", () => {
     act(() => findButtonByText(achMount.container, "Show all 6 criteria").click());
     expect(achMount.container.querySelectorAll(".nrc-ach-cond-row")).toHaveLength(6);
     achMount.unmount();
+
+    // GunsmithTab scrubs raw 24-hex_name taskName from Wiki link href
+    const qHexGunsmith = makeTask({
+      taskId: "5ac23c6186f7741247042bad",
+      taskName: "5ac23c6186f7741247042bad_name",
+      title: "Gunsmith - MP-133",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      taskType: "WeaponAssembly",
+    });
+    const { built: hexIndex, meta: hexMeta } = makeTestIndex([qHexGunsmith], {
+      meta: {
+        traders: [
+          makeTrader({ traderId: TEST_TRADER_IDS.MECHANIC, name: "Mechanic", order: 0 }),
+          makeTrader({
+            traderId: "656f0f98d80a697f855d34b1",
+            name: "BTR Driver",
+            slug: "btr-driver",
+            order: 1,
+          }),
+        ],
+      },
+    });
+    const hexStatus = buildLiveStatusMaps([
+      {
+        taskId: "5ac23c6186f7741247042bad",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const wikiMount = renderWithStore(
+      <GunsmithTab taskIndex={hexIndex} statusMaps={hexStatus} inventoryStacks={[]} t={t} />,
+      { meta: hexMeta, taskIndex: hexIndex, statusMaps: hexStatus },
+      { reset: true }
+    );
+    const wikiLink = mustQuery<HTMLAnchorElement>(wikiMount.container, 'a[href*="fandom.com"]');
+    expect(wikiLink.href).toContain("Gunsmith_-_MP-133");
+    expect(wikiLink.href).not.toContain("5ac23c6186f7741247042bad");
+    wikiMount.unmount();
+
+    // TradersKappaTab renders "Meet BTR Driver in raid" instead of repeating "Locked" twice
+    const btrTraderMap = new Map([
+      [
+        "656f0f98d80a697f855d34b1",
+        makeTraderStatus("656f0f98d80a697f855d34b1", { unlocked: false }),
+      ],
+    ]);
+    const btrMount = renderWithStore(
+      <TradersKappaTab
+        taskIndex={hexIndex}
+        statusMaps={hexStatus}
+        traderStatusById={btrTraderMap}
+        t={t}
+      />,
+      { meta: hexMeta, taskIndex: hexIndex, statusMaps: hexStatus, traderStatusById: btrTraderMap },
+      { reset: true }
+    );
+    expect(btrMount.container.textContent).toContain("Meet BTR Driver in raid");
+    btrMount.unmount();
   });
 });

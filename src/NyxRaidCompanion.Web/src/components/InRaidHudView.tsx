@@ -339,7 +339,9 @@ export function InRaidHudView({
     for (const ex of eligible) {
       const labelKey = (ex.displayName || ex.exitName).trim().toLowerCase();
       const reqKey = (ex.passageRequirement ?? "none").trim().toLowerCase();
-      const sig = `${labelKey}|${reqKey}|${ex.isTransit ? 1 : 0}`;
+      const itemKey = (ex.requiredItemTpl ?? "").trim().toLowerCase();
+      const transitTarget = ex.isTransit ? (ex.targetMapId ?? "").trim().toLowerCase() : "";
+      const sig = `${labelKey}|${reqKey}|${itemKey}|${ex.isTransit ? 1 : 0}|${transitTarget}`;
       if (seen.has(sig)) continue;
       seen.add(sig);
       deduped.push(ex);

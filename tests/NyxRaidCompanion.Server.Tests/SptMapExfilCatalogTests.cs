@@ -258,6 +258,7 @@ public sealed class SptMapExfilCatalogTests
         var metaSandboxExfil = Assert.Single(sandboxMetaExfils);
         Assert.Equal("Sandbox_VExit", metaSandboxExfil.GetProperty("exitName").GetString());
         Assert.Equal("Police Cordon V-Ex", metaSandboxExfil.GetProperty("displayName").GetString());
+        Assert.False(metaSandboxExfil.GetProperty("eligibleForScav").GetBoolean());
 
         Assert.Empty(mapsById[MapConstants.AnyLocationId].GetProperty("exfils").EnumerateArray());
     }
@@ -500,5 +501,30 @@ public sealed class SptMapExfilCatalogTests
         Assert.Equal("Administration Gate", scavAdmin.DisplayName);
         Assert.False(scavAdmin.EligibleForPmc);
         Assert.True(scavAdmin.EligibleForScav);
+    }
+
+    [Fact]
+    public void MergeExitRequirementsPromotesScavEligibilityAndDeduplicatesRepeatedScavExtracts()
+    {
+        var locationBase = CreateLocationBase(
+            "bigmap",
+            exits:
+            [
+                CreateExit("ex_shared_gate", RequirementState.None, eligibleForPmc: true),
+                CreateExit("ex_shared_gate", RequirementState.ScavCooperation, eligibleForPmc: true),
+            ]);
+        var allExtracts = new object[]
+        {
+            new { Name = "ex_customs_scav_only", Side = "Scav", PassageRequirement = "None" },
+            new { Name = "ex_customs_scav_only", Side = "Scav", PassageRequirement = "None" },
+        };
+
+        var exfils = SptMapExfilCatalog.ExtractExfils(locationBase, null, null, allExtracts: allExtracts);
+        Assert.Equal(2, exfils.Count);
+        var shared = Assert.Single(exfils, e => e.ExitName == "ex_shared_gate");
+        Assert.True(shared.EligibleForScav);
+        var scavOnly = Assert.Single(exfils, e => e.ExitName == "ex_customs_scav_only");
+        Assert.True(scavOnly.EligibleForScav);
+        Assert.False(scavOnly.EligibleForPmc);
     }
 }

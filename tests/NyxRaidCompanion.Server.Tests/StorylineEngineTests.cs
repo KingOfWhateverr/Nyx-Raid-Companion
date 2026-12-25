@@ -862,4 +862,234 @@ public sealed class StorylineEngineTests
         Assert.Null(loyalty.Map);
         Assert.Null(Assert.Single(loyalty.Objectives).Map);
     }
+
+    [Fact]
+    public void QuestConditionPrefersTextMapOverLinkedLocationReordersPromotedFinisherAndCountsAdvisoryFailPoints()
+    {
+        static JsonElement Node(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+        const string tourQuestStep = "6800000000000000000000a1";
+        const string linkedInterchangeQuest = "6800000000000000000000a2";
+        const string linkedWoodsQuest = "6800000000000000000000a3";
+        const string blueFireGvvStep = "6800000000000000000000b1";
+        const string singleGvvStep = "6800000000000000000000b2";
+        const string boreasJoinedFinisher = "69c267f6a27845a6970384fa";
+        const string boreasHiddenJoin = "69d392247ad7670883046095";
+        const string boreasAppendedBridge = "6a05e47ec8c57a62940cd74a";
+        const string batyaTrustStep = "6800000000000000000000c1";
+        const string skiesPraporStep = "68bdb25ad9e4342bb10c3449";
+
+        var data = new StoryData(new()
+        {
+            [StorylineIds.TourChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TourChapter}}} name":"Tour"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{tourQuestStep}}}"},
+               {"target":"{{{skiesPraporStep}}}"}
+             ]}}
+            """),
+            [tourQuestStep] = Node($$$"""
+            {
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"q_text_wins","conditionType":"Quest","target":"{{{linkedInterchangeQuest}}}","status":[4]},
+                {"id":"q_loc_fallback","conditionType":"Quest","target":"{{{linkedWoodsQuest}}}","status":[4]}
+              ]},
+              "localization":{"en":{
+                "q_text_wins":"Survive and extract from Customs or visit Customs 3 times",
+                "q_loc_fallback":"Complete the linked outing"
+              }}
+            }
+            """),
+            [linkedInterchangeQuest] = Node("""{"location":"5714dbc024597771384a510d"}"""),
+            [linkedWoodsQuest] = Node("""{"location":"5704e3c2d2720bac5b8b4567"}"""),
+            [skiesPraporStep] = Node("""{"location":"any","traderId":"67f7af56c117b6140af2a607","conditions":{"AvailableForFinish":[{"id":"p1","conditionType":"GlobalVariableValue","target":"v_p","value":1}]},"localization":{"en":{"p1":"Wait for information from Prapor"}}}"""),
+            [StorylineIds.BlueFireChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.BlueFireChapter}}} name":"Blue Fire"}},
+             "conditions":{"AvailableForFinish":[{"target":"{{{blueFireGvvStep}}}"},{"target":"{{{singleGvvStep}}}"}]}}
+            """),
+            [blueFireGvvStep] = Node("""
+            {
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"bf_lab","conditionType":"Quest","target":"69bbc4af341ea9456d09f65b","status":[4]},
+                {"id":"bf_internal_gvv","conditionType":"GlobalVariableValue","target":"6900112a720f1388eef21d4c","value":1,"showCounter":false}
+              ]},
+              "localization":{"en":{"bf_lab":"Plant the hacking device in the server room in The Lab"}}
+            }
+            """),
+            [singleGvvStep] = Node("""
+            {
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"only_gvv","conditionType":"GlobalVariableValue","target":"v_only","value":1,"showCounter":false}
+              ]}
+            }
+            """),
+            [StorylineIds.BoreasChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.BoreasChapter}}} name":"Boreas"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{StorylineIds.BoreasHovercraftBoarding}}}"},
+               {"target":"{{{boreasJoinedFinisher}}}"},
+               {"target":"{{{boreasHiddenJoin}}}","isFinisher":true},
+               {"target":"{{{boreasAppendedBridge}}}"}
+             ]}}
+            """),
+            [StorylineIds.BoreasHovercraftBoarding] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"bh1","conditionType":"CounterCreator","value":1}]},"localization":{"en":{"bh1":"Board the hovercraft on Shoreline or Lighthouse"}}}"""),
+            [boreasJoinedFinisher] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"bfin","conditionType":"GlobalVariableValue","target":"v_fin","value":1}]},"localization":{"en":{"bfin":"Ask the BTR driver how the scientist's rescue went"}}}"""),
+            [boreasHiddenJoin] = Node($$$"""
+            {
+              "notDisplayedQuest":true,
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"bj1","conditionType":"Quest","target":"{{{boreasJoinedFinisher}}}"}]}
+            }
+            """),
+            [boreasAppendedBridge] = Node("""
+            {
+              "location":"any",
+              "conditions":{"AvailableForFinish":[{"id":"bbr","conditionType":"Quest","target":"69fe13048588099d740c1a7d","status":[4]}]},
+              "localization":{"en":{"bbr":"Continue exploring the icebreaker"}}
+            }
+            """),
+            [StorylineIds.LabyrinthChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.LabyrinthChapter}}} name":"The Labyrinth"}},
+             "conditions":{"AvailableForFinish":[
+               {"target":"{{{StorylineIds.LabyrinthKeycardsWait}}}"},
+               {"target":"{{{StorylineIds.LabyrinthReport}}}"}
+             ]}}
+            """),
+            [StorylineIds.LabyrinthKeycardsWait] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"lw1","conditionType":"GlobalVariableValue","target":"v_lw","value":1}]},"localization":{"en":{"lw1":"Wait for Jaeger to gather the keycards"}}}"""),
+            [StorylineIds.LabyrinthReport] = Node("""{"location":"any","conditions":{"AvailableForFinish":[{"id":"lr1","conditionType":"CompletableItem","target":"rep"}]},"localization":{"en":{"lr1":"Locate and obtain the Labyrinth facility research report"}}}"""),
+            [StorylineIds.BatyaChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.BatyaChapter}}} name":"Batya"}},
+             "conditions":{"AvailableForFinish":[{"target":"{{{batyaTrustStep}}}"}]}}
+            """),
+            [batyaTrustStep] = Node($$$"""
+            {
+              "location":"any",
+              "conditions":{
+                "AvailableForFinish":[{"id":"bt1","conditionType":"CompletableItem","target":"note"}],
+                "Fail":[
+                  {"id":"f_batya_a","conditionType":"Quest","target":"{{{StorylineIds.BatyaTrustStateA}}}","status":[5]},
+                  {"id":"f_batya_b","conditionType":"Quest","target":"{{{StorylineIds.BatyaTrustStateB}}}","status":[5]}
+                ]
+              },
+              "localization":{"en":{"bt1":"Collect Batya report"}}
+            }
+            """),
+            [StorylineIds.TicketChapter] = Node($$$"""
+            {"localization":{"en":{"{{{StorylineIds.TicketChapter}}} name":"The Ticket"}},
+             "conditions":{"AvailableForFinish":[{"target":"{{{StorylineIds.TerminalFinaleSavior}}}","isFinisher":true}]}}
+            """),
+            [StorylineIds.TerminalFinaleSavior] = Node("""{"location":"5704e554d2720bac5b8b456e","conditions":{"AvailableForFinish":[{"id":"ts1","conditionType":"CounterCreator","value":1}]},"localization":{"en":{"ts1":"Escape Terminal"}}}""")
+        }, Node($$$"""
+        {"chapters":[
+          {"ChapterId":"{{{StorylineIds.TourChapter}}}"},
+          {"ChapterId":"{{{StorylineIds.BlueFireChapter}}}"},
+          {"ChapterId":"{{{StorylineIds.BoreasChapter}}}"},
+          {"ChapterId":"{{{StorylineIds.LabyrinthChapter}}}"},
+          {"ChapterId":"{{{StorylineIds.BatyaChapter}}}"},
+          {"ChapterId":"{{{StorylineIds.TicketChapter}}}"}
+        ]}
+        """), default, [], default,
+        [
+            Node($$$"""{"id":"{{{StorylineIds.RusPostTape002Tpl}}}","subtitles":[]}"""),
+            Node($$$"""{"id":"{{{StorylineIds.RusPostTape001Tpl}}}","subtitles":[]}"""),
+            Node("""{"id":"688893c5a030f9346505e6d5","subtitles":[]}"""),
+            Node("""{"id":"6811e9119b009e592c07a59e","subtitles":[]}""")
+        ], default, []);
+
+        var localeDict = new GlobalLocaleDictionary
+        {
+            [$"{StorylineIds.RusPostTape001Tpl} Name"] = "Rus Post audio tape 11.05 / 001",
+            [$"{StorylineIds.RusPostTape002Tpl} Name"] = "Rus Post audio tape 11.05 / 002",
+            ["688893c5a030f9346505e6d5 Name"] = "Cult victim audio tape #2",
+            ["6811e9119b009e592c07a59e Name"] = "Cult victim audio tape #1",
+        };
+        var (locales, _) = CatalogFixtures.CreateNames(_table, localeDict);
+        var storyLocale = new StoryLocalizationResolver(locales);
+        var maps = new MapLocaleResolver(locales);
+        var builder = new StoryIndexBuilder(storyLocale, new(storyLocale), _catalog, mapLocale: maps);
+        var index = builder.Build(data);
+
+        // 1. Quest condition text map beats linked task location; text without map falls back to linked location
+        var tourStep = index.Chapters.Single(c => c.ChapterId == StorylineIds.TourChapter).Steps.Single(s => s.StepId == tourQuestStep);
+        Assert.Equal("bigmap", tourStep.Objectives.Single(o => o.ConditionId == "q_text_wins").Map?.Id);
+        Assert.Equal("woods", tourStep.Objectives.Single(o => o.ConditionId == "q_loc_fallback").Map?.Id);
+
+        // 2. Falling Skies #7 Prapor override
+        var praporStep = index.Chapters.Single(c => c.ChapterId == StorylineIds.TourChapter).Steps.Single(s => s.StepId == skiesPraporStep);
+        Assert.Equal(NyxRaidCompanion.Core.Traders.TraderIdentityRegistry.Prapor, praporStep.TraderId);
+
+        // 3. Blue Fire #5 keeps The Lab map and drops unlocalized internal GVV flag; single-objective GVV step is retained
+        var bf = index.Chapters.Single(c => c.ChapterId == StorylineIds.BlueFireChapter);
+        var bfStep = bf.Steps.Single(s => s.StepId == blueFireGvvStep);
+        Assert.Equal("laboratory", bfStep.Map?.Id);
+        Assert.Single(bfStep.Objectives);
+        Assert.Equal("bf_lab", bfStep.Objectives[0].ConditionId);
+        Assert.Single(bf.Steps.Single(s => s.StepId == singleGvvStep).Objectives);
+
+        // 4. Boreas promoted finisher reorders after appended bridge; bridge resolves lowercase "the icebreaker"
+        var boreas = index.Chapters.Single(c => c.ChapterId == StorylineIds.BoreasChapter);
+        Assert.Equal([StorylineIds.BoreasHovercraftBoarding, boreasAppendedBridge, boreasJoinedFinisher], boreas.Steps.Select(s => s.StepId));
+        Assert.True(boreas.Steps[^1].IsFinisher);
+        Assert.Equal("icebreaker", boreas.Steps.Single(s => s.StepId == boreasAppendedBridge).Map?.Id);
+
+        // 5. Advisory-only Critical hazard on Labyrinth increments FailPointCount to 1
+        var labyrinth = index.Chapters.Single(c => c.ChapterId == StorylineIds.LabyrinthChapter);
+        Assert.Equal(1, labyrinth.FailPointCount);
+
+        // 6. Curated story map unlocks cover terminal, labyrinth, and icebreaker
+        Assert.Contains(index.LocationUnlocks, u => u.MapId == "terminal" && u.ChapterId == StorylineIds.TicketChapter);
+        Assert.Contains(index.LocationUnlocks, u => u.MapId == "labyrinth" && u.ChapterId == StorylineIds.LabyrinthChapter);
+        Assert.Contains(index.LocationUnlocks, u => u.MapId == "icebreaker" && u.ChapterId == StorylineIds.BoreasChapter);
+
+        // 7. Batya trust states classify as LightkeeperTrust without "the linked step"
+        var batyaStep = index.Chapters.Single(c => c.ChapterId == StorylineIds.BatyaChapter).Steps.Single();
+        var batyaTrigger = Assert.Single(batyaStep.FailTriggers);
+        Assert.Equal("LightkeeperTrust", batyaTrigger.TriggerKind);
+        Assert.DoesNotContain("the linked step", batyaTrigger.Summary, StringComparison.OrdinalIgnoreCase);
+
+        // 8. Tapes bind Rus Post 001/002 to Blue Fire and sort naturally (001 < 002, #1 < #2)
+        var rusPost = index.Tapes.Where(t => t.ChapterId == StorylineIds.BlueFireChapter).ToArray();
+        Assert.Equal([StorylineIds.RusPostTape001Tpl, StorylineIds.RusPostTape002Tpl], rusPost.Select(t => t.TapeId));
+        var cultTapes = index.Tapes.Where(t => t.Name.StartsWith("Cult victim", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["Cult victim audio tape #1", "Cult victim audio tape #2"], cultTapes.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void ProfileStoryStatusRollsUpVariableGroupsWithoutOverwritingDirectValues()
+    {
+        var index = new StoryIndexResponseDto(
+            ApiVersion: "1.1.0",
+            StoryIndexVersion: "v1",
+            Locale: "en",
+            GeneratedAtUtc: DateTimeOffset.UnixEpoch,
+            Chapters: [],
+            Endings: [],
+            EvidenceCatalog: new StoryEvidenceCatalogDto("maj", 8, "min", [], []),
+            Tapes: [],
+            DecisionForks: [],
+            SideTaskImpacts: [],
+            TraderUnlocks: [],
+            LocationUnlocks: [],
+            Advisories: []);
+        var pmc = new PmcData
+        {
+            Variables = new Dictionary<MongoId, int>
+            {
+                [new MongoId("660000000000000000000001")] = 2,
+                [new MongoId("660000000000000000000002")] = 3,
+                [new MongoId("660000000000000000000099")] = 99,
+            }
+        };
+        var groups = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["6600000000000000000000aa"] = ["660000000000000000000001", "660000000000000000000002"],
+            ["660000000000000000000099"] = ["660000000000000000000001"],
+        };
+
+        var status = ProfileStoryStatusSnapshotProvider.Build(index, new(("profile-1", pmc)), groups);
+        Assert.Equal(5, status.Variables["6600000000000000000000aa"]);
+        Assert.Equal(99, status.Variables["660000000000000000000099"]);
+    }
 }

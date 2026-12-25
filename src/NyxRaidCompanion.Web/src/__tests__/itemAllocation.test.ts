@@ -6,6 +6,7 @@ import {
   computeGunsmithReadiness,
   evaluateGunsmithSpecPartRows,
   evaluateGunsmithTaskReadiness,
+  formatItemGroupTitle,
 } from "../domain/itemAllocation";
 import { buildLiveStatusMaps, buildTaskIndex, type GunsmithTaskEntry } from "../domain/taskIndex";
 import type {
@@ -1982,5 +1983,85 @@ describe("itemAllocation engine", () => {
     expect(trackedTpls).toContain(chainNextTpl); // Direct 1-hop follow-up of Active task
     expect(trackedTpls).not.toContain(ll2Tpl); // Higher LL2 tier excluded
     expect(trackedTpls).not.toContain(chainLaterTpl); // 2-hop chain excluded
+  });
+
+  it("formats multi-item category titles with smart English title casing and preserves single-item casing", () => {
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "items from the body armor category",
+          targetItemTpls: ["tpl-a", "tpl-b"],
+        },
+        "en"
+      )
+    ).toBe("Items from the Body Armor Category");
+
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "class 5 or 6 ballistic plate",
+          targetItemTpls: ["tpl-a", "tpl-b"],
+        },
+        "en"
+      )
+    ).toBe("Class 5 or 6 Ballistic Plate");
+
+    // Concrete single item preserves exact Tarkov casing
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "Bottle of water (0.6L)",
+          targetItemTpls: ["tpl-only"],
+        },
+        "en"
+      )
+    ).toBe("Bottle of water (0.6L)");
+
+    // Fallback multi-item title derivation: Ushanka, shared plural noun, <=3 join, >3 overflow
+    const qUshanka = makeTask({
+      taskId: "q-ushanka",
+      title: "Setup",
+      objectives: [
+        makeHandoverObjective(
+          "q-ushanka",
+          0,
+          ["u1", "u2"],
+          ["Ushanka ear flap hat — Standard", "Ushanka ear flap hat — Worn"],
+          2,
+          true
+        ),
+        makeHandoverObjective("q-ushanka", 1, ["k1", "k2"], ["Red keycard", "Blue keycard"], 1),
+        makeHandoverObjective("q-ushanka", 2, ["a1", "a2", "a3"], ["Alpha", "Beta", "Gamma"], 1),
+        makeHandoverObjective(
+          "q-ushanka",
+          3,
+          ["b1", "b2", "b3", "b4"],
+          ["Item One", "Item Two", "Item Three", "Item Four"],
+          1
+        ),
+      ],
+    });
+    for (const obj of qUshanka.objectives) {
+      obj.conditionText = "Hand over items";
+    }
+    const { built } = makeTestIndex([qUshanka]);
+    const alloc = buildItemAllocations(
+      built,
+      buildLiveStatusMaps([
+        {
+          taskId: "q-ushanka",
+          status: TaskStatus.Started,
+          completedConditionIds: [],
+          objectives: [],
+        },
+      ]),
+      [],
+      null
+    );
+    const titles = alloc.itemGroups.map((g) => g.title);
+    expect(titles).toContain("Ushanka ear flap hat");
+    expect(titles).toContain("keycards");
+    expect(titles).toContain("Alpha / Beta / Gamma");
+    expect(titles).toContain("Item One / Item Two (+2)");
   });
 });

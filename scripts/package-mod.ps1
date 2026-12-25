@@ -59,15 +59,26 @@ function Assert-ArchiveContentsValid {
 
       $fileEntries.Add($entryPath)
       if ($entryPath -like '*.dll') {
-        $reader = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::Latin1, $false)
+        $ms = [System.IO.MemoryStream]::new()
         try {
-          if ($reader.ReadToEnd() -match '[A-Za-z]:\\Users\\|/Users/|/home/') {
+          $entryStream = $entry.Open()
+          try {
+            $entryStream.CopyTo($ms)
+          }
+          finally {
+            $entryStream.Dispose()
+          }
+          $bytes = $ms.ToArray()
+          $pathLeakPattern = '[A-Za-z]:\\Users\\|/Users/|/home/'
+          $latin1Text = [System.Text.Encoding]::Latin1.GetString($bytes)
+          $utf16Text = [System.Text.Encoding]::Unicode.GetString($bytes)
+          if ($latin1Text -match $pathLeakPattern -or $utf16Text -match $pathLeakPattern) {
             throw "Packaged DLL '$entryPath' contains a local user path. Rebuild with Release path mapping."
           }
-          Write-Verbose "Checked '$entryPath' for local user paths."
+          Write-Verbose "Checked '$entryPath' for local user paths (Latin1 + UTF-16LE)."
         }
         finally {
-          $reader.Dispose()
+          $ms.Dispose()
         }
       }
     }

@@ -145,80 +145,87 @@ describe("StatusViews and LiveAlertsBar", () => {
     });
 
     it("renders RepeatableCategoryBadge, TimeGateBadge, ChoiceForkBadge, and RaidConstraintsPills", () => {
-      const onOpenTask = vi.fn();
-      const nowSec = Math.floor(Date.now() / 1000);
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
+      try {
+        const onOpenTask = vi.fn();
+        const nowSec = Math.floor(Date.now() / 1000);
 
-      const mounted = mountComponent(
-        <div>
-          <RepeatableCategoryBadge category="daily" />
-          <RepeatableCategoryBadge category="weekly" />
-          <RepeatableCategoryBadge category="scav" />
-          <RepeatableCategoryBadge category="unknown" />
-          <TimeGateBadge unlockUnix={nowSec + 3600} />
-          <TimeGateBadge unlockUnix={nowSec - 60} />
-          <ChoiceForkBadge
-            taskId="fork-a"
-            fork={{
-              forkId: "fork-group-1",
-              taskIds: ["fork-a", "fork-b"],
-              options: [
-                {
-                  taskId: "fork-a",
-                  title: "Chemical Pt 4 (Skier)",
-                  traderId: TEST_TRADER_IDS.SKIER,
-                  traderName: "Skier",
-                  traderColor: "#4f8df5",
-                  status: TaskStatus.Started,
-                  rewards: [],
-                  standingDeltas: [],
-                  unlocksTaskIds: [],
-                  derankRisks: [],
-                },
-                {
-                  taskId: "fork-b",
-                  title: "Out of Curiosity",
-                  traderId: TEST_TRADER_IDS.THERAPIST,
-                  traderName: "Therapist",
-                  traderColor: "#49c98d",
-                  status: TaskStatus.Started,
-                  rewards: [],
-                  standingDeltas: [],
-                  unlocksTaskIds: [],
-                  derankRisks: [],
-                },
-              ],
-            }}
-            onOpenTask={onOpenTask}
-          />
-          <RaidConstraintsPills
-            constraints={{
-              daytimeFrom: 22,
-              daytimeTo: 5,
-              weaponLabels: ["M4A1"],
-              weaponModGroupLabels: [["Silencer"]],
-              weaponModExclusiveGroupLabels: [["Thermal"]],
-              equipmentGroupLabels: [["PACA"]],
-              equipmentExclusiveGroupLabels: [["Backpack"]],
-              distance: { compareMethod: ">=", value: 100 },
-            }}
-          />
-        </div>
-      );
+        const mounted = mountComponent(
+          <div>
+            <RepeatableCategoryBadge category="daily" />
+            <RepeatableCategoryBadge category="weekly" />
+            <RepeatableCategoryBadge category="scav" />
+            <RepeatableCategoryBadge category="unknown" />
+            <TimeGateBadge unlockUnix={nowSec + 3600} />
+            <TimeGateBadge unlockUnix={nowSec - 60} />
+            <ChoiceForkBadge
+              taskId="fork-a"
+              fork={{
+                forkId: "fork-group-1",
+                taskIds: ["fork-a", "fork-b"],
+                options: [
+                  {
+                    taskId: "fork-a",
+                    title: "Chemical Pt 4 (Skier)",
+                    traderId: TEST_TRADER_IDS.SKIER,
+                    traderName: "Skier",
+                    traderColor: "#4f8df5",
+                    status: TaskStatus.Started,
+                    rewards: [],
+                    standingDeltas: [],
+                    unlocksTaskIds: [],
+                    derankRisks: [],
+                  },
+                  {
+                    taskId: "fork-b",
+                    title: "Out of Curiosity",
+                    traderId: TEST_TRADER_IDS.THERAPIST,
+                    traderName: "Therapist",
+                    traderColor: "#49c98d",
+                    status: TaskStatus.Started,
+                    rewards: [],
+                    standingDeltas: [],
+                    unlocksTaskIds: [],
+                    derankRisks: [],
+                  },
+                ],
+              }}
+              onOpenTask={onOpenTask}
+            />
+            <RaidConstraintsPills
+              constraints={{
+                daytimeFrom: 22,
+                daytimeTo: 5,
+                weaponLabels: ["M4A1"],
+                weaponModGroupLabels: [["Silencer"]],
+                weaponModExclusiveGroupLabels: [["Thermal"]],
+                equipmentGroupLabels: [["PACA"]],
+                equipmentExclusiveGroupLabels: [["Backpack"]],
+                distance: { compareMethod: ">=", value: 100 },
+              }}
+            />
+          </div>
+        );
 
-      expect(mounted.container.querySelector(".nrc-tag-repeatable.is-daily")).not.toBeNull();
-      expect(mounted.container.querySelector(".nrc-tag-repeatable.is-weekly")).not.toBeNull();
-      expect(mounted.container.querySelector(".nrc-tag-repeatable.is-scav")).not.toBeNull();
-      expect(mounted.container.querySelector(".nrc-tag-repeatable.is-other")).not.toBeNull();
-      expect(mounted.container.querySelectorAll(".nrc-tag-timegate")).toHaveLength(2);
-      expect(mounted.container.querySelector(".nrc-tag-timegate.is-ready")).not.toBeNull();
-      expect(mounted.container.querySelectorAll(".nrc-tag-constraint")).toHaveLength(7);
-      expect(formatHourPad(25)).toBe("01:00");
+        expect(mounted.container.querySelector(".nrc-tag-repeatable.is-daily")).not.toBeNull();
+        expect(mounted.container.querySelector(".nrc-tag-repeatable.is-weekly")).not.toBeNull();
+        expect(mounted.container.querySelector(".nrc-tag-repeatable.is-scav")).not.toBeNull();
+        expect(mounted.container.querySelector(".nrc-tag-repeatable.is-other")).not.toBeNull();
+        expect(mounted.container.querySelectorAll(".nrc-tag-timegate")).toHaveLength(2);
+        expect(mounted.container.querySelector(".nrc-tag-timegate.is-ready")).not.toBeNull();
+        expect(mounted.container.querySelectorAll(".nrc-tag-constraint")).toHaveLength(7);
+        expect(formatHourPad(25)).toBe("01:00");
 
-      const forkBtn = mounted.container.querySelector<HTMLButtonElement>(".nrc-choice-fork-pill")!;
-      act(() => {
-        forkBtn.click();
-      });
-      expect(onOpenTask).toHaveBeenCalledWith("fork-a");
+        const forkBtn =
+          mounted.container.querySelector<HTMLButtonElement>(".nrc-choice-fork-pill")!;
+        act(() => {
+          forkBtn.click();
+        });
+        expect(onOpenTask).toHaveBeenCalledWith("fork-a");
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

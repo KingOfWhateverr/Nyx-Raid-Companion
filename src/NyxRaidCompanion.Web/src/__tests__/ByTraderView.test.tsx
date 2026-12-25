@@ -191,143 +191,154 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
   });
 
   it("filters ByTraderView by chainName and Has Note, and renders Operational Tasks triage pills", () => {
-    const nowUnix = Math.floor(Date.now() / 1000);
-    const qPunisher = makeTask({
-      taskId: "q-punisher",
-      title: "Shoreline Sweep",
-      chainId: "chain-punisher",
-      chainName: "The Punisher",
-      objectives: [
-        makeObjective({
-          objectiveId: "o-c",
-          conditionId: "c-c",
-          taskId: "q-punisher",
-          map: { id: "bigmap", name: "Customs", source: "LocationId" },
-        }),
-      ],
-    });
-    const qPlain = makeTask({ taskId: "q-plain", title: "Debut" });
-    const { built: taskIndex, meta } = makeTestIndex([qPunisher, qPlain]);
-    const statusMaps = buildLiveStatusMaps([
-      {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
+    try {
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const qPunisher = makeTask({
         taskId: "q-punisher",
-        status: TaskStatus.Started,
-        completedConditionIds: [],
-        objectives: [],
-      },
-      { taskId: "q-plain", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
-    ]);
-    const traderStatusById = new Map([
-      [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR)],
-    ]);
-
-    const rqInstant = makeRepeatableTask({
-      taskId: "rq-instant",
-      title: "Immediate Customs Supply",
-      endTimeUnix: nowUnix + 3600,
-      objectives: [
+        title: "Shoreline Sweep",
+        chainId: "chain-punisher",
+        chainName: "The Punisher",
+        objectives: [
+          makeObjective({
+            objectiveId: "o-c",
+            conditionId: "c-c",
+            taskId: "q-punisher",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          }),
+        ],
+      });
+      const qPlain = makeTask({ taskId: "q-plain", title: "Debut" });
+      const { built: taskIndex, meta } = makeTestIndex([qPunisher, qPlain]);
+      const statusMaps = buildLiveStatusMaps([
         {
-          objectiveId: "o-r1",
-          conditionId: "c-r1",
-          conditionType: "HandoverItem",
-          text: "Hand over 1 Gas analyzer",
-          map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          requiredCount: 1,
-          currentCount: 0,
-          state: ObjectiveProgressState.InProgress,
-          requiredItems: [
-            {
-              targetItemTpls: [TEST_ITEM_TPLS.GASAN],
-              targetItemLabels: ["Gas analyzer"],
-              quantity: 1,
-              foundInRaid: true,
-              targetMatch: "AnyOf",
-            },
-          ],
+          taskId: "q-punisher",
+          status: TaskStatus.Started,
+          completedConditionIds: [],
+          objectives: [],
         },
-      ],
-    });
-    const rqLater = makeRepeatableTask({
-      taskId: "rq-later",
-      category: "Weekly",
-      title: "Customs Scav Sweep",
-      endTimeUnix: nowUnix + 86_400,
-      objectives: [
         {
-          objectiveId: "o-r2",
-          conditionId: "c-r2",
-          conditionType: "Elimination",
-          text: "Eliminate 10 Scavs",
-          map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          requiredCount: 10,
-          currentCount: 0,
-          state: ObjectiveProgressState.InProgress,
+          taskId: "q-plain",
+          status: TaskStatus.Started,
+          completedConditionIds: [],
+          objectives: [],
         },
-      ],
-    });
+      ]);
+      const traderStatusById = new Map([
+        [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR)],
+      ]);
 
-    const { container } = renderWithStore(
-      <ByTraderView
-        taskIndex={taskIndex}
-        statusMaps={statusMaps}
-        traderStatusById={traderStatusById}
-        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
-      />,
-      {
-        meta,
-        taskIndex,
-        statusMaps,
-        traderStatusById,
-        inventoryStacks: [{ templateId: TEST_ITEM_TPLS.GASAN, count: 1, foundInRaid: true }],
-        repeatableTasks: [rqLater, rqInstant],
-        taskNotes: { "q-punisher": "Check Dorm 205 jacket" },
-      },
-      { reset: true }
-    );
+      const rqInstant = makeRepeatableTask({
+        taskId: "rq-instant",
+        title: "Immediate Customs Supply",
+        endTimeUnix: nowUnix + 3600,
+        objectives: [
+          {
+            objectiveId: "o-r1",
+            conditionId: "c-r1",
+            conditionType: "HandoverItem",
+            text: "Hand over 1 Gas analyzer",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            requiredCount: 1,
+            currentCount: 0,
+            state: ObjectiveProgressState.InProgress,
+            requiredItems: [
+              {
+                targetItemTpls: [TEST_ITEM_TPLS.GASAN],
+                targetItemLabels: ["Gas analyzer"],
+                quantity: 1,
+                foundInRaid: true,
+                targetMatch: "AnyOf",
+              },
+            ],
+          },
+        ],
+      });
+      const rqLater = makeRepeatableTask({
+        taskId: "rq-later",
+        category: "Weekly",
+        title: "Customs Scav Sweep",
+        endTimeUnix: nowUnix + 86_400,
+        objectives: [
+          {
+            objectiveId: "o-r2",
+            conditionId: "c-r2",
+            conditionType: "Elimination",
+            text: "Eliminate 10 Scavs",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            requiredCount: 10,
+            currentCount: 0,
+            state: ObjectiveProgressState.InProgress,
+          },
+        ],
+      });
 
-    // Search matches chainName ("punisher") even though title is "Shoreline Sweep"
-    const searchInput = mustQuery<HTMLInputElement>(
-      container,
-      '.nrc-filter-bar input[type="search"]'
-    );
-    act(() => {
-      searchInput.value = "punisher";
-      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(
-      Array.from(container.querySelectorAll(".nrc-task-row-title"), (el) => el.textContent)
-    ).toEqual(["Shoreline Sweep"]);
+      const { container } = renderWithStore(
+        <ByTraderView
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          traderStatusById={traderStatusById}
+          selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+        />,
+        {
+          meta,
+          taskIndex,
+          statusMaps,
+          traderStatusById,
+          inventoryStacks: [{ templateId: TEST_ITEM_TPLS.GASAN, count: 1, foundInRaid: true }],
+          repeatableTasks: [rqLater, rqInstant],
+          taskNotes: { "q-punisher": "Check Dorm 205 jacket" },
+        },
+        { reset: true }
+      );
 
-    // Clear search and test Has Note filter
-    act(() => {
-      searchInput.value = "";
-      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const hasNoteLabel = Array.from(container.querySelectorAll("label.nrc-toggle-chip")).find(
-      (lbl) => lbl.textContent?.includes("Has Note")
-    );
-    const hasNoteChk = hasNoteLabel?.querySelector<HTMLInputElement>("input");
-    expect(hasNoteChk).toBeDefined();
-    act(() => hasNoteChk?.click());
-    expect(container.querySelectorAll(".nrc-task-row")).toHaveLength(1);
-    expect(container.querySelector(".nrc-task-row")?.textContent).toContain("Shoreline Sweep");
-    expect(container.querySelector(".nrc-tag-note")?.textContent?.trim()).toBe("Note");
+      // Search matches chainName ("punisher") even though title is "Shoreline Sweep"
+      const searchInput = mustQuery<HTMLInputElement>(
+        container,
+        '.nrc-filter-bar input[type="search"]'
+      );
+      act(() => {
+        searchInput.value = "punisher";
+        searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(
+        Array.from(container.querySelectorAll(".nrc-task-row-title"), (el) => el.textContent)
+      ).toEqual(["Shoreline Sweep"]);
 
-    // Disable Has Note so Operational Tasks section renders unfiltered
-    act(() => hasNoteChk?.click());
+      // Clear search and test Has Note filter
+      act(() => {
+        searchInput.value = "";
+        searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const hasNoteLabel = Array.from(container.querySelectorAll("label.nrc-toggle-chip")).find(
+        (lbl) => lbl.textContent?.includes("Has Note")
+      );
+      const hasNoteChk = hasNoteLabel?.querySelector<HTMLInputElement>("input");
+      expect(hasNoteChk).toBeDefined();
+      act(() => hasNoteChk?.click());
+      expect(container.querySelectorAll(".nrc-task-row")).toHaveLength(1);
+      expect(container.querySelector(".nrc-task-row")?.textContent).toContain("Shoreline Sweep");
+      expect(container.querySelector(".nrc-tag-note")?.textContent?.trim()).toBe("Note");
 
-    // Operational Tasks triage pills sorted Instant Turn-In first
-    const repCards = Array.from(container.querySelectorAll(".nrc-repeatable-card"));
-    expect(repCards).toHaveLength(2);
-    expect(repCards[0].classList.contains("is-instant")).toBe(true);
-    expect(repCards[0].textContent).toContain("Instant Turn-In");
-    expect(mustQuery(repCards[0], ".nrc-ops-synergy-btn").textContent?.trim()).toBe(
-      "Map Synergy (+1) · Customs"
-    );
-    expect(mustQuery(repCards[0], ".nrc-ops-expiring-pill").textContent).toContain(
-      "Expiring Soon · "
-    );
-    expect(repCards[1].querySelector(".nrc-ops-expiring-pill")).toBeNull();
+      // Disable Has Note so Operational Tasks section renders unfiltered
+      act(() => hasNoteChk?.click());
+
+      // Operational Tasks triage pills sorted Instant Turn-In first
+      const repCards = Array.from(container.querySelectorAll(".nrc-repeatable-card"));
+      expect(repCards).toHaveLength(2);
+      expect(repCards[0].classList.contains("is-instant")).toBe(true);
+      expect(repCards[0].textContent).toContain("Instant Turn-In");
+      expect(mustQuery(repCards[0], ".nrc-ops-synergy-btn").textContent?.trim()).toBe(
+        "Map Synergy (+1) · Customs"
+      );
+      expect(mustQuery(repCards[0], ".nrc-ops-expiring-pill").textContent).toContain(
+        "Expiring Soon · "
+      );
+      expect(repCards[1].querySelector(".nrc-ops-expiring-pill")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders TopBar nav tabs, faction crest & cash strip, safe PostRaidRecapPopover event kinds, Tarkov 7x clock math, and 0->1 profile onboarding banner dismissal", async () => {
