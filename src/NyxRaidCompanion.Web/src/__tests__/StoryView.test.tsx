@@ -1676,7 +1676,7 @@ describe("StoryView & Storyline tabs", () => {
     ticketMount.unmount();
   });
 
-  it("sorts Audio Tapes naturally by chapter and number, and singularizes 1 fail point in StoryChaptersTab", () => {
+  it("sorts Audio Tapes naturally by chapter and number, and omits fail-point badges from StoryChaptersTab rail", () => {
     const { built: taskIndex, meta } = makeTestIndex([]);
     const statusMaps = buildLiveStatusMaps([]);
     const { storyIndex, storyStatus } = makeStoryFixture({
@@ -1784,11 +1784,7 @@ describe("StoryView & Storyline tabs", () => {
       { meta, taskIndex, statusMaps, storyIndex, storyStatus },
       { reset: true }
     );
-    const failCounts = Array.from(
-      chaptersMount.container.querySelectorAll(".nrc-story-fail-count"),
-      (el) => el.textContent?.trim()
-    );
-    expect(failCounts).toEqual(["1 fail point", "4 fail points"]);
+    expect(chaptersMount.container.querySelectorAll(".nrc-story-fail-count")).toHaveLength(0);
     chaptersMount.unmount();
   });
 });
