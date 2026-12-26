@@ -1166,7 +1166,7 @@ describe("StoryView & Storyline tabs", () => {
       { reset: true }
     );
     expect(
-      gated.container.querySelector('[data-testid="story-evidence-progressive-gate"]')
+      gated.container.querySelector('[data-testid="story-evidence-progressive-notice"]')
     ).not.toBeNull();
     expect(gated.container.textContent).not.toContain("ARRS Specs");
     gated.unmount();
@@ -1205,7 +1205,7 @@ describe("StoryView & Storyline tabs", () => {
       { reset: true }
     );
     expect(
-      endings.container.querySelector('[data-testid="story-flowchart-spoiler-gate"]')
+      endings.container.querySelector('[data-testid="story-flowchart-spoiler-notice"]')
     ).not.toBeNull();
     expect(endings.container.querySelector(".nrc-story-flowchart-svg")).toBeNull();
     endings.unmount();
@@ -1881,7 +1881,7 @@ describe("StoryView & Storyline tabs", () => {
     viewMount.unmount();
   });
 
-  it("renders chapter banner, consequence ticks, side-by-side decision fork, icon-only alerts, aligned glyphs, inline optional prefix, tape deep-link, static vs interactive Major Evidence, horizontal flowchart wheel scroll, and deterministic Savior→Fallen→Debtor→Survivor ranking", () => {
+  it("renders chapter banner, consequence ticks, side-by-side decision fork, icon-only alerts, aligned glyphs, inline optional prefix, tape deep-link, static vs interactive Major Evidence, horizontal flowchart wheel scroll, and consistent Savior→Fallen→Debtor→Survivor ranking", () => {
     const t = createTranslator("en");
     const { built: taskIndex, meta } = makeTestIndex([]);
     const statusMaps = buildLiveStatusMaps([]);
@@ -2012,7 +2012,7 @@ describe("StoryView & Storyline tabs", () => {
             subtitles: [],
           },
         ],
-        // Intentionally out-of-order endings to verify deterministic Savior→Fallen→Debtor→Survivor ranking
+        // Intentionally out-of-order endings to verify consistent Savior→Fallen→Debtor→Survivor ranking
         endings: [
           {
             endingId: "68a6e8c834a37e244710d516",
@@ -2179,7 +2179,7 @@ describe("StoryView & Storyline tabs", () => {
 
       // 5. StoryHeaderBar Major Evidence is an interactive button on Chapters BEFORE switching to Intel & Lore
       expect(
-        chaptersMount.container.querySelector("button.nrc-story-telemetry-item.is-interactive")
+        chaptersMount.container.querySelector("button.nrc-story-header-stat.is-interactive")
       ).not.toBeNull();
 
       // 6. Inline Optional prefix + direct Audio Tape deep-link (expand completed step #1 first)
@@ -2199,7 +2199,7 @@ describe("StoryView & Storyline tabs", () => {
         <StoryView storyTab="evidence" selectedChapterId="falling-skies" taskIndex={taskIndex} />
       );
       expect(
-        chaptersMount.container.querySelector(".nrc-story-header-bar .nrc-story-telemetry-item")
+        chaptersMount.container.querySelector(".nrc-story-header-bar .nrc-story-header-stat")
       ).toBeNull();
       expect(
         chaptersMount.container.querySelector(".nrc-story-evidence-header-card")
@@ -2224,7 +2224,7 @@ describe("StoryView & Storyline tabs", () => {
       }
       chaptersMount.unmount();
 
-      // 8. Overview StorylineSummaryCard drops "1.0" and ranks Savior → Fallen → Debtor → Survivor deterministically
+      // 8. Overview StorylineSummaryCard drops "1.0" and ranks Savior → Fallen → Debtor → Survivor consistently
       const summaryAll = renderWithStore(
         <StorylineSummaryCard
           storyIndex={storyIndex}
@@ -2244,7 +2244,7 @@ describe("StoryView & Storyline tabs", () => {
       ).toContain("Savior · Achievable");
       summaryAll.unmount();
 
-      // If Savior becomes LockedOut, deterministic fallback selects Fallen (not Survivor/Debtor)
+      // If Savior becomes LockedOut, fallback consistently selects Fallen (not Survivor/Debtor)
       const saviorLockedStatus: StoryStatusResponseDto = {
         ...storyStatus,
         endingStates: storyStatus.endingStates.map((e) =>

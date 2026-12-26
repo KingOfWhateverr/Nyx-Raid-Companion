@@ -2884,7 +2884,7 @@ describe("hideoutIntel domain engine", () => {
       surplusTotal: 1,
     });
 
-    // AnyOf {A, B} reserves canonical sibling A and leaves at most 1 sibling sellable
+    // AnyOf {A, B} reserves primary sibling A and leaves at most 1 sibling sellable
     const vA = evaluateItemKeepVerdict(medATpl, alloc, stash);
     const vB = evaluateItemKeepVerdict(medBTpl, alloc, stash);
     expect(vA).toMatchObject({ verdict: "keep", surplusTotal: 0 });

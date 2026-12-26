@@ -205,7 +205,7 @@ describe("traderOffers domain", () => {
   });
 
   describe("evaluateTraderOffersForTpls", () => {
-    it("classifies readiness states and sorts deterministically by readiness, cash-before-barter, LL, and price", () => {
+    it("classifies readiness states and sorts consistently by readiness, cash-before-barter, LL, and price", () => {
       const taskIndex = makeBaseIndex();
       const statusMaps = buildLiveStatusMaps([
         {
@@ -597,7 +597,7 @@ describe("traderOffers domain", () => {
       });
     });
 
-    it("supports fail-stage unlocks, roubleEquivalent sorting, duplicate barter contention, dogtagSide mismatch, insufficient_cash, and custom trader deterministic colors", () => {
+    it("supports fail-stage unlocks, roubleEquivalent sorting, duplicate barter contention, dogtagSide mismatch, insufficient_cash, and custom trader consistent colors", () => {
       const mountTpl = "tpl-twin-mount";
       const gunTpl = "tpl-gun-b";
       const itemXTpl = "tpl-item-x";
@@ -752,7 +752,7 @@ describe("traderOffers domain", () => {
         canAffordCash: false,
       });
 
-      // 0-task custom trader receives deterministic non-fallback palette color regardless of case/whitespace
+      // 0-task custom trader receives a consistent non-fallback palette color regardless of case/whitespace
       const painterA = evaluateTraderOffersForTpls([camoTpl], {
         traderOffers: offersByTpl,
         taskIndex,

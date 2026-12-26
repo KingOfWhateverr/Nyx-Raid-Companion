@@ -31,7 +31,7 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 - `ci`: verify-only Release path that runs version consistency check, restore, formatting check, PowerShell syntax/lint
   checks, `scripts/check-i18n-consistency.ps1`, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`,
   `npm test` (including `happy-dom` mounted UI component tests under `src/NyxRaidCompanion.Web/src/__tests__/`), and
-  `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+  `npm run build:bundle`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
 - `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), Release `dotnet build`, and
   `scripts/package-mod.ps1` to write a validated mod zip and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
@@ -142,15 +142,15 @@ Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` 
 and the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a
 GitHub Release. Tags containing `-`, such as `v2.0.0-beta.2`, are marked as prereleases.
 
-## Raid Board operational notes
+## Raid Board runtime behavior notes
 
 - **Equipped-on-PMC surplus protection:** `RequiredItemInventoryStackDto.equippedCount` tracks items worn in PMC
   equipment slots or attached to equipped weapons (excluding backpack/rig pockets and stash cargo) so surplus
   **Safe to Sell** verdicts protect active raid gear.
-- **Daily/Weekly operational triage:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
-  rewards, and objective status across Dashboard and Tasks/Task Tree.
-- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v1 JSON export/import,
-  and pressing `?` in the SPA opens the keyboard-shortcuts reference.
+- **Daily and weekly repeatable tasks:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
+  rewards, and objective status across Raid Prep, Tasks, and the Task Tree.
+- **Settings backup & shortcuts:** **Settings -> Advanced** supports portable `nyx-raid-companion-backup` v1 JSON
+  export/import, and pressing `?` in the SPA opens the keyboard-shortcuts reference.
 
 ## Runtime data files
 
@@ -159,10 +159,11 @@ At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persi
 - `data/task-visibility.json` - 3-state event and Arena task visibility settings (`schemaVersion: 1`)
 - `data/locale.json` - persisted display locale code
 - `data/profile-selection.json` - persisted selected PMC profile ID
-- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, craft recipe IDs, and watched item TPLs
+- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, craft recipe IDs, craft unlock IDs, watched
+  item TPLs, pinned achievements, and pinned storyline ending
 - `data/notes.json` - per-profile personal task notes
-- `data/event-tasks.json` - event task gate overrides and category overrides
+- `data/event-tasks.json` - event task visibility and category overrides
 
-## Future Roadmap (Tabled)
+## Out of scope
 
-- FIKA / multiplayer support and third-party task framework integrations are tabled for future milestones.
+- FIKA / multiplayer support and third-party task framework integrations are not currently implemented.

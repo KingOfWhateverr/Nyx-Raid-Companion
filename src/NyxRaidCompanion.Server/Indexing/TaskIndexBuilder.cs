@@ -800,9 +800,9 @@ public sealed partial class TaskIndexBuilder
                     continue;
                 }
 
-                var hasPoolGate = ReadGlobalVariableStartConditions(startRoots)
+                var hasPoolCondition = ReadGlobalVariableStartConditions(startRoots)
                     .Any(c => string.Equals(c.TargetId, poolId, StringComparison.OrdinalIgnoreCase));
-                if (hasPoolGate)
+                if (hasPoolCondition)
                 {
                     continue;
                 }
@@ -847,7 +847,7 @@ public sealed partial class TaskIndexBuilder
             : ReadGlobalVariableStartConditions(serializedStartConditions);
 
         var startReqs = new List<TaskStartRequirementDto>();
-        QuestPoolMeta? sameTraderGatedPool = null;
+        QuestPoolMeta? sameTraderRequiredPool = null;
         var sameTraderWaveThreshold = 0;
 
         foreach (var cond in gvvConditions)
@@ -875,7 +875,7 @@ public sealed partial class TaskIndexBuilder
 
             if (string.Equals(definition.TraderId, pool.TraderId, StringComparison.OrdinalIgnoreCase))
             {
-                sameTraderGatedPool = pool;
+                sameTraderRequiredPool = pool;
                 sameTraderWaveThreshold = Math.Max(sameTraderWaveThreshold, threshold);
             }
         }
@@ -900,14 +900,14 @@ public sealed partial class TaskIndexBuilder
                 IsMember: true), startReqs);
         }
 
-        if (sameTraderGatedPool is not null)
+        if (sameTraderRequiredPool is not null)
         {
             return (new TaskQuestPoolDto(
-                PoolId: sameTraderGatedPool.PoolId,
-                TraderId: sameTraderGatedPool.TraderId,
-                LoyaltyLevel: sameTraderGatedPool.LoyaltyLevel,
+                PoolId: sameTraderRequiredPool.PoolId,
+                TraderId: sameTraderRequiredPool.TraderId,
+                LoyaltyLevel: sameTraderRequiredPool.LoyaltyLevel,
                 WaveThreshold: sameTraderWaveThreshold,
-                PoolTaskCount: sameTraderGatedPool.MemberTaskIds.Count,
+                PoolTaskCount: sameTraderRequiredPool.MemberTaskIds.Count,
                 IsMember: false), startReqs);
         }
 
@@ -1472,18 +1472,18 @@ public sealed partial class TaskIndexBuilder
         }
 
         // First: collapse known aliases (e.g. sandbox_high -> sandbox).
-        var canonicalId = MapIdentityRegistry.TryResolveCanonicalId(rawId) ?? rawId;
+        var mapId = MapIdentityRegistry.TryResolveCanonicalId(rawId) ?? rawId;
 
-        // Second: resolve MongoId -> canonical shortname when known.
-        if (MapIdentityRegistry.TryResolveCanonicalIdFromMongoId(canonicalId, out var mongoCanonical) && !string.IsNullOrWhiteSpace(mongoCanonical))
+        // Second: resolve MongoId -> map shortname when known.
+        if (MapIdentityRegistry.TryResolveCanonicalIdFromMongoId(mapId, out var mongoMapId) && !string.IsNullOrWhiteSpace(mongoMapId))
         {
-            canonicalId = mongoCanonical;
+            mapId = mongoMapId;
         }
 
-        // Locale-backed display name (English-only for now, but sourced from global locale packs).
-        var pretty = mapLocale?.GetDisplayName(canonicalId) ?? map.Name;
+        // Resolve localized map display name from the active global locale.
+        var pretty = mapLocale?.GetDisplayName(mapId) ?? map.Name;
 
-        return map with { Id = canonicalId, Name = pretty };
+        return map with { Id = mapId, Name = pretty };
     }
 
     private TaskRewardBuildModel AssembleRewards(

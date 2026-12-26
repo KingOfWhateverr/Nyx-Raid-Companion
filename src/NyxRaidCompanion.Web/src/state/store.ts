@@ -111,7 +111,7 @@ import {
   THEME_STORAGE_KEY,
 } from "./storageVersions";
 
-export type BootPhase =
+export type BootStage =
   | "connecting"
   | "warming"
   | "loading_index"
@@ -161,7 +161,7 @@ export interface AppStoreState {
   scavItems: ScavInventoryItemDto[];
   categoryMatchedItemNames: Record<string, string[]>;
   stashWeaponDurabilities: StashWeaponDurabilityDto[];
-  bootPhase: BootPhase;
+  bootStage: BootStage;
   bootMessage: string;
   bootError: string | null;
   warmingState: IndexBuildStateSnapshotDto | null;
@@ -609,10 +609,10 @@ function normalizeHideoutPinList(targets: readonly string[] | null | undefined):
     if (typeof raw !== "string") continue;
     const parsed = parseHideoutPinKey(raw);
     if (!parsed) continue;
-    const canonical = makeHideoutPinKey(parsed.areaType, parsed.level);
-    if (seen.has(canonical)) continue;
-    seen.add(canonical);
-    normalized.push(canonical);
+    const normalizedKey = makeHideoutPinKey(parsed.areaType, parsed.level);
+    if (seen.has(normalizedKey)) continue;
+    seen.add(normalizedKey);
+    normalized.push(normalizedKey);
     if (normalized.length >= MAX_PINS_PER_PROFILE) break;
   }
   return normalized;
@@ -864,7 +864,7 @@ function createEmptyProfileStatePatch(): EmptyProfileStatePatch {
  *
  * Concurrency & generation guards:
  * - `bootstrapGeneration`, `pollGeneration`, `refreshGeneration`, `refreshAllSeq`,
- *   `profileSelectionSeq`, and `rebuildPollGeneration` are monotonic counters checked
+ *   `profileSelectionSeq`, and `rebuildPollGeneration` are incrementing counters checked
  *   after every `await` so stale responses from superseded polls, profile switches,
  *   index rebuilds, or `destroy()` calls are silently discarded.
  * - `pinWriteChain` / `noteWriteChain` serialize optimistic pin and note mutations in
@@ -891,7 +891,7 @@ function createInitialAppStoreState(): AppStoreState {
     showArchivedAchievements: readPreference(SHOW_ARCHIVED_ACHIEVEMENTS_KEY) === "true",
     focusedStoryStepId: null,
     focusedStoryTapeId: null,
-    bootPhase: "connecting",
+    bootStage: "connecting",
     bootMessage: "Connecting to Nyx Raid Companion…",
     bootError: null,
     warmingState: null,
@@ -1388,14 +1388,14 @@ export class AppStore {
   private handleVisibilityChange = (): void => {
     if (document.visibilityState === "hidden") {
       this.clearPollTimer();
-      if (this.state.bootPhase === "ready") {
+      if (this.state.bootStage === "ready") {
         this.setState({ syncHealth: "paused" });
       }
     } else {
-      if (this.state.bootPhase === "ready") {
+      if (this.state.bootStage === "ready") {
         this.pollFailureCount = 0;
         void this.pollTick(true);
-      } else if (this.state.bootPhase === "warming" || this.state.bootPhase === "error") {
+      } else if (this.state.bootStage === "warming" || this.state.bootStage === "error") {
         this.bootErrorRetryCount = 0;
         void this.bootstrap();
       }
@@ -1404,7 +1404,7 @@ export class AppStore {
 
   private handleWindowFocus = (): void => {
     if (document.visibilityState !== "visible") return;
-    if (this.state.bootPhase === "ready" && Date.now() - this.lastPollTimeMs >= 1000) {
+    if (this.state.bootStage === "ready" && Date.now() - this.lastPollTimeMs >= 1000) {
       void this.pollTick(true);
     }
   };
@@ -1501,7 +1501,7 @@ export class AppStore {
 
     this.clearPollTimer();
     this.setState({
-      bootPhase: "connecting",
+      bootStage: "connecting",
       bootMessage: "Connecting to SPT server & loading metadata…",
       bootError: null,
       warmingState: null,
@@ -1528,7 +1528,7 @@ export class AppStore {
 
       if (meta.indexState?.state === "Building" && !meta.indexVersion) {
         this.setState({
-          bootPhase: "warming",
+          bootStage: "warming",
           bootMessage: "SPT task index is building…",
           warmingState: meta.indexState,
           meta,
@@ -1554,7 +1554,7 @@ export class AppStore {
         unreadRecapCount: 0,
         dismissedTaskRaidSignature: null,
         rebuildState: meta.indexState ?? null,
-        bootPhase: "loading_index",
+        bootStage: "loading_index",
         bootMessage: `Loading task catalog (${meta.indexVersion || "current"})…`,
       });
 
@@ -1564,7 +1564,7 @@ export class AppStore {
       this.setState({
         tree,
         taskIndex,
-        bootPhase: "loading_live",
+        bootStage: "loading_live",
         bootMessage: "Syncing live profile status, stash, hideout, and skills…",
       });
 
@@ -1576,7 +1576,7 @@ export class AppStore {
       this.bootErrorRetryCount = 0;
       this.pollFailureCount = 0;
       this.setState({
-        bootPhase: "ready",
+        bootStage: "ready",
         bootMessage: "Ready",
         bootError: null,
         syncHealth:
@@ -1597,7 +1597,7 @@ export class AppStore {
 
       if ((err instanceof ApiError && err.isWarmingUp) || isRequestTimeoutError(err)) {
         this.setState({
-          bootPhase: "warming",
+          bootStage: "warming",
           bootMessage: "SPT database is still warming up. Retrying automatically…",
           bootError: err instanceof Error ? err.message : null,
           warmingState: err instanceof ApiError ? (err.indexState ?? null) : null,
@@ -1607,7 +1607,7 @@ export class AppStore {
       }
 
       this.setState({
-        bootPhase: "error",
+        bootStage: "error",
         bootMessage: "Failed to initialize Nyx Raid Companion",
         bootError: err instanceof Error ? err.message : "Unknown network error",
       });
@@ -2832,7 +2832,7 @@ export class AppStore {
         if (
           !scheduledNext &&
           this.started &&
-          this.state.bootPhase === "ready" &&
+          this.state.bootStage === "ready" &&
           (document.visibilityState as DocumentVisibilityState) !== "hidden" &&
           this.pollTimer === null
         ) {
@@ -4033,7 +4033,7 @@ export class AppStore {
     } finally {
       if (
         this.started &&
-        this.state.bootPhase === "ready" &&
+        this.state.bootStage === "ready" &&
         (document.visibilityState as DocumentVisibilityState) !== "hidden" &&
         !this.isPollingInFlight &&
         this.pollTimer === null

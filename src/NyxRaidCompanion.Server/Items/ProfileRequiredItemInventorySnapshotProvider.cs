@@ -760,8 +760,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         InventoryDetails? details = null,
         string? localeCode = null)
     {
-        var canonical = new StringBuilder(8 * 1024);
-        canonical.Append(ApiVersion).Append('|')
+        var hashInput = new StringBuilder(8 * 1024);
+        hashInput.Append(ApiVersion).Append('|')
             .Append(localeCode).Append('|')
             .Append(indexVersion).Append('|')
             .Append(profile.ProfileId).Append('|')
@@ -775,7 +775,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .Distinct(StringComparer.OrdinalIgnoreCase)
                      .OrderBy(static id => id, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("tracked|").Append(templateId).Append('\n');
+            hashInput.Append("tracked|").Append(templateId).Append('\n');
         }
 
         foreach (var stack in stacks
@@ -789,7 +789,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenBy(static item => item.EquippedCount)
                      .ThenBy(static item => item.CarriedCount))
         {
-            canonical.Append("stack|").Append(stack.TemplateId).Append('|')
+            hashInput.Append("stack|").Append(stack.TemplateId).Append('|')
                 .Append(stack.Count).Append('|')
                 .Append(stack.FoundInRaid ? '1' : '0').Append('|')
                 .Append(stack.DogtagLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
@@ -804,19 +804,19 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         {
             foreach (var entry in categoryCounts.OrderBy(static kvp => kvp.Key, StringComparer.OrdinalIgnoreCase))
             {
-                canonical.Append("cat|").Append(entry.Key).Append('|')
+                hashInput.Append("cat|").Append(entry.Key).Append('|')
                     .Append(entry.Value.Total).Append('|')
                     .Append(entry.Value.Fir).Append('\n');
             }
         }
 
-        AppendLoadoutToCanonicalVersion(canonical, loadout);
+        AppendLoadoutVersionFields(hashInput, loadout);
 
         if (ownedKeys is { Count: > 0 })
         {
             foreach (var key in ownedKeys.OrderBy(static k => k.TemplateId, StringComparer.OrdinalIgnoreCase))
             {
-                canonical.Append("key|").Append(key.TemplateId).Append('|')
+                hashInput.Append("key|").Append(key.TemplateId).Append('|')
                     .Append(key.InPouchCount).Append('|')
                     .Append(key.InStashCount).Append('|')
                     .Append(key.CarriedCount).Append('|')
@@ -831,7 +831,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
         if (cashBalances is not null)
         {
-            canonical.Append("cash|")
+            hashInput.Append("cash|")
                 .Append(cashBalances.Rub).Append('|')
                 .Append(cashBalances.Usd).Append('|')
                 .Append(cashBalances.Eur).Append('\n');
@@ -839,13 +839,13 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
         if (details is not null)
         {
-            canonical.Append("details|").Append(System.Text.Json.JsonSerializer.Serialize(details));
+            hashInput.Append("details|").Append(System.Text.Json.JsonSerializer.Serialize(details));
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
-    private static void AppendLoadoutToCanonicalVersion(StringBuilder canonical, PmcLoadoutSnapshotDto? loadout)
+    private static void AppendLoadoutVersionFields(StringBuilder hashInput, PmcLoadoutSnapshotDto? loadout)
     {
         if (loadout is null)
         {
@@ -857,7 +857,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenBy(static w => w.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static w => w.Label, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("weapon|").Append(weapon.SlotId).Append('|')
+            hashInput.Append("weapon|").Append(weapon.SlotId).Append('|')
                 .Append(weapon.TemplateId).Append('|')
                 .Append(weapon.Label).Append('\n');
             foreach (var mod in weapon.AttachedMods
@@ -865,7 +865,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                          .ThenBy(static m => m.Label, StringComparer.OrdinalIgnoreCase)
                          .ThenBy(static m => m.SlotId ?? string.Empty, StringComparer.OrdinalIgnoreCase))
             {
-                canonical.Append("wmod|").Append(weapon.SlotId).Append('|')
+                hashInput.Append("wmod|").Append(weapon.SlotId).Append('|')
                     .Append(mod.TemplateId).Append('|')
                     .Append(mod.Label).Append('|')
                     .Append(mod.SlotId ?? string.Empty).Append('\n');
@@ -877,7 +877,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenBy(static g => g.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static g => g.Label, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("gear|").Append(gear.SlotId ?? string.Empty).Append('|')
+            hashInput.Append("gear|").Append(gear.SlotId ?? string.Empty).Append('|')
                 .Append(gear.TemplateId).Append('|')
                 .Append(gear.Label).Append('\n');
         }
@@ -886,7 +886,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .OrderBy(static c => c.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static c => c.Label, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("carried|").Append(carried.TemplateId).Append('|')
+            hashInput.Append("carried|").Append(carried.TemplateId).Append('|')
                 .Append(carried.Label).Append('|')
                 .Append(carried.Count).Append('|')
                 .Append(carried.FirCount).Append('|')
@@ -899,7 +899,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("qraid|").Append(item.ItemId).Append('|')
+            hashInput.Append("qraid|").Append(item.ItemId).Append('|')
                 .Append(item.TemplateId).Append('|')
                 .Append(item.Label).Append('\n');
         }
@@ -909,7 +909,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append("qstash|").Append(item.ItemId).Append('|')
+            hashInput.Append("qstash|").Append(item.ItemId).Append('|')
                 .Append(item.TemplateId).Append('|')
                 .Append(item.Label).Append('\n');
         }

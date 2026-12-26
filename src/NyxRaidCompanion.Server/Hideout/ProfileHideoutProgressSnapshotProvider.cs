@@ -404,11 +404,11 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         string indexVersion = "",
         HideoutGeneratorStatusDto? generator = null)
     {
-        var canonical = new StringBuilder(8 * 1024);
+        var hashInput = new StringBuilder(8 * 1024);
 
         void Add(string value)
         {
-            canonical.Append(value);
+            hashInput.Append(value);
         }
 
         Add("L|");
@@ -629,15 +629,15 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             }
         }
 
-        return HashCanonical(canonical);
+        return ComputeHash(hashInput);
     }
 
     private static string ComputeCatalogVersion(IReadOnlyList<HideoutAreaDefinition> definitions)
     {
-        var canonical = new StringBuilder(8 * 1024);
+        var hashInput = new StringBuilder(8 * 1024);
         foreach (var definition in definitions.OrderBy(x => x.Type))
         {
-            canonical.Append("D|")
+            hashInput.Append("D|")
                 .Append(definition.Type.ToString(CultureInfo.InvariantCulture))
                 .Append('|')
                 .Append(definition.MaxLevel.ToString(CultureInfo.InvariantCulture))
@@ -648,33 +648,33 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 .Append('|');
             foreach (var stage in definition.Stages.OrderBy(x => x.Key))
             {
-                canonical.Append(stage.Key.ToString(CultureInfo.InvariantCulture));
+                hashInput.Append(stage.Key.ToString(CultureInfo.InvariantCulture));
                 if (stage.Value.ConstructionTimeSeconds.HasValue)
                 {
-                    canonical.Append('@')
+                    hashInput.Append('@')
                         .Append(stage.Value.ConstructionTimeSeconds.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
-                canonical.Append(':');
+                hashInput.Append(':');
                 foreach (var requirement in stage.Value.Requirements)
                 {
-                    canonical.Append(requirement.Kind ?? string.Empty)
+                    hashInput.Append(requirement.Kind ?? string.Empty)
                         .Append('=')
                         .Append(requirement.Payload.GetRawText())
                         .Append(',');
                 }
 
-                canonical.Append(';');
+                hashInput.Append(';');
             }
 
-            canonical.Append(';');
+            hashInput.Append(';');
         }
 
-        return HashCanonical(canonical);
+        return ComputeHash(hashInput);
     }
 
-    private static string HashCanonical(StringBuilder canonical)
-        => Sha256Hex.Compute(canonical.ToString());
+    private static string ComputeHash(StringBuilder hashInput)
+        => Sha256Hex.Compute(hashInput.ToString());
 
     private static IEnumerable<string> ReadTokens(JsonElement payload, params string[] keys)
     {

@@ -189,11 +189,11 @@ public sealed class ProfileSkillProgressSnapshotProvider
         string catalogVersion,
         string? localeCode = null)
     {
-        var canonical = new StringBuilder(4 * 1024);
+        var hashInput = new StringBuilder(4 * 1024);
 
         void Add(string value)
         {
-            canonical.Append(value);
+            hashInput.Append(value);
         }
 
         Add("L|");
@@ -225,7 +225,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
         Add(catalogVersion ?? string.Empty);
         Add(";");
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     private static Dictionary<string, TaskLookupEntry> BuildTaskLookup(TaskTreeIndexResponseDto tree)

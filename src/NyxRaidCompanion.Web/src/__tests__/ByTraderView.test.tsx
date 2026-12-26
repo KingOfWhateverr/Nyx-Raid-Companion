@@ -190,7 +190,7 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     expect(container.textContent).toContain("Make ULTRA Great Again");
   });
 
-  it("filters ByTraderView by chainName and Has Note, and renders Operational Tasks triage pills", () => {
+  it("filters ByTraderView by chainName and Has Note, and renders Operational Tasks readiness pills", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
     try {
@@ -324,7 +324,7 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
       // Disable Has Note so Operational Tasks section renders unfiltered
       act(() => hasNoteChk?.click());
 
-      // Operational Tasks triage pills sorted Instant Turn-In first
+      // Operational Tasks readiness pills sorted Instant Turn-In first
       const repCards = Array.from(container.querySelectorAll(".nrc-repeatable-card"));
       expect(repCards).toHaveLength(2);
       expect(repCards[0].classList.contains("is-instant")).toBe(true);
@@ -395,7 +395,7 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     );
     topBar.unmount();
 
-    // 3. PostRaidRecapPopover renders canonical, legacy quest_*, and unknown event kinds safely
+    // 3. PostRaidRecapPopover renders standard, legacy quest_*, and unknown event kinds safely
     const onOpenTask = vi.fn();
     const events = [
       {
@@ -490,7 +490,7 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
       },
     });
 
-    const ready = waitForStoreCondition((s) => s.bootPhase === "ready");
+    const ready = waitForStoreCondition((s) => s.bootStage === "ready");
     const appMount = mountComponent(<App />);
     await act(async () => {
       await ready;

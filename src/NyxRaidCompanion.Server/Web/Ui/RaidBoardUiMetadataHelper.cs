@@ -429,14 +429,14 @@ internal static class RaidBoardUiMetadataHelper
             return null;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId.Trim()) ?? mapId.Trim();
-        if (string.Equals(canonical, FactoryNightMapId, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(canonical, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(mapId.Trim()) ?? mapId.Trim();
+        if (string.Equals(resolvedMapId, FactoryNightMapId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(resolvedMapId, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
         {
             return FactoryDayMapId;
         }
 
-        return canonical;
+        return resolvedMapId;
     }
 
     internal static int GetMapUiOrderIndex(string? mapId)

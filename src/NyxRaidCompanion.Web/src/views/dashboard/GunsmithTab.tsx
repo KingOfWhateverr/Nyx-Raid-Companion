@@ -36,7 +36,7 @@ import {
   type TaskWeaponAssemblyRequirementDto,
 } from "../../types/api";
 
-function formatComp(c: TaskNumericComparisonDto | null, unit = ""): string {
+function formatNumericComparison(c: TaskNumericComparisonDto | null, unit = ""): string {
   if (!c || c.value <= 0) return "";
   return `${c.compareMethod} ${c.value}${unit}`;
 }
@@ -53,7 +53,7 @@ function extractTargetBuildSpecs(
 ): BuildSpecConstraint[] {
   const rows: BuildSpecConstraint[] = [];
   const add = (key: string, label: string, comp: TaskNumericComparisonDto | null, unit = "") => {
-    const val = formatComp(comp, unit);
+    const val = formatNumericComparison(comp, unit);
     if (val) rows.push({ key, label, value: val });
   };
 
@@ -470,7 +470,7 @@ export function GunsmithTab({
                     <span class="nrc-task-row-title">{entry.title}</span>
                     <div class="nrc-tag-row">
                       {isNextUp && (
-                        <span class="nrc-tag nrc-tag-timegate is-compact">
+                        <span class="nrc-tag nrc-tag-delay is-compact">
                           {t("dashboard.gunsmithNextUp")}
                         </span>
                       )}
@@ -570,7 +570,7 @@ export function GunsmithTab({
                 </div>
                 <div class="nrc-tag-row">
                   {activeItem.entry.task.taskId === nextUpTaskId && (
-                    <span class="nrc-tag nrc-tag-timegate">{t("dashboard.gunsmithNextUp")}</span>
+                    <span class="nrc-tag nrc-tag-delay">{t("dashboard.gunsmithNextUp")}</span>
                   )}
                   <ReadinessBadge readiness={activeItem.readiness} t={t} />
                   <TaskStatusBadge status={activeItem.status} />

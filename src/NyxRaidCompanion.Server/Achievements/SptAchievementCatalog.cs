@@ -581,8 +581,8 @@ public sealed class SptAchievementCatalog
                 continue;
             }
 
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(token);
-            var normalized = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical ?? token);
+            var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(token);
+            var normalized = RaidBoardUiMetadataHelper.NormalizeMapBucketId(resolvedMapId ?? token);
             if (!string.IsNullOrWhiteSpace(normalized))
             {
                 normalizedMapIds.Add(normalized);
@@ -1004,12 +1004,12 @@ public sealed class SptAchievementCatalog
 
     private static string ComputeVersion(string localeCode, IReadOnlyList<AchievementCatalogEntry> entries)
     {
-        var canonical = new StringBuilder(entries.Count * 160 + 64);
-        canonical.Append("L|").Append(localeCode ?? string.Empty).Append('\u001e');
+        var hashInput = new StringBuilder(entries.Count * 160 + 64);
+        hashInput.Append("L|").Append(localeCode ?? string.Empty).Append('\u001e');
 
         foreach (var entry in entries)
         {
-            canonical
+            hashInput
                 .Append(entry.AchievementId).Append('\u001f')
                 .Append(entry.Name).Append('\u001f')
                 .Append(entry.Description).Append('\u001f')
@@ -1022,11 +1022,11 @@ public sealed class SptAchievementCatalog
                 .Append(entry.ShowConditions ? '1' : '0').Append('\u001f')
                 .Append(entry.ShowProgress ? '1' : '0').Append('\u001f')
                 .Append(entry.ProgressBarEnabled ? '1' : '0').Append('\u001f');
-            canonical.Append(entry.IsArchivedEvent ? '1' : '0').Append('\u001f');
+            hashInput.Append(entry.IsArchivedEvent ? '1' : '0').Append('\u001f');
 
             foreach (var cond in entry.Conditions)
             {
-                canonical
+                hashInput
                     .Append(cond.ConditionId).Append(':')
                     .Append(cond.ConditionType).Append(':')
                     .Append(cond.Text).Append(':')
@@ -1039,11 +1039,11 @@ public sealed class SptAchievementCatalog
                     .Append(string.Join(',', cond.LiveCondition?.TaskStatuses ?? [])).Append(';');
             }
 
-            canonical.Append('\u001f');
+            hashInput.Append('\u001f');
 
             foreach (var reward in entry.Rewards)
             {
-                canonical
+                hashInput
                     .Append(reward.Type).Append(':')
                     .Append(reward.Label ?? string.Empty).Append(':')
                     .Append(reward.Amount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(':')
@@ -1054,10 +1054,10 @@ public sealed class SptAchievementCatalog
                     .Append(reward.FindInRaid).Append(';');
             }
 
-            canonical.Append('\u001e');
+            hashInput.Append('\u001e');
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     private readonly struct AchievementSourceKey

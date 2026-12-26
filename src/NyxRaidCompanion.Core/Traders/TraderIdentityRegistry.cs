@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace NyxRaidCompanion.Core.Traders;
 
-// Vanilla trader ids and stable UI order. Modded traders are intentionally not registered here yet.
+// Vanilla trader ids and stable UI order. Modded traders are resolved dynamically from SPT tables.
 public static class TraderIdentityRegistry
 {
     // Vanilla trader ids used by EFT/SPT task data and locale keys.

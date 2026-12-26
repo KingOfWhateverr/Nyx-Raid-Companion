@@ -217,7 +217,7 @@ describe("router", () => {
     });
   });
 
-  it("ignores legacy ?quest= query param and reads canonical ?task= only", () => {
+  it("ignores legacy ?quest= query param and reads ?task= only", () => {
     expect(parseRouteFromLocation("?view=tree&trader=skier&quest=q-legacy")).toEqual({
       view: "tree",
       trader: "skier",

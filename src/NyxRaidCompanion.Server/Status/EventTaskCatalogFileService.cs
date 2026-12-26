@@ -117,7 +117,7 @@ public sealed class EventTaskCatalogFileService
             }
             catch (IOException) when (File.Exists(runtimePath))
             {
-                // Another caller provisioned the canonical file first.
+                // Another caller provisioned the runtime catalog file first.
             }
 
             return;

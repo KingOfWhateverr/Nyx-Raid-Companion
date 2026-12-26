@@ -1177,7 +1177,7 @@ function decomposePositiveDnfConstraintGroups(
   }
 
   // Irregular multi-item DNF (e.g. [[vest, ushanka], [rigAlt]]): select the best-satisfied
-  // branch deterministically (100% owned first, else highest owned count, else fewest missing, else canonical index 0).
+  // branch consistently (100% owned first, else highest owned count, else fewest missing, else index 0).
   let bestClause = remaining[0];
   let bestFullyOwned = false;
   let bestOwnedCount = -1;

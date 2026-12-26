@@ -140,7 +140,7 @@ export interface UnmetTraderRequirement {
   taskIds: string[];
 }
 
-export interface TargetPathTimeGateEntry {
+export interface TargetPathDelayEntry {
   taskId: string;
   taskTitle: string;
   traderId: string;
@@ -156,9 +156,9 @@ export interface TargetPathCostBreakdown {
   remainingTaskCount: number;
   maxMinLevel: number;
   levelDelta: number;
-  criticalPathTimeGateSeconds: number;
-  criticalPathTimeGateSecondsMax: number;
-  timeGates: TargetPathTimeGateEntry[];
+  criticalPathDelaySeconds: number;
+  criticalPathDelaySecondsMax: number;
+  unlockDelays: TargetPathDelayEntry[];
   unmetTraderRequirements: UnmetTraderRequirement[];
 }
 
@@ -619,15 +619,15 @@ export function getDirectedTaskConsequences(
   failsWhen: DirectedTaskConsequence[];
 } {
   const selfTask = lookupMapCI(taskIndex.taskById, taskId);
-  const canonicalTaskId = selfTask?.taskId ?? taskId;
+  const resolvedTaskId = selfTask?.taskId ?? taskId;
 
   // Outgoing edges (tasks failed by `taskId`) read directly from the O(1) reverse index.
   const outByVictim = new Map<string, DirectedEdgeMeta>();
   if (selfTask) {
-    const incoming = lookupMapCI(getIncomingFailRulesByTargetTaskId(taskIndex), canonicalTaskId);
+    const incoming = lookupMapCI(getIncomingFailRulesByTargetTaskId(taskIndex), resolvedTaskId);
     for (const { victimTaskId, rule } of incoming ?? []) {
-      if (victimTaskId === canonicalTaskId) continue;
-      mergeDirectedEdgeMeta(outByVictim, victimTaskId, canonicalTaskId, victimTaskId, rule);
+      if (victimTaskId === resolvedTaskId) continue;
+      mergeDirectedEdgeMeta(outByVictim, victimTaskId, resolvedTaskId, victimTaskId, rule);
     }
   }
 
@@ -639,12 +639,12 @@ export function getDirectedTaskConsequences(
     const triggerTaskId = rule.targetTaskId?.trim();
     if (
       !triggerTaskId ||
-      triggerTaskId === canonicalTaskId ||
+      triggerTaskId === resolvedTaskId ||
       !lookupMapCI(taskIndex.taskById, triggerTaskId)
     ) {
       continue;
     }
-    mergeDirectedEdgeMeta(inByTrigger, triggerTaskId, triggerTaskId, canonicalTaskId, rule);
+    mergeDirectedEdgeMeta(inByTrigger, triggerTaskId, triggerTaskId, resolvedTaskId, rule);
   }
 
   const toConsequenceList = (
@@ -810,7 +810,7 @@ export function buildChoiceForkMap(
     return opt;
   };
 
-  const forkGroupByCanonicalKey = new Map<string, ChoiceForkGroup>();
+  const forkGroupByKey = new Map<string, ChoiceForkGroup>();
   const forkByTaskId = new Map<string, ChoiceForkGroup>();
 
   for (const [triggerId, directVictimsMap] of failsByTrigger.entries()) {
@@ -864,7 +864,7 @@ export function buildChoiceForkMap(
     if (forkTasks.length < 2) continue;
 
     const sortedKey = [...forkTasks.map((q) => q.taskId)].sort().join("::");
-    let group = forkGroupByCanonicalKey.get(sortedKey);
+    let group = forkGroupByKey.get(sortedKey);
     if (!group) {
       const taskIds = forkTasks.map((q) => q.taskId);
       group = {
@@ -872,7 +872,7 @@ export function buildChoiceForkMap(
         taskIds,
         options: forkTasks.map(buildOptionForTask),
       };
-      forkGroupByCanonicalKey.set(sortedKey, group);
+      forkGroupByKey.set(sortedKey, group);
     }
 
     forkByTaskId.set(triggerId, group);
@@ -1687,10 +1687,10 @@ export function formatUnlockCountdown(
 
 /**
  * Computes the remaining level, trader loyalty/standing, and critical-path
- * time-gate cost to reach one or more target tasks.
+ * unlock delay cost to reach one or more target tasks.
  * Uses topological (Kahn) longest-path DP over uncompleted prerequisites so
- * parallel time-gated branches overlap rather than summing linearly, while
- * preserving min/max delay bounds for randomized cooldown gates.
+ * parallel delayed branches overlap rather than summing linearly, while
+ * preserving min/max delay bounds for randomized cooldown delays.
  */
 export function computeTargetPathCost(
   targetTaskIds: readonly string[],
@@ -1719,7 +1719,7 @@ export function computeTargetPathCost(
     }
   >();
 
-  // Build DAG over uncompleted nodes for critical-path time-gate calculation
+  // Build DAG over uncompleted nodes for critical-path unlock-delay calculation
   const outgoing = new Map<
     string,
     Array<{ targetId: string; edgeDelay: number; edgeDelayMax: number }>
@@ -1830,7 +1830,7 @@ export function computeTargetPathCost(
     }
 
     const targetStatus = getTaskStatus(tid, statusMaps);
-    const targetStillTimeGated =
+    const targetHasPendingDelay =
       targetStatus === TaskStatus.Locked || targetStatus === TaskStatus.AvailableAfter;
 
     for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
@@ -1840,11 +1840,11 @@ export function computeTargetPathCost(
       if (isTaskLinkSatisfied(edge, statusMaps, task)) {
         continue;
       }
-      const effectiveEdgeDelay = targetStillTimeGated ? edge.availableAfterSeconds : 0;
-      const effectiveEdgeDelayMax = targetStillTimeGated
+      const effectiveEdgeDelay = targetHasPendingDelay ? edge.availableAfterSeconds : 0;
+      const effectiveEdgeDelayMax = targetHasPendingDelay
         ? Math.max(effectiveEdgeDelay, edge.availableAfterSecondsMax ?? 0)
         : 0;
-      if (targetStillTimeGated && (effectiveEdgeDelay > 0 || effectiveEdgeDelayMax > 0)) {
+      if (targetHasPendingDelay && (effectiveEdgeDelay > 0 || effectiveEdgeDelayMax > 0)) {
         const prevMax = maxIncomingEdgeDelayByTask.get(tid);
         const candidateMax =
           edge.availableAfterSecondsMax != null && edge.availableAfterSecondsMax > 0
@@ -1929,7 +1929,7 @@ export function computeTargetPathCost(
   while (remainingNodes.size > 0) {
     let curr = queue.shift();
     if (!curr) {
-      // Break any cycle deterministically by picking lowest inDegree node
+      // Break any cycle consistently by picking lowest inDegree node
       let bestId: string | null = null;
       let bestDeg = Number.MAX_SAFE_INTEGER;
       for (const candidate of remainingNodes) {
@@ -1964,9 +1964,9 @@ export function computeTargetPathCost(
     rankInTopo.set(topoOrder[idx], idx);
   }
 
-  let criticalPathTimeGateSeconds = 0;
-  let criticalPathTimeGateSecondsMax = 0;
-  const timeGates: TargetPathTimeGateEntry[] = [];
+  let criticalPathDelaySeconds = 0;
+  let criticalPathDelaySecondsMax = 0;
+  const unlockDelays: TargetPathDelayEntry[] = [];
 
   for (const tid of topoOrder) {
     const nodeRange = getNodeIntrinsicDelayRange(tid);
@@ -2000,11 +2000,11 @@ export function computeTargetPathCost(
       : nodeRange.max;
     dp.set(tid, totalToNode);
     dpMax.set(tid, totalToNodeMax);
-    if (totalToNode > criticalPathTimeGateSeconds) {
-      criticalPathTimeGateSeconds = totalToNode;
+    if (totalToNode > criticalPathDelaySeconds) {
+      criticalPathDelaySeconds = totalToNode;
     }
-    if (totalToNodeMax > criticalPathTimeGateSecondsMax) {
-      criticalPathTimeGateSecondsMax = totalToNodeMax;
+    if (totalToNodeMax > criticalPathDelaySecondsMax) {
+      criticalPathDelaySecondsMax = totalToNodeMax;
     }
 
     const edgeDelayInfo = maxIncomingEdgeDelayByTask.get(tid);
@@ -2018,7 +2018,7 @@ export function computeTargetPathCost(
     if (entryMin > 0 || entryMax !== null) {
       const task = taskIndex.taskById.get(tid);
       if (task) {
-        timeGates.push({
+        unlockDelays.push({
           taskId: tid,
           taskTitle: getTaskDisplayTitle(task),
           traderId: task.traderId,
@@ -2049,12 +2049,9 @@ export function computeTargetPathCost(
     remainingTaskCount: uncompletedIds.size,
     maxMinLevel,
     levelDelta: Math.max(0, maxMinLevel - playerLevel),
-    criticalPathTimeGateSeconds,
-    criticalPathTimeGateSecondsMax: Math.max(
-      criticalPathTimeGateSeconds,
-      criticalPathTimeGateSecondsMax
-    ),
-    timeGates,
+    criticalPathDelaySeconds,
+    criticalPathDelaySecondsMax: Math.max(criticalPathDelaySeconds, criticalPathDelaySecondsMax),
+    unlockDelays,
     unmetTraderRequirements,
   };
 }

@@ -138,7 +138,7 @@ public static partial class TaskDatabaseAuditAnalyzer
                 issues.Add($"Advisory '{name}' references unknown chapter '{chapter}'.");
             var mapId = TryGetString(row, "mapId");
             if (!string.IsNullOrWhiteSpace(mapId) && !s_concreteRaidMapIds.Contains(mapId, StringComparer.Ordinal))
-                issues.Add($"Advisory '{name}' has non-canonical mapId '{mapId}'.");
+                issues.Add($"Advisory '{name}' has unrecognized mapId '{mapId}'.");
             void CheckStep(string? id)
             {
                 steps++;

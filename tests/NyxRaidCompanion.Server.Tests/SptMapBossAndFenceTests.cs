@@ -54,7 +54,7 @@ public sealed class SptMapBossAndFenceTests
     [Theory]
     [InlineData(20, 60)]
     [InlineData(60, 20)]
-    public void BossSpawnsUseCanonicalMapsAndDisplayNames(int sandboxChance, int sandboxHighChance)
+    public void BossSpawnsUseResolvedMapsAndDisplayNames(int sandboxChance, int sandboxHighChance)
     {
         var locations = new LocationTable
         {

@@ -14,7 +14,7 @@ import {
   computeKappaReadiness,
   formatUnlockCountdown,
 } from "../../domain/progressionIntel";
-import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
+import { evaluateRepeatableTasks } from "../../domain/repeatableTriage";
 import {
   type BuiltTaskIndex,
   formatRewardAmount,
@@ -163,7 +163,10 @@ export function OverviewTab({
   }, [skillGroups, hideoutProgress, nextTier]);
 
   const hasRepeatableExpiryTimer = useMemo(
-    () => effectiveRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    () =>
+      effectiveRepeatables.some((repeatableTask) =>
+        Boolean(repeatableTask.endTimeUnix && repeatableTask.endTimeUnix > 0)
+      ),
     [effectiveRepeatables]
   );
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
@@ -275,15 +278,15 @@ export function OverviewTab({
           isRepeatable: false,
         });
       } else {
-        const rq = effectiveRepeatables.find((r) => r.taskId === tid);
-        if (rq) {
+        const repeatableTask = effectiveRepeatables.find((r) => r.taskId === tid);
+        if (repeatableTask) {
           list.push({
-            taskId: rq.taskId,
-            title: rq.title,
-            traderId: rq.traderId,
-            traderName: rq.traderName,
-            traderColor: taskIndex.traderColorById.get(rq.traderId) ?? "#64748b",
-            status: rq.status,
+            taskId: repeatableTask.taskId,
+            title: repeatableTask.title,
+            traderId: repeatableTask.traderId,
+            traderName: repeatableTask.traderName,
+            traderColor: taskIndex.traderColorById.get(repeatableTask.traderId) ?? "#64748b",
+            status: repeatableTask.status,
             isRepeatable: true,
           });
         }
@@ -363,9 +366,9 @@ export function OverviewTab({
     return list.sort((a, b) => a.title.localeCompare(b.title));
   }, [effectivePinnedCraftIds, hideoutProgress?.craftRecipes]);
 
-  const repeatableTriageItems = useMemo(
+  const evaluatedRepeatables = useMemo(
     () =>
-      evaluateRepeatableTasksTriage(
+      evaluateRepeatableTasks(
         effectiveRepeatables,
         taskIndex,
         statusMaps,
@@ -624,7 +627,7 @@ export function OverviewTab({
                   const needsRepOrSpend =
                     m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
                   const tagClass = needsRepOrSpend
-                    ? "nrc-tag-timegate"
+                    ? "nrc-tag-delay"
                     : m.scope === "ready"
                       ? "nrc-tag-synergy"
                       : "nrc-tag-kappa";
@@ -819,12 +822,12 @@ export function OverviewTab({
           </div>
         </section>
       )}
-      {/* 6. Operational Task ROI Triage */}
-      {repeatableTriageItems.length > 0 && (
-        <section class="nrc-forecast-card nrc-ops-triage-card">
+      {/* 6. Operational Task Readiness Summary */}
+      {evaluatedRepeatables.length > 0 && (
+        <section class="nrc-forecast-card nrc-ops-summary-card">
           <div class="nrc-forecast-head">
             <h3 class="nrc-section-heading">
-              {t("ops.cardTitle", { count: repeatableTriageItems.length })}
+              {t("ops.cardTitle", { count: evaluatedRepeatables.length })}
             </h3>
             <button
               type="button"
@@ -835,13 +838,16 @@ export function OverviewTab({
             </button>
           </div>
           <div class="nrc-ops-list">
-            {repeatableTriageItems.map((item) => {
-              const rq = item.task;
-              const traderColor = taskIndex.traderColorById.get(rq.traderId) ?? "#64748b";
+            {evaluatedRepeatables.map((item) => {
+              const repeatableTask = item.task;
+              const traderColor =
+                taskIndex.traderColorById.get(repeatableTask.traderId) ?? "#64748b";
               const traderName =
-                rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
-              const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-              const isPinned = effectivePinnedTaskIds.has(rq.taskId);
+                repeatableTask.traderName ||
+                (taskIndex.traderById.get(repeatableTask.traderId)?.name ??
+                  repeatableTask.traderId);
+              const expiry = formatUnlockCountdown(repeatableTask.endTimeUnix, nowUnix * 1000);
+              const isPinned = effectivePinnedTaskIds.has(repeatableTask.taskId);
               const targetMapId = item.primaryMapId;
               const mapSynergyCount = targetMapId
                 ? (item.synergyStoryCountByMapId[targetMapId] ?? item.synergyStoryTaskCount)
@@ -850,25 +856,30 @@ export function OverviewTab({
                 (targetMapId ? taskIndex.mapById.get(targetMapId)?.name : null) ??
                 item.synergyMapNames[0] ??
                 targetMapId;
-              const nonXpRewards = rq.rewards
+              const nonXpRewards = repeatableTask.rewards
                 .filter((r) => r.type.trim().toLowerCase() !== "experience")
                 .slice(0, 3);
 
               return (
                 <div
-                  key={rq.taskId}
+                  key={repeatableTask.taskId}
                   class={`nrc-ops-row ${item.isInstantTurnIn ? "is-instant" : ""}`}
                 >
                   <div class="nrc-ops-row-top">
                     <div class="nrc-ops-row-title-wrap">
                       <span class="nrc-trader-dot" style={{ backgroundColor: traderColor }} />
-                      <RepeatableCategoryBadge category={rq.category} compact />
+                      <RepeatableCategoryBadge category={repeatableTask.category} compact />
                       <button
                         type="button"
                         class="nrc-link-btn nrc-ops-title"
-                        onClick={() => appStore.openOperationalTask(rq.traderId, rq.taskId)}
+                        onClick={() =>
+                          appStore.openOperationalTask(
+                            repeatableTask.traderId,
+                            repeatableTask.taskId
+                          )
+                        }
                       >
-                        {rq.title}
+                        {repeatableTask.title}
                       </button>
                       <span class="nrc-text-secondary nrc-text-xs">{traderName}</span>
                     </div>
@@ -893,8 +904,8 @@ export function OverviewTab({
                           {targetMapName ? ` · ${targetMapName}` : ""}
                         </button>
                       )}
-                      <TaskStatusBadge status={rq.status} compact />
-                      <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={repeatableTask.status} compact />
+                      <PinTaskButton taskId={repeatableTask.taskId} pinned={isPinned} compact />
                     </div>
                   </div>
 
@@ -904,7 +915,7 @@ export function OverviewTab({
                         {t("ops.expiringSoon", { duration: expiry })}
                       </span>
                     ) : expiry ? (
-                      <span class="nrc-timegate-pill">
+                      <span class="nrc-delay-pill">
                         {t("repeatable.expiresIn", { duration: expiry })}
                       </span>
                     ) : null}
@@ -916,9 +927,11 @@ export function OverviewTab({
                         })}
                       </span>
                     )}
-                    {rq.xpReward > 0 && (
+                    {repeatableTask.xpReward > 0 && (
                       <span class="nrc-ok-text">
-                        {t("repeatable.xpReward", { xp: formatNumber(rq.xpReward, locale) })}
+                        {t("repeatable.xpReward", {
+                          xp: formatNumber(repeatableTask.xpReward, locale),
+                        })}
                       </span>
                     )}
                   </div>
@@ -929,7 +942,7 @@ export function OverviewTab({
                         const disp = formatRewardDisplay(r, locale);
                         const amt = formatRewardAmount(r, locale);
                         return (
-                          <span key={`${rq.taskId}-r-${idx}`} class="nrc-tag">
+                          <span key={`${repeatableTask.taskId}-r-${idx}`} class="nrc-tag">
                             {amt ? `${amt} ` : ""}
                             {disp.label}
                           </span>

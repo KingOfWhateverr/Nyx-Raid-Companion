@@ -308,20 +308,20 @@ public sealed class SptMapExfilCatalog
     private static Location? ResolveLocation(LocationTable locationTable, string mapId)
     {
         var trimmed = mapId.Trim();
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
 
         var candidates = new List<string>(4);
         if (trimmed.ToLowerInvariant() is "sandbox_start" or "laboratory_dark")
         {
-            AddCandidate(candidates, canonical);
+            AddCandidate(candidates, resolvedMapId);
         }
         AddCandidate(candidates, trimmed);
-        AddCandidate(candidates, canonical);
-        if (string.Equals(canonical, "sandbox", StringComparison.OrdinalIgnoreCase))
+        AddCandidate(candidates, resolvedMapId);
+        if (string.Equals(resolvedMapId, "sandbox", StringComparison.OrdinalIgnoreCase))
         {
             AddCandidate(candidates, "sandbox_high");
         }
-        else if (string.Equals(canonical, "factory4_day", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(resolvedMapId, "factory4_day", StringComparison.OrdinalIgnoreCase))
         {
             AddCandidate(candidates, "factory4_night");
         }

@@ -75,7 +75,7 @@ describe("CaseInsensitiveMap & case-insensitive ID lookups", () => {
     expect(map.has("missing")).toBe(false);
     expect(Array.from(map.keys())).toEqual(["Task-Alpha", "Task-Beta"]);
 
-    // Overwriting with a different case replaces the canonical entry without duplicating size.
+    // Overwriting with a different case replaces the stored entry without duplicating size.
     map.set("TASK-ALPHA", 10);
     expect(map.size).toBe(2);
     expect(map.get("Task-Alpha")).toBe(10);

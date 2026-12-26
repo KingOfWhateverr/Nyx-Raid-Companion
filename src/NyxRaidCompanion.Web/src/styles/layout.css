@@ -48,7 +48,7 @@ select {
   font-variant-numeric: tabular-nums;
 }
 .nrc-kpi-value,
-.nrc-timegate-pill,
+.nrc-delay-pill,
 .nrc-zoom-readout,
 .nrc-trader-prog-pct,
 .nrc-obj-count,
@@ -371,7 +371,7 @@ select {
   padding: 0 5px;
   font-size: 11px;
 }
-.nrc-tag-timegate {
+.nrc-tag-delay {
   border-color: var(--nrc-status-active-border);
   background: var(--nrc-status-active-bg);
   color: var(--nrc-status-active-fg);
@@ -742,7 +742,7 @@ select {
 .nrc-profile-select:hover {
   border-color: var(--nrc-border-default);
 }
-.nrc-topbar-telemetry {
+.nrc-topbar-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1741,7 +1741,7 @@ select {
   --nrc-muted-foreground: var(--nrc-text-muted-raised);
 }
 
-/* Trader Offers Insufficient Cash Warning (F-20) */
+/* Trader Offers Insufficient Cash Warning */
 .nrc-trader-offer-row.is-insufficient-cash {
   border-color: var(--nrc-gold-border);
   border-left: 3px solid var(--nrc-gold);

@@ -393,7 +393,7 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
-    public void CatalogDeduplicatesSortsDeterministicallyAndCapsTopSixOffersPerTemplate()
+    public void CatalogDeduplicatesSortsConsistentlyAndCapsTopSixOffersPerTemplate()
     {
         var traders = new TradersTable();
         var items = new List<Item>();

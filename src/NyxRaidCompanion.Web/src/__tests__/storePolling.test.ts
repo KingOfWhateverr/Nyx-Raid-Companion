@@ -223,11 +223,11 @@ async function startAndHydrateStore(): Promise<void> {
   appStore.start();
   for (let i = 0; i < 60; i++) {
     await Promise.resolve();
-    if (appStore.getState().bootPhase === "ready") {
+    if (appStore.getState().bootStage === "ready") {
       return;
     }
   }
-  throw new Error(`Store did not reach ready phase (current=${appStore.getState().bootPhase})`);
+  throw new Error(`Store did not reach ready phase (current=${appStore.getState().bootStage})`);
 }
 
 describe("AppStore unified version polling & idle re-render suppression", () => {
@@ -412,20 +412,20 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
 
     appStore.start();
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    expect(appStore.getState().bootPhase).toBe("warming");
+    expect(appStore.getState().bootStage).toBe("warming");
 
     // 2s retry hits TimeoutError -> stays warming
     await vi.advanceTimersByTimeAsync(2000);
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    expect(appStore.getState().bootPhase).toBe("warming");
+    expect(appStore.getState().bootStage).toBe("warming");
 
     // Next 2s retry succeeds -> ready
     await vi.advanceTimersByTimeAsync(2000);
     for (let i = 0; i < 20; i++) {
       await Promise.resolve();
-      if (appStore.getState().bootPhase === "ready") break;
+      if (appStore.getState().bootStage === "ready") break;
     }
-    expect(appStore.getState().bootPhase).toBe("ready");
+    expect(appStore.getState().bootStage).toBe("ready");
     expect(metaAttempts).toBe(3);
   });
 
@@ -795,7 +795,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
   });
 
   async function startReady(): Promise<void> {
-    const readyPromise = waitForStoreCondition((s) => s.bootPhase === "ready");
+    const readyPromise = waitForStoreCondition((s) => s.bootStage === "ready");
     appStore.start();
     await readyPromise;
   }
@@ -1159,7 +1159,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
 
     await startReady();
 
-    // Server-authoritative pins/notes ignore legacy localStorage
+    // Server-stored pins/notes ignore legacy localStorage
     expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual(["q-alpha-1"]);
     expect(appStore.getState().taskNotes).toEqual({});
 
@@ -1319,7 +1319,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     expect(appStore.getState().storyIndexVersion).toBe("story-idx-2");
   });
 
-  it("skips pins/notes on zero-profile boot, recovers automatically from bootPhase='error', clears activeProfile on failing poll profileChanged, and handles active raid jump/auto-switch", async () => {
+  it("skips pins/notes on zero-profile boot, recovers automatically from bootStage='error', clears activeProfile on failing poll profileChanged, and handles active raid jump/auto-switch", async () => {
     let failMetaOnce = true;
     const api = installMockRaidBoardApi({
       state: {
@@ -1353,13 +1353,13 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
       },
     });
 
-    const errPromise = waitForStoreCondition((s) => s.bootPhase === "error");
+    const errPromise = waitForStoreCondition((s) => s.bootStage === "error");
     appStore.start();
     await errPromise;
-    expect(appStore.getState().bootPhase).toBe("error");
+    expect(appStore.getState().bootStage).toBe("error");
 
     api.clearRequests();
-    const readyPromise = waitForStoreCondition((s) => s.bootPhase === "ready");
+    const readyPromise = waitForStoreCondition((s) => s.bootStage === "ready");
     await vi.advanceTimersByTimeAsync(5000);
     await readyPromise;
     expect(api.requests.some((r) => r.routeKey === "settings/pins")).toBe(false);
@@ -1410,7 +1410,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
   });
 
   it("handles selectLocale with kicked rebuild, saveTaskVisibility optimistic update + rollback + kicked rebuild, and Building->Failed rebuild polling", async () => {
-    let rebuildPhase: "Building" | "Ready" | "Failed" = "Building";
+    let rebuildState: "Building" | "Ready" | "Failed" = "Building";
     let failVisPost = false;
     let visKicked = true;
 
@@ -1456,10 +1456,10 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
         "GET admin/rebuild/status": () => ({
           ok: true,
           state: {
-            state: rebuildPhase,
+            state: rebuildState,
             startedUtc: "2026-12-22T12:00:00Z",
-            completedUtc: rebuildPhase === "Ready" ? "2026-12-22T12:00:02Z" : null,
-            lastError: rebuildPhase === "Failed" ? "index_corrupt" : null,
+            completedUtc: rebuildState === "Ready" ? "2026-12-22T12:00:02Z" : null,
+            lastError: rebuildState === "Failed" ? "index_corrupt" : null,
           },
         }),
       },
@@ -1467,7 +1467,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
 
     const isolated = createAppStore();
     try {
-      const ready = waitForStoreCondition((s) => s.bootPhase === "ready", isolated);
+      const ready = waitForStoreCondition((s) => s.bootStage === "ready", isolated);
       isolated.start();
       await ready;
 
@@ -1482,7 +1482,7 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
       expect(isolated.getState().rebuildState?.state).toBe("Building");
 
       // Second poll sees Ready -> refreshes all snapshots and restores syncHealth="live"
-      rebuildPhase = "Ready";
+      rebuildState = "Ready";
       await vi.advanceTimersByTimeAsync(900);
       await flushMicrotasks(16);
       expect(isolated.getState().rebuildState?.state).toBe("Ready");
@@ -1496,14 +1496,14 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
 
       // 3. saveTaskVisibility with kicked=true triggers rebuild polling (Building -> Failed)
       visKicked = true;
-      rebuildPhase = "Building";
+      rebuildState = "Building";
       await isolated.saveTaskVisibility({ halloweenMode: "hide" });
       expect(isolated.getState().taskVisibility?.halloweenMode).toBe("hide");
       expect(isolated.getState().rebuildState?.state).toBe("Building");
 
       // Transition to Failed during polling -> sets syncHealth="retrying" when syncing and stops rebuild poll
       isolated.applyTestState({ syncHealth: "syncing" });
-      rebuildPhase = "Failed";
+      rebuildState = "Failed";
       await vi.advanceTimersByTimeAsync(700);
       await flushMicrotasks(12);
       expect(isolated.getState().rebuildState?.state).toBe("Failed");

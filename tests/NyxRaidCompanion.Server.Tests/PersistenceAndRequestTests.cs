@@ -61,7 +61,7 @@ public sealed class PersistenceAndRequestTests
     }
 
     [Fact]
-    public void LegacyPinsSurviveLoadingAndSavingTheCanonicalDocument()
+    public void LegacyPinsSurviveLoadingAndSavingTheCurrentDocument()
     {
         var directory = Directory.CreateTempSubdirectory("nrc-pins-migration-");
         try

@@ -31,7 +31,7 @@ public sealed class ProfileSelectionServiceTests
     }
 
     [Fact]
-    public void MissingSelectionFallsBackDeterministically()
+    public void MissingSelectionFallsBackToFirstSortedProfileId()
     {
         var selected = ProfileSelectionService.SelectProfileId(
             [SecondProfileId, FirstProfileId],

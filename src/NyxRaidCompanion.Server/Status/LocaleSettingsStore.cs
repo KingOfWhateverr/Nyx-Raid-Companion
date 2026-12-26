@@ -123,9 +123,9 @@ public sealed class LocaleSettingsStore
             try
             {
                 var desired = _desiredLocaleProvider();
-                if (_discovery is not null && _discovery.TryResolveSupportedLocaleCode(desired, out var canonical))
+                if (_discovery is not null && _discovery.TryResolveSupportedLocaleCode(desired, out var localeCode))
                 {
-                    return new LocaleSettingsDto(canonical);
+                    return new LocaleSettingsDto(localeCode);
                 }
             }
             catch
@@ -155,8 +155,8 @@ public sealed class LocaleSettingsStore
 
         if (_discovery is not null)
         {
-            return _discovery.TryResolveSupportedLocaleCode(code, out var canonical)
-                ? dto with { LocaleCode = canonical, SchemaVersion = RaidBoardVersions.Schemas.Locale }
+            return _discovery.TryResolveSupportedLocaleCode(code, out var localeCode)
+                ? dto with { LocaleCode = localeCode, SchemaVersion = RaidBoardVersions.Schemas.Locale }
                 : null;
         }
 

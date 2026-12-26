@@ -226,7 +226,7 @@ export function StoryEvidenceTab({
         </div>
 
         {!evidenceRevealed ? (
-          <div class="nrc-empty-state" data-testid="story-evidence-progressive-gate">
+          <div class="nrc-empty-state" data-testid="story-evidence-progressive-notice">
             <strong>
               {tr(
                 t,

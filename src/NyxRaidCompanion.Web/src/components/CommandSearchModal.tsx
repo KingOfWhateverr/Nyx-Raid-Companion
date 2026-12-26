@@ -211,15 +211,15 @@ export function CommandSearchModal({
       // Show active tasks first, then available, up to 24
       const defaultTasks = [...list]
         .sort((a, b) => {
-          const sA = getTaskStatus(a.taskId, statusMaps);
-          const sB = getTaskStatus(b.taskId, statusMaps);
-          const prio = (s: TaskStatus): number => {
+          const statusA = getTaskStatus(a.taskId, statusMaps);
+          const statusB = getTaskStatus(b.taskId, statusMaps);
+          const getStatusPriority = (s: TaskStatus): number => {
             if (s === TaskStatus.Started || s === TaskStatus.AvailableForFinish) return 0;
             if (s === TaskStatus.AvailableForStart || s === TaskStatus.AvailableAfter) return 1;
             return 2;
           };
-          const pDiff = prio(sA) - prio(sB);
-          if (pDiff !== 0) return pDiff;
+          const priorityDiff = getStatusPriority(statusA) - getStatusPriority(statusB);
+          if (priorityDiff !== 0) return priorityDiff;
           return (a.minLevel ?? 999) - (b.minLevel ?? 999);
         })
         .slice(0, 24);

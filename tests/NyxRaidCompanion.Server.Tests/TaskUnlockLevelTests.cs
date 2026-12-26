@@ -167,7 +167,7 @@ public sealed class TaskUnlockLevelTests
     }
 
     [Fact]
-    public void DispersedDelaysRequireAuthoritativeUnlockTimestamps()
+    public void DispersedDelaysRequireSavedProfileUnlockTimestamps()
     {
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         // ProfileTaskStatusSnapshotProvider does not synthesize exact fallback AvailableAfterUnlockUnix
@@ -180,7 +180,7 @@ public sealed class TaskUnlockLevelTests
             const string dispersedWithDirectId = "660000000000000000000a03";
             const string fixedDelayNoDirectId = "660000000000000000000a04";
             const long prereqCompletedUnix = 1_700_000_000L;
-            const long authoritativeDirectUnix = 1_700_005_432L;
+            const long savedDirectUnix = 1_700_005_432L;
 
             var tree = new TaskTreeIndexResponseDto(
                 ApiVersion: RaidBoardVersions.ApiVersion,
@@ -251,7 +251,7 @@ public sealed class TaskUnlockLevelTests
                         StartTime = 0,
                         Status = QuestStatusEnum.AvailableAfter,
                         StatusTimers = [],
-                        AvailableAfter = authoritativeDirectUnix,
+                        AvailableAfter = savedDirectUnix,
                     },
                     new SptQuestStatus
                     {
@@ -286,7 +286,7 @@ public sealed class TaskUnlockLevelTests
             Assert.Null(statusById[dispersedNoDirectId].AvailableAfterUnlockUnix);
 
             Assert.Equal(TaskStatus.AvailableAfter, statusById[dispersedWithDirectId].Status);
-            Assert.Equal(authoritativeDirectUnix, statusById[dispersedWithDirectId].AvailableAfterUnlockUnix);
+            Assert.Equal(savedDirectUnix, statusById[dispersedWithDirectId].AvailableAfterUnlockUnix);
 
             Assert.Equal(TaskStatus.AvailableAfter, statusById[fixedDelayNoDirectId].Status);
             Assert.Equal(prereqCompletedUnix + 3600L, statusById[fixedDelayNoDirectId].AvailableAfterUnlockUnix);

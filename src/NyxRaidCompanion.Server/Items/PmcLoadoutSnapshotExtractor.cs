@@ -177,10 +177,10 @@ public sealed class PmcLoadoutSnapshotExtractor
 
                 if (!string.IsNullOrEmpty(child.TemplateId))
                 {
-                    var canonicalSlot = WeaponSlotOrder[WeaponSlotRanks[child.SlotId]];
+                    var normalizedSlot = WeaponSlotOrder[WeaponSlotRanks[child.SlotId]];
                     var attachedMods = CollectAttachedWeaponMods(child, childrenByParentId, displayNameResolver, equippedItemIds);
                     equippedWeapons.Add(new EquippedWeaponSnapshotDto(
-                        canonicalSlot,
+                        normalizedSlot,
                         child.TemplateId,
                         ResolveLabel(child.TemplateId, displayNameResolver),
                         attachedMods));
@@ -250,11 +250,11 @@ public sealed class PmcLoadoutSnapshotExtractor
         {
             if (!string.IsNullOrEmpty(gear.TemplateId))
             {
-                var canonicalGearSlot = GearSlotOrder[GearSlotRanks[gear.SlotId!]];
+                var normalizedGearSlot = GearSlotOrder[GearSlotRanks[gear.SlotId!]];
                 equippedGear.Add(new LoadoutItemRefDto(
                     gear.TemplateId,
                     ResolveLabel(gear.TemplateId, displayNameResolver),
-                    canonicalGearSlot));
+                    normalizedGearSlot));
             }
 
             if (string.IsNullOrEmpty(gear.Id))
@@ -437,7 +437,7 @@ public sealed class PmcLoadoutSnapshotExtractor
         Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
         Func<ParsedInventoryItem, bool> shouldVisitChild,
         Action<ParsedInventoryItem> onDescendant,
-        Dictionary<string, ParsedInventoryItem>? canonicalItems = null)
+        Dictionary<string, ParsedInventoryItem>? primaryItems = null)
     {
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootId };
         var queue = new Queue<(string ItemId, int Depth)>();
@@ -459,7 +459,7 @@ public sealed class PmcLoadoutSnapshotExtractor
                 }
 
                 // Duplicate task rows still contribute, but only the first row owns descendants.
-                if (canonicalItems != null && child.Id.Length > 0 && !ReferenceEquals(canonicalItems.GetValueOrDefault(child.Id), child))
+                if (primaryItems != null && child.Id.Length > 0 && !ReferenceEquals(primaryItems.GetValueOrDefault(child.Id), child))
                 {
                     onDescendant(child);
                     continue;

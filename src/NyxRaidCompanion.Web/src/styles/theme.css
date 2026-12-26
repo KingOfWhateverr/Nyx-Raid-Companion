@@ -11,7 +11,7 @@
   outline-offset: 2px;
 }
 
-/* Crisp tabular figures for counters, prices, telemetry, and clocks */
+/* Crisp tabular figures for counters, prices, status readouts, and clocks */
 .nrc-mono,
 .nrc-count-pill,
 .nrc-profile-cash-strip,
@@ -20,7 +20,7 @@
 .nrc-trader-offer-price,
 .nrc-story-tab-count,
 .nrc-kpi-value,
-.nrc-timegate-pill,
+.nrc-delay-pill,
 .nrc-zoom-readout,
 .nrc-trader-prog-pct,
 .nrc-obj-count,

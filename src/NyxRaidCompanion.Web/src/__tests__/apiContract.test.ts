@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe("C# -> TypeScript Golden Wire-Contract Snapshot", () => {
-  it("matches canonical C# wire invariants across meta, index, versions, visibility, and rebuild states", () => {
+  it("matches C# wire contract across meta, index, versions, visibility, and rebuild states", () => {
     expect(snapshot.versions.apiVersion).toBe("1.1.0");
     expect(snapshot.index.apiVersion).toBe("1.1.0");
     expect(snapshot.storyIndex.apiVersion).toBe("1.1.0");

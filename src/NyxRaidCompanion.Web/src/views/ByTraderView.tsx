@@ -9,7 +9,7 @@ import {
   RaidConstraintsPills,
   RepeatableCategoryBadge,
   TaskStatusBadge,
-  TimeGateBadge,
+  UnlockDelayBadge,
 } from "../components/StatusViews";
 import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { TaskDetailContent } from "../components/TaskDetailContent";
@@ -23,10 +23,7 @@ import {
   formatUnlockCountdown,
   getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
-import {
-  evaluateRepeatableTasksTriage,
-  type RepeatableTaskTriageItem,
-} from "../domain/repeatableTriage";
+import { type EvaluatedRepeatableTask, evaluateRepeatableTasks } from "../domain/repeatableTriage";
 import {
   type BuiltTaskIndex,
   formatMapRefLabel,
@@ -167,11 +164,14 @@ export function ByTraderView({
   }, [selectedTraderId, taskIndex.traderById, taskIndex.traders, traderAccessById]);
 
   const traderRepeatables = useMemo(() => {
-    return repeatableTasks.filter((rq) => rq.traderId === activeTraderId);
+    return repeatableTasks.filter((repeatableTask) => repeatableTask.traderId === activeTraderId);
   }, [repeatableTasks, activeTraderId]);
 
   const hasRepeatableTimer = useMemo(
-    () => traderRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    () =>
+      traderRepeatables.some((repeatableTask) =>
+        Boolean(repeatableTask.endTimeUnix && repeatableTask.endTimeUnix > 0)
+      ),
     [traderRepeatables]
   );
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
@@ -185,46 +185,52 @@ export function ByTraderView({
     return () => window.clearInterval(timer);
   }, [hasRepeatableTimer]);
 
-  const { sortedTraderRepeatables, repeatableTriageById } = useMemo(() => {
-    const map = new Map<string, RepeatableTaskTriageItem>();
-    const triaged = evaluateRepeatableTasksTriage(
+  const { sortedTraderRepeatables, evaluatedRepeatablesById } = useMemo(() => {
+    const map = new Map<string, EvaluatedRepeatableTask>();
+    const evaluated = evaluateRepeatableTasks(
       traderRepeatables,
       taskIndex,
       statusMaps,
       state.inventoryStacks,
       nowUnix
     );
-    for (const item of triaged) {
+    for (const item of evaluated) {
       map.set(item.task.taskId, item);
     }
-    const ordered: typeof traderRepeatables = triaged.map((item) => item.task);
-    const seenIds = new Set(ordered.map((rq) => rq.taskId));
-    for (const rq of traderRepeatables) {
-      if (!seenIds.has(rq.taskId)) {
-        ordered.push(rq);
+    const ordered: typeof traderRepeatables = evaluated.map((item) => item.task);
+    const seenIds = new Set(ordered.map((repeatableTask) => repeatableTask.taskId));
+    for (const repeatableTask of traderRepeatables) {
+      if (!seenIds.has(repeatableTask.taskId)) {
+        ordered.push(repeatableTask);
       }
     }
-    return { sortedTraderRepeatables: ordered, repeatableTriageById: map };
+    return { sortedTraderRepeatables: ordered, evaluatedRepeatablesById: map };
   }, [traderRepeatables, taskIndex, statusMaps, state.inventoryStacks, nowUnix]);
 
   const filteredTraderRepeatables = useMemo(() => {
     if (kappaOnly || moddedOnly || hasNoteOnly) return [];
     const qLower = search.trim().toLowerCase();
-    return sortedTraderRepeatables.filter((rq) => {
-      const cat = getTaskStatusCategory(rq.status);
-      if (hideCompleted && statusFilter !== "complete" && rq.status === TaskStatus.Success) {
+    return sortedTraderRepeatables.filter((repeatableTask) => {
+      const cat = getTaskStatusCategory(repeatableTask.status);
+      if (
+        hideCompleted &&
+        statusFilter !== "complete" &&
+        repeatableTask.status === TaskStatus.Success
+      ) {
         return false;
       }
-      if (hideLocked && statusFilter !== "locked" && rq.status === TaskStatus.Locked) {
+      if (hideLocked && statusFilter !== "locked" && repeatableTask.status === TaskStatus.Locked) {
         return false;
       }
       if (statusFilter !== "all" && cat !== statusFilter) {
         return false;
       }
       if (qLower) {
-        const titleMatch = rq.title.toLowerCase().includes(qLower);
-        const idMatch = rq.taskId.toLowerCase().includes(qLower);
-        const objMatch = rq.objectives.some((o) => o.text?.toLowerCase().includes(qLower));
+        const titleMatch = repeatableTask.title.toLowerCase().includes(qLower);
+        const idMatch = repeatableTask.taskId.toLowerCase().includes(qLower);
+        const objMatch = repeatableTask.objectives.some((o) =>
+          o.text?.toLowerCase().includes(qLower)
+        );
         if (!titleMatch && !idMatch && !objMatch) {
           return false;
         }
@@ -312,10 +318,10 @@ export function ByTraderView({
     });
 
     filtered.sort((a, b) => {
-      const sA = getTaskStatus(a.taskId, statusMaps);
-      const sB = getTaskStatus(b.taskId, statusMaps);
-      const pDiff = getTraderTaskSortPriority(sA) - getTraderTaskSortPriority(sB);
-      if (pDiff !== 0) return pDiff;
+      const statusA = getTaskStatus(a.taskId, statusMaps);
+      const statusB = getTaskStatus(b.taskId, statusMaps);
+      const priorityDiff = getTraderTaskSortPriority(statusA) - getTraderTaskSortPriority(statusB);
+      if (priorityDiff !== 0) return priorityDiff;
 
       const llA = a.questPool?.loyaltyLevel ?? 99;
       const llB = b.questPool?.loyaltyLevel ?? 99;
@@ -427,12 +433,16 @@ export function ByTraderView({
     if (!selectedOperationalTaskId) return;
     const isSpecificTask = selectedOperationalTaskId !== OPERATIONAL_SECTION_SENTINEL;
     const matchingRep = isSpecificTask
-      ? sortedTraderRepeatables.find((rq) => rq.taskId === selectedOperationalTaskId)
+      ? sortedTraderRepeatables.find(
+          (repeatableTask) => repeatableTask.taskId === selectedOperationalTaskId
+        )
       : undefined;
     const isCurrentlyVisible =
       !isSpecificTask ||
       !matchingRep ||
-      filteredTraderRepeatables.some((rq) => rq.taskId === selectedOperationalTaskId);
+      filteredTraderRepeatables.some(
+        (repeatableTask) => repeatableTask.taskId === selectedOperationalTaskId
+      );
 
     const needsFilterClear =
       kappaOnly ||
@@ -568,7 +578,7 @@ export function ByTraderView({
   const showLockedListBanner = isActiveTraderLocked && !showLockedBriefingInDetail;
 
   const activeLockedRequirementText =
-    activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
+    activeDisplay.isLockedByLevelOnly && activeAccess.unlockLevel !== null
       ? t("traders.tasksLevelRequirement", {
           quest: activeAccess.unlockTaskTitle ?? "",
           level: activeAccess.unlockLevel,
@@ -717,7 +727,7 @@ export function ByTraderView({
                   class="nrc-link-btn"
                   onClick={() => appStore.openTaskDrawer(activeUnlockTaskId)}
                 >
-                  {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
+                  {activeDisplay.isLockedByLevelOnly && activeAccess.unlockLevel !== null
                     ? t("traders.tasksLevelRequirement", {
                         quest: activeAccess.unlockTaskTitle ?? activeUnlockTaskId,
                         level: activeAccess.unlockLevel,
@@ -831,36 +841,38 @@ export function ByTraderView({
               <div class="nrc-repeatable-head">
                 {t("repeatable.heading", { count: filteredTraderRepeatables.length })}
               </div>
-              {filteredTraderRepeatables.map((rq) => {
-                const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-                const isPinned = pinnedTaskIds.has(rq.taskId);
-                const triage = repeatableTriageById.get(rq.taskId);
-                const hasHandInReady = handInSummary.byTaskId.has(rq.taskId);
-                const targetMapId = triage?.primaryMapId ?? null;
+              {filteredTraderRepeatables.map((repeatableTask) => {
+                const expiry = formatUnlockCountdown(repeatableTask.endTimeUnix, nowUnix * 1000);
+                const isPinned = pinnedTaskIds.has(repeatableTask.taskId);
+                const readiness = evaluatedRepeatablesById.get(repeatableTask.taskId);
+                const hasHandInReady = handInSummary.byTaskId.has(repeatableTask.taskId);
+                const targetMapId = readiness?.primaryMapId ?? null;
                 const targetMapName = targetMapId
                   ? (taskIndex.mapById.get(targetMapId)?.name ??
-                    triage?.synergyMapNames[0] ??
+                    readiness?.synergyMapNames[0] ??
                     targetMapId)
                   : null;
                 const targetMapSynergyCount =
-                  targetMapId && triage ? (triage.synergyStoryCountByMapId[targetMapId] ?? 0) : 0;
-                const isOpHighlighted = highlightedOpTaskId === rq.taskId;
+                  targetMapId && readiness
+                    ? (readiness.synergyStoryCountByMapId[targetMapId] ?? 0)
+                    : 0;
+                const isOpHighlighted = highlightedOpTaskId === repeatableTask.taskId;
                 return (
                   <div
-                    key={rq.taskId}
+                    key={repeatableTask.taskId}
                     ref={(el) => {
                       if (el) {
-                        opCardRefs.current.set(rq.taskId, el);
+                        opCardRefs.current.set(repeatableTask.taskId, el);
                       } else {
-                        opCardRefs.current.delete(rq.taskId);
+                        opCardRefs.current.delete(repeatableTask.taskId);
                       }
                     }}
-                    class={`nrc-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""} ${isOpHighlighted ? "is-highlighted" : ""}`}
+                    class={`nrc-repeatable-card ${readiness?.isInstantTurnIn ? "is-instant" : ""} ${isOpHighlighted ? "is-highlighted" : ""}`}
                   >
                     <div class="nrc-task-row-top">
-                      <span class="nrc-task-row-title">{rq.title}</span>
+                      <span class="nrc-task-row-title">{repeatableTask.title}</span>
                       <div class="nrc-tag-row">
-                        {triage?.isInstantTurnIn ? (
+                        {readiness?.isInstantTurnIn ? (
                           <span class="nrc-tag nrc-tag-handin is-compact">
                             {t("ops.instantTurnIn")}
                           </span>
@@ -871,7 +883,7 @@ export function ByTraderView({
                             </span>
                           )
                         )}
-                        {triage && targetMapId && targetMapSynergyCount > 0 && (
+                        {readiness && targetMapId && targetMapSynergyCount > 0 && (
                           <button
                             type="button"
                             class="nrc-tag nrc-tag-synergy is-compact nrc-ops-synergy-btn"
@@ -884,32 +896,34 @@ export function ByTraderView({
                             {targetMapName ? ` · ${targetMapName}` : ""}
                           </button>
                         )}
-                        <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
-                        <RepeatableCategoryBadge category={rq.category} compact />
-                        <TaskStatusBadge status={rq.status} compact />
+                        <PinTaskButton taskId={repeatableTask.taskId} pinned={isPinned} compact />
+                        <RepeatableCategoryBadge category={repeatableTask.category} compact />
+                        <TaskStatusBadge status={repeatableTask.status} compact />
                       </div>
                     </div>
                     <div class="nrc-task-row-meta nrc-mono">
-                      {triage?.isExpiringSoon && expiry ? (
+                      {readiness?.isExpiringSoon && expiry ? (
                         <span class="nrc-ops-expiring-pill">
                           {t("ops.expiringSoon", { duration: expiry })}
                         </span>
                       ) : expiry ? (
-                        <span class="nrc-timegate-pill">
+                        <span class="nrc-delay-pill">
                           {t("repeatable.expiresIn", { duration: expiry })}
                         </span>
-                      ) : rq.endTimeUnix ? (
+                      ) : repeatableTask.endTimeUnix ? (
                         <span class="nrc-text-muted">{t("repeatable.expired")}</span>
                       ) : null}
-                      {rq.xpReward > 0 && (
+                      {repeatableTask.xpReward > 0 && (
                         <span class="nrc-ok-text">
-                          {t("repeatable.xpReward", { xp: formatNumber(rq.xpReward, locale) })}
+                          {t("repeatable.xpReward", {
+                            xp: formatNumber(repeatableTask.xpReward, locale),
+                          })}
                         </span>
                       )}
                     </div>
-                    {rq.objectives.length > 0 && (
+                    {repeatableTask.objectives.length > 0 && (
                       <div class="nrc-repeatable-objs">
-                        {rq.objectives.map((obj) => {
+                        {repeatableTask.objectives.map((obj) => {
                           const reqCount = Math.max(1, obj.requiredCount || 1);
                           const curCount = Math.min(reqCount, Math.max(0, obj.currentCount || 0));
                           const pct =
@@ -940,9 +954,9 @@ export function ByTraderView({
                         })}
                       </div>
                     )}
-                    {rq.rewards.length > 0 && (
+                    {repeatableTask.rewards.length > 0 && (
                       <div class="nrc-repeatable-rewards">
-                        {rq.rewards.slice(0, 4).map((r, idx) => {
+                        {repeatableTask.rewards.slice(0, 4).map((r, idx) => {
                           const disp = formatRewardDisplay(r, locale);
                           const amt = formatRewardAmount(r, locale);
                           return (
@@ -1106,7 +1120,7 @@ export function ByTraderView({
                         {t("notes.badge")}
                       </span>
                     )}
-                    <TimeGateBadge unlockUnix={unlockUnix} compact />
+                    <UnlockDelayBadge unlockUnix={unlockUnix} compact />
                     <EventCategoryBadge event={task.event} compact />
                     <ChoiceForkBadge taskId={task.taskId} fork={fork} compact />
                     <DerankRiskBadge risks={derankRisks} compact />

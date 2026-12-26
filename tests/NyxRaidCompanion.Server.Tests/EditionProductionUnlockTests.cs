@@ -31,9 +31,9 @@ public sealed class EditionProductionUnlockTests
     private const string SalewaTpl = "544fb45d4bdc2dee738b4568";
 
     [Fact]
-    public void EditionTokenNormalizerCanonicalizesUnheardAndTaskIndexBuilderSuppressesEditionRejectedProductionSchemeReinjection()
+    public void EditionTokenNormalizerNormalizesUnheardAndTaskIndexBuilderSuppressesEditionRejectedProductionSchemeReinjection()
     {
-        // (part 1): EditionTokenNormalizer canonicalizes "Unheard", "The Unheard Edition", hyphens, and spaces consistently.
+        // (part 1): EditionTokenNormalizer normalizes "Unheard", "The Unheard Edition", hyphens, and spaces consistently.
         Assert.Equal("unheard_edition", EditionTokenNormalizer.Normalize("Unheard"));
         Assert.Equal("unheard_edition", EditionTokenNormalizer.Normalize("The Unheard Edition"));
         Assert.Equal("unheard_edition", EditionTokenNormalizer.Normalize("unheard-edition"));
@@ -129,7 +129,7 @@ public sealed class EditionProductionUnlockTests
                 """;
             templates.Quests[new MongoId(thirstySecretsId)] = jsonUtil.Deserialize<SptQuest>(questJson)!;
 
-            // Hideout recipe references QuestComplete on thirstySecretsId WITHOUT a recipe-level GameVersion gate.
+            // Hideout recipe references QuestComplete on thirstySecretsId WITHOUT a recipe-level GameVersion restriction.
             var hideout = CreateHideoutTable();
             hideout.Production!.Recipes!.Add(CreateRecipe(
                 id: "770000000000000000000901",
@@ -157,7 +157,7 @@ public sealed class EditionProductionUnlockTests
                 hideoutLocale,
                 displayNames);
 
-            // Confirm HideoutTaskProductionUnlockIndex on its own returns the un-gated recipe reward.
+            // Confirm HideoutTaskProductionUnlockIndex on its own returns the unrestricted recipe reward.
             Assert.Single(productionUnlocks.GetRewardsForTask(thirstySecretsId, "Unheard"));
 
             var questConfig = CreateEmptyQuestConfig();

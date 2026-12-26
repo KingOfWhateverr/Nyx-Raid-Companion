@@ -16,7 +16,7 @@ import {
 } from "../domain/progressionIntel";
 import {
   EXPIRING_SOON_THRESHOLD_SECONDS,
-  evaluateRepeatableTasksTriage,
+  evaluateRepeatableTasks,
 } from "../domain/repeatableTriage";
 import {
   BTR_DRIVER_TRADER_ID,
@@ -721,7 +721,7 @@ describe("progressionIntel engine", () => {
 
     // Critical path: q-a (1000s live) -> q-b (+3600s = 4600s) -> q-target (+7200s = 11800s)
     // vs q-fast (600s) -> q-target (+1200s = 1800s)
-    expect(breakdown.criticalPathTimeGateSeconds).toBe(11800);
+    expect(breakdown.criticalPathDelaySeconds).toBe(11800);
 
     expect(breakdown.unmetTraderRequirements).toEqual([
       {
@@ -1426,7 +1426,7 @@ describe("progressionIntel engine", () => {
       computeTargetPathCost(["q-recovery"], built, statusMaps, traderStatusById, 20)
     ).toMatchObject({
       remainingTaskCount: 1,
-      criticalPathTimeGateSeconds: 0,
+      criticalPathDelaySeconds: 0,
     });
   });
 
@@ -1582,7 +1582,7 @@ describe("progressionIntel engine", () => {
     expect(formatTraderSalesCompact(1_500_000, TEST_TRADER_IDS.PEACEKEEPER)).toBe("$1.5M");
   });
 
-  it("triages operational tasks for instant turn-in (FIR, durability, pool contention), map synergy, expiry boundary, and expired exclusion", () => {
+  it("evaluates operational tasks for instant turn-in (FIR, durability, pool contention), map synergy, expiry boundary, and expired exclusion", () => {
     const nowUnix = 1_700_000_000;
     const salewaTpl = "544fb45d4bdc2dee738b4568";
     const gasanTpl = "590a3efd86f77437d351a25b";
@@ -1720,7 +1720,7 @@ describe("progressionIntel engine", () => {
       { templateId: armorTpl, count: 1, foundInRaid: true, durabilityPercent: 60 },
     ];
 
-    const triaged = evaluateRepeatableTasksTriage(
+    const evaluated = evaluateRepeatableTasks(
       [rqAnyLocation, rqExpired, rqLowDur, rqReady],
       built,
       statusMaps,
@@ -1728,14 +1728,14 @@ describe("progressionIntel engine", () => {
       nowUnix
     );
     // Sorted by instant turn-in first, then highest map synergy (+2 AnyLocation > +1 Customs), then soonest expiry
-    expect(triaged.map((t) => t.task.taskId)).toEqual([
+    expect(evaluated.map((t) => t.task.taskId)).toEqual([
       "rq-ready",
       "rq-any",
       "rq-dur",
       "rq-expired",
     ]);
 
-    const byId = new Map(triaged.map((t) => [t.task.taskId, t]));
+    const byId = new Map(evaluated.map((t) => [t.task.taskId, t]));
     expect(byId.get("rq-ready")?.isInstantTurnIn).toBe(true);
     expect(byId.get("rq-dur")).toMatchObject({
       isInstantTurnIn: false,
@@ -1776,7 +1776,7 @@ describe("progressionIntel engine", () => {
         },
       ],
     });
-    const [repairedDur, shortQty] = evaluateRepeatableTasksTriage(
+    const [repairedDur, shortQty] = evaluateRepeatableTasks(
       [rqLowDur, rqPartialQty],
       built,
       statusMaps,
@@ -1836,7 +1836,7 @@ describe("progressionIntel engine", () => {
         },
       ],
     });
-    const [contended] = evaluateRepeatableTasksTriage(
+    const [contended] = evaluateRepeatableTasks(
       [rqContended],
       built,
       statusMaps,

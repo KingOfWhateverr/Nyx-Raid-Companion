@@ -131,7 +131,7 @@ export function App(): JSX.Element {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [searchOpen, shortcutsOpen, recapOpen, hasModalDrawer]);
 
-  if (state.bootPhase !== "ready" || !state.taskIndex) {
+  if (state.bootStage !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
   }
 

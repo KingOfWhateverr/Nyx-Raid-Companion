@@ -83,7 +83,7 @@ export interface TraderAccessDisplay {
   kind: TraderAccessInfo["kind"];
   isHardLocked: boolean;
   isTasksLocked: boolean;
-  isPureLevelGate: boolean;
+  isLockedByLevelOnly: boolean;
   badgeText: string;
   detailText: string;
 }
@@ -97,7 +97,7 @@ export function describeTraderAccess(
   const isHardLocked = access.kind === "trader_locked";
   const isTasksLocked = access.kind === "tasks_locked";
   const unlockTask = access.unlockTaskId ? taskIndex.taskById.get(access.unlockTaskId) : null;
-  const isPureLevelGate =
+  const isLockedByLevelOnly =
     isTasksLocked &&
     access.unlockLevel !== null &&
     (!access.unlockTaskId || unlockTask?.traderId === traderId);
@@ -108,7 +108,7 @@ export function describeTraderAccess(
       kind: access.kind,
       isHardLocked: true,
       isTasksLocked: false,
-      isPureLevelGate: false,
+      isLockedByLevelOnly: false,
       badgeText: t("status.locked"),
       detailText:
         !access.unlockTaskId && access.storyUnlock
@@ -127,10 +127,10 @@ export function describeTraderAccess(
   }
 
   if (isTasksLocked) {
-    const badgeText = isPureLevelGate
+    const badgeText = isLockedByLevelOnly
       ? t("traders.tasksLevelBadge", { level: access.unlockLevel ?? 1 })
       : t("traders.tasksLockedBadge");
-    const detailText = isPureLevelGate
+    const detailText = isLockedByLevelOnly
       ? access.unlockTaskTitle
         ? t("traders.tasksLevelHint", {
             level: access.unlockLevel ?? 1,
@@ -147,7 +147,7 @@ export function describeTraderAccess(
       kind: access.kind,
       isHardLocked: false,
       isTasksLocked: true,
-      isPureLevelGate,
+      isLockedByLevelOnly,
       badgeText,
       detailText,
     };
@@ -157,7 +157,7 @@ export function describeTraderAccess(
     kind: access.kind,
     isHardLocked: false,
     isTasksLocked: false,
-    isPureLevelGate: false,
+    isLockedByLevelOnly: false,
     badgeText: "",
     detailText: "",
   };

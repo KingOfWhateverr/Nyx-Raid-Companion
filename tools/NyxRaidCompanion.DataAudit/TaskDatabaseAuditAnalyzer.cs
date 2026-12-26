@@ -1131,14 +1131,14 @@ public static partial class TaskDatabaseAuditAnalyzer
             return;
         }
 
-        foreach (var phaseProp in rewardsObj.EnumerateObject())
+        foreach (var stageProp in rewardsObj.EnumerateObject())
         {
-            if (phaseProp.Value.ValueKind != JsonValueKind.Array)
+            if (stageProp.Value.ValueKind != JsonValueKind.Array)
             {
                 continue;
             }
 
-            foreach (var reward in phaseProp.Value.EnumerateArray())
+            foreach (var reward in stageProp.Value.EnumerateArray())
             {
                 var rewardType = TryGetString(reward, "type");
                 if (string.IsNullOrWhiteSpace(rewardType))
@@ -1194,13 +1194,13 @@ public static partial class TaskDatabaseAuditAnalyzer
             return null;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(rawLocation.Trim());
-        if (canonical is null)
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(rawLocation.Trim());
+        if (resolvedMapId is null)
         {
             return null;
         }
 
-        return s_concreteRaidMapIds.Contains(canonical) ? canonical : null;
+        return s_concreteRaidMapIds.Contains(resolvedMapId) ? resolvedMapId : null;
     }
 
     private static string DeriveZoneTypeFromConditionType(string? conditionType)

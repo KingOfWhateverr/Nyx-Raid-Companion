@@ -62,7 +62,7 @@ function renderActiveCraftStatusBadge(
 ): JSX.Element | null {
   if (isPaused) {
     return (
-      <span class="nrc-tag nrc-tag-timegate">
+      <span class="nrc-tag nrc-tag-delay">
         {t("hideout.craftPaused")}
         {pausedRemaining ? ` · ${pausedRemaining}` : ""}
       </span>
@@ -74,7 +74,7 @@ function renderActiveCraftStatusBadge(
     );
   }
   if (countdown) {
-    return <span class="nrc-timegate-pill">{countdown}</span>;
+    return <span class="nrc-delay-pill">{countdown}</span>;
   }
   return null;
 }
@@ -89,7 +89,7 @@ export interface HideoutTabProps {
 
 type HideoutStatusFilter = "all" | "ready" | "constructing" | "in_progress" | "maxed" | "pinned";
 
-function formatHideoutReqKind(kind: string, t: Translator): string {
+function formatHideoutRequirementKind(kind: string, t: Translator): string {
   switch (kind.trim().toLowerCase()) {
     case "traderloyalty":
       return t("hideout.reqKindTraderLoyalty");
@@ -803,7 +803,7 @@ export function HideoutTab({
                       <span class="nrc-status-badge is-complete">{t("hideout.readyToBuild")}</span>
                     )}
                     {activeArea.isConstructing && (
-                      <span class="nrc-timegate-pill">
+                      <span class="nrc-delay-pill">
                         {(() => {
                           const c = formatCountdown(activeArea.completeTimeUnix, nowUnix);
                           return c
@@ -936,7 +936,7 @@ export function HideoutTab({
                               </span>
                             )}
                             {isNextStage && activeArea.isConstructing && (
-                              <span class="nrc-timegate-pill">
+                              <span class="nrc-delay-pill">
                                 {stageCountdown
                                   ? t("hideout.constructingTime", { duration: stageCountdown })
                                   : t("dashboard.constructing")}
@@ -1008,7 +1008,7 @@ export function HideoutTab({
                                       : [];
                                   return (
                                     <tr key={`${stage.level}-${req.kind}-${idx}`}>
-                                      <td>{formatHideoutReqKind(req.kind, t)}</td>
+                                      <td>{formatHideoutRequirementKind(req.kind, t)}</td>
                                       <td>
                                         <div>
                                           {req.display}

@@ -60,11 +60,11 @@ export class CaseInsensitiveMap<V> extends Map<string, V> {
       return true;
     }
     if (norm) {
-      const canonical = this.keyByLower.get(norm);
-      if (canonical !== undefined) {
+      const existingKey = this.keyByLower.get(norm);
+      if (existingKey !== undefined) {
         this.keyByLower.delete(norm);
         this.byLower.delete(norm);
-        return super.delete(canonical);
+        return super.delete(existingKey);
       }
     }
     return false;

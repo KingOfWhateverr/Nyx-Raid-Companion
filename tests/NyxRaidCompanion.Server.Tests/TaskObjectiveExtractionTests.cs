@@ -23,7 +23,7 @@ public sealed class TaskObjectiveExtractionTests
     private const string SalewaTpl = "544fb45d4bdc2dee738b4568";
 
     [Fact]
-    public void TreeBuilderGatesTargetTaskIdOnQuestConditionsAndExtractsKillTargets()
+    public void TreeBuilderRestrictsTargetTaskIdToQuestConditionsAndExtractsKillTargets()
     {
         var treeBuilder = CreateTreeBuilder(out _, out _, out _);
 

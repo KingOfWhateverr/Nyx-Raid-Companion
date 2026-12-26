@@ -64,7 +64,7 @@ const TASK_ITEM_PLANT_TYPES = new Set([
   "placebeacon",
 ]);
 
-const MAX_DIFF_BATCH_EVENTS = 30;
+const MAX_RECAP_DIFF_EVENTS = 30;
 
 function normalizeTpl(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -1944,7 +1944,7 @@ export function evaluateRaidLoadout(
   );
   const checks: RaidLoadoutCheckItem[] = [];
 
-  // Allocate carried/stash items across all bring/plant objectives using deterministic priority
+  // Allocate carried/stash items across all bring/plant objectives using consistent priority
   // (active before available, FIR before non-FIR, stricter qualifiers first) while preserving display order.
   interface PendingBringSlot {
     obj: NormalizedLoadoutObjective;
@@ -3501,5 +3501,5 @@ export function diffRecapBaselines(
       a.title.localeCompare(b.title)
   );
 
-  return events.slice(0, MAX_DIFF_BATCH_EVENTS);
+  return events.slice(0, MAX_RECAP_DIFF_EVENTS);
 }

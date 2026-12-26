@@ -1302,7 +1302,7 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
       el.textContent?.includes("MP-133 / MP-153 (+2)")
     );
     expect(weaponRow).toBeDefined();
-    expect(weaponRow?.querySelector(".nrc-tag-timegate")).toBeNull();
+    expect(weaponRow?.querySelector(".nrc-tag-delay")).toBeNull();
     expect(weaponRow?.querySelector(".nrc-loadout-alts-summary")?.textContent).toContain("4");
 
     // 3. Task card constraint pills render weapon lists in a structured popover and gear cleanly

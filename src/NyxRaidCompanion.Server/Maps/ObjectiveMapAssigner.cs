@@ -38,7 +38,7 @@ public sealed partial class ObjectiveMapAssigner
         }
 
         // 3 & 4. Scoped/token overrides first, then live SPT location signals (with concrete dbLocation narrowing).
-        var preferredDbMapId = TryGetSingleCanonicalMapId(dbLocation);
+        var preferredDbMapId = TryGetSingleMapId(dbLocation);
 
         if (_tables.TryResolveScopedOverride(taskId, leaf.ConditionId, out var scopedOverride))
         {
@@ -67,14 +67,14 @@ public sealed partial class ObjectiveMapAssigner
 
     public MapRefDto? TryResolveLocaleHint(string? objectiveText)
     {
-        if (!MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out var matchedCanonicalId))
+        if (!MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out var matchedMapId))
         {
             return null;
         }
 
         return new MapRefDto(
-            Id: matchedCanonicalId,
-            Name: _mapLocale.GetDisplayName(matchedCanonicalId),
+            Id: matchedMapId,
+            Name: _mapLocale.GetDisplayName(matchedMapId),
             Source: MapSource.LocaleHint);
     }
 
@@ -288,7 +288,7 @@ public sealed partial class ObjectiveMapAssigner
         return null;
     }
 
-    private static string? TryGetSingleCanonicalMapId(string? locationIdOrAlias)
+    private static string? TryGetSingleMapId(string? locationIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(locationIdOrAlias))
         {
@@ -327,7 +327,7 @@ public sealed partial class ObjectiveMapAssigner
 
         if (token.Contains(','))
         {
-            var canonicalIds = new List<string>();
+            var resolvedMapIds = new List<string>();
 
             foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -342,24 +342,24 @@ public sealed partial class ObjectiveMapAssigner
                     return null;
                 }
 
-                if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
+                if (!resolvedMapIds.Contains(c, StringComparer.OrdinalIgnoreCase))
                 {
-                    canonicalIds.Add(c);
+                    resolvedMapIds.Add(c);
                 }
             }
 
-            if (canonicalIds.Count == 0)
+            if (resolvedMapIds.Count == 0)
             {
                 return null;
             }
 
-            if (canonicalIds.Count == 1)
+            if (resolvedMapIds.Count == 1)
             {
-                var only = canonicalIds[0];
+                var only = resolvedMapIds[0];
                 return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: singleSource);
             }
 
-            var names = canonicalIds
+            var names = resolvedMapIds
                 .Select(id => _mapLocale.GetDisplayName(id) ?? id)
                 .ToList();
 
@@ -367,16 +367,16 @@ public sealed partial class ObjectiveMapAssigner
                 Id: null,
                 Name: null,
                 Source: MapSource.MultipleMaps,
-                Ids: canonicalIds,
+                Ids: resolvedMapIds,
                 Names: names);
         }
 
-        var canonicalSingle = MapIdentityRegistry.TryResolveCanonicalId(token);
-        if (string.IsNullOrWhiteSpace(canonicalSingle))
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(token);
+        if (string.IsNullOrWhiteSpace(resolvedMapId))
         {
             return null;
         }
 
-        return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: singleSource);
+        return new MapRefDto(Id: resolvedMapId, Name: _mapLocale.GetDisplayName(resolvedMapId), Source: singleSource);
     }
 }

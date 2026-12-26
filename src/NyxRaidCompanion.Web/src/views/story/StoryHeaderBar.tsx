@@ -109,7 +109,7 @@ export function StoryHeaderBar({
         )}
       </div>
 
-      <div class="nrc-story-header-telemetry">
+      <div class="nrc-story-header-stats">
         {pinnedTarget ? (
           <button
             type="button"
@@ -142,7 +142,7 @@ export function StoryHeaderBar({
         {showEvidenceCounter && !isOnIntelTab && (
           <button
             type="button"
-            class="nrc-story-telemetry-item is-interactive nrc-mono"
+            class="nrc-story-header-stat is-interactive nrc-mono"
             title={tr(t, "story.openIntelTooltip", "Open Intel & Lore")}
             onClick={() => appStore.setStoryTab("evidence")}
           >
@@ -156,7 +156,7 @@ export function StoryHeaderBar({
         {armoredCaseLabel && (
           <button
             type="button"
-            class="nrc-story-telemetry-item"
+            class="nrc-story-header-stat"
             onClick={() => appStore.setStoryTab("endings")}
           >
             {armoredCaseLabel}

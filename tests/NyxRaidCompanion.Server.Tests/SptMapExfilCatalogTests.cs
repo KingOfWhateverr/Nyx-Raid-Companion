@@ -168,7 +168,7 @@ public sealed class SptMapExfilCatalogTests
     }
 
     [Fact]
-    public void GetExfilsForMapResolvesCanonicalIdsSandboxHighFallbackAndPopulatesMetaPayload()
+    public void GetExfilsForMapResolvesMapIdsSandboxHighFallbackAndPopulatesMetaPayload()
     {
         var locales = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -264,7 +264,7 @@ public sealed class SptMapExfilCatalogTests
     }
 
     [Fact]
-    public void TransitsCanonicalizeDestinationsAndPreserveOrdinaryExits()
+    public void TransitsNormalizeDestinationsAndPreserveOrdinaryExits()
     {
         var source = CreateLocationBase("woods", [CreateExit("North", RequirementState.None)]);
         static Transit CreateTransit(string name, string location) => new()

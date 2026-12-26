@@ -83,7 +83,7 @@ function Get-SortedPlaceholderList {
 
 $enPath = Join-Path $translationsDir 'en.ts'
 if (-not (Test-Path -LiteralPath $enPath)) {
-  throw "Canonical English translation file not found at: $enPath"
+  throw "Base English translation file not found at: $enPath"
 }
 
 $enParsed = Get-TranslationDictionary -FilePath $enPath

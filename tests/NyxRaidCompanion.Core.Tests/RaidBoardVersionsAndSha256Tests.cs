@@ -9,16 +9,16 @@ namespace NyxRaidCompanion.Core.Tests;
 public sealed class RaidBoardVersionsAndSha256Tests
 {
     [Fact]
-    public void TaskKeysAndOwnedKeysSerializeCanonicalFields()
+    public void TaskKeysAndOwnedKeysSerializeExpectedFields()
     {
         // 1. TaskKeyFileDto no longer accepts legacy "quests" property.
         var legacyKeyJson = """{"version":1,"quests":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
         var parsedLegacyKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(legacyKeyJson)!;
         Assert.Empty(parsedLegacyKeys.Tasks);
 
-        var canonicalKeyJson = """{"version":1,"tasks":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
-        var parsedCanonicalKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(canonicalKeyJson)!;
-        Assert.Single(parsedCanonicalKeys.Tasks);
+        var currentKeyJson = """{"version":1,"tasks":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
+        var parsedCurrentKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(currentKeyJson)!;
+        Assert.Single(parsedCurrentKeys.Tasks);
 
         // 2. OwnedKeyStatusDto omits null/default fields and serializes non-defaults.
         var minimalKey = new OwnedKeyStatusDto("tpl-1", 1, 0, 0);

@@ -153,10 +153,10 @@ export function TradersKappaTab({
       }
     }
     playable.sort((a, b) => {
-      const sA = getTaskStatus(a.taskId, statusMaps);
-      const sB = getTaskStatus(b.taskId, statusMaps);
-      const actA = isTaskActiveStatus(sA) ? 0 : 1;
-      const actB = isTaskActiveStatus(sB) ? 0 : 1;
+      const statusA = getTaskStatus(a.taskId, statusMaps);
+      const statusB = getTaskStatus(b.taskId, statusMaps);
+      const actA = isTaskActiveStatus(statusA) ? 0 : 1;
+      const actB = isTaskActiveStatus(statusB) ? 0 : 1;
       if (actA !== actB) return actA - actB;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
@@ -427,7 +427,7 @@ export function TradersKappaTab({
           <div class="nrc-tag-row nrc-collector-reqs-chips">
             {kappaReadiness.levelRequired !== null && (
               <span
-                class={`nrc-tag nrc-mono ${kappaReadiness.levelMet ? "nrc-tag-synergy" : "nrc-tag-timegate"}`}
+                class={`nrc-tag nrc-mono ${kappaReadiness.levelMet ? "nrc-tag-synergy" : "nrc-tag-delay"}`}
               >
                 {kappaReadiness.levelMet ? "✓ " : "○ "}
                 {kappaReadiness.levelMet
@@ -443,7 +443,7 @@ export function TradersKappaTab({
             {kappaReadiness.traderRequirements.map((req) => (
               <span
                 key={`${req.traderId}-${req.kind}`}
-                class={`nrc-tag nrc-mono ${req.isMet ? "nrc-tag-synergy" : "nrc-tag-timegate"}`}
+                class={`nrc-tag nrc-mono ${req.isMet ? "nrc-tag-synergy" : "nrc-tag-delay"}`}
               >
                 {req.isMet ? "✓ " : "○ "}
                 {req.kind === "loyalty"

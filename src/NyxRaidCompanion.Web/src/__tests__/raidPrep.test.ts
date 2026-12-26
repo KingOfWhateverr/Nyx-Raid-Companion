@@ -1079,7 +1079,7 @@ describe("raidPrep engine", () => {
     );
   });
 
-  it("extracts paid V-Ex exfil requirements via explicit exitName and null-exitName heuristic without double-counting fees", () => {
+  it("extracts paid V-Ex exfil requirements via explicit exitName and null-exitName fallback without double-counting fees", () => {
     const skierId = "58330581ace78e27b8b10cee";
     const therapistId = "54cb57776803fa99248b456e";
     const roublesTpl = "5449016a4bdc2d6f028b456f";
@@ -1239,7 +1239,7 @@ describe("raidPrep engine", () => {
       { templateId: roublesTpl, count: 25000, foundInRaid: false },
     ];
 
-    // Single-task check via null-exitName heuristic (Burning Rubber)
+    // Single-task check via null-exitName fallback (Burning Rubber)
     const singleStatusMaps = buildLiveStatusMaps([
       {
         taskId: "q-burning-rubber",
@@ -1259,7 +1259,7 @@ describe("raidPrep engine", () => {
       taskIds: ["q-burning-rubber"],
     });
 
-    // Two tasks sharing the same V-Ex (null heuristic + explicit exitName) -> merged with 5,000 fee (no double-counting!)
+    // Two tasks sharing the same V-Ex (null fallback + explicit exitName) -> merged with 5,000 fee (no double-counting!)
     const mergedPrep = buildRaidPrepSummary("sandbox", index, statusMaps, stash)!;
     expect(mergedPrep.exfilRequirements).toHaveLength(1);
     expect(mergedPrep.exfilRequirements[0].taskIds).toEqual(["q-burning-rubber", "q-second-vex"]);

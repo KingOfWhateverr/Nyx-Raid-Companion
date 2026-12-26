@@ -13,9 +13,10 @@ These are the data shapes the indexer actually reads and produces.
 Tasks come from the SPT quest database (`TemplateTable.Quests`, projected by `TaskDefinitionProjector.Project`):
 
 - `taskId` comes directly from `quest.Id.ToString()` (it is not parsed from a `name` prefix).
-- `taskName` (`quest.QuestName ?? taskId`) preserves the invariant internal quest name alongside the localized `title` /
-  `name` resolved from `quest.Name ?? quest.QuestName ?? taskId` via `SptDisplayNameResolver.TaskNameOrId`, so features
-  like frontend Gunsmith part extraction (`extractGunsmithTasks`) still match `"Gunsmith - Part N"` under any language.
+- `taskName` preserves the invariant internal quest name (read from SPT 5.0's `ExtensionData` `QuestName` entry via
+  `TaskIndexBuilder.TryGetLegacyQuestName`, falling back to `quest.Name` or `taskId`) alongside the localized `title` /
+  `name` resolved via `SptDisplayNameResolver.TaskNameOrId`, so features like frontend Gunsmith part extraction
+  (`extractGunsmithTasks`) still match `"Gunsmith - Part N"` under any language.
 - `traderId` comes from `quest.TraderId.ToString()`.
 - `dbLocation` comes from `quest.Location`.
 - `conditions` supplies `AvailableForStart`, `AvailableForFinish`, and `Fail`.
@@ -33,7 +34,7 @@ Index and tree task DTOs may include an additive `event` object (`TaskEventMetad
 - `categories`: normalized filter tokens such as `general`, `christmas`, `halloween`, or `mortarStrikes`
 
 Index and tree task DTOs also include an optional `isModded` boolean (`false` omitted by default) derived from
-vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded tasks can be tagged in the UI.
+vanilla EFT trader IDs and standard 24-hex MongoId checks so modded tasks can be tagged in the UI.
 
 `data/event-tasks.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
 `chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
@@ -154,11 +155,12 @@ includes optional fields (omitted when `null`):
   to the task's own trader
 - `standingDelta`: signed reputation change from the reward's `value`
 - `standingValue`: absolute reputation value for `TraderStandingReset` rewards
+- `findInRaid`: optional boolean indicating Found-in-Raid item grants
+- `targetTaskId`: optional task ID for `Quest` unlock rewards
 
-### Pinned tasks, Hideout stages, and crafts (`data/pins.json`)
+### Pinned goals and watched items (`data/pins.json`)
 
-Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` by `PinnedTasksStore`
-(`PinnedTasksDocumentDto`, schema version `1`):
+Per-profile pins are stored in `data/pins.json` by `PinnedTasksStore` (`PinnedTasksDocumentDto`, schema version `1`):
 
 - `schemaVersion`: `1`
 - `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` task IDs. IDs are trimmed,
@@ -167,18 +169,23 @@ Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` b
   (`areaType >= 0`, `level >= 1`). Keys are trimmed, deduplicated, and capped at `500` per profile.
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs.
   IDs are trimmed, deduplicated case-insensitively, and capped at `500` per profile.
+- `craftUnlocksByProfileId`: case-insensitive map of `profileId` to normalized `string[]` locked Hideout craft recipe
+  IDs whose unlock path (task or Hideout station level) the player is tracking, capped at `500` per profile.
 - `pinnedItemTpls`: case-insensitive map of `profileId` to normalized `string[]` watched item template IDs, trimmed,
   deduplicated case-insensitively, and capped at `500` per profile.
+- `achievementsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` pinned achievement IDs,
+  capped at `500` per profile.
+- `endingByProfileId`: case-insensitive map of `profileId` to the player's pinned storyline ending ID (or `null`).
 - `MaxProfiles = 64`: stores cap persisted profile entries at `64` profiles.
 
 A saved empty pin list or notes map still sets `initialized` in the corresponding settings response.
 
 ### Portable client backup (`nyx-raid-companion-backup` v1)
 
-In the **Settings** tab, the Raid Board SPA supports exporting and importing `nyx-raid-companion-backup` (`version: 1`)
-JSON files containing client Raid Board settings, view filters, and server-authoritative profile pins (`data/pins.json`,
-`MaxProfiles = 64`) and optional `notes` (`data/notes.json`, `MaxProfiles = 64`, `Record<string, string>`) so players
-can migrate or back up configurations across browsers and SPT installs.
+In **Settings -> Advanced**, the Raid Board SPA supports exporting and importing `nyx-raid-companion-backup`
+(`version: 1`) JSON files containing client Raid Board settings, view filters, server-stored profile pins
+(`data/pins.json`, `MaxProfiles = 64`), and optional `notes` (`data/notes.json`, `MaxProfiles = 64`,
+`Record<string, string>`) so players can migrate or back up configurations across browsers and SPT installs.
 
 ### Task key requirements (`Assets/task-keys.json`) & personal notes (`data/notes.json`)
 
@@ -197,7 +204,8 @@ can migrate or back up configurations across browsers and SPT installs.
 
 - **`MapExfilDto` (`maps[].exfils`)**: `exitName`, `displayName`, `passageRequirement`, `requiredItemTpl`,
   `requiredItemLabel`, `requiredItemCount` (preferring `CountPVE` when `> 0`, falling back to `Count`), `requiredSlot`,
-  `requirementTip`, and `eligibleForPmc`.
+  `requirementTip`, `requirements` (expanded multi-part requirements for `Reference` exfils such as Reserve Cliff
+  Descent), `isTransit`, `targetMapId`, `targetMapName`, `eligibleForPmc`, and `eligibleForScav`.
 - **`TraderItemOfferDto` (`traderOffers[tpl]`)**: `assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`,
   `isBarter`, `costs` (`TraderOfferCostItemDto[]`: `templateId`, `label`, `count`, `isCurrency`, optional
   `dogtagMinLevel`, optional `dogtagSide`), optional `requiredTaskId`, optional `requiredTaskStage`, and optional
@@ -245,7 +253,7 @@ guarded English locale hints in `ObjectiveMapAssigner` and `TaskObjectiveMapFina
 4. **Live SPT location signals (`SptLocationMapSignalCatalog`)**: lazily harvests `LocationTable` across playable maps
    for extracts (`Exits`, `SecretExits`, `AllExtracts`), boss and positive-count escort roles (`BossLocationSpawn`),
    and `LooseLoot` task-item templates (`Spawnpoints`, `SpawnpointsForced`), narrowing multi-map matches with a
-   single canonical `dbLocation` when present.
+   single `dbLocation` when present.
 5. **Task-level `dbLocation`**: used when non-empty and not `"any"`.
 6. **Parent and sibling inference**: propagates resolved maps through `parentId`, resolves `ExitStatus` from sibling
    `ExitName`, same-objective siblings, `visibilityConditions` prerequisites, adjacent objectives, or a multi-map
@@ -267,9 +275,10 @@ populates `ids` and `names`.
 
 The Raid Board SPA polls `GET /raidboard/api/versions?profileId=<id>` for the unified
 `RaidBoardVersionsResponseDto` (`apiVersion`, `indexVersion`, `profileId`, `statusVersion`, `itemsVersion`,
-`hideoutVersion`, `skillsVersion`, `achievementsVersion`, `settingsVersion`). Domain endpoints also support conditional
-requests:
+`hideoutVersion`, `skillsVersion`, `achievementsVersion`, `settingsVersion`, `inRaid`, `inRaidLocation`,
+`inRaidCharacter`, `storyIndexVersion`, `storyStatusVersion`). Domain endpoints also support conditional requests:
 
+- `api/story/status?knownStoryStatusVersion=...`
 - `api/status?knownStatusVersion=...`
 - `api/items?knownItemsVersion=...`
 - `api/hideout?knownHideoutVersion=...`
@@ -281,10 +290,11 @@ metadata. Otherwise, the endpoint returns the full snapshot. A request prepares 
 comparison and full response always describe the same captured state.
 
 Full hideout responses (`HideoutProgressResponseDto`) include `apiVersion`, `hideoutVersion`, `generatedAtUtc`,
-`profile`, `areas`, optional `hideoutFirPolicy` (`"all_fir" | "mixed" | "non_fir"`, omitted when `null`), optional
-`craftRecipes` (`HideoutCraftRecipeDto[]`, omitted when `null`), and optional `activeCrafts` (`HideoutActiveCraftDto[]`,
-omitted when `null`). `hideoutVersion` incorporates profile metadata, catalog/production versions, area levels and
-constructing `completeTimeUnix`, `firByTpl`, `totalByTpl`, trader/skill progress, and `activeCrafts`:
+`profile`, `areas`, optional `generator` (`HideoutGeneratorStatusDto`), optional `hideoutFirPolicy`
+(`"all_fir" | "mixed" | "non_fir"`, omitted when `null`), optional `craftRecipes` (`HideoutCraftRecipeDto[]`, omitted
+when `null`), and optional `activeCrafts` (`HideoutActiveCraftDto[]`, omitted when `null`). `hideoutVersion`
+incorporates profile metadata, catalog/production versions, area levels and constructing `completeTimeUnix`,
+`firByTpl`, `totalByTpl`, trader/skill progress, generator status, and `activeCrafts`:
 
 - `HideoutAreaProgressDto`: `type`, `name`, `currentLevel`, `maxLevel`, `progress01`, `isConstructing`,
   `currentStageDescription`, `nextStage`, `upcomingStages`, optional `completeTimeUnix` (omitted when `null`), and
@@ -369,7 +379,7 @@ with `upd.Repairable.MaxDurability` as fallback), and encoded state comes from `
 The unified `/raidboard/api/versions` endpoint exposes the item version token.
 
 The required-item workspace evaluates task qualifiers before counting or allocating a bucket. Task conditions
-with `dogtagLevel`, non-default minimum/maximum durability, or `isEncoded: true` retain those constraints. SPT 4.1
+with `dogtagLevel`, non-default minimum/maximum durability, or `isEncoded: true` retain those constraints. SPT
 also serializes `isEncoded: false` on ordinary item conditions; that default is intentionally treated as no encoded
 constraint.
 
@@ -410,9 +420,9 @@ Full 17-language SPT localization is supported across backend indexing and the W
   and fail-condition text are localized across all 17 languages.
 - **Frontend `src/NyxRaidCompanion.Web/src/i18n/`**:
   - Complete translation tables (`translations/*.ts`) and BCP-47 formatting (`bcp47.ts`) for all 17 SPT locale codes.
-  - Canonical task status labels (`getTaskStatusLabel`: `Locked`, `Available`, `Time-Gated`, `In Progress`,
+  - Task status labels (`getTaskStatusLabel`: `Locked`, `Available`, `Unlock Delay`, `In Progress`,
     `Ready to Turn In`, `Completed`, `Failed`, `Failed (Retry)` in English).
-  - Canonical reward type labels (`formatRewardTypeLabel`) and `formatRewardDisplay`, which maps
+  - Reward type labels (`formatRewardTypeLabel`) and `formatRewardDisplay`, which maps
     `TaskRewardDto.stage === "Started"` (and strips any legacy `" (On Accept)"` suffix) to a localized `"On Accept"`
     stage pill (`reward.onAccept`).
   - Distinct event category pills (`getEventBadgeDisplay`: `Christmas`, `Halloween`, `Mortar Strikes`, `Event`).

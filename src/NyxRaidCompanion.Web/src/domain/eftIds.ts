@@ -1,5 +1,5 @@
 /**
- * Canonical EFT/SPT MongoIds and frontend UI sentinels shared across domain
+ * Standard EFT/SPT MongoIds and frontend UI sentinels shared across domain
  * modules, components, and views. All IDs are lowercase for case-insensitive
  * comparison after `.trim().toLowerCase()`.
  */

@@ -192,7 +192,7 @@ public sealed partial class TaskIndexBuilder
             prereqGroups[q.TaskId] = singletonGroups;
         }
 
-        // Fixpoint compute effective min levels (monotonic non-decreasing from explicit/loyalty level or 1).
+        // Propagate inferred minimum player levels across prerequisites until values stabilize.
         var baseLevels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var effective = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var q in tasks)

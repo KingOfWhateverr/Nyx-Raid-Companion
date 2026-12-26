@@ -196,7 +196,7 @@ describe("DashboardView & dashboard tabs", () => {
     dashMount.unmount();
   });
 
-  it("renders OverviewTab Prestige 1-6 ladder, conditional LeagueRank pill, configurable Flea Market milestone, pinned crafts, and operational triage pills", () => {
+  it("renders OverviewTab Prestige 1-6 ladder, conditional LeagueRank pill, configurable Flea Market milestone, pinned crafts, and operational readiness pills", () => {
     const nowUnix = Math.floor(Date.now() / 1000);
     const qXp = makeTask({
       taskId: "q-xp-push",

@@ -80,7 +80,7 @@
     padding: 0 6px;
     font-size: 12px;
   }
-  .nrc-topbar-telemetry {
+  .nrc-topbar-status {
     gap: 6px;
     padding: 0 2px;
   }
@@ -336,7 +336,7 @@
     min-width: 0;
     max-width: 135px;
   }
-  .nrc-topbar-telemetry {
+  .nrc-topbar-status {
     flex-wrap: wrap;
     gap: 4px 8px;
   }

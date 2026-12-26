@@ -61,7 +61,7 @@ import {
   PinTaskButton,
   RaidConstraintsPills,
   TaskStatusBadge,
-  TimeGateBadge,
+  UnlockDelayBadge,
 } from "./StatusViews";
 import { StoryImpactBadge, StoryImpactBanner } from "./StoryImpactBadge";
 import { TraderAvatar } from "./TraderBadge";
@@ -1508,7 +1508,7 @@ export function TaskDetailContent({
           {taskHandInAlerts.length > 0 && (
             <span class="nrc-tag nrc-tag-handin">{t("handIn.readyInStash")}</span>
           )}
-          <TimeGateBadge unlockUnix={unlockUnix} />
+          <UnlockDelayBadge unlockUnix={unlockUnix} />
           <DerankRiskBadge risks={derankRisks} />
           <StoryImpactBadge impacts={task.storyImpacts} />
           {isCollector ? (
@@ -1527,7 +1527,7 @@ export function TaskDetailContent({
                   byMap.set(mapName, list);
                 }
                 return (
-                  <span class="nrc-tag nrc-tag-timegate nrc-has-hover-popover">
+                  <span class="nrc-tag nrc-tag-delay nrc-has-hover-popover">
                     <button type="button" class="nrc-hover-popover-trigger">
                       {tr(t, "detail.bossSpawnsCount", "Boss Spawns ({count})", {
                         count: formatNumber(bossSpawns.size, locale),
@@ -1546,7 +1546,7 @@ export function TaskDetailContent({
             : Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
                 <span
                   key={key}
-                  class="nrc-tag nrc-tag-timegate"
+                  class="nrc-tag nrc-tag-delay"
                   title={spawn.isNightOnly ? "Night-only spawn" : undefined}
                 >
                   {spawn.displayName}: {formatNumber(spawn.spawnChance, locale)}% on {mapName}
@@ -1555,7 +1555,7 @@ export function TaskDetailContent({
               ))}
           {acceptDelay && (
             <span
-              class="nrc-tag nrc-tag-timegate"
+              class="nrc-tag nrc-tag-delay"
               title={tr(
                 t,
                 "detail.unlockWaitTooltip",
@@ -1930,14 +1930,14 @@ export function TaskDetailContent({
                 count: pathCost.remainingTaskCount,
                 level: pathCost.maxMinLevel || playerLevel,
               })}
-              {pathCost.criticalPathTimeGateSeconds > 0
+              {pathCost.criticalPathDelaySeconds > 0
                 ? ` · ${tr(t, "pathCost.totalWaitSuffix", "~{duration} total wait", {
-                    duration: formatDurationSeconds(pathCost.criticalPathTimeGateSeconds),
+                    duration: formatDurationSeconds(pathCost.criticalPathDelaySeconds),
                   })}`
                 : ""}
             </span>
             {pathCost.levelDelta > 0 && (
-              <span class="nrc-tag nrc-tag-timegate">
+              <span class="nrc-tag nrc-tag-delay">
                 {t("pathCost.levelDelta", { delta: pathCost.levelDelta })}
               </span>
             )}
@@ -2234,7 +2234,7 @@ export function TaskDetailContent({
                       <span class="nrc-trigger-pill">{prereqTriggerLabel}</span>
                     )}
                     {showPrereqDelay && delay && (
-                      <span class="nrc-timegate-pill">
+                      <span class="nrc-delay-pill">
                         {tr(t, "detail.waitShort", "{duration} wait", { duration: delay })}
                       </span>
                     )}
@@ -2290,7 +2290,7 @@ export function TaskDetailContent({
                     >
                       {triggerLabel && <span class="nrc-trigger-pill">{triggerLabel}</span>}
                       {delay && (
-                        <span class="nrc-timegate-pill">
+                        <span class="nrc-delay-pill">
                           {tr(t, "detail.waitShort", "{duration} wait", { duration: delay })}
                         </span>
                       )}

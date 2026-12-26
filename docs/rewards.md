@@ -13,7 +13,8 @@ rewards visible.
 - **`rewards` (`Success` + `Started` unlocks + derived unlocks)**:
   - `rewards.Success` supports experience, standing changes and resets, skills, items, task unlocks, production
     schemes, assortment unlocks, trader unlocks, customization, achievements, standing restore, web promo codes,
-    notification popups, pockets, and fallback labels for unknown types.
+    notification popups, pockets, and fallback labels for unknown types. Internal `TraderDialogueUnlock` rewards are
+    omitted from player-facing reward lists.
   - `rewards.Started` unlocks such as `AssortmentUnlock`, `ProductionScheme`, `Quest`, and `CustomizationOffer`
     carry `stage: "Started"` on `TaskRewardDto`. They are merged with success rewards and derived trader assort,
     trader service, and Hideout production unlocks. Equivalent unlocks are deduplicated. The Web UI renders
@@ -37,7 +38,7 @@ To support progression analysis without fragile label parsing, `TaskRewardDto` c
   preserves `sourceItemTpl` when deduplicating derived unlocks against raw task rewards). The frontend unlock
   reverse-lookup (`buildUnlockSearchEntries` / `searchUnlockEntries`) uses `sourceItemTpl` alongside labels so players
   can search unlocks by item name or template ID. Live trader cash/barter purchase sources are exposed separately via
-  `traderOffers` on `/raidboard/api/meta` (referencing `requiredTaskId` / `requiredTaskStage` when gated by
+  `traderOffers` on `/raidboard/api/meta` (referencing `requiredTaskId` / `requiredTaskStage` when unlocked by
   `trader.QuestAssort`).
 
 ## Common reward categories
@@ -69,8 +70,8 @@ status are summed within each reward bucket. Starting, success, and failure gran
 - **Server-side phrases.** `TaskIndexRewardExtractor` uses `ServerPhraseCatalog` across all 17 SPT languages.
   The `reward.traderStandingReset` phrase includes the trader name and the new standing value.
   Item, trader, Hideout, and skill names come from their active-locale resolvers.
-- **Frontend canonical labels**: `formatRewardTypeLabel` and `formatRewardDisplay` in
-  `src/NyxRaidCompanion.Web/src/i18n/labels.ts` map `TaskRewardDto.type` to localized canonical reward category labels
+- **Frontend reward labels**: `formatRewardTypeLabel` and `formatRewardDisplay` in
+  `src/NyxRaidCompanion.Web/src/i18n/labels.ts` map `TaskRewardDto.type` to localized reward category labels
   and display the `"On Accept"` stage pill when `stage` is `"Started"` (while stripping any legacy `" (On Accept)"`
   suffix if present).
 

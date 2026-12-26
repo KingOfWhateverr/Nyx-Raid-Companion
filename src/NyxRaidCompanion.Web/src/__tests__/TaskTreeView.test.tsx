@@ -473,7 +473,7 @@ describe("TaskTreeView", () => {
       const { container } = renderWithStore(
         <App />,
         {
-          bootPhase: "ready",
+          bootStage: "ready",
           meta,
           taskIndex,
           statusMaps,

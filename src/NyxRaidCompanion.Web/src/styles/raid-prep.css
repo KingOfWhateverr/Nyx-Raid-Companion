@@ -1320,8 +1320,8 @@
   color: var(--nrc-status-active-fg);
 }
 
-/* Operational Task Triage */
-.nrc-ops-triage-card {
+/* Operational Task Summary */
+.nrc-ops-summary-card {
   gap: 10px;
 }
 .nrc-ops-list {

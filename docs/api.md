@@ -60,7 +60,8 @@ https://127.0.0.1:6969/raidboard
 
 Both `/raidboard/api/meta` and `/raidboard/api/index` accept `?profileId=<id>` and default to the resolved selected
 profile when omitted. Metadata includes `modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorTaskId`,
-`pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`, and `itemHandbook`.
+`pmcLevelCumulativeXp`, `fleaMarketMinLevel`, `traderPurchasesAreFir`, `tarkovTimeAcceleration`, `serverTimeUtcMs`,
+`traders`, `maps`, `mapBossSpawns`, `specialItemTpls`, `traderOffers`, and `itemHandbook`.
 
 Nyx keeps the selected profile until the user changes it. If the stored profile is unavailable, Nyx uses profile
 activity to establish an initial fallback.
@@ -106,43 +107,47 @@ Shared error responses for profile-scoped settings endpoints (`/raidboard/api/se
   enabled), and `languages` (`{ code, name }` entries discovered by `SptGlobalLocaleDiscovery` across SPT's 17 locales).
 - **POST** accepts `{ "localeCode": "<code>" }`, validates via `SptGlobalLocaleDiscovery`, persists `data/locale.json`,
   refreshes `SptLocaleCatalog`, invalidates `TraderTaskAssortUnlockIndex`, `TraderTaskServiceUnlockIndex`,
-  `HideoutTaskProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
-  `RaidBoardSnapshotCache`, and triggers an async index rebuild (`settings.locale`), returning
+  `HideoutTaskProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, `StoryIndexProvider`, and `SptAchievementCatalog`,
+  clears `RaidBoardSnapshotCache`, and triggers an async index rebuild (`settings.locale`), returning
   `{ ok: true, localeCode, kicked }`. Unsupported codes return `400` (`unsupported_locale`).
 
 ### Admin rebuild (`/raidboard/api/admin/rebuild` & `/status`)
 
-- **POST `/raidboard/api/admin/rebuild`** invalidates `HideoutCatalogFileService`,
-  `HideoutProductionCatalogFileService`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
-  `RaidBoardSnapshotCache`, kicks off an async
-  index rebuild (`"manual"`), and returns `202` with `{ ok: true, started, state }`.
+- **POST `/raidboard/api/admin/rebuild`** refreshes `SptLocaleCatalog`, invalidates all cached catalogs and providers
+  (`HandbookAssetAndPriceCatalog`, `HideoutCatalogFileService`, `HideoutProductionCatalogFileService`,
+  `HideoutTaskProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, `TraderTaskAssortUnlockIndex`,
+  `TraderTaskServiceUnlockIndex`, `SptLocationMapSignalCatalog`, `SptItemTemplateCatalog`, `StoryAdvisoriesCatalog`,
+  `EventTaskCatalogFileService`, `StoryIndexProvider`, `SptAchievementCatalog`, `TaskSkillRequirementCatalog`,
+  `TaskKeyCatalog`, `TaskMapOverrideCatalog`, and `SptMapExfilCatalog`), clears `RaidBoardSnapshotCache`, kicks off an
+  async index rebuild (`"manual"`), and returns `202` with `{ ok: true, started, state }`.
 - **GET `/raidboard/api/admin/rebuild/status`** returns `{ ok: true, state }` (`Cache-Control: no-store`).
 
-### Pinned tasks, Hideout stages, crafts, and watched items (`/raidboard/api/settings/pins`)
+### Pinned goals and watched items (`/raidboard/api/settings/pins`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized }`
-  (`Cache-Control: no-store`). The `initialized` flag records whether pins have been saved for the profile,
-  including an explicitly empty selection.
+  returns `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedCraftUnlockIds,
+  pinnedItemTpls, pinnedAchievementIds, pinnedEndingId, initialized }` (`Cache-Control: no-store`). The `initialized`
+  flag records whether pins have been saved for the profile, including an explicitly empty selection.
 - **POST** accepts `{ "pinnedTaskIds"?: string[], "pinnedHideoutTargets"?: string[], "pinnedCraftIds"?: string[],
-  "pinnedItemTpls"?: string[], "profileId"?: string }` (accepting legacy `pinnedQuestIds` as an input alias; defaulting
-  `profileId` to the resolved selected profile when omitted; at least one pin array must be supplied, and omitting any
-  array preserves the existing list for that profile). `pinnedTaskIds`, `pinnedCraftIds`, and `pinnedItemTpls` are
-  trimmed and deduplicated case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept
-  `"<areaType>:<level>"` strings (`areaType >= 0`, `level >= 1`), trimmed, normalized, deduplicated, and capped at 500
-  per profile. Persists `data/pins.json` and returns
-  `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized: true }`.
-  Invalid JSON (`invalid_json`), invalid `pinnedTaskIds` or missing all four arrays (`invalid_pinned_task_ids`),
-  invalid `pinnedHideoutTargets` (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds`
-  (`invalid_pinned_craft_ids`), invalid `pinnedItemTpls` (`invalid_pinned_item_tpls`), or an unresolved profile
+  "pinnedCraftUnlockIds"?: string[], "pinnedItemTpls"?: string[], "pinnedAchievementIds"?: string[],
+  "pinnedEndingId"?: string | null, "profileId"?: string }` (accepting legacy `pinnedQuestIds` as an input alias;
+  defaulting `profileId` to the resolved selected profile when omitted; at least one pin field must be supplied, and
+  omitting any field preserves the existing value for that profile). String arrays (`pinnedTaskIds`, `pinnedCraftIds`,
+  `pinnedCraftUnlockIds`, `pinnedItemTpls`, `pinnedAchievementIds`) are trimmed and deduplicated case-insensitively
+  (capped at 500 per profile); `pinnedHideoutTargets` accept `"<areaType>:<level>"` strings (`areaType >= 0`,
+  `level >= 1`), trimmed, normalized, deduplicated, and capped at 500 per profile; `pinnedEndingId` stores the pinned
+  storyline ending ID or `null`. Persists `data/pins.json` and returns the full updated pin snapshot with
+  `initialized: true`. Invalid JSON (`invalid_json`), invalid fields (`invalid_pinned_task_ids`,
+  `invalid_pinned_hideout_targets`, `invalid_pinned_craft_ids`, `invalid_pinned_craft_unlock_ids`,
+  `invalid_pinned_item_tpls`, `invalid_pinned_achievement_ids`, `invalid_pinned_ending_id`), or an unresolved profile
   (`no_profile_selected`) return `400`.
 
 ### Client settings backup (`nyx-raid-companion-backup` v1)
 
-The **Settings** tab provides a portable client-side JSON export/import (`nyx-raid-companion-backup`, `version: 1`)
-for backing up and restoring Raid Board UI preferences alongside server-authoritative profile pins (`data/pins.json`,
-`MaxProfiles = 64`, synced via `/raidboard/api/settings/pins`) and optional per-task notes (`data/notes.json`,
-`MaxProfiles = 64`, synced via `/raidboard/api/settings/notes`).
+**Settings -> Advanced** provides a portable client-side JSON export/import (`nyx-raid-companion-backup`,
+`version: 1`) for backing up and restoring Raid Board UI preferences alongside server-stored profile pins
+(`data/pins.json`, `MaxProfiles = 64`, synced via `/raidboard/api/settings/pins`) and optional per-task notes
+(`data/notes.json`, `MaxProfiles = 64`, synced via `/raidboard/api/settings/notes`).
 
 ### Per-task notes (`/raidboard/api/settings/notes`)
 
@@ -165,8 +170,12 @@ Recent progression, raid-prep, and item-planning endpoints expose additive field
 compatible:
 
 - **`GET /raidboard/api/index`**:
-  - `traders[].tasks[].requiredKeys`: optional array of `TaskKeyRequirementDto` (`templateId`, `label`, `mapId`, `room`,
-    `optional?`) mapped from `Assets/task-keys.json` and omitted when null or empty.
+  - `traders[].tasks[]` (`TaskBranchDto`): includes optional `description`, `taskType`, `chainId`, `chainName`,
+    `storyImpacts`, and `questPool` (EFT 1.0 loyalty-tier pool metadata), alongside `requiredKeys`
+    (`TaskKeyRequirementDto[]`: `templateId`, `label`, `mapId`, `room`, `optional?`, mapped from
+    `Assets/task-keys.json` and omitted when null or empty).
+  - `traders[].tasks[].rewards[]` (`TaskRewardDto`): includes optional `findInRaid` and `targetTaskId` alongside
+    `targetTraderId`, `standingDelta`, `standingValue`, `sourceItemTpl`, and `stage`.
   - `TaskConditionNodeDto`: `targetTaskId` is emitted strictly when `conditionType == "Quest"`; optional `killTargets`
     emits structured bot-role/target tokens on `Kills`/`Shots` nodes.
   - `TaskLinkDtoV2` (`leadsTo`, `unlockedBy`, `linkedOtherTraderTasks`): includes optional `availableAfterSecondsMax`
@@ -179,10 +188,14 @@ compatible:
 - **`GET /raidboard/api/meta`**:
   - `pmcLevelCumulativeXp`: array of cumulative PMC XP thresholds ordered by level (index `0` = level 1) for XP and
     level-milestone forecasting.
+  - `fleaMarketMinLevel`, `traderPurchasesAreFir`, `tarkovTimeAcceleration`, and `serverTimeUtcMs`: global gameplay
+    constants and server clock metadata for Tarkov time display and FiR/flea indicators.
+  - `mapBossSpawns`: per-map boss spawn rates and escort data indexed from `LocationTable`.
   - `traders[].loyaltyThresholds`: array of `{ loyaltyLevel, minLevel, minSalesSum, minStanding }` objects per trader.
   - `maps[].exfils`: array of `MapExfilDto` objects (`exitName`, `displayName`, `passageRequirement`,
-    `requiredItemTpl`, `requiredItemLabel`, `requiredItemCount`, `requiredSlot`, `requirementTip`, `eligibleForPmc`)
-    for concrete maps (empty array for synthetic map buckets).
+    `requiredItemTpl`, `requiredItemLabel`, `requiredItemCount`, `requiredSlot`, `requirementTip`, `requirements`,
+    `isTransit`, `targetMapId`, `targetMapName`, `eligibleForPmc`, `eligibleForScav`) for concrete maps (empty array
+    for synthetic map buckets).
   - `traderOffers`: dictionary keyed by item template ID (`string -> TraderItemOfferDto[]`) exposing live trader cash
     and barter offers (`assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`, `isBarter`, `costs`,
     `requiredTaskId?`, `requiredTaskStage?`, `buyRestrictionMax?`) filtered to tracked templates across tasks
@@ -192,9 +205,10 @@ compatible:
   - `itemHandbook`: dictionary keyed by tracked item template ID exposing handbook category icon metadata
     (`icon`, `iconUrl` pointing to `/raidboard/assets/handbook/{iconFile}`, and `priceRub`).
 - **`GET /raidboard/api/status`**:
-  - `profile.experience`: selected profile's cumulative PMC experience (`long`, defaulting to `0`).
+  - `profile`: includes `experience` (`long`, defaulting to `0`), `prestigeLevel`, `prestige` (tier metadata and icon
+    URLs), `leagueRank` / `leagueRankName`, and `unlockedLocations`.
   - `tasks[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
-    time-gated `AvailableAfter` (`9`) task becomes available.
+    delayed `AvailableAfter` (`9`) task becomes available.
   - `repeatableTasks`: optional array (omitted when `null`) of active/available repeatable tasks (`RepeatableTaskDto`
     with `taskId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
     `objectives`).
@@ -219,10 +233,12 @@ compatible:
     `carriedRemainingUses`, `stashRemainingUses`, and `exhaustedCount` report per-location key durability and
     `0/maxUses` dead copies alongside `remainingUses?` and `maxUses?`.
   - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items` (including
-    `equippedCount`, `carriedCount`, and `dogtagSide`), `categoryCounts`, the canonicalized `loadout` snapshot,
+    `equippedCount`, `carriedCount`, and `dogtagSide`), `categoryCounts`, the normalized `loadout` snapshot,
     `ownedKeys`, and `cashBalances`. These values trigger fresh snapshots when they change on conditional
     `?knownItemsVersion=` polls.
 - **`GET /raidboard/api/hideout`**:
+  - `generator`: optional `HideoutGeneratorStatusDto` reporting generator active state, fuel slot status, remaining
+    burn time, and solar power efficiency multiplier.
   - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
     non-currency Hideout upgrade item requirements require Found-in-Raid status.
   - `areas[].canUpgradeNow`: boolean indicating whether the station is idle and all `nextStage` requirements are met.

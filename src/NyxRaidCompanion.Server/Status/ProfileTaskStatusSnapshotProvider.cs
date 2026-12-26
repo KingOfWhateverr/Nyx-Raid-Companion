@@ -35,7 +35,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private const string ApiVersion = RaidBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
-    private static readonly HashSet<string> GatedTraderIds = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> QuestUnlockedTraderIds = new(StringComparer.OrdinalIgnoreCase)
     {
         SptTraders.JAEGER.ToString(), SptTraders.REF.ToString(),
         SptTraders.LIGHTHOUSEKEEPER.ToString(), SptTraders.BTR.ToString()
@@ -417,7 +417,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         IReadOnlySet<string> lockedByDefault,
         Func<string, double>? resolveVariable = null)
     {
-        // SPT can mark gated traders unlocked before their quests are offered.
+        // SPT can mark quest-unlocked traders unlocked before their quests are offered.
         if (lockedByDefault.Contains(task.TraderId))
         {
             return false;
@@ -457,7 +457,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (_tradersTable is null)
         {
-            return unlocked ? result : new HashSet<string>(GatedTraderIds, StringComparer.OrdinalIgnoreCase);
+            return unlocked ? result : new HashSet<string>(QuestUnlockedTraderIds, StringComparer.OrdinalIgnoreCase);
         }
 
         foreach (var (traderKey, trader) in _tradersTable)
@@ -554,7 +554,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
             foreach (var link in task.UnlockedBy)
             {
                 // When EFT dispersion > 0, the server rolls a random delay between Min and Max;
-                // without an authoritative profile AvailableAfter timestamp, avoid fabricating an exact countdown.
+                // without a saved profile AvailableAfter timestamp, avoid fabricating an exact countdown.
                 if (link.AvailableAfterSecondsMax is { } maxSec && maxSec > (link.AvailableAfterSeconds ?? 0))
                 {
                     hasDispersionUncertainty = true;
@@ -1175,11 +1175,11 @@ public sealed class ProfileTaskStatusSnapshotProvider
         IReadOnlyDictionary<(string TaskId, string ConditionId), TaskLiveProgress>? liveProgress = null,
         TaskStatusProfileDto? profile = null)
     {
-        var canonical = new StringBuilder(16 * 1024);
+        var hashInput = new StringBuilder(16 * 1024);
 
         void Add(string s)
         {
-            canonical.Append(s);
+            hashInput.Append(s);
         }
 
         if (profile is not null && (profile.LeagueRank.HasValue || profile.LeagueMaxRank.HasValue
@@ -1189,7 +1189,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         }
         if (profile is not null && (profile.PrestigeLevel != 0 || profile.Prestige is not null))
         {
-            canonical.Append("prestige|").Append(profile.PrestigeLevel).Append('|')
+            hashInput.Append("prestige|").Append(profile.PrestigeLevel).Append('|')
                 .Append(JsonSerializer.Serialize(profile.Prestige)).Append('\n');
         }
 
@@ -1329,13 +1329,13 @@ public sealed class ProfileTaskStatusSnapshotProvider
             {
                 if (!taskConditionCounters.ContainsKey(key.ConditionId))
                 {
-                    canonical.Append(CultureInfo.InvariantCulture,
+                    hashInput.Append(CultureInfo.InvariantCulture,
                         $"LIVE|{key.TaskId}|{key.ConditionId}|{live.Current:R}|{live.Target:R}|{live.IsComplete};");
                 }
             }
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     internal sealed record ProfileTaskProgress(

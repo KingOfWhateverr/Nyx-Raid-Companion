@@ -234,7 +234,7 @@ function makeFixture(): {
 }
 
 describe("taskIndex & dagLayout", () => {
-  it("formats timegates and triggers cleanly", () => {
+  it("formats unlock delays and triggers cleanly", () => {
     expect(formatDurationSeconds(36000)).toBe("10h");
     expect(formatDurationSeconds(54000)).toBe("15h");
     expect(formatDurationSeconds(900)).toBe("15m");
@@ -339,7 +339,7 @@ describe("taskIndex & dagLayout", () => {
     expect(remainingLayout.nodeById.get("q-info-source")!.x).toBeGreaterThan(
       remainingLayout.nodeById.get("q-gunsmith-1")!.x
     );
-    expect(remainingLayout.edges[0].timegateLabel).toBe("10h");
+    expect(remainingLayout.edges[0].delayLabel).toBe("10h");
 
     // Scope = 'all' includes Debut -> Gunsmith-1 -> Information Source across 3 traders
     const allLayout = layoutFocusSubgraph(index, "q-info-source", statusMaps, {

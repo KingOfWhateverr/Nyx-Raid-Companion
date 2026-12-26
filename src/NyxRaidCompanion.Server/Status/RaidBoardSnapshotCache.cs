@@ -87,7 +87,7 @@ public sealed class RaidBoardSnapshotCache
         private object? _value;
         private long _expiresAtTimestamp;
 
-        // Accessed under the cache gate. Idle slots can be removed without racing a factory.
+        // Accessed under the cache lock. Idle slots can be removed without racing a factory.
         public int Users { get; set; }
 
         public bool IsExpired(long now) => now >= _expiresAtTimestamp;

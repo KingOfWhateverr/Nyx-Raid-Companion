@@ -260,7 +260,7 @@ function resolveArmoredCaseFallbackOptionId(
     return null;
   }
 
-  // Primary locale-independent check via canonical Armored Case kept-variable ID.
+  // Primary locale-independent check via the Armored Case kept-variable ID.
   if (hasKeptVarOption) {
     const keptByVar = fork.options.find(
       (opt) => normalizeId(opt.variableId) === ARMORED_CASE_KEPT_VAR_ID && opt.variableValue !== 0

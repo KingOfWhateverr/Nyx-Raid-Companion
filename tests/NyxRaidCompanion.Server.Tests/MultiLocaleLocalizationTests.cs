@@ -225,7 +225,7 @@ public sealed class MultiLocaleLocalizationTests
             Assert.Equal("Таможня", resolvedDirect.Map?.Name);
             Assert.Equal(MapSource.LocaleHint, resolvedDirect.Map?.Source);
 
-            // 2. English locale produces the exact same canonical map ID and source.
+            // 2. English locale produces the exact same map ID and source.
             var enStack = CreateLocaleStack(localesByCode, languages, initialLocale: "en", IOPath.Combine(tempDirectory, "en"));
             var enBuilder = CreateTaskIndexBuilderForMapFinalizer(enStack);
             var enPopulated = enBuilder.PopulateObjectiveTexts("q-customs", [rawObjective], new Dictionary<string, string?>(), isFailObjectiveSet: false);
@@ -242,7 +242,7 @@ public sealed class MultiLocaleLocalizationTests
     [Theory]
     [InlineData("ru", "Завод")]
     [InlineData("ch", "工厂")]
-    public void UiMetadataHelperKeepsCanonicalAsciiTraderSlugsAndResolvesLocalizedFactoryName(
+    public void UiMetadataHelperKeepsAsciiTraderSlugsAndResolvesLocalizedFactoryName(
         string localeCode,
         string expectedFactoryName)
     {
@@ -668,7 +668,7 @@ public sealed class MultiLocaleLocalizationTests
             Assert.Equal("en", stack.LocaleCatalog.ActiveLocaleCode);
             Assert.Same(cachedBefore, snapshotCache.GetOrCreate("status", "p1", TimeSpan.FromMinutes(10), () => new object()));
 
-            // 3. Valid case-insensitive switch persists canonical locale, refreshes catalog, invalidates caches, and triggers rebuild.
+            // 3. Valid case-insensitive switch persists normalized locale code, refreshes catalog, invalidates caches, and triggers rebuild.
             var postContext = CreateJsonPostContext(serviceProvider, """{"localeCode":" RU "}""");
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(postContext, logger);
             await provider.CurrentBackgroundWork;

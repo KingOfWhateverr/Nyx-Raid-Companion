@@ -199,7 +199,7 @@ public sealed class TaskIndexTreeBuilder
                     .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
                     .ToDictionary(q => q.TaskId, q => q, StringComparer.OrdinalIgnoreCase);
 
-                // Kahn’s sort emits ready tasks in priority order. Append cyclic leftovers deterministically.
+                // Kahn’s sort emits ready tasks in priority order. Append cyclic leftovers in ID order.
                 var indegree = traderTasks.ToDictionary(q => q.TaskId, _ => 0, StringComparer.OrdinalIgnoreCase);
                 var outgoing = traderTasks.ToDictionary(q => q.TaskId, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
 

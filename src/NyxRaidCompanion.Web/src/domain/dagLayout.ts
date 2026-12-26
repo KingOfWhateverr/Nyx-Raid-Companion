@@ -106,7 +106,7 @@ export interface DagEdgeLayout {
   trigger: string;
   availableAfterSeconds: number | null;
   availableAfterSecondsMax?: number | null;
-  timegateLabel: string;
+  delayLabel: string;
   styleKind: EdgeTriggerKind;
   isCrossTrader: boolean;
   isBackEdge: boolean;
@@ -379,7 +379,7 @@ function buildSmoothEdgePath(
   const pts = [{ x: sX, y: sY }, ...interior, { x: tX, y: tY }];
 
   // Adjacent-rank left-to-right edges (2 points or 1 Dagre midpoint): use a clean
-  // monotonic horizontal-tangent S-curve so arrows arrive level with zero vertical overshoot.
+  // smooth horizontal-tangent S-curve so arrows arrive level with zero vertical overshoot.
   if (pts.length <= 3) {
     const dx = Math.max(28, Math.abs(tX - sX) * 0.48);
     const c1x = sX + dx;
@@ -395,7 +395,7 @@ function buildSmoothEdgePath(
     };
   }
 
-  // Multi-rank routed edges: convert Dagre waypoints into a monotonic cubic spline
+  // Multi-rank routed edges: convert Dagre waypoints into a clamped cubic spline
   // with control points clamped strictly within each segment's bounding box (no hook/overshoot).
   const clamp = (v: number, a: number, b: number) =>
     Math.max(Math.min(a, b), Math.min(Math.max(a, b), v));
@@ -583,7 +583,7 @@ function runDagreLayout(
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
       availableAfterSecondsMax: edge.availableAfterSecondsMax,
-      timegateLabel: formatDurationRangeSeconds(
+      delayLabel: formatDurationRangeSeconds(
         edge.availableAfterSeconds,
         edge.availableAfterSecondsMax
       ),
@@ -611,7 +611,7 @@ function runDagreLayout(
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
       availableAfterSecondsMax: edge.availableAfterSecondsMax,
-      timegateLabel: formatDurationRangeSeconds(
+      delayLabel: formatDurationRangeSeconds(
         edge.availableAfterSeconds,
         edge.availableAfterSecondsMax
       ),
@@ -1325,7 +1325,7 @@ function layoutTieredTraderTree(
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
       availableAfterSecondsMax: edge.availableAfterSecondsMax,
-      timegateLabel: formatDurationRangeSeconds(
+      delayLabel: formatDurationRangeSeconds(
         edge.availableAfterSeconds,
         edge.availableAfterSecondsMax
       ),
@@ -1352,7 +1352,7 @@ function layoutTieredTraderTree(
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
       availableAfterSecondsMax: edge.availableAfterSecondsMax,
-      timegateLabel: formatDurationRangeSeconds(
+      delayLabel: formatDurationRangeSeconds(
         edge.availableAfterSeconds,
         edge.availableAfterSecondsMax
       ),
@@ -1604,21 +1604,21 @@ export function layoutMultiFocusSubgraph(
 
   const ensureLoyaltyMilestone = (traderId: string, loyaltyLevel: number): string | null => {
     const traderMeta = lookupMapCI(index.traderById, traderId);
-    const canonicalTraderId = traderMeta?.traderId ?? traderId;
+    const resolvedTraderId = traderMeta?.traderId ?? traderId;
     const traderName = traderMeta?.name ?? traderId;
-    const info = lookupMapCI(traderStatusById, canonicalTraderId);
+    const info = lookupMapCI(traderStatusById, resolvedTraderId);
     const currentLL = info?.loyaltyLevel ?? null;
     const isMet = currentLL !== null && currentLL >= loyaltyLevel;
     if (scope === "remaining" && isMet) return null;
 
-    const id = `milestone:ll:${canonicalTraderId.toLowerCase()}:${loyaltyLevel}`;
+    const id = `milestone:ll:${resolvedTraderId.toLowerCase()}:${loyaltyLevel}`;
     if (!milestoneSpecsById.has(id)) {
       const threshold = traderMeta?.loyaltyThresholds?.find(
         (th) => th.loyaltyLevel === loyaltyLevel
       );
       const meta: DagMilestoneMeta = {
         kind: "trader_loyalty",
-        traderId: canonicalTraderId,
+        traderId: resolvedTraderId,
         traderName,
         loyaltyLevel,
         requiredLevel: threshold?.minLevel ?? null,
@@ -1649,7 +1649,7 @@ export function layoutMultiFocusSubgraph(
     requiredCount: number
   ): string | null => {
     const traderMeta = lookupMapCI(index.traderById, traderId);
-    const canonicalTraderId = traderMeta?.traderId ?? traderId;
+    const resolvedTraderId = traderMeta?.traderId ?? traderId;
     const traderName = traderMeta?.name ?? traderId;
     const currentCount = Math.max(
       poolVariables?.[poolId] ?? 0,
@@ -1662,7 +1662,7 @@ export function layoutMultiFocusSubgraph(
     if (!milestoneSpecsById.has(id)) {
       const meta: DagMilestoneMeta = {
         kind: "pool_wave",
-        traderId: canonicalTraderId,
+        traderId: resolvedTraderId,
         traderName,
         loyaltyLevel,
         poolId,

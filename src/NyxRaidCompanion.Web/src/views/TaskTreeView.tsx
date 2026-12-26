@@ -5,7 +5,7 @@ import {
   DerankRiskBadge,
   PinTaskButton,
   TaskStatusBadge,
-  TimeGateBadge,
+  UnlockDelayBadge,
 } from "../components/StatusViews";
 import { StoryImpactBadge } from "../components/StoryImpactBadge";
 import { TaskDetailContent } from "../components/TaskDetailContent";
@@ -1271,7 +1271,7 @@ export function TaskTreeView({
               {t("common.moddedShort")}
             </span>
           )}
-          <TimeGateBadge unlockUnix={unlockUnix} compact />
+          <UnlockDelayBadge unlockUnix={unlockUnix} compact />
           <DerankRiskBadge risks={derankRisks} compact />
           <StoryImpactBadge impacts={node.task.storyImpacts} compact />
           {eventBadge && (
@@ -1302,7 +1302,7 @@ export function TaskTreeView({
           <div class="nrc-portal-row">
             {node.incomingCrossTraders.mode === "chips"
               ? node.incomingCrossTraders.chips.map((chip) => {
-                  const gateLabel = formatDurationRangeSeconds(
+                  const delayLabel = formatDurationRangeSeconds(
                     chip.availableAfterSeconds,
                     chip.availableAfterSecondsMax
                   );
@@ -1317,18 +1317,18 @@ export function TaskTreeView({
                       class="nrc-portal-chip"
                       style={{ borderColor: chip.traderColor }}
                       title={
-                        gateLabel
-                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: gateLabel })}`
+                        delayLabel
+                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: delayLabel })}`
                           : baseTitle
                       }
                       onClick={(e) => handlePortalChipClick(e, chip)}
                     >
                       <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
                       <span class="nrc-portal-title">{chip.title}</span>
-                      {gateLabel && (
-                        <span class="nrc-portal-timegate nrc-mono">
+                      {delayLabel && (
+                        <span class="nrc-portal-delay nrc-mono">
                           <IconClock size={9} />
-                          {gateLabel}
+                          {delayLabel}
                         </span>
                       )}
                     </button>
@@ -1358,7 +1358,7 @@ export function TaskTreeView({
           <div class="nrc-portal-row">
             {node.outgoingCrossTraders.mode === "chips"
               ? node.outgoingCrossTraders.chips.map((chip) => {
-                  const gateLabel = formatDurationRangeSeconds(
+                  const delayLabel = formatDurationRangeSeconds(
                     chip.availableAfterSeconds,
                     chip.availableAfterSecondsMax
                   );
@@ -1373,18 +1373,18 @@ export function TaskTreeView({
                       class="nrc-portal-chip"
                       style={{ borderColor: chip.traderColor }}
                       title={
-                        gateLabel
-                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: gateLabel })}`
+                        delayLabel
+                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: delayLabel })}`
                           : baseTitle
                       }
                       onClick={(e) => handlePortalChipClick(e, chip)}
                     >
                       <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
                       <span class="nrc-portal-title">{chip.title}</span>
-                      {gateLabel && (
-                        <span class="nrc-portal-timegate nrc-mono">
+                      {delayLabel && (
+                        <span class="nrc-portal-delay nrc-mono">
                           <IconClock size={9} />
-                          {gateLabel}
+                          {delayLabel}
                         </span>
                       )}
                     </button>
@@ -1639,7 +1639,7 @@ export function TaskTreeView({
                 {t("pathCost.summary", {
                   count: activePathCost.remainingTaskCount,
                   level: activePathCost.maxMinLevel || playerLevel,
-                  hours: Math.round((activePathCost.criticalPathTimeGateSeconds / 3600) * 10) / 10,
+                  hours: Math.round((activePathCost.criticalPathDelaySeconds / 3600) * 10) / 10,
                 })}
                 {activePathCost.unmetTraderRequirements.length > 0 && (
                   <span class="nrc-warn-text">
@@ -1978,21 +1978,21 @@ export function TaskTreeView({
                 })}
               </svg>
 
-              {/* Timegate edge pills rendered crisply in HTML layer */}
+              {/* Unlock-delay edge pills rendered crisply in HTML layer */}
               {layout.edges
-                .filter((edge) => Boolean(edge.timegateLabel))
+                .filter((edge) => Boolean(edge.delayLabel))
                 .map((edge) => (
                   <div
                     key={`tg-${edge.id}`}
-                    class="nrc-edge-timegate"
+                    class="nrc-edge-delay"
                     style={{
                       left: `${edge.labelPoint.x}px`,
                       top: `${edge.labelPoint.y}px`,
                     }}
-                    title={t("tree.availableAfter", { duration: edge.timegateLabel })}
+                    title={t("tree.availableAfter", { duration: edge.delayLabel })}
                   >
                     <IconClock size={10} />
-                    <span>{edge.timegateLabel}</span>
+                    <span>{edge.delayLabel}</span>
                   </div>
                 ))}
 

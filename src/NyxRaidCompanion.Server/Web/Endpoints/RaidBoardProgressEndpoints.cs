@@ -74,9 +74,9 @@ internal static class RaidBoardProgressEndpoints
             var location = inraid?.Location;
             var inRaid = !string.IsNullOrWhiteSpace(location)
                 && !string.Equals(location, "none", StringComparison.OrdinalIgnoreCase);
-            if (inRaid && MapIdentityRegistry.TryResolveCanonicalId(location) is { } canonical)
+            if (inRaid && MapIdentityRegistry.TryResolveCanonicalId(location) is { } resolvedMapId)
             {
-                location = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical) ?? location;
+                location = RaidBoardUiMetadataHelper.NormalizeMapBucketId(resolvedMapId) ?? location;
             }
             var inRaidCharacter = (inRaid ? inraid?.Character?.Trim().ToLowerInvariant() : null) switch
             {

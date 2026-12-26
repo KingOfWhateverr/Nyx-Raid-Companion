@@ -69,9 +69,9 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var trimmed = raw.Trim();
         if (trimmed.Equals("any", StringComparison.OrdinalIgnoreCase)) return null;
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed);
-        if (canonical == null) return null;
-        var bucket = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical) ?? canonical;
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(trimmed);
+        if (resolvedMapId == null) return null;
+        var bucket = RaidBoardUiMetadataHelper.NormalizeMapBucketId(resolvedMapId) ?? resolvedMapId;
         var display = mapLocale?.GetDisplayName(bucket);
         if (string.IsNullOrWhiteSpace(display) || string.Equals(display, bucket, StringComparison.OrdinalIgnoreCase))
             display = EnglishFallbacks.TryGetMapName(bucket, out var english) ? english : Name(context, trimmed);

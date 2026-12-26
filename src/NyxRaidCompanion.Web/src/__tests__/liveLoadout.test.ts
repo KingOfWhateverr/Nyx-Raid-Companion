@@ -1300,7 +1300,7 @@ describe("liveLoadout domain engine", () => {
     expect(armorCheck.offendingItems).toEqual(["PACA Soft Armor"]);
   });
 
-  it("handles null loadout and deterministic riskSignature in analyzeTaskInventory, plus negative qualifier/FIR cases in findHandInReadyObjectives", () => {
+  it("handles null loadout and consistent riskSignature in analyzeTaskInventory, plus negative qualifier/FIR cases in findHandInReadyObjectives", () => {
     const salewaTpl = "tpl-salewa";
     const bandageTpl = "tpl-bandage";
     const dogtagTpl = "tpl-dogtag";

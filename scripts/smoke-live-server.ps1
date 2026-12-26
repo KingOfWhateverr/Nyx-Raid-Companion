@@ -6,7 +6,7 @@
   Verifies Raid Board availability, HTML shell and immutable ETag/304 asset caching,
   /raidboard/api/meta (traders, Ground Zero exfils including Sandbox_VExit, traderOffers,
   pmcLevelCumulativeXp, collectorTaskId), /raidboard/api/index (apiVersion "1.1.0", Burning Rubber Sandbox_VExit),
-  task, handbook, faction, and Hideout images, the canonical and legacy task visibility endpoints,
+  task, handbook, faction, and Hideout images, the primary and legacy task visibility endpoints,
   unified /raidboard/api/versions and full and conditional responses (story/status, status, items,
   hideout, skills, achievements), the /raidboard/api/settings/pins and /raidboard/api/settings/notes
   round-trips with profile-scoped cleanup, and an optional /raidboard/api/admin/rebuild completion check.
@@ -211,7 +211,7 @@ $htmlBody = [string]$uiResp.Content
 Assert-Condition -Condition ($htmlBody -match '<div\s+id="app">') -Message 'GET /raidboard HTML does not contain <div id="app">.'
 Write-CheckPass -Label 'GET /raidboard' -Detail 'HTTP 200, #app mount present'
 
-# 3. Canonical embedded CSS/JS assets + ETag + If-None-Match -> 304
+# 3. Embedded CSS/JS assets + ETag + If-None-Match -> 304
 $cssMatch = [regex]::Match($htmlBody, '(/raidboard/assets/app\.css[^"''\s>]*)')
 Assert-Condition -Condition $cssMatch.Success -Message 'Could not extract /raidboard/assets/app.css URL from HTML shell.'
 $jsMatch = [regex]::Match($htmlBody, '(/raidboard/assets/app\.js[^"''\s>]*)')
@@ -292,14 +292,14 @@ Assert-Condition -Condition (@($storyIndex.tapes).Count -eq 18) -Message "/raidb
 Assert-Condition -Condition (@($storyIndex.evidenceCatalog.majorItems).Count -eq 9) -Message 'Expected 9 Kerman major evidence items.'
 Assert-Condition -Condition (@($storyIndex.evidenceCatalog.minorItems).Count -eq 36) -Message 'Expected 36 Kerman minor evidence items.'
 Assert-Condition -Condition (@($storyIndex.advisories).Count -ge 17) -Message 'Expected >= 17 storyline advisories.'
-$canonicalRaidMaps = @('bigmap', 'factory4_day', 'woods', 'interchange', 'shoreline', 'rezervbase', 'lighthouse', 'tarkovstreets', 'laboratory', 'sandbox', 'terminal', 'labyrinth', 'icebreaker')
-$nonCanonicalStoryMaps = @($storyIndex.chapters | ForEach-Object { @($_.steps) } | Where-Object {
-    $null -ne $_.map -and -not [string]::IsNullOrWhiteSpace([string]$_.map.id) -and ([string]$_.map.id -notin $canonicalRaidMaps)
+$playableRaidMaps = @('bigmap', 'factory4_day', 'woods', 'interchange', 'shoreline', 'rezervbase', 'lighthouse', 'tarkovstreets', 'laboratory', 'sandbox', 'terminal', 'labyrinth', 'icebreaker')
+$invalidStoryMaps = @($storyIndex.chapters | ForEach-Object { @($_.steps) } | Where-Object {
+    $null -ne $_.map -and -not [string]::IsNullOrWhiteSpace([string]$_.map.id) -and ([string]$_.map.id -notin $playableRaidMaps)
   })
-Assert-Condition -Condition ($nonCanonicalStoryMaps.Count -eq 0) -Message "Found non-canonical story step map IDs: $(($nonCanonicalStoryMaps | ForEach-Object { $_.map.id }) -join ', ')."
-Write-CheckPass -Label 'GET /raidboard/api/story/index' -Detail '10 chapters, 4 endings, 4 forks, 18 tapes, 9+36 evidence, canonical maps'
+Assert-Condition -Condition ($invalidStoryMaps.Count -eq 0) -Message "Found unrecognized story step map IDs: $(($invalidStoryMaps | ForEach-Object { $_.map.id }) -join ', ')."
+Write-CheckPass -Label 'GET /raidboard/api/story/index' -Detail '10 chapters, 4 endings, 4 forks, 18 tapes, 9+36 evidence, playable maps'
 
-foreach ($bannerMapId in $canonicalRaidMaps) {
+foreach ($bannerMapId in $playableRaidMaps) {
   $bannerResp = Invoke-WebRequest -Uri "$trimmedBase/raidboard/assets/maps/$bannerMapId" -Method Get `
     -Headers $defaultHeaders -TimeoutSec $TimeoutSec -SkipCertificateCheck -SkipHttpErrorCheck
   Assert-Condition -Condition ([int]$bannerResp.StatusCode -eq 200 -and $bannerResp.RawContentLength -gt 0) -Message "Map banner /raidboard/assets/maps/$bannerMapId returned HTTP $([int]$bannerResp.StatusCode)."
@@ -358,7 +358,7 @@ $visibility = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/task-visibil
 Assert-Condition -Condition ($visibility.showArenaTasks -is [bool]) -Message 'Task visibility is missing the showArenaTasks boolean.'
 $legacyVisibility = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/quest-visibility'
 Assert-Condition -Condition ($legacyVisibility.showArenaTasks -eq $visibility.showArenaTasks) -Message 'Legacy visibility route returned a different showArenaTasks value.'
-Write-CheckPass -Label 'GET /raidboard/api/settings/task-visibility' -Detail 'Canonical and legacy routes return the same arena visibility'
+Write-CheckPass -Label 'GET /raidboard/api/settings/task-visibility' -Detail 'Primary and legacy routes return the same arena visibility'
 
 $profiles = Invoke-JsonGet -PathAndQuery '/raidboard/api/profiles'
 Assert-Condition -Condition ($profiles.profiles -is [array]) -Message 'Missing profiles array.'

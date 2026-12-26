@@ -313,7 +313,7 @@ export function StoryEndingsTab({
           {flowchartSpoilerGuarded ? (
             <div
               class="nrc-story-spoiler-curtain"
-              data-testid="story-flowchart-spoiler-gate"
+              data-testid="story-flowchart-spoiler-notice"
               style={{ padding: "24px 16px" }}
             >
               <div class="nrc-story-spoiler-curtain-copy">

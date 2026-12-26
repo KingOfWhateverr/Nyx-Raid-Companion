@@ -190,7 +190,7 @@ export class BipartiteFlowSolver<TPool extends FlowPoolNode, TCommitment> {
     let remainingNeed = maxUnits;
     let totalAllocated = 0;
 
-    // Drain any free root pools directly in deterministic root order before running BFS.
+    // Drain any free root pools directly in consistent root order before running BFS.
     for (let i = 0; i < roots.length; i++) {
       const rootIdx = roots[i];
       const pool = this.pools[rootIdx];

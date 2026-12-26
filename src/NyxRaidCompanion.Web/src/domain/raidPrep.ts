@@ -1177,7 +1177,7 @@ function accumulateObjectiveExfilRequirements(
     return;
   }
 
-  // 2. Heuristic for vehicle extraction objectives when exitName is absent or null.
+  // 2. Fallback check for vehicle extraction objectives when exitName is absent or null.
   // Never fire on exploration/combat/item objectives that merely mention a V-Ex landmark
   // (e.g. Pathfinder's "Visit the Power Station V-Ex exit on Interchange").
   const isExplicitExtractType =
@@ -3412,7 +3412,7 @@ export interface MapLockInfo {
 }
 
 /**
- * Returns currently locked playable maps (keyed by canonical lowercase mapId) with
+ * Returns currently locked playable maps (keyed by lowercase mapId) with
  * their Story/SideTask unlock source, based on live `storyStatus.unlockedLocations`
  * and `activeProfile.unlockedLocations`. Ground Zero (`sandbox`) is always unlocked.
  */

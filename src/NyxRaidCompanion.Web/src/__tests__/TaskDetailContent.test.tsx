@@ -1324,9 +1324,9 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
 
   it("renders live met/unmet Requirements chips, omits empty Unlocks, drops Purchase Unlock badge, inlines up to 2 concise items, renders gold checkmark FIR badges, and suppresses trader offers on FIR objectives unless traderPurchasesAreFir", () => {
     const task = makeTask({
-      taskId: "q-detail-polish",
-      taskName: "Detail Polish",
-      title: "Detail Polish",
+      taskId: "q-detail-layout",
+      taskName: "Detail Layout",
+      title: "Detail Layout",
       traderId: TEST_TRADER_IDS.PRAPOR,
       minLevel: 20,
       startRequirements: [
@@ -1402,7 +1402,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     };
     const statusMaps = buildLiveStatusMaps([
       {
-        taskId: "q-detail-polish",
+        taskId: "q-detail-layout",
         status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
@@ -1425,7 +1425,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
 
     const { container, unmount } = renderWithStore(
       <TaskDetailContent
-        task={taskIndex.taskById.get("q-detail-polish")!}
+        task={taskIndex.taskById.get("q-detail-layout")!}
         taskIndex={taskIndex}
         statusMaps={statusMaps}
         onSelectTask={() => {}}
@@ -1481,7 +1481,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     // When traderPurchasesAreFir === true (mod override), trader offer IS shown on FIR objective
     const firModMount = renderWithStore(
       <TaskDetailContent
-        task={taskIndex.taskById.get("q-detail-polish")!}
+        task={taskIndex.taskById.get("q-detail-layout")!}
         taskIndex={taskIndex}
         statusMaps={statusMaps}
         onSelectTask={() => {}}

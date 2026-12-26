@@ -21,7 +21,7 @@ This document tracks the differences between SPT `4.1.x` (branch `spt-4.1`) and 
 - **Prerelease assembly versions (`src/NyxRaidCompanion.Server/NyxRaidCompanion.Server.csproj`):** `AssemblyVersion`
   and `FileVersion` strip any `-...` prerelease suffix from `NyxModVersion`, while `Version` (`InformationalVersion`)
   retains the full SemVer string (`2.0.0-beta.2`) consumed by `NyxRaidCompanionMetadata`.
-- **`Quest.QuestName` removal (`QuestIndexBuilder`, `QuestDefinitionProjector`):** SPT 5.0 removed the `QuestName`
+- **`Quest.QuestName` removal (`TaskIndexBuilder`, `TaskDefinitionProjector`):** SPT 5.0 removed the `QuestName`
   property from `SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest`. Indexing reads `QuestName` from `ExtensionData`
   when present in JSON and falls back to `Quest.Name` or `Quest.TemplateId`.
 - **`Achievement.ShowProgress` nullability (`SptAchievementCatalog`):** `Achievement.ShowProgress` is `bool?` in SPT

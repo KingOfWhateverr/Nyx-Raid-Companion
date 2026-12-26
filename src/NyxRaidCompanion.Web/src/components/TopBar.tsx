@@ -262,7 +262,7 @@ export function TopBar({
                 {raidMapName && `: ${raidMapName}`}
               </button>
             )}
-            <div class="nrc-topbar-telemetry">
+            <div class="nrc-topbar-status">
               {activeProfile && (
                 <div class="nrc-profile-pill">
                   {crestUrl && !crestFailed && (

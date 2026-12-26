@@ -377,9 +377,9 @@ public sealed class ProfileAchievementProgressSnapshotProvider
         string? localeCode,
         IReadOnlyDictionary<(string AchievementId, string ConditionId), TaskLiveProgress> liveProgress)
     {
-        var canonical = new StringBuilder(4 * 1024);
+        var hashInput = new StringBuilder(4 * 1024);
 
-        canonical
+        hashInput
             .Append("L|").Append(localeCode ?? string.Empty).Append('|')
             .Append("CAT|").Append(catalogVersion ?? string.Empty).Append('|')
             .Append("P|").Append(profile.ProfileId ?? string.Empty).Append('|')
@@ -390,14 +390,14 @@ public sealed class ProfileAchievementProgressSnapshotProvider
 
         foreach (var unlocked in unlockedAtById.OrderBy(static x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            canonical
+            hashInput
                 .Append("U|").Append(unlocked.Key).Append('|')
                 .Append(unlocked.Value.ToString(CultureInfo.InvariantCulture)).Append(';');
         }
 
         foreach (var counter in countersByConditionId.OrderBy(static x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            canonical
+            hashInput
                 .Append("C|").Append(counter.Key).Append('|')
                 .Append(counter.Value.ToString("R", CultureInfo.InvariantCulture)).Append(';');
         }
@@ -405,11 +405,11 @@ public sealed class ProfileAchievementProgressSnapshotProvider
         foreach (var (key, live) in liveProgress.OrderBy(static entry => entry.Key.AchievementId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static entry => entry.Key.ConditionId, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append(CultureInfo.InvariantCulture,
+            hashInput.Append(CultureInfo.InvariantCulture,
                 $"LIVE|{key.AchievementId}|{key.ConditionId}|{live.Current:R}|{live.Target:R}|{live.IsComplete};");
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     internal sealed class PreparedAchievementProgressSnapshot

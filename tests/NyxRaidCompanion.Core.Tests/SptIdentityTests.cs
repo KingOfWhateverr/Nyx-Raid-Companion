@@ -11,8 +11,8 @@ public sealed class SptIdentityTests
     [InlineData("65cc8f81a9aac3e77d0cfd3e", "terminal")]
     [InlineData("sandbox_start", "sandbox")]
     [InlineData("laboratory_dark", "laboratory")]
-    public void ResolvesSptFiveLocations(string token, string canonical)
-        => Assert.Equal(canonical, MapIdentityRegistry.TryResolveCanonicalId(token));
+    public void ResolvesSptFiveLocations(string token, string expectedMapId)
+        => Assert.Equal(expectedMapId, MapIdentityRegistry.TryResolveCanonicalId(token));
 
     [Fact]
     public void StoryOnlyContactsStayOutsideTraderRail()

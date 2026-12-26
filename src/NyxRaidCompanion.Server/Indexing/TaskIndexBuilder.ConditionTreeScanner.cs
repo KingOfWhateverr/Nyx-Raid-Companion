@@ -232,7 +232,7 @@ internal sealed class TaskConditionTreeScanner
             if (conditionType is not null && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
             {
                 // SPT task conditions normally use a scalar "target" taskId, but some packs emit an array of taskIds.
-                // Treat both shapes as strict/authoritative and emit one link per target taskId.
+                // Handle both shapes and emit one link per target taskId.
                 var targetTaskIds = new List<string>(capacity: 1);
                 if (element.TryGetProperty("target", out var target))
                 {
@@ -574,7 +574,7 @@ internal sealed class TaskConditionTreeScanner
                     return true;
                 }
 
-                // Some packs may emit floats; coerce deterministically.
+                // Some packs may emit floats; round to the nearest integer.
                 if (e.TryGetDouble(out var d))
                 {
                     value = (int)Math.Round(d);

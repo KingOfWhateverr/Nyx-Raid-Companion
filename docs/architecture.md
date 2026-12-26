@@ -39,18 +39,18 @@ SPT Server Startup
 | Concern | How It Is Enforced | Primary Files |
 | :--- | :--- | :--- |
 | **Read-only SPT database & profiles** | Never mutates `DatabaseService` tables, player profile JSONs, or SPT's client version watermark. | `NyxRaidCompanionMod.cs`, `PmcProfileReader.cs`, `StoryIndexProvider.cs` |
-| **No outbound network traffic** | Zero HTTP clients, telemetry, or update checks; all data comes from SPT in memory or local `Assets/`. | `NyxRaidCompanion.Server` |
+| **No outbound network traffic** | Zero HTTP clients, analytics, or update checks; all data comes from SPT in memory or local `Assets/`. | `NyxRaidCompanion.Server` |
 | **Why `[AllowAnonymous]` is on controllers** | SPT's default auth expects Tarkov client encrypted session headers. Local browser visits to `/raidboard` do not send those headers. SPT binds to `127.0.0.1` by default. | `Web/Controllers/RaidBoard*Controller.cs` |
 | **Request size DoS protection** | Every JSON `POST` body (notes, pins, settings) is capped at **4 MiB** before deserialization. | `Web/Endpoints/RaidBoardEndpointUtilities.cs` |
 | **Safe local image asset serving** | Trader avatars and task banners only serve paths registered in SPT's `ImageRouterService`, or disk fallbacks verified to stay inside the SPT root with ancestor `ReparsePoint` symlink/junction rejection. | `Localization/TraderAvatarResolver.cs`, `Localization/TaskImageResolver.cs` |
 | **Optional read-only WTT reflection** | `CollectWttCustomQuestZoneSignals` inspects `WTTServerCommonLib` via reflection solely to avoid a hard compile dependency on an optional mod. It prefers public `GetZones()`, falls back to `_zones` on older WTT builds, and never writes state. | `Maps/SptLocationMapSignalCatalog.cs` |
 | **Public-property-only profile reflection** | `ProfileValueReader` caches public properties only to tolerate minor SPT model changes without touching private fields. | `Util/ProfileValueReader.cs` |
 | **Crash-safe persistence** | All user state (`pins.json`, `notes.json`, `locale.json`, `profile-selection.json`, `task-visibility.json`, `event-tasks.json`) writes to a temp file and atomically replaces the target inside `data/`. `JsonFileBackedStore` refuses to overwrite newer `schemaVersion` files and quarantines corrupt files with a timestamped backup. | `IO/AtomicFileWriter.cs`, `Status/JsonFileBackedStore.cs` |
-| **Concurrency & cache safety** | `TaskIndexWarmupService` coalesces rapid rebuild triggers via `_rebuildPending`; `TaskIndexRuntimeState` separates `Interlocked` build-status CAS from the `_gate`-locked locale LRU; `RaidBoardSnapshotCache` coalesces profile snapshots for 2 seconds per slot. | `Indexing/TaskIndexWarmupService.cs`, `Indexing/TaskIndexRuntimeState.cs`, `Status/RaidBoardSnapshotCache.cs` |
+| **Concurrency & cache safety** | `TaskIndexWarmupService` coalesces rapid rebuild triggers via `_rebuildPending`; `TaskIndexRuntimeState` separates `Interlocked` build-status updates from the locked locale LRU; `RaidBoardSnapshotCache` coalesces profile snapshots for 2 seconds per slot. | `Indexing/TaskIndexWarmupService.cs`, `Indexing/TaskIndexRuntimeState.cs`, `Status/RaidBoardSnapshotCache.cs` |
 
 ## 3. Core Algorithms & Data Patterns
 
-### Algorithms Upgraded for Asymptotic Efficiency
+### High-Impact Data Flows
 
 1. **Single Top-Down `O(N)` Inventory Location Pass (`PmcProfileReader.cs`, `PmcLoadoutSnapshotExtractor.cs`)**
    - `MaterializeInventoryItems` already builds `ItemsById` and `ChildrenByParentId` in `O(N)`. A single top-down
@@ -92,10 +92,10 @@ SPT Server Startup
   asymmetric one-way failure cascades that are not true mutual-choice forks.
 - **Disjoint-Set Union (`EventTaskChainClassifier.cs`):** Already uses textbook path compression + union by rank for
   grouping related seasonal event chains.
-- **Memoized DFS depth + lexicographic Kahn's sort (`TaskIndexTreeBuilder.cs`):** Deterministic ordering with an
+- **Memoized DFS depth + lexicographic Kahn's sort (`TaskIndexTreeBuilder.cs`):** Consistent ordering with an
   explicit `CyclicDepthSentinel` fallback so modded task cycles never infinite-loop.
-- **Monotone fixed-point iteration (`ApplyInferredMinLevels`):** Converges cleanly over AND-of-OR prerequisite
-  hyperedges even when modded task graphs contain cycles (where DAG-only topological sort would stall).
+- **Fixed-point iteration (`ApplyInferredMinLevels`):** Converges cleanly over AND-of-OR prerequisite
+  dependencies even when modded task graphs contain cycles (where DAG-only topological sort would stall).
 - **Memoized item ancestor chain (`SptItemTemplateCatalog.cs`):** EFT's item hierarchy has depth `<= 7`; a guarded
   memoized walk is faster and safer against modded parent cycles than an Euler tour.
 - **Hash bucketing + small pairwise checks (`detectMapSynergies`):** Time-window and weapon conflict groups have

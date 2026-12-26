@@ -2457,7 +2457,7 @@ export function RaidPrepPanel({
                                                   check.missingItems.length === 1 &&
                                                   check.missingItems[0] === check.label
                                                 ) && (
-                                                  <span class="nrc-tag nrc-tag-timegate">
+                                                  <span class="nrc-tag nrc-tag-delay">
                                                     {t("loadout.missingLabel", {
                                                       items: check.missingItems.join(", "),
                                                     })}
@@ -2593,7 +2593,7 @@ export function RaidPrepPanel({
                                     />
                                   )}
                                   {expiry && (
-                                    <span class="nrc-timegate-pill">
+                                    <span class="nrc-delay-pill">
                                       {t("repeatable.expiresIn", { duration: expiry })}
                                     </span>
                                   )}

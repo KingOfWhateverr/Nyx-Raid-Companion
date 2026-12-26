@@ -252,7 +252,7 @@ export function CraftingTab({
         {stationLocked && (
           <div class="nrc-crafting-unlock-row">
             <div class="nrc-crafting-unlock-row-head">
-              <span class="nrc-tag nrc-tag-timegate">
+              <span class="nrc-tag nrc-tag-delay">
                 {recipe.areaName} Lv.{currentLevel} → Lv.{recipe.requiredAreaLevel}
               </span>
               {upgradeChain && upgradeChain.items.length > 0 && (
@@ -445,7 +445,7 @@ export function CraftingTab({
                   </span>
                 )}
                 {pausedCraftCount > 0 && (
-                  <span class="nrc-tag nrc-tag-timegate">
+                  <span class="nrc-tag nrc-tag-delay">
                     {tr(t, "crafting.pausedCount", "{count} paused (no power)", {
                       count: formatNumber(pausedCraftCount, locale),
                     })}
@@ -522,12 +522,12 @@ export function CraftingTab({
                           {t("hideout.readyToCollect")}
                         </span>
                       ) : isPaused ? (
-                        <span class="nrc-tag nrc-tag-timegate">
+                        <span class="nrc-tag nrc-tag-delay">
                           {t("hideout.craftPaused")}
                           {pausedRem ? ` · ${pausedRem}` : ""}
                         </span>
                       ) : countdown ? (
-                        <span class="nrc-timegate-pill">{countdown}</span>
+                        <span class="nrc-delay-pill">{countdown}</span>
                       ) : null}
                     </div>
                   </div>

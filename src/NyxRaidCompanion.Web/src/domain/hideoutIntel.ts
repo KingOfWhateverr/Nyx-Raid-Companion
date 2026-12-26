@@ -1246,7 +1246,7 @@ function prepareKeepVerdictReservationFromGroups(
     for (const c of group.commitments) {
       if (c.remainingNeeded <= 0 || seenCommitmentIds.has(c.id)) continue;
       seenCommitmentIds.add(c.id);
-      const sc: PreparedScopedCommitment = {
+      const commitment: PreparedScopedCommitment = {
         orderIdx: allScoped.length,
         commitment: c,
         tplSet: gTplSet,
@@ -1257,18 +1257,18 @@ function prepareKeepVerdictReservationFromGroups(
         initialDemand: c.remainingNeeded,
         remainingDemand: c.remainingNeeded,
       };
-      allScoped.push(sc);
+      allScoped.push(commitment);
       for (const lower of orderedLowers) {
         const list = scopedByTpl.get(lower);
-        if (list) list.push(sc);
-        else scopedByTpl.set(lower, [sc]);
+        if (list) list.push(commitment);
+        else scopedByTpl.set(lower, [commitment]);
       }
     }
   }
 
-  // Canonical, query-independent pool reservation with bottleneck augmenting-path reassignment so
+  // Consistent, query-independent pool reservation with bottleneck augmenting-path reassignment so
   // AnyOf sibling queries never contradict each other by each blaming the other sibling.
-  const canonicalCommitments = [...allScoped].sort((a, b) => {
+  const orderedCommitments = [...allScoped].sort((a, b) => {
     if (a.commitment.foundInRaid !== b.commitment.foundInRaid) {
       return a.commitment.foundInRaid ? -1 : 1;
     }
@@ -1281,11 +1281,11 @@ function prepareKeepVerdictReservationFromGroups(
   });
 
   const compareCandidatesForScoped = (
-    sc: PreparedScopedCommitment,
+    commitment: PreparedScopedCommitment,
     a: PreparedStackPoolEntry,
     b: PreparedStackPoolEntry
   ): number => {
-    if (!sc.commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+    if (!commitment.commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
       return a.stack.foundInRaid ? 1 : -1;
     }
     const dogA = a.stack.dogtagLevel ?? -1;
@@ -1295,8 +1295,8 @@ function prepareKeepVerdictReservationFromGroups(
     const durB = b.stack.durabilityPercent ?? -1;
     if (durA !== durB) return durA - durB;
     if (a.tplLower !== b.tplLower) {
-      const ordA = sc.tplOrder.get(a.tplLower) ?? Number.MAX_SAFE_INTEGER;
-      const ordB = sc.tplOrder.get(b.tplLower) ?? Number.MAX_SAFE_INTEGER;
+      const ordA = commitment.tplOrder.get(a.tplLower) ?? Number.MAX_SAFE_INTEGER;
+      const ordB = commitment.tplOrder.get(b.tplLower) ?? Number.MAX_SAFE_INTEGER;
       if (ordA !== ordB) return ordA - ordB;
       return a.tplLower.localeCompare(b.tplLower);
     }
@@ -1305,34 +1305,35 @@ function prepareKeepVerdictReservationFromGroups(
 
   const flowSolver = new BipartiteFlowSolver<PreparedStackPoolEntry, PreparedScopedCommitment>({
     pools: stackPool,
-    getEligibleTpls: (sc) => sc.tplSet,
-    canSatisfy: (entry, _poolIdx, sc) =>
-      stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack) &&
-      (!sc.commitment.foundInRaid || entry.stack.foundInRaid === true),
-    compareRootPools: (sc, aIdx, bIdx) =>
-      compareCandidatesForScoped(sc, stackPool[aIdx], stackPool[bIdx]),
+    getEligibleTpls: (commitment) => commitment.tplSet,
+    canSatisfy: (entry, _poolIdx, commitment) =>
+      stackMatchesQualifiers(commitment.tplSet, commitment.qualifiers, entry.stack) &&
+      (!commitment.commitment.foundInRaid || entry.stack.foundInRaid === true),
+    compareRootPools: (commitment, aIdx, bIdx) =>
+      compareCandidatesForScoped(commitment, stackPool[aIdx], stackPool[bIdx]),
     compareRelocationPools: (holder, aIdx, bIdx) =>
       compareCandidatesForScoped(holder, stackPool[aIdx], stackPool[bIdx]),
   });
 
-  for (const sc of canonicalCommitments) {
-    if (sc.remainingDemand <= 0) continue;
-    const candidateIndices = flowSolver.getEligiblePoolIndices(sc, {
+  for (const commitment of orderedCommitments) {
+    if (commitment.remainingDemand <= 0) continue;
+    const candidateIndices = flowSolver.getEligiblePoolIndices(commitment, {
       onlyRemaining: true,
-      comparator: (aIdx, bIdx) => compareCandidatesForScoped(sc, stackPool[aIdx], stackPool[bIdx]),
+      comparator: (aIdx, bIdx) =>
+        compareCandidatesForScoped(commitment, stackPool[aIdx], stackPool[bIdx]),
     });
 
     for (let i = 0; i < candidateIndices.length; i++) {
-      if (sc.remainingDemand <= 0) break;
+      if (commitment.remainingDemand <= 0) break;
       const poolIdx = candidateIndices[i];
-      const take = Math.min(sc.remainingDemand, stackPool[poolIdx].remaining);
-      flowSolver.consumeDirect(sc, poolIdx, take);
-      sc.remainingDemand -= take;
+      const take = Math.min(commitment.remainingDemand, stackPool[poolIdx].remaining);
+      flowSolver.consumeDirect(commitment, poolIdx, take);
+      commitment.remainingDemand -= take;
     }
 
-    if (sc.remainingDemand > 0) {
-      const augmented = flowSolver.augment(sc, sc.remainingDemand);
-      sc.remainingDemand -= augmented;
+    if (commitment.remainingDemand > 0) {
+      const augmented = flowSolver.augment(commitment, commitment.remainingDemand);
+      commitment.remainingDemand -= augmented;
     }
   }
 
@@ -1340,16 +1341,16 @@ function prepareKeepVerdictReservationFromGroups(
 
   // Precompute exact per-TPL active demand so search scoring can check `hasDemand` in O(1).
   const demandedTpls = new Set<string>();
-  for (const sc of allScoped) {
-    if (!sc.isRaidConstraint) {
-      for (const tpl of sc.tplSet) {
+  for (const commitment of allScoped) {
+    if (!commitment.isRaidConstraint) {
+      for (const tpl of commitment.tplSet) {
         demandedTpls.add(tpl);
       }
       continue;
     }
-    const claims = claimedByScoped.get(sc);
+    const claims = claimedByScoped.get(commitment);
     if (!claims || claims.size === 0) {
-      for (const tpl of sc.tplSet) {
+      for (const tpl of commitment.tplSet) {
         demandedTpls.add(tpl);
       }
       continue;
@@ -1361,9 +1362,9 @@ function prepareKeepVerdictReservationFromGroups(
       const tpl = stackPool[poolIdx].tplLower;
       claimedPerTpl.set(tpl, (claimedPerTpl.get(tpl) ?? 0) + qty);
     }
-    for (const tpl of sc.tplSet) {
+    for (const tpl of commitment.tplSet) {
       const claimedFromOutside = totalClaimed - (claimedPerTpl.get(tpl) ?? 0);
-      if (sc.initialDemand - claimedFromOutside > 0) {
+      if (commitment.initialDemand - claimedFromOutside > 0) {
         demandedTpls.add(tpl);
       }
     }
@@ -1497,8 +1498,8 @@ function projectKeepVerdictFromPrepared(
   const seenLinked = new Set<string>();
 
   for (let i = 0; i < relevantScoped.length; i++) {
-    const sc = relevantScoped[i];
-    const claims = prepared.claimedByScoped.get(sc);
+    const commitment = relevantScoped[i];
+    const claims = prepared.claimedByScoped.get(commitment);
     let claimedFromOutside = 0;
     if (claims) {
       for (const [poolIdx, qty] of claims.entries()) {
@@ -1508,10 +1509,12 @@ function projectKeepVerdictFromPrepared(
       }
     }
 
-    const demandAfterOutside = Math.max(0, sc.initialDemand - claimedFromOutside);
-    const countedNeeded = sc.isRaidConstraint ? demandAfterOutside : sc.initialDemand;
+    const demandAfterOutside = Math.max(0, commitment.initialDemand - claimedFromOutside);
+    const countedNeeded = commitment.isRaidConstraint
+      ? demandAfterOutside
+      : commitment.initialDemand;
     if (countedNeeded > 0) {
-      const c = sc.commitment;
+      const c = commitment.commitment;
       totalNeeded += countedNeeded;
       if (c.source === "task") taskNeeded += countedNeeded;
       else if (c.source === "hideout") hideoutNeeded += countedNeeded;
@@ -1527,11 +1530,11 @@ function projectKeepVerdictFromPrepared(
 
     if (demandAfterOutside > 0 && targetStacks.length > 0) {
       const matchesAnyTarget = targetStacks.some((entry) =>
-        stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack)
+        stackMatchesQualifiers(commitment.tplSet, commitment.qualifiers, entry.stack)
       );
       if (matchesAnyTarget) {
         residualTargetTotalDemand += demandAfterOutside;
-        if (!sc.commitment.foundInRaid) {
+        if (!commitment.commitment.foundInRaid) {
           residualTargetNonFirDemand += demandAfterOutside;
         }
       }
@@ -1574,12 +1577,13 @@ function projectKeepVerdictFromPrepared(
   // Check whether any remaining unconsumed target stack matches qualifiers of an unmet FIR commitment
   // while mixed non-FIR demand is also present on those stacks.
   const hasUnmetCompatibleFirDemand = relevantScoped.some(
-    (sc) =>
-      sc.remainingDemand > 0 &&
-      sc.commitment.foundInRaid &&
+    (commitment) =>
+      commitment.remainingDemand > 0 &&
+      commitment.commitment.foundInRaid &&
       targetStacks.some(
         (entry) =>
-          entry.remaining > 0 && stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack)
+          entry.remaining > 0 &&
+          stackMatchesQualifiers(commitment.tplSet, commitment.qualifiers, entry.stack)
       )
   );
 
@@ -1721,15 +1725,15 @@ export function projectGroupKeepVerdict(
           targetStacks.push(entry);
         }
       }
-      for (const sc of bucket.scopedCommitments) {
-        if (!seenScoped.has(sc)) {
-          seenScoped.add(sc);
-          mergedScoped.push(sc);
+      for (const commitment of bucket.scopedCommitments) {
+        if (!seenScoped.has(commitment)) {
+          seenScoped.add(commitment);
+          mergedScoped.push(commitment);
         }
       }
     }
     if (mergedScoped.length > 1) {
-      // Preserve canonical allScoped insertion order for deterministic linkedNames output.
+      // Preserve allScoped insertion order for consistent linkedNames output.
       mergedScoped.sort((a, b) => a.orderIdx - b.orderIdx);
     }
     relevantScoped = mergedScoped;
@@ -2887,11 +2891,11 @@ export function buildDashboardCraftingAvailability(
     const norm = tid.trim().toLowerCase();
     if (norm) pinnedTaskLower.add(norm);
   }
-  const pinnedHideoutCanonical = new Set<string>();
+  const normalizedPinnedHideoutKeys = new Set<string>();
   for (const rawKey of input.pinnedHideoutTargets ?? []) {
     const parsed = parseHideoutPinKey(rawKey);
     if (parsed) {
-      pinnedHideoutCanonical.add(makeHideoutPinKey(parsed.areaType, parsed.level));
+      normalizedPinnedHideoutKeys.add(makeHideoutPinKey(parsed.areaType, parsed.level));
     }
   }
 
@@ -2977,7 +2981,7 @@ export function buildDashboardCraftingAvailability(
           isPinnedCraft ||
           (c.tier === "hideout" &&
             (c.isNextHideoutStage ||
-              Boolean(hideoutKey && pinnedHideoutCanonical.has(hideoutKey))));
+              Boolean(hideoutKey && normalizedPinnedHideoutKeys.has(hideoutKey))));
 
         if (!isQualifyingTask && !isQualifyingHideout) {
           continue;
@@ -3014,7 +3018,7 @@ export function buildDashboardCraftingAvailability(
       for (let stageIdx = 0; stageIdx < stages.length; stageIdx++) {
         const stage = stages[stageIdx];
         const pinKey = makeHideoutPinKey(area.type, stage.level);
-        if (stageIdx !== 0 && !pinnedHideoutCanonical.has(pinKey)) {
+        if (stageIdx !== 0 && !normalizedPinnedHideoutKeys.has(pinKey)) {
           continue;
         }
         if (area.isConstructing && stage.level === area.currentLevel + 1) {

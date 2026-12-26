@@ -279,10 +279,10 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       const pB = pinnedTaskIds.has(b.taskId) ? 0 : 1;
       if (pA !== pB) return pA - pB;
 
-      const sA = getTaskStatus(a.taskId, statusMaps);
-      const sB = getTaskStatus(b.taskId, statusMaps);
-      const pDiff = getMapTaskSortPriority(sA) - getMapTaskSortPriority(sB);
-      if (pDiff !== 0) return pDiff;
+      const statusA = getTaskStatus(a.taskId, statusMaps);
+      const statusB = getTaskStatus(b.taskId, statusMaps);
+      const priorityDiff = getMapTaskSortPriority(statusA) - getMapTaskSortPriority(statusB);
+      if (priorityDiff !== 0) return priorityDiff;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
 
@@ -588,7 +588,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                             {t("ops.expiringSoon", { duration: expiry })}
                           </span>
                         ) : (
-                          <span class="nrc-timegate-pill">
+                          <span class="nrc-delay-pill">
                             {t("repeatable.expiresIn", { duration: expiry })}
                           </span>
                         ))}

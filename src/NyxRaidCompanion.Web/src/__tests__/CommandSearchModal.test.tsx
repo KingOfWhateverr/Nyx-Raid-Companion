@@ -406,7 +406,7 @@ describe("CommandSearchModal & global overlay keyboard layering", () => {
     const { index, meta } = makeTestIndex([qCustoms]);
     installMockRaidBoardApi({ state: { index, meta } });
 
-    const ready = waitForStoreCondition((s) => s.bootPhase === "ready");
+    const ready = waitForStoreCondition((s) => s.bootStage === "ready");
     const { container, unmount } = mountComponent(<App />);
     await ready;
 

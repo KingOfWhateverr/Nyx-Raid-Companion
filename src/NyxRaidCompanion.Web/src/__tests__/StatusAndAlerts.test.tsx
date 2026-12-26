@@ -11,7 +11,7 @@ import {
   formatHourPad,
   RaidConstraintsPills,
   RepeatableCategoryBadge,
-  TimeGateBadge,
+  UnlockDelayBadge,
 } from "../components/StatusViews";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { createTranslator } from "../i18n";
@@ -44,23 +44,23 @@ describe("StatusViews and LiveAlertsBar", () => {
       const bootstrapSpy = vi.spyOn(appStore, "bootstrap").mockResolvedValue(undefined);
 
       // connecting state: no retry button yet
-      appStore.applyTestState({ bootPhase: "connecting" });
+      appStore.applyTestState({ bootStage: "connecting" });
       const mounted = mountComponent(<BootScreen state={appStore.getState()} />);
       expect(mounted.container.querySelector(".nrc-boot-steps")).not.toBeNull();
       expect(mounted.container.querySelector(".nrc-boot-actions")).toBeNull();
 
       // loading_index & loading_live advance step indicators
-      appStore.applyTestState({ bootPhase: "loading_index" });
+      appStore.applyTestState({ bootStage: "loading_index" });
       mounted.rerender(<BootScreen state={appStore.getState()} />);
       expect(mounted.container.querySelectorAll(".nrc-boot-step.is-done")).toHaveLength(1);
 
-      appStore.applyTestState({ bootPhase: "loading_live" });
+      appStore.applyTestState({ bootStage: "loading_live" });
       mounted.rerender(<BootScreen state={appStore.getState()} />);
       expect(mounted.container.querySelectorAll(".nrc-boot-step.is-done")).toHaveLength(2);
 
       // warming state shows warmingState details and Retry Now button
       appStore.applyTestState({
-        bootPhase: "warming",
+        bootStage: "warming",
         warmingState: {
           state: "Building",
           startedUtc: "2026-01-01T12:00:00Z",
@@ -74,7 +74,7 @@ describe("StatusViews and LiveAlertsBar", () => {
 
       // error state hides steps, renders bootError detail, and clicking retry calls bootstrap
       appStore.applyTestState({
-        bootPhase: "error",
+        bootStage: "error",
         bootError: "HTTP 500 server down",
         warmingState: null,
       });
@@ -144,7 +144,7 @@ describe("StatusViews and LiveAlertsBar", () => {
       expect(badge?.textContent).toContain("Halloween");
     });
 
-    it("renders RepeatableCategoryBadge, TimeGateBadge, ChoiceForkBadge, and RaidConstraintsPills", () => {
+    it("renders RepeatableCategoryBadge, UnlockDelayBadge, ChoiceForkBadge, and RaidConstraintsPills", () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
       try {
@@ -157,8 +157,8 @@ describe("StatusViews and LiveAlertsBar", () => {
             <RepeatableCategoryBadge category="weekly" />
             <RepeatableCategoryBadge category="scav" />
             <RepeatableCategoryBadge category="unknown" />
-            <TimeGateBadge unlockUnix={nowSec + 3600} />
-            <TimeGateBadge unlockUnix={nowSec - 60} />
+            <UnlockDelayBadge unlockUnix={nowSec + 3600} />
+            <UnlockDelayBadge unlockUnix={nowSec - 60} />
             <ChoiceForkBadge
               taskId="fork-a"
               fork={{
@@ -212,8 +212,8 @@ describe("StatusViews and LiveAlertsBar", () => {
         expect(mounted.container.querySelector(".nrc-tag-repeatable.is-weekly")).not.toBeNull();
         expect(mounted.container.querySelector(".nrc-tag-repeatable.is-scav")).not.toBeNull();
         expect(mounted.container.querySelector(".nrc-tag-repeatable.is-other")).not.toBeNull();
-        expect(mounted.container.querySelectorAll(".nrc-tag-timegate")).toHaveLength(2);
-        expect(mounted.container.querySelector(".nrc-tag-timegate.is-ready")).not.toBeNull();
+        expect(mounted.container.querySelectorAll(".nrc-tag-delay")).toHaveLength(2);
+        expect(mounted.container.querySelector(".nrc-tag-delay.is-ready")).not.toBeNull();
         expect(mounted.container.querySelectorAll(".nrc-tag-constraint")).toHaveLength(7);
         expect(formatHourPad(25)).toBe("01:00");
 

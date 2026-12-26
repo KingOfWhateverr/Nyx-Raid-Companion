@@ -161,8 +161,8 @@ internal static class RaidBoardSettingsEndpoints
             var enabled = available.ToList();
 
             var storedCode = store.Get().LocaleCode;
-            var current = discovery.TryResolveSupportedLocaleCode(storedCode, out var canonical)
-                ? canonical
+            var current = discovery.TryResolveSupportedLocaleCode(storedCode, out var localeCode)
+                ? localeCode
                 : (available.FirstOrDefault(code => string.Equals(code, "en", StringComparison.OrdinalIgnoreCase)) ?? available[0]);
 
             context.Response.Headers["Cache-Control"] = "no-store";

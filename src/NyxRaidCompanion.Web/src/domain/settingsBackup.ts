@@ -109,10 +109,10 @@ function normalizeHideoutTargetArray(values: Iterable<string>): string[] {
   for (const raw of values) {
     const parsed = parseHideoutPinKey(raw);
     if (!parsed) continue;
-    const canonical = makeHideoutPinKey(parsed.areaType, parsed.level);
-    if (seen.has(canonical)) continue;
-    seen.add(canonical);
-    out.push(canonical);
+    const normalizedKey = makeHideoutPinKey(parsed.areaType, parsed.level);
+    if (seen.has(normalizedKey)) continue;
+    seen.add(normalizedKey);
+    out.push(normalizedKey);
     if (out.length >= MAX_BACKUP_PINS_PER_LIST) break;
   }
   return out;

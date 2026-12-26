@@ -133,7 +133,7 @@ const NON_RAID_MAP_IDS = new Set([
 
 export { BTR_DRIVER_TRADER_ID, LIGHTKEEPER_TRADER_ID };
 
-const CANONICAL_CONCRETE_MAP_IDS = new Set([
+const PLAYABLE_RAID_MAP_IDS = new Set([
   "bigmap",
   "factory4_day",
   "woods",
@@ -190,7 +190,7 @@ export function normalizeMapBucketId(mapId: string | null | undefined): string |
   if (lower === "terminal_ui") {
     return "terminal";
   }
-  if (CANONICAL_CONCRETE_MAP_IDS.has(lower)) {
+  if (PLAYABLE_RAID_MAP_IDS.has(lower)) {
     return lower;
   }
   return trimmed;
@@ -357,9 +357,9 @@ function isLightkeeperUnlockTask(task: TaskBranchDto, lkTraderId: string | null)
   if (hasTraderUnlock) {
     return true;
   }
-  const invariantName = task.taskName?.trim() ?? "";
+  const internalName = task.taskName?.trim() ?? "";
   const title = getTaskDisplayTitle(task);
-  return LIGHTKEEPER_UNLOCK_TITLE_RE.test(invariantName) || LIGHTKEEPER_UNLOCK_TITLE_RE.test(title);
+  return LIGHTKEEPER_UNLOCK_TITLE_RE.test(internalName) || LIGHTKEEPER_UNLOCK_TITLE_RE.test(title);
 }
 
 function detectLightkeeperInfo(
@@ -1125,7 +1125,7 @@ export function formatMapRefLabel(
  * Picks the single active/completed member of a BTR Driver variant family (same
  * task name across mutually exclusive branch IDs) by status priority, returning
  * `null` when all variants are still locked or tied so callers can collapse to
- * the canonical summary variant.
+ * the primary summary variant.
  */
 export function resolveBtrActiveFamilyMember(
   family: BtrVariantFamily,
@@ -1289,27 +1289,27 @@ export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[]
   const partNumberRe = /\bpart\s*(\d+)\b/i;
 
   for (const task of index.allTasks) {
-    const invariantName = task.taskName?.trim() ?? "";
+    const internalName = task.taskName?.trim() ?? "";
     const title = getTaskDisplayTitle(task);
     const flat =
       index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     const isWeaponAssemblyType = (task.taskType ?? "").trim().toLowerCase() === "weaponassembly";
     const hasWeaponAssemblyObj = flat.some(({ node }) => node.weaponAssembly != null);
-    const matchesGunsmithName = gunsmithWordRe.test(invariantName) || gunsmithWordRe.test(title);
+    const matchesGunsmithName = gunsmithWordRe.test(internalName) || gunsmithWordRe.test(title);
 
     if (!isWeaponAssemblyType && !hasWeaponAssemblyObj && !matchesGunsmithName) {
       continue;
     }
 
-    const isMaster = gunsmithMasterRe.test(invariantName) || gunsmithMasterRe.test(title);
+    const isMaster = gunsmithMasterRe.test(internalName) || gunsmithMasterRe.test(title);
     const group: GunsmithGroup = isMaster
       ? "gunsmith_master"
       : matchesGunsmithName
         ? "gunsmith"
         : "other";
 
-    const match = partNumberRe.exec(invariantName) ?? partNumberRe.exec(title);
+    const match = partNumberRe.exec(internalName) ?? partNumberRe.exec(title);
     const partNumber = match ? Number.parseInt(match[1], 10) : null;
     raw.push({
       task,

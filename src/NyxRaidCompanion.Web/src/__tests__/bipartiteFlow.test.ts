@@ -168,7 +168,7 @@ describe("BipartiteFlowSolver & bulk AnyOf rebalancing", () => {
     ]);
   });
 
-  it("applies compareRootPools and compareRelocationPools for deterministic pool tie-breaking", () => {
+  it("applies compareRootPools and compareRelocationPools for consistent pool tie-breaking", () => {
     const pools = [
       { tplLower: "tpl-a", remaining: 1, tag: "fir" },
       { tplLower: "tpl-a", remaining: 1, tag: "non-fir" },

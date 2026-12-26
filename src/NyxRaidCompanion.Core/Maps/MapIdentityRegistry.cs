@@ -23,7 +23,7 @@ public static class MapIdentityRegistry
         "laboratory",      // The Lab
         "sandbox",         // Ground Zero (collapsed)
 
-        // Less-common / future content.
+        // EFT 1.0 storyline and special locations.
         "terminal",
         "labyrinth",
         "icebreaker",
@@ -116,7 +116,7 @@ public static class MapIdentityRegistry
 
         var token = mapIdOrAlias.Trim();
 
-        // Direct canonical id.
+        // Direct known map ID.
         if (s_uiOrderIndex.TryGetValue(token, out var canonicalIdx) &&
             canonicalIdx >= 0 &&
             canonicalIdx < CanonicalIdsInUiOrder.Count)

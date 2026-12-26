@@ -173,7 +173,7 @@ export function RepeatableCategoryBadge({
   );
 }
 
-export function TimeGateBadge({
+export function UnlockDelayBadge({
   unlockUnix,
   compact = false,
 }: {
@@ -204,7 +204,7 @@ export function TimeGateBadge({
 
   return (
     <span
-      class={`nrc-tag nrc-tag-timegate ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
+      class={`nrc-tag nrc-tag-delay ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
       title={
         ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })
       }
@@ -503,19 +503,19 @@ export function RaidConstraintsPills({
 
 export function BootScreen({ state }: { state: AppStoreState }): JSX.Element {
   const locale = getActiveLocale(state);
-  const isWarming = state.bootPhase === "warming";
-  const isError = state.bootPhase === "error";
+  const isWarming = state.bootStage === "warming";
+  const isError = state.bootStage === "error";
 
   const stepOrder = ["connecting", "loading_index", "loading_live"] as const;
   const activeStep =
-    state.bootPhase === "connecting" || state.bootPhase === "warming"
+    state.bootStage === "connecting" || state.bootStage === "warming"
       ? 0
-      : state.bootPhase === "loading_index"
+      : state.bootStage === "loading_index"
         ? 1
         : 2;
 
   const localizedBootMessage = (() => {
-    switch (state.bootPhase) {
+    switch (state.bootStage) {
       case "connecting":
         return t(locale, "boot.msgConnecting");
       case "warming":

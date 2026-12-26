@@ -247,8 +247,8 @@ public sealed class TraderTaskAssortUnlockIndex
 
         var traderName = _traderNameResolver(traderId);
 
-        // Preserve all SPT stages. Nyx historically reports started/fail mappings as
-        // well as success mappings when they are present in the hydrated table.
+        // Preserve all SPT stages so started, fail, and success mappings
+        // from the hydrated table are all reported.
         foreach (var (rawStage, mappings) in taskAssort)
         {
             if (mappings is null || string.IsNullOrWhiteSpace(rawStage))

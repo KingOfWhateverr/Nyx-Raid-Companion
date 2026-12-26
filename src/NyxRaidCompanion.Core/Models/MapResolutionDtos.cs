@@ -11,7 +11,7 @@ public enum MapSource
     Unknown = 2,
     CatalogUnavailable = 3,
 
-    // Deterministic sources in roughly increasing specificity.
+    // Resolution sources in roughly increasing specificity.
     RuleBased = 4,
     LocationId = 5,
     ZoneId = 6,
