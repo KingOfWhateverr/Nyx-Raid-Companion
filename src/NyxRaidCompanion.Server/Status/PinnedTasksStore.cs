@@ -73,13 +73,21 @@ public sealed class PinnedTasksStore
     internal (IReadOnlyList<string> TaskIds, IReadOnlyList<string> HideoutTargets, IReadOnlyList<string> CraftIds,
         IReadOnlyList<string> PinnedItemTpls, IReadOnlyList<string> PinnedAchievementIds, string? PinnedEndingId, bool Initialized) GetFullPinsSnapshotWithEnding(string? profileId)
     {
+        var full = GetFullPinsSnapshotComplete(profileId);
+        return (full.TaskIds, full.HideoutTargets, full.CraftIds, full.PinnedItemTpls, full.PinnedAchievementIds, full.PinnedEndingId, full.Initialized);
+    }
+
+    internal (IReadOnlyList<string> TaskIds, IReadOnlyList<string> HideoutTargets, IReadOnlyList<string> CraftIds,
+        IReadOnlyList<string> CraftUnlockIds, IReadOnlyList<string> PinnedItemTpls, IReadOnlyList<string> PinnedAchievementIds,
+        string? PinnedEndingId, bool Initialized) GetFullPinsSnapshotComplete(string? profileId)
+    {
         lock (_gate)
         {
             EnsureLoaded();
             ThrowIfUnavailableLocked();
             if (string.IsNullOrWhiteSpace(profileId))
             {
-                return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null, false);
+                return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null, false);
             }
 
             var id = profileId.Trim();
@@ -88,12 +96,14 @@ public sealed class PinnedTasksStore
                 ReadProfileMapValue(_document.ByProfileId, id),
                 ReadProfileMapValue(_document.HideoutByProfileId, id),
                 ReadProfileMapValue(_document.CraftsByProfileId, id),
+                ReadProfileMapValue(_document.CraftUnlocksByProfileId, id),
                 ReadProfileMapValue(_document.PinnedItemTpls, id),
                 ReadProfileMapValue(_document.PinnedAchievementIds, id),
                 string.IsNullOrWhiteSpace(pinnedEndingId) ? null : pinnedEndingId,
                 _document.ByProfileId.ContainsKey(id)
                     || _document.HideoutByProfileId.ContainsKey(id)
                     || _document.CraftsByProfileId.ContainsKey(id)
+                    || _document.CraftUnlocksByProfileId.ContainsKey(id)
                     || _document.PinnedItemTpls.ContainsKey(id)
                     || _document.PinnedAchievementIds.ContainsKey(id)
                     || _document.PinnedEndingByProfileId.ContainsKey(id));
@@ -126,9 +136,11 @@ public sealed class PinnedTasksStore
                 var tasks = ReadProfileMapValue(_document.ByProfileId, normalized);
                 var hideout = ReadProfileMapValue(_document.HideoutByProfileId, normalized);
                 var crafts = ReadProfileMapValue(_document.CraftsByProfileId, normalized);
+                var craftUnlocks = ReadProfileMapValue(_document.CraftUnlocksByProfileId, normalized);
                 var initialized = _document.ByProfileId.ContainsKey(normalized)
                     || _document.HideoutByProfileId.ContainsKey(normalized)
                     || _document.CraftsByProfileId.ContainsKey(normalized)
+                    || _document.CraftUnlocksByProfileId.ContainsKey(normalized)
                     || _document.PinnedItemTpls.ContainsKey(normalized)
                     || _document.PinnedAchievementIds.ContainsKey(normalized)
                     || _document.PinnedEndingByProfileId.ContainsKey(normalized);
@@ -138,6 +150,10 @@ public sealed class PinnedTasksStore
                     .AppendJoin(',', hideout).Append('|')
                     .AppendJoin(',', crafts).Append('|')
                     .AppendJoin(',', ReadProfileMapValue(_document.PinnedItemTpls, normalized));
+                if (craftUnlocks.Count > 0)
+                {
+                    sb.Append("|cu:").AppendJoin(',', craftUnlocks);
+                }
                 var achievements = ReadProfileMapValue(_document.PinnedAchievementIds, normalized);
                 if (achievements.Count > 0)
                 {
@@ -339,15 +355,40 @@ public sealed class PinnedTasksStore
         bool updateEnding = false,
         string? endingId = null)
     {
+        var res = UpdateProfilePinsComplete(
+            profileId, updateTasks, taskIds, updateHideout, hideoutTargets,
+            updateCrafts, craftIds, updateCraftUnlocks: false, craftUnlockIds: null,
+            itemTpls: itemTpls, achievementIds: achievementIds, updateEnding: updateEnding, endingId: endingId);
+        return (res.PinnedTaskIds, res.PinnedHideoutTargets, res.PinnedCraftIds, res.PinnedItemTpls, res.PinnedAchievementIds, res.PinnedEndingId);
+    }
+
+    internal (IReadOnlyList<string> PinnedTaskIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds,
+        IReadOnlyList<string> PinnedCraftUnlockIds, IReadOnlyList<string> PinnedItemTpls, IReadOnlyList<string> PinnedAchievementIds,
+        string? PinnedEndingId) UpdateProfilePinsComplete(
+        string? profileId,
+        bool updateTasks,
+        IEnumerable<string>? taskIds,
+        bool updateHideout,
+        IEnumerable<string>? hideoutTargets,
+        bool updateCrafts,
+        IEnumerable<string>? craftIds,
+        bool updateCraftUnlocks = false,
+        IEnumerable<string>? craftUnlockIds = null,
+        IEnumerable<string>? itemTpls = null,
+        IEnumerable<string>? achievementIds = null,
+        bool updateEnding = false,
+        string? endingId = null)
+    {
         if (string.IsNullOrWhiteSpace(profileId))
         {
-            return ([], [], [], [], [], null);
+            return ([], [], [], [], [], [], null);
         }
 
         var normalizedProfileId = profileId.Trim();
         var normalizedTasks = updateTasks ? NormalizeTaskIds(taskIds) : null;
         var normalizedHideout = updateHideout ? NormalizeHideoutTargets(hideoutTargets) : null;
         var normalizedCrafts = updateCrafts ? NormalizeCraftIds(craftIds) : null;
+        var normalizedCraftUnlocks = updateCraftUnlocks ? NormalizeCraftIds(craftUnlockIds) : null;
         var normalizedItems = itemTpls is null ? null : NormalizeDistinctIds(itemTpls);
         var normalizedAchievements = achievementIds is null ? null : NormalizeDistinctIds(achievementIds);
         var normalizedEnding = updateEnding ? NormalizeSinglePinId(endingId) : null;
@@ -365,6 +406,9 @@ public sealed class PinnedTasksStore
             var updatedCraftsMap = new Dictionary<string, IReadOnlyList<string>>(
                 _document.CraftsByProfileId,
                 StringComparer.OrdinalIgnoreCase);
+            var updatedCraftUnlocksMap = new Dictionary<string, IReadOnlyList<string>>(
+                _document.CraftUnlocksByProfileId,
+                StringComparer.OrdinalIgnoreCase);
 
             var updatedItemsMap = new Dictionary<string, IReadOnlyList<string>>(
                 _document.PinnedItemTpls,
@@ -379,6 +423,7 @@ public sealed class PinnedTasksStore
             ApplyProfileUpdate(updatedTasksMap, normalizedProfileId, normalizedTasks);
             ApplyProfileUpdate(updatedHideoutMap, normalizedProfileId, normalizedHideout);
             ApplyProfileUpdate(updatedCraftsMap, normalizedProfileId, normalizedCrafts);
+            ApplyProfileUpdate(updatedCraftUnlocksMap, normalizedProfileId, normalizedCraftUnlocks);
             ApplyProfileUpdate(updatedItemsMap, normalizedProfileId, normalizedItems);
             ApplyProfileUpdate(updatedAchievementsMap, normalizedProfileId, normalizedAchievements);
             if (updateEnding)
@@ -397,6 +442,7 @@ public sealed class PinnedTasksStore
                 updatedTasksMap,
                 updatedHideoutMap,
                 updatedCraftsMap,
+                updatedCraftUnlocksMap,
                 updatedItemsMap,
                 updatedAchievementsMap,
                 updatedEndingMap,
@@ -408,6 +454,7 @@ public sealed class PinnedTasksStore
                 ByProfileId = updatedTasksMap,
                 HideoutByProfileId = updatedHideoutMap,
                 CraftsByProfileId = updatedCraftsMap,
+                CraftUnlocksByProfileId = updatedCraftUnlocksMap,
                 PinnedItemTpls = updatedItemsMap,
                 PinnedAchievementIds = updatedAchievementsMap,
                 PinnedEndingByProfileId = updatedEndingMap,
@@ -426,6 +473,7 @@ public sealed class PinnedTasksStore
                 ReadProfileMapValue(updatedTasksMap, normalizedProfileId),
                 ReadProfileMapValue(updatedHideoutMap, normalizedProfileId),
                 ReadProfileMapValue(updatedCraftsMap, normalizedProfileId),
+                ReadProfileMapValue(updatedCraftUnlocksMap, normalizedProfileId),
                 ReadProfileMapValue(updatedItemsMap, normalizedProfileId),
                 ReadProfileMapValue(updatedAchievementsMap, normalizedProfileId),
                 string.IsNullOrWhiteSpace(savedEnding) ? null : savedEnding);
@@ -588,6 +636,7 @@ public sealed class PinnedTasksStore
         Dictionary<string, IReadOnlyList<string>> tasksMap,
         Dictionary<string, IReadOnlyList<string>> hideoutMap,
         Dictionary<string, IReadOnlyList<string>> craftsMap,
+        Dictionary<string, IReadOnlyList<string>> craftUnlocksMap,
         Dictionary<string, IReadOnlyList<string>> itemsMap,
         Dictionary<string, IReadOnlyList<string>> achievementsMap,
         Dictionary<string, string> endingMap,
@@ -595,7 +644,7 @@ public sealed class PinnedTasksStore
     {
         var distinctKeys = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var map in new[] { tasksMap, hideoutMap, craftsMap, itemsMap, achievementsMap })
+        foreach (var map in new[] { tasksMap, hideoutMap, craftsMap, craftUnlocksMap, itemsMap, achievementsMap })
         {
             foreach (var key in map.Keys)
             {
@@ -634,6 +683,7 @@ public sealed class PinnedTasksStore
                 if (ReadProfileMapValue(tasksMap, candidate).Count == 0
                     && ReadProfileMapValue(hideoutMap, candidate).Count == 0
                     && ReadProfileMapValue(craftsMap, candidate).Count == 0
+                    && ReadProfileMapValue(craftUnlocksMap, candidate).Count == 0
                     && ReadProfileMapValue(itemsMap, candidate).Count == 0
                     && ReadProfileMapValue(achievementsMap, candidate).Count == 0
                     && !endingMap.ContainsKey(candidate))
@@ -653,6 +703,7 @@ public sealed class PinnedTasksStore
             tasksMap.Remove(victim);
             hideoutMap.Remove(victim);
             craftsMap.Remove(victim);
+            craftUnlocksMap.Remove(victim);
             itemsMap.Remove(victim);
             achievementsMap.Remove(victim);
             endingMap.Remove(victim);
@@ -674,10 +725,11 @@ public sealed class PinnedTasksStore
         ReadTaskPinAlias(tasksByProfile, dto.LegacyTaskIds, dto.ProfileId);
         var hideoutByProfile = SanitizeProfileMap(dto.HideoutByProfileId, NormalizeHideoutTargets);
         var craftsByProfile = SanitizeProfileMap(dto.CraftsByProfileId, NormalizeCraftIds);
+        var craftUnlocksByProfile = SanitizeProfileMap(dto.CraftUnlocksByProfileId, NormalizeCraftIds);
         var itemsByProfile = SanitizeProfileMap(dto.PinnedItemTpls, NormalizeDistinctIds);
         var achievementsByProfile = SanitizeProfileMap(dto.PinnedAchievementIds, NormalizeDistinctIds);
         var endingsByProfile = SanitizeSinglePinProfileMap(dto.PinnedEndingByProfileId);
-        EnforceProfileLimit(tasksByProfile, hideoutByProfile, craftsByProfile, itemsByProfile, achievementsByProfile, endingsByProfile);
+        EnforceProfileLimit(tasksByProfile, hideoutByProfile, craftsByProfile, craftUnlocksByProfile, itemsByProfile, achievementsByProfile, endingsByProfile);
 
         return new PinnedTasksDocumentDto
         {
@@ -685,6 +737,7 @@ public sealed class PinnedTasksStore
             ByProfileId = tasksByProfile,
             HideoutByProfileId = hideoutByProfile,
             CraftsByProfileId = craftsByProfile,
+            CraftUnlocksByProfileId = craftUnlocksByProfile,
             PinnedItemTpls = itemsByProfile,
             PinnedAchievementIds = achievementsByProfile,
             PinnedEndingByProfileId = endingsByProfile,
@@ -821,5 +874,8 @@ public sealed class PinnedTasksStore
 
         [JsonPropertyName("craftsByProfileId")]
         public Dictionary<string, IReadOnlyList<string>> CraftsByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        [JsonPropertyName("craftUnlocksByProfileId")]
+        public Dictionary<string, IReadOnlyList<string>> CraftUnlocksByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }

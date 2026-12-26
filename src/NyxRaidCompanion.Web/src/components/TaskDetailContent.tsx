@@ -57,6 +57,7 @@ import { IconAlert, IconClock, IconCrosshair, IconLock, IconTree } from "./Icons
 import {
   DerankRiskBadge,
   EventCategoryBadge,
+  FirBadge,
   PinTaskButton,
   RaidConstraintsPills,
   TaskStatusBadge,
@@ -662,6 +663,7 @@ const SELF_DESCRIPTIVE_REWARD_TYPES = new Set([
   "traderstandingreset",
   "item",
   "skill",
+  "assortmentunlock",
 ]);
 
 function RewardList({
@@ -1077,8 +1079,7 @@ export function TaskDetailContent({
               count: acceptedCount,
             })}`
           : labels.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
-      const suppressOffers =
-        req.targetItemTpls.length > 3 && req.foundInRaid && !traderPurchasesAreFir;
+      const suppressOffers = req.foundInRaid && !traderPurchasesAreFir;
       const rawTraderOffers =
         !isComplete && req.targetItemTpls.length > 0 && !req.isTaskItem && !suppressOffers
           ? evaluateTraderOffersForTpls(req.targetItemTpls, {
@@ -1121,8 +1122,8 @@ export function TaskDetailContent({
     const singleInlineItem =
       evaluatedRequiredItems.length === 1 &&
       !evaluatedRequiredItems[0].largeItemList &&
-      evaluatedRequiredItems[0].req.targetItemTpls.length <= 1 &&
-      evaluatedRequiredItems[0].labels.length <= 1 &&
+      evaluatedRequiredItems[0].labels.length <= 2 &&
+      evaluatedRequiredItems[0].label.length <= 48 &&
       evaluatedRequiredItems[0].craftSuggestions.length === 0 &&
       evaluatedRequiredItems[0].traderOffers.length === 0
         ? evaluatedRequiredItems[0]
@@ -1191,11 +1192,7 @@ export function TaskDetailContent({
                       {formatNumber(singleInlineItem.req.quantity, locale)}×
                     </strong>{" "}
                     {singleInlineItem.label}
-                    {singleInlineItem.req.foundInRaid && (
-                      <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                        {t("common.fir")}
-                      </span>
-                    )}
+                    {singleInlineItem.req.foundInRaid && <FirBadge />}
                     {singleInlineItem.req.dogtagLevel ? (
                       <span class="nrc-mono">
                         {t("common.levelPlus", { level: singleInlineItem.req.dogtagLevel })}
@@ -1255,11 +1252,7 @@ export function TaskDetailContent({
                       <HandbookItemIcon iconUrl={itemIconUrl} />
                       <strong class="nrc-mono">{formatNumber(req.quantity, locale)}×</strong>{" "}
                       {label}
-                      {req.foundInRaid && (
-                        <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                          {t("common.fir")}
-                        </span>
-                      )}
+                      {req.foundInRaid && <FirBadge />}
                       {req.dogtagLevel ? (
                         <span class="nrc-mono">
                           {t("common.levelPlus", { level: req.dogtagLevel })}
@@ -1890,10 +1883,10 @@ export function TaskDetailContent({
         </section>
       )}
 
-      <div class="nrc-detail-links-grid">
+      <div class={`nrc-detail-links-grid${followUpLinks.length === 0 ? " is-single-col" : ""}`}>
         <section class="nrc-detail-section">
           <h3 class="nrc-section-heading">
-            {tr(t, "detail.unlockRequirementsHeading", "Unlock Requirements ({count})", {
+            {tr(t, "detail.requirementsHeading", "Requirements ({count})", {
               count: nonTaskStartReqs.length + prereqLinks.length,
             })}
           </h3>
@@ -1902,7 +1895,7 @@ export function TaskDetailContent({
           ) : (
             <div class="nrc-task-link-list">
               {nonTaskStartReqs.length > 0 && (
-                <div class="nrc-inline-meta-list">
+                <div class="nrc-req-chips-grid">
                   {nonTaskStartReqs.map((req, idx) => {
                     const trimmedLabel = req.label?.trim() ?? "";
                     const reqDelay =
@@ -1911,6 +1904,12 @@ export function TaskDetailContent({
                             req.availableAfterSecondsMin ?? req.availableAfterSecondsMax
                           )
                         : null;
+                    const isPoolReq =
+                      req.kind === "GlobalVariableValue" &&
+                      Boolean(req.traderId) &&
+                      req.value != null &&
+                      Boolean(task.questPool) &&
+                      task.questPool?.poolId.toLowerCase() === (req.targetId ?? "").toLowerCase();
                     const label =
                       req.kind === "Level"
                         ? t("detail.playerLevelReq", {
@@ -1935,19 +1934,14 @@ export function TaskDetailContent({
                                 op: req.compareMethod ?? ">=",
                                 value: req.value ?? "",
                               })
-                            : req.kind === "GlobalVariableValue" &&
-                                req.traderId &&
-                                req.value != null &&
-                                task.questPool &&
-                                task.questPool.poolId.toLowerCase() ===
-                                  (req.targetId ?? "").toLowerCase()
-                              ? `${taskIndex.traderById.get(req.traderId)?.name ?? req.traderId} ${tr(
+                            : isPoolReq
+                              ? `${taskIndex.traderById.get(req.traderId ?? "")?.name ?? req.traderId} ${tr(
                                   t,
                                   "tree.tierPoolHeading",
                                   "LL{level}",
-                                  { level: task.questPool.loyaltyLevel }
+                                  { level: task.questPool?.loyaltyLevel ?? 1 }
                                 )} · ${tr(t, "tree.waveThreshold", "{count} done", {
-                                  count: req.value,
+                                  count: req.value ?? 0,
                                 })}`
                               : trimmedLabel
                                 ? reqDelay
@@ -1958,11 +1952,77 @@ export function TaskDetailContent({
                                     ? t("tree.availableAfter", { duration: reqDelay })
                                     : t("status.locked")
                                   : `${req.kind} ${req.value ?? ""}`.trim();
+
+                    const compareNum = (cur: number, target: number, op: string): boolean => {
+                      switch (op.trim()) {
+                        case ">":
+                          return cur > target;
+                        case "<=":
+                          return cur <= target;
+                        case "<":
+                          return cur < target;
+                        case "==":
+                        case "=":
+                          return cur === target;
+                        default:
+                          return cur >= target;
+                      }
+                    };
+
+                    let isMet: boolean | null = null;
+                    if (req.kind === "Level" && req.value != null && state.activeProfile) {
+                      isMet = compareNum(playerLevel, req.value, req.compareMethod ?? ">=");
+                    } else if (
+                      req.kind === "TraderLoyalty" &&
+                      req.traderId &&
+                      req.value != null &&
+                      state.traderStatusById.size > 0
+                    ) {
+                      const tInfo = state.traderStatusById.get(req.traderId);
+                      if (tInfo) {
+                        isMet = compareNum(
+                          tInfo.loyaltyLevel,
+                          req.value,
+                          req.compareMethod ?? ">="
+                        );
+                      }
+                    } else if (
+                      req.kind === "TraderStanding" &&
+                      req.traderId &&
+                      req.value != null &&
+                      state.traderStatusById.size > 0
+                    ) {
+                      const tInfo = state.traderStatusById.get(req.traderId);
+                      if (tInfo) {
+                        isMet = compareNum(tInfo.standing, req.value, req.compareMethod ?? ">=");
+                      }
+                    } else if (isPoolReq && task.questPool && req.value != null) {
+                      const poolIdLower = task.questPool.poolId.toLowerCase();
+                      let poolDone = 0;
+                      for (const candidate of taskIndex.allTasks) {
+                        if (
+                          candidate.questPool?.poolId.toLowerCase() === poolIdLower &&
+                          getTaskStatus(candidate.taskId, statusMaps) === TaskStatus.Success
+                        ) {
+                          poolDone++;
+                        }
+                      }
+                      isMet = poolDone >= req.value;
+                    } else if (status !== TaskStatus.Locked) {
+                      isMet = true;
+                    }
+
                     return (
-                      <span key={idx} class="nrc-inline-meta-item">
-                        {idx > 0 && (
-                          <span class="nrc-meta-sep" aria-hidden="true">
-                            ·
+                      <span
+                        key={idx}
+                        class={`nrc-req-chip ${isMet === true ? "is-met" : isMet === false ? "is-unmet" : ""}`}
+                      >
+                        {isMet !== null && (
+                          <span
+                            class={`nrc-req-check ${isMet ? "is-met" : "is-unmet"}`}
+                            aria-hidden="true"
+                          >
+                            {isMet ? "✓" : "✗"}
                           </span>
                         )}
                         <span>{label}</span>
@@ -1982,6 +2042,14 @@ export function TaskDetailContent({
                 const showPrereqDelay = Boolean(
                   delay && !(prereqLinks.length === 1 && acceptDelay && delay === acceptDelay)
                 );
+                const isPrereqMet =
+                  link.targetStatuses && link.targetStatuses.length > 0
+                    ? link.targetStatuses.includes(srcStatus)
+                    : link.trigger === "OnAccept" || link.trigger === "OnAcceptOrComplete"
+                      ? srcStatus === TaskStatus.Started ||
+                        srcStatus === TaskStatus.AvailableForFinish ||
+                        srcStatus === TaskStatus.Success
+                      : srcStatus === TaskStatus.Success;
                 return (
                   <button
                     key={`${link.sourceTaskId}-${link.trigger}`}
@@ -1989,6 +2057,12 @@ export function TaskDetailContent({
                     class="nrc-task-link-card"
                     onClick={() => onSelectTask(link.sourceTaskId)}
                   >
+                    <span
+                      class={`nrc-req-check ${isPrereqMet ? "is-met" : "is-unmet"}`}
+                      aria-hidden="true"
+                    >
+                      {isPrereqMet ? "✓" : "✗"}
+                    </span>
                     <span class="nrc-trader-dot" style={{ backgroundColor: srcColor }} />
                     <span class="nrc-task-link-title">
                       {src ? getTaskDisplayTitle(src) : link.sourceTaskId}
@@ -2008,15 +2082,13 @@ export function TaskDetailContent({
           )}
         </section>
 
-        <section class="nrc-detail-section">
-          <h3 class="nrc-section-heading">
-            {tr(t, "detail.unlocksHeading", "Unlocks ({count})", {
-              count: followUpLinks.length,
-            }).replace("Unlocks / Follow-ups", "Unlocks")}
-          </h3>
-          {followUpLinks.length === 0 ? (
-            <p class="nrc-text-muted nrc-text-sm">{t("detail.noUnlocks")}</p>
-          ) : (
+        {followUpLinks.length > 0 && (
+          <section class="nrc-detail-section">
+            <h3 class="nrc-section-heading">
+              {tr(t, "detail.unlocksHeading", "Unlocks ({count})", {
+                count: followUpLinks.length,
+              }).replace("Unlocks / Follow-ups", "Unlocks")}
+            </h3>
             <div class="nrc-task-link-list">
               {followUpLinks.map((link) => {
                 const dst = taskIndex.taskById.get(link.targetTaskId);
@@ -2064,8 +2136,8 @@ export function TaskDetailContent({
                 );
               })}
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </div>
 
       {task.startingItems.length > 0 && (

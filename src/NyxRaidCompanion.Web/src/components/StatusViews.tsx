@@ -15,6 +15,22 @@ import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
 import type { TaskEventMetadataDto, TaskRaidConstraintsDto, TaskStatus } from "../types/api";
 import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
 
+export function FirBadge({ class: className }: { class?: string } = {}): JSX.Element {
+  const { t } = useTranslation();
+  const label = t("tooltip.fir");
+  return (
+    <span
+      class={`nrc-fir-badge${className ? ` ${className}` : ""}`}
+      role="img"
+      title={label}
+      aria-label={label}
+      data-fir="true"
+    >
+      ✓
+    </span>
+  );
+}
+
 export function TaskStatusBadge({
   status,
   compact = false,

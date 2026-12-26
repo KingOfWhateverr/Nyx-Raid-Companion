@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
+import { FirBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
@@ -819,28 +820,37 @@ export function HideoutTab({
                   <p class="nrc-text-secondary nrc-text-sm">{activeArea.currentStageDescription}</p>
                 )}
                 {stationCrafts.allCount > 0 && (
-                  <div class="nrc-segmented nrc-hideout-station-tabs" role="tablist">
+                  <div class="nrc-tag-row">
+                    <div class="nrc-segmented nrc-hideout-station-tabs" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={stationTab === "upgrades"}
+                        class={`nrc-seg-btn ${stationTab === "upgrades" ? "is-active" : ""}`}
+                        onClick={() => setStationTab("upgrades")}
+                      >
+                        {translateWithFallback(t, "hideout.tabUpgrades", "Upgrades ({count})", {
+                          count: stages.length,
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={stationTab === "crafts"}
+                        class={`nrc-seg-btn ${stationTab === "crafts" ? "is-active" : ""}`}
+                        onClick={() => setStationTab("crafts")}
+                      >
+                        {translateWithFallback(t, "hideout.tabCrafts", "Crafts ({count})", {
+                          count: stationCrafts.allCount,
+                        })}
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={stationTab === "upgrades"}
-                      class={`nrc-seg-btn ${stationTab === "upgrades" ? "is-active" : ""}`}
-                      onClick={() => setStationTab("upgrades")}
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => appStore.setDashboardTab("crafting")}
                     >
-                      {translateWithFallback(t, "hideout.tabUpgrades", "Upgrades ({count})", {
-                        count: stages.length,
-                      })}
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={stationTab === "crafts"}
-                      class={`nrc-seg-btn ${stationTab === "crafts" ? "is-active" : ""}`}
-                      onClick={() => setStationTab("crafts")}
-                    >
-                      {translateWithFallback(t, "hideout.tabCrafts", "Crafts ({count})", {
-                        count: stationCrafts.allCount,
-                      })}
+                      {translateWithFallback(t, "crafting.openCraftingTab", "Open Crafting →")}
                     </button>
                   </div>
                 )}
@@ -971,10 +981,10 @@ export function HideoutTab({
                                         <div>
                                           {req.display}
                                           {req.requiresFoundInRaid && (
-                                            <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                                            <>
                                               {" "}
-                                              {t("common.fir")}
-                                            </span>
+                                              <FirBadge />
+                                            </>
                                           )}
                                         </div>
                                         {itemOffers.length > 0 && (
@@ -1065,10 +1075,10 @@ export function HideoutTab({
                                           <td>
                                             {item.label}
                                             {item.requiresFoundInRaid && (
-                                              <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                                              <>
                                                 {" "}
-                                                {t("common.fir")}
-                                              </span>
+                                                <FirBadge />
+                                              </>
                                             )}
                                           </td>
                                           <td class="nrc-mono nrc-text-right">
@@ -1268,11 +1278,7 @@ export function HideoutTab({
                                           {formatNumber(availableCount, locale)}/
                                           {formatNumber(ing.count, locale)}
                                         </span>
-                                        {ing.requiresFoundInRaid && (
-                                          <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                            {t("common.fir")}
-                                          </span>
-                                        )}
+                                        {ing.requiresFoundInRaid && <FirBadge />}
                                         {ing.isTool && (
                                           <span class="nrc-craft-tool-tag">
                                             {isBusyTool

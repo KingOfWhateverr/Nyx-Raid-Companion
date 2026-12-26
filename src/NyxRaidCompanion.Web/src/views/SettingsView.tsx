@@ -161,7 +161,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
   const taskPinCount = state.pinnedTaskIds.size;
   const hideoutPinCount = state.pinnedHideoutTargets.size;
-  const craftPinCount = state.pinnedCraftIds.size;
+  const craftPinCount = state.pinnedCraftIds.size + state.pinnedCraftUnlockIds.size;
   const itemPinCount = state.pinnedItemTpls.size;
   const achievementPinCount = state.pinnedAchievementIds.size;
   const endingPinCount = state.pinnedEndingId ? 1 : 0;

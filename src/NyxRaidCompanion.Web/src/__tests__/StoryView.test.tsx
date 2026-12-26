@@ -9,6 +9,7 @@ import { appStore, useAppStore } from "../state/store";
 import type { StoryAdvisoryCategory, StoryStatusResponseDto } from "../types/api";
 import { TaskStatus } from "../types/api";
 import { OverviewTab } from "../views/dashboard/OverviewTab";
+import { StorylineSummaryCard } from "../views/dashboard/StorylineSummaryCard";
 import { StoryView } from "../views/StoryView";
 import { StoryChaptersTab } from "../views/story/StoryChaptersTab";
 import { StoryEndingsTab } from "../views/story/StoryEndingsTab";
@@ -1387,9 +1388,12 @@ describe("StoryView & Storyline tabs", () => {
       { reset: true }
     );
 
-    // FIR badge replaces BSG's clunky gold hint sentence, and matching single-map pill is omitted on objective row
+    // FIR badge renders Tarkov gold checkmark replacing BSG's clunky gold hint sentence, and matching single-map pill is omitted on objective row
     const firCard = container.querySelector('[data-step-id="step-fir"]')!;
-    expect(firCard.querySelector(".nrc-fir-badge")?.textContent).toBe("FIR");
+    const firBadge = firCard.querySelector(".nrc-fir-badge");
+    expect(firBadge?.textContent).toBe("✓");
+    expect(firBadge?.getAttribute("data-fir")).toBe("true");
+    expect(firBadge?.getAttribute("title")).toBe("Found in raid");
     expect(firCard.textContent).not.toContain("Items must have the Found in Raid mark");
     expect(firCard.querySelectorAll(".nrc-story-obj-row .nrc-tag")).toHaveLength(0);
 
@@ -1638,7 +1642,7 @@ describe("StoryView & Storyline tabs", () => {
         spoilerMode="progressive"
       />
     );
-    expect(ticketMount.container.textContent).toContain("If Case Kept");
+    expect(ticketMount.container.textContent).toContain("Armored Case → Kept");
     expect(ticketMount.container.textContent).toContain("Other Armored Case Path");
     expect(ticketMount.container.textContent).toContain("Kerman RFID Keycard Setup");
     expect(ticketMount.container.textContent).toContain("Penalty Fallback (1)");
@@ -1871,5 +1875,392 @@ describe("StoryView & Storyline tabs", () => {
     expect(disclosures.length).toBeGreaterThan(0);
     expect(viewMount.container.textContent).toContain("Read epilogue");
     viewMount.unmount();
+  });
+
+  it("renders chapter banner, consequence ticks, side-by-side decision fork, icon-only alerts, aligned glyphs, inline optional prefix, tape deep-link, static vs interactive Major Evidence, horizontal flowchart wheel scroll, and deterministic Savior→Fallen→Debtor→Survivor ranking", () => {
+    const t = createTranslator("en");
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        advisories: [
+          {
+            advisoryId: "adv-warn",
+            chapterId: "falling-skies",
+            stepIds: ["fs-2"],
+            mapId: "woods",
+            severity: "Warning",
+            category: "PrematureLoot",
+            title: "Bring a backpack",
+            message: "Make room before looting.",
+          },
+          {
+            advisoryId: "adv-case-fork",
+            chapterId: "falling-skies",
+            stepIds: ["fs-14", "fs-15"],
+            mapId: null,
+            severity: "Critical",
+            category: "PointOfNoReturn",
+            title: "Decide who keeps the armored case",
+            message: "Permanent choice.",
+          },
+        ],
+        chapters: [
+          {
+            chapterId: "falling-skies",
+            order: 1,
+            name: "Falling Skies",
+            description: "Investigate the crash",
+            noteCount: 0,
+            failPointCount: 1,
+            majorEvidenceIds: [],
+            imageUrl: "/raidboard/assets/tasks/falling-skies",
+            steps: [
+              makeStoryStep({
+                stepId: "fs-1",
+                order: 1,
+                chapterId: "falling-skies",
+                title: "Locate the fallen plane",
+                objectives: [
+                  {
+                    conditionId: "obj-fs-1",
+                    conditionType: "CompletableItem",
+                    text: "Listen to the crash recording",
+                    hintText: null,
+                    targetId: "tape-crash-1",
+                    targetName: "Crash Site Recording",
+                    requiredCount: 1,
+                    isCompletableItem: true,
+                    isTape: true,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    isOptional: true,
+                    requiredItems: [],
+                    map: null,
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "fs-2",
+                order: 2,
+                chapterId: "falling-skies",
+                title: "Check the crash site",
+                advisoryIds: ["adv-warn"],
+              }),
+              makeStoryStep({
+                stepId: "fs-14",
+                order: 3,
+                chapterId: "falling-skies",
+                title: "Hand armored case to Prapor",
+                isFinisher: true,
+                decisionForkId: "fork-case",
+                advisoryIds: ["adv-case-fork"],
+                failTriggers: [
+                  {
+                    conditionId: "ft-14",
+                    triggerKind: "VariableChoice",
+                    sourceStepId: "fs-14",
+                    targetId: "fs-15",
+                    targetLabel: "Keep the armored case",
+                    severity: "BranchCancel",
+                    summary: "Cancels if kept.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+              makeStoryStep({
+                stepId: "fs-15",
+                order: 4,
+                chapterId: "falling-skies",
+                title: "Keep the armored case",
+                isFinisher: true,
+                advisoryIds: ["adv-case-fork"],
+                failTriggers: [
+                  {
+                    conditionId: "ft-15",
+                    triggerKind: "VariableChoice",
+                    sourceStepId: "fs-15",
+                    targetId: "fs-14",
+                    targetLabel: "Hand armored case to Prapor",
+                    severity: "BranchCancel",
+                    summary: "Cancels if handed to Prapor.",
+                    affectedEndingIds: [],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+        tapes: [
+          {
+            tapeId: "tape-crash-1",
+            name: "Crash Site Recording",
+            chapterId: "falling-skies",
+            chapterName: "Falling Skies",
+            stepIds: ["fs-1"],
+            isKermanEvidence: false,
+            evidenceTier: "Minor",
+            hazardSeverity: null,
+            hazardNote: null,
+            subtitles: [],
+          },
+        ],
+        // Intentionally out-of-order endings to verify deterministic Savior→Fallen→Debtor→Survivor ranking
+        endings: [
+          {
+            endingId: "68a6e8c834a37e244710d516",
+            systemName: "EscapedFromTarkovAndSurvived",
+            title: "Survivor",
+            subtitle: "",
+            finaleStepId: "fin-surv",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6028ef4c23ebbbc49da4b",
+            systemName: "YouDidntEscapeFromYourself",
+            title: "Debtor",
+            subtitle: "",
+            finaleStepId: "fin-debt",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6e8e4a8d0bee0b5324d96",
+            systemName: "EscapedFromTarkovToFallInTheDarkness",
+            title: "Fallen",
+            subtitle: "",
+            finaleStepId: "fin-fall",
+            consequences: [],
+            rewards: [],
+          },
+          {
+            endingId: "68a6e8f1a7455e5e23099ad8",
+            systemName: "EscapedFromTarkovForHumanity",
+            title: "Savior",
+            subtitle: "",
+            finaleStepId: "fin-sav",
+            consequences: [],
+            rewards: [],
+          },
+        ],
+      },
+      storyStatus: {
+        chapters: [
+          {
+            chapterId: "falling-skies",
+            status: TaskStatus.Started,
+            completedSteps: 1,
+            activeSteps: 1,
+            failedSteps: 0,
+            totalSteps: 4,
+          },
+        ],
+        stepStatuses: {
+          "fs-1": {
+            stepId: "fs-1",
+            status: TaskStatus.Success,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+          "fs-2": {
+            stepId: "fs-2",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+          "fs-14": {
+            stepId: "fs-14",
+            status: TaskStatus.Locked,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+          "fs-15": {
+            stepId: "fs-15",
+            status: TaskStatus.Locked,
+            completedConditionIds: [],
+            conditionProgress: {},
+          },
+        },
+        endingStates: [
+          {
+            endingId: "68a6e8c834a37e244710d516",
+            systemName: "EscapedFromTarkovAndSurvived",
+            state: "Achievable",
+            majorEvidenceMargin: 1,
+            estimatedRoubleCost: 300_000_000,
+            reasons: [],
+          },
+          {
+            endingId: "68a6028ef4c23ebbbc49da4b",
+            systemName: "YouDidntEscapeFromYourself",
+            state: "Achievable",
+            majorEvidenceMargin: 1,
+            estimatedRoubleCost: 0,
+            reasons: [],
+          },
+          {
+            endingId: "68a6e8e4a8d0bee0b5324d96",
+            systemName: "EscapedFromTarkovToFallInTheDarkness",
+            state: "Achievable",
+            majorEvidenceMargin: 1,
+            estimatedRoubleCost: 0,
+            reasons: [],
+          },
+          {
+            endingId: "68a6e8f1a7455e5e23099ad8",
+            systemName: "EscapedFromTarkovForHumanity",
+            state: "Achievable",
+            majorEvidenceMargin: 1,
+            estimatedRoubleCost: 0,
+            reasons: [],
+          },
+        ],
+      },
+    });
+
+    const openTapeSpy = vi.spyOn(appStore, "openStoryTape");
+    try {
+      const chaptersMount = renderWithStore(
+        <StoryView storyTab="chapters" selectedChapterId="falling-skies" taskIndex={taskIndex} />,
+        { meta, taskIndex, statusMaps, storyIndex, storyStatus, storySpoilerMode: "full" },
+        { reset: true }
+      );
+
+      // 1. Native chapter banner + consequence tick progress bar
+      const heroBanner = chaptersMount.container.querySelector<HTMLElement>(
+        ".nrc-story-chapter-hero-bg"
+      );
+      expect(heroBanner?.style.backgroundImage).toContain("/raidboard/assets/tasks/falling-skies");
+      const ticks = chaptersMount.container.querySelectorAll(".nrc-story-hero-tick");
+      expect(ticks.length).toBe(4);
+      expect(ticks[0]?.className).toContain("is-complete");
+      expect(ticks[1]?.className).toContain("is-consequence-warning");
+      expect(ticks[2]?.className).toContain("is-consequence-critical");
+
+      // 2. Side-by-side Decision Fork with shared Critical advisory (rendered once, not duplicated) + 3A / 3B badges
+      const forkGroup = chaptersMount.container.querySelector(".nrc-story-fork-group");
+      expect(forkGroup).not.toBeNull();
+      expect(forkGroup?.querySelectorAll(":scope > .nrc-story-warning-banner")).toHaveLength(1);
+      const forkNums = Array.from(
+        forkGroup?.querySelectorAll(".nrc-story-fork-options .nrc-story-step-num") ?? [],
+        (el) => el.textContent?.trim()
+      );
+      expect(forkNums).toEqual(["#3A", "#3B"]);
+
+      // 3. Icon-only severity markers (no CRITICAL / WARNING text pills inside advisory boxes)
+      const advHeads = Array.from(
+        chaptersMount.container.querySelectorAll(".nrc-story-warning-head"),
+        (el) => el.textContent ?? ""
+      );
+      expect(advHeads.some((txt) => /\bCRITICAL\b|\bWARNING\b/.test(txt))).toBe(false);
+      expect(
+        chaptersMount.container.querySelector(".nrc-story-sev-icon.is-critical")
+      ).not.toBeNull();
+      expect(
+        chaptersMount.container.querySelector(".nrc-story-sev-icon.is-warning")
+      ).not.toBeNull();
+
+      // 4. Aligned step status glyphs replace per-step TaskStatusBadge pills
+      expect(
+        chaptersMount.container.querySelectorAll(".nrc-story-step-card .nrc-story-step-glyph")
+          .length
+      ).toBeGreaterThanOrEqual(4);
+      expect(
+        chaptersMount.container.querySelectorAll(".nrc-story-step-card .nrc-status-badge")
+      ).toHaveLength(0);
+
+      // 5. StoryHeaderBar Major Evidence is an interactive button on Chapters BEFORE switching to Intel & Lore
+      expect(
+        chaptersMount.container.querySelector("button.nrc-story-telemetry-item.is-interactive")
+      ).not.toBeNull();
+
+      // 6. Inline Optional prefix + direct Audio Tape deep-link (expand completed step #1 first)
+      const step1 = chaptersMount.container.querySelector('[data-step-id="fs-1"]')!;
+      act(() => findButtonByText(step1, /Show/i).click());
+      const optBadge = step1.querySelector(".nrc-story-obj-text-line .nrc-story-opt-prefix");
+      expect(optBadge?.textContent?.trim()).toBe("Optional");
+      const tapeBtn = step1.querySelector<HTMLButtonElement>(".nrc-story-tape-chip");
+      expect(tapeBtn).not.toBeNull();
+      act(() => tapeBtn?.click());
+      expect(openTapeSpy).toHaveBeenCalledWith("tape-crash-1");
+
+      // After navigating to Intel & Lore, Major Evidence becomes a static span
+      act(() => appStore.setStoryTab("evidence"));
+      chaptersMount.rerender(
+        <StoryView storyTab="evidence" selectedChapterId="falling-skies" taskIndex={taskIndex} />
+      );
+      expect(
+        chaptersMount.container.querySelector("span.nrc-story-telemetry-item.is-static")
+      ).not.toBeNull();
+
+      // 7. Endings flowchart translates vertical wheel delta into horizontal scrollLeft
+      chaptersMount.rerender(
+        <StoryView storyTab="endings" selectedChapterId="falling-skies" taskIndex={taskIndex} />
+      );
+      const viewport = chaptersMount.container.querySelector<HTMLElement>(
+        ".nrc-story-flowchart-viewport"
+      );
+      expect(viewport).not.toBeNull();
+      if (viewport) {
+        Object.defineProperty(viewport, "scrollWidth", { value: 1200, configurable: true });
+        Object.defineProperty(viewport, "clientWidth", { value: 600, configurable: true });
+        viewport.scrollLeft = 0;
+        act(() => {
+          viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, cancelable: true }));
+        });
+        expect(viewport.scrollLeft).toBeGreaterThan(0);
+      }
+      chaptersMount.unmount();
+
+      // 8. Overview StorylineSummaryCard drops "1.0" and ranks Savior → Fallen → Debtor → Survivor deterministically
+      const summaryAll = renderWithStore(
+        <StorylineSummaryCard
+          storyIndex={storyIndex}
+          storyStatus={storyStatus}
+          spoilerMode="full"
+          locale="en"
+          t={t}
+        />,
+        { meta, taskIndex, storyIndex, storyStatus },
+        { reset: true }
+      );
+      expect(summaryAll.container.textContent).toContain("Storyline Progress");
+      expect(summaryAll.container.textContent).not.toContain("1.0 Storyline Progress");
+      expect(
+        summaryAll.container.querySelector('[data-testid="overview-story-ending-badge"]')
+          ?.textContent
+      ).toContain("Savior · Achievable");
+      summaryAll.unmount();
+
+      // If Savior becomes LockedOut, deterministic fallback selects Fallen (not Survivor/Debtor)
+      const saviorLockedStatus: StoryStatusResponseDto = {
+        ...storyStatus,
+        endingStates: storyStatus.endingStates.map((e) =>
+          e.endingId === "68a6e8f1a7455e5e23099ad8" ? { ...e, state: "LockedOut" as const } : e
+        ),
+      };
+      const summaryFallen = renderWithStore(
+        <StorylineSummaryCard
+          storyIndex={storyIndex}
+          storyStatus={saviorLockedStatus}
+          spoilerMode="full"
+          locale="en"
+          t={t}
+        />,
+        { meta, taskIndex, storyIndex, storyStatus: saviorLockedStatus },
+        { reset: true }
+      );
+      expect(
+        summaryFallen.container.querySelector('[data-testid="overview-story-ending-badge"]')
+          ?.textContent
+      ).toContain("Fallen · Achievable");
+      summaryFallen.unmount();
+    } finally {
+      openTapeSpy.mockRestore();
+    }
   });
 });

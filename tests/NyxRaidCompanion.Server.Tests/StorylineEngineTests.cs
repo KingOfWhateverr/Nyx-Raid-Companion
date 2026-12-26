@@ -1092,4 +1092,52 @@ public sealed class StorylineEngineTests
         Assert.Equal(5, status.Variables["6600000000000000000000aa"]);
         Assert.Equal(99, status.Variables["660000000000000000000099"]);
     }
+
+    [Fact]
+    public void MenuTraderDialogueStepsDropRaidMapWhileInRaidTradersKeepMap()
+    {
+        static JsonElement Node(string json) => JsonDocument.Parse(json).RootElement.Clone();
+        const string mechanicId = "5a7c2eca46aef81a7ca2145d";
+        const string lightkeeperId = "638f541a29ffd1183d187f57";
+        var data = new StoryData(new Dictionary<string, JsonElement>
+        {
+            ["ch"] = Node("""{"conditions":{"AvailableForFinish":[{"target":"talk_mech"},{"target":"talk_lk"}]}}"""),
+            ["talk_mech"] = Node($$$"""
+            {
+              "traderId":"{{{mechanicId}}}",
+              "location":"any",
+              "conditions":{"AvailableForFinish":[
+                {"id":"c0","conditionType":"GlobalVariableValue","target":"v1","value":1},
+                {"id":"c1","conditionType":"Quest","parentId":"c0","target":"linked_customs","status":[4]}
+              ]},
+              "localization":{"en":{
+                "talk_mech name":"Talk to Mechanic about the EMP blast",
+                "c0":"Talk to Mechanic about the EMP blast",
+                "c1":"Gain access to Mechanic"
+              }}
+            }
+            """),
+            ["linked_customs"] = Node("""{"location":"56f40101d2720b2a4d8b45d6"}"""),
+            ["talk_lk"] = Node($$$"""
+            {
+              "traderId":"{{{lightkeeperId}}}",
+              "location":"5704e4dad2720bb55b8b4567",
+              "conditions":{"AvailableForFinish":[{"id":"c2","conditionType":"CounterCreator","counter":{"conditions":[{"conditionType":"Location","target":["Lighthouse"]}]}}]},
+              "localization":{"en":{"talk_lk name":"Talk to Lightkeeper","c2":"Talk to Lightkeeper"}}
+            }
+            """),
+        }, Node("""{"chapters":[{"ChapterId":"ch"}]}"""), default, [], default, [], default, []);
+
+        var index = new StoryIndexBuilder(_locale, new(_locale), _catalog).Build(data);
+        var chapter = Assert.Single(index.Chapters);
+        var mechStep = chapter.Steps.Single(s => s.StepId == "talk_mech");
+        var lkStep = chapter.Steps.Single(s => s.StepId == "talk_lk");
+
+        // Menu trader talk step & its "Gain access to Mechanic" child drop inherited Customs map
+        Assert.Null(mechStep.Map);
+        Assert.All(mechStep.Objectives, o => Assert.Null(o.Map));
+
+        // In-raid Lightkeeper talk step preserves Lighthouse map
+        Assert.Equal("lighthouse", lkStep.Map?.Id);
+    }
 }

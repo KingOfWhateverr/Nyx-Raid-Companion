@@ -11,11 +11,13 @@ import type {
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
 import {
+  endingToTicketRouteKey,
   getEndingStateCssClass,
   getEndingStateLabel,
   isStoryEvidenceRevealed,
   resolveActiveStoryChapter,
   resolvePinnedEnding,
+  TICKET_ROUTE_ORDER,
 } from "../story/storyHelpers";
 import { clampPercent } from "./dashboardUtils";
 
@@ -35,6 +37,13 @@ const ENDING_PRIORITY: Record<StoryEndingLiveState, number> = {
   LockedOut: 4,
 };
 
+function getEndingEvidenceTierRank(ending: StoryEndingDto): number {
+  const routeKey = endingToTicketRouteKey(ending);
+  if (!routeKey) return 99;
+  const idx = TICKET_ROUTE_ORDER.indexOf(routeKey);
+  return idx >= 0 ? idx : 99;
+}
+
 function selectLeadingEnding(
   storyIndex: StoryIndexResponseDto,
   storyStatus: StoryStatusResponseDto
@@ -48,15 +57,25 @@ function selectLeadingEnding(
     if (entry.systemName) liveByKey.set(entry.systemName.trim().toLowerCase(), entry.state);
   }
 
-  let best: { ending: StoryEndingDto; state: StoryEndingLiveState; rank: number } | null = null;
+  let best: {
+    ending: StoryEndingDto;
+    state: StoryEndingLiveState;
+    stateRank: number;
+    tierRank: number;
+  } | null = null;
   for (const ending of endings) {
     const state =
       liveByKey.get(ending.endingId.trim().toLowerCase()) ??
       liveByKey.get(ending.systemName.trim().toLowerCase()) ??
       "Achievable";
-    const rank = ENDING_PRIORITY[state] ?? 9;
-    if (!best || rank < best.rank) {
-      best = { ending, state, rank };
+    const stateRank = ENDING_PRIORITY[state] ?? 9;
+    const tierRank = getEndingEvidenceTierRank(ending);
+    if (
+      !best ||
+      stateRank < best.stateRank ||
+      (stateRank === best.stateRank && tierRank < best.tierRank)
+    ) {
+      best = { ending, state, stateRank, tierRank };
     }
   }
 

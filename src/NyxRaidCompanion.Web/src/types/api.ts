@@ -457,6 +457,7 @@ export interface PinnedTasksResponseDto {
   pinnedTaskIds: string[];
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
+  pinnedCraftUnlockIds?: string[];
   pinnedItemTpls?: string[];
   pinnedAchievementIds?: string[];
   pinnedEndingId?: string | null;
@@ -832,6 +833,15 @@ export interface HideoutProgressUnchangedResponseDto {
   profile: TaskStatusProfileDto;
 }
 
+export interface HideoutGeneratorStatusDto {
+  level: number;
+  isActive: boolean;
+  fuelSlotsFilled: number;
+  fuelSlotsTotal: number;
+  fuelRemainingPercent?: number | null;
+  fuelRemainingSeconds?: number | null;
+}
+
 export interface HideoutProgressResponseDto {
   apiVersion: string;
   hideoutVersion: string;
@@ -841,6 +851,7 @@ export interface HideoutProgressResponseDto {
   hideoutFirPolicy?: HideoutFirPolicy | string | null;
   craftRecipes?: HideoutCraftRecipeDto[] | null;
   activeCrafts?: HideoutActiveCraftDto[] | null;
+  generator?: HideoutGeneratorStatusDto | null;
 }
 
 export type HideoutProgressApiResponse =
@@ -1145,6 +1156,7 @@ export interface StoryChapterDto {
   failPointCount: number;
   majorEvidenceIds: string[];
   steps: StoryStepDto[];
+  imageUrl?: string | null;
 }
 
 export interface StoryStepDto {

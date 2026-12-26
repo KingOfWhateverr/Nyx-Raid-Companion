@@ -149,6 +149,7 @@ describe("SettingsView", () => {
       pinnedTaskIds: [],
       pinnedHideoutTargets: [],
       pinnedCraftIds: [],
+      pinnedCraftUnlockIds: [],
       pinnedItemTpls: [],
       pinnedAchievementIds: [],
       pinnedEndingId: null,

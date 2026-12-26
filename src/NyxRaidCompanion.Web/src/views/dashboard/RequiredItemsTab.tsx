@@ -3,6 +3,7 @@ import { memo } from "preact/compat";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { addCatalogLabels, WatchItemButton } from "../../components/CommandSearchModal";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
+import { FirBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
@@ -270,11 +271,7 @@ const ItemRow = memo(function ItemRow({
               {t("dashboard.sharedBadge")}
             </span>
           )}
-          {group.hasFirRequirement && (
-            <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-              {t("common.fir")}
-            </span>
-          )}
+          {group.hasFirRequirement && <FirBadge />}
         </div>
       )}
       <div class="nrc-item-row-metrics nrc-mono">
@@ -1677,11 +1674,7 @@ export function RequiredItemsTab({
                       {t("dashboard.sharedBadge")}
                     </span>
                   )}
-                  {activeGroup.hasFirRequirement && (
-                    <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                      {t("common.fir")}
-                    </span>
-                  )}
+                  {activeGroup.hasFirRequirement && <FirBadge />}
                   {activeGroup.qualifiers.dogtagLevel ? (
                     <span class="nrc-tag">
                       {t("dashboard.dogtagLv", { level: activeGroup.qualifiers.dogtagLevel })}
@@ -1985,9 +1978,8 @@ export function RequiredItemsTab({
                 <table class="nrc-table">
                   <thead>
                     <tr>
-                      <th>{t("dashboard.colPriority")}</th>
-                      <th>{t("dashboard.colRequirement")}</th>
                       <th>{t("dashboard.colSource")}</th>
+                      <th>{t("dashboard.colRequirement")}</th>
                       <th>{t("dashboard.colFir")}</th>
                       <th>{t("dashboard.colNeeded")}</th>
                       <th>{t("dashboard.colCovered")}</th>
@@ -1998,13 +1990,33 @@ export function RequiredItemsTab({
                     {activeGroup.commitments.map((c) => {
                       const commitmentTaskId = c.taskId;
                       const isStory = c.source === "story";
+                      const isHideout = c.source === "hideout";
                       const isCraft = commitmentTaskId?.startsWith("craft:");
                       const title = isCraft ? `${c.traderName}: ${c.taskTitle}` : c.taskTitle;
+                      const badgeText = isStory
+                        ? t("dashboard.sourceStoryShort")
+                        : isCraft
+                          ? t("dashboard.craftSourceTag")
+                          : tierLabel(c.tier);
+                      const sourceDetail = isStory
+                        ? c.storyChapterName && c.storyChapterName !== c.traderName
+                          ? `${c.traderName} · ${c.storyChapterName}`
+                          : c.storyChapterName || c.traderName
+                        : isHideout || isCraft
+                          ? null
+                          : c.traderName;
                       return (
                         <tr key={c.id}>
                           <td>
-                            <span class={`nrc-tier-pill ${isStory ? "is-story" : `is-${c.tier}`}`}>
-                              {isStory ? t("dashboard.sourceStoryShort") : tierLabel(c.tier)}
+                            <span class="nrc-tag-row">
+                              <span
+                                class={`nrc-tier-pill ${isStory ? "is-story" : `is-${c.tier}`}`}
+                              >
+                                {badgeText}
+                              </span>
+                              {sourceDetail && (
+                                <span class="nrc-text-secondary nrc-text-xs">{sourceDetail}</span>
+                              )}
                             </span>
                           </td>
                           <td>
@@ -2030,24 +2042,7 @@ export function RequiredItemsTab({
                               <span>{title}</span>
                             )}
                           </td>
-                          <td>
-                            {isStory
-                              ? c.storyChapterName && c.storyChapterName !== c.traderName
-                                ? `${c.traderName} · ${c.storyChapterName}`
-                                : c.storyChapterName || c.traderName
-                              : isCraft
-                                ? t("dashboard.craftSourceTag")
-                                : c.traderName}
-                          </td>
-                          <td>
-                            {c.foundInRaid ? (
-                              <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                {t("common.fir")}
-                              </span>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
+                          <td>{c.foundInRaid ? <FirBadge /> : "—"}</td>
                           <td class="nrc-mono">{formatNumber(c.remainingNeeded, locale)}</td>
                           <td class="nrc-mono nrc-ok-text">
                             {formatNumber(c.allocatedFromStash, locale)}

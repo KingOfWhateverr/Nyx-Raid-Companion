@@ -4,8 +4,7 @@ import { IconAlert } from "../../components/Icons";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
 import { type Translator, translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { StorySpoilerMode } from "../../state/store";
-import { appStore } from "../../state/store";
+import { appStore, type StorySpoilerMode, useAppStore } from "../../state/store";
 import type {
   StoryEvidenceItemDto,
   StoryEvidenceLiveState,
@@ -60,6 +59,7 @@ export function StoryEvidenceTab({
   initialLoreSection,
 }: StoryEvidenceTabProps): JSX.Element {
   const { t } = useTranslation();
+  const { focusedStoryTapeId } = useAppStore();
   const [filter, setFilter] = useState<EvidenceFilter>("all");
   const [loreSection, setLoreSection] = useState<LoreSection>(initialLoreSection ?? "tapes");
   const evidenceRevealed =
@@ -70,6 +70,12 @@ export function StoryEvidenceTab({
       setLoreSection(initialLoreSection);
     }
   }, [initialLoreSection]);
+
+  useEffect(() => {
+    if (focusedStoryTapeId) {
+      setLoreSection("tapes");
+    }
+  }, [focusedStoryTapeId]);
 
   const catalog = storyIndex.evidenceCatalog;
   const majorTotal = catalog.majorItems.length;
@@ -283,7 +289,10 @@ export function StoryEvidenceTab({
                             <button
                               type="button"
                               class="nrc-tag nrc-story-tape-chip"
-                              onClick={() => setLoreSection("tapes")}
+                              onClick={() => {
+                                setLoreSection("tapes");
+                                appStore.openStoryTape(item.itemTpl || item.name);
+                              }}
                             >
                               {t("story.evidenceTapeTag")}
                             </button>

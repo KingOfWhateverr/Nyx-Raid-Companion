@@ -24,6 +24,7 @@ export interface RaidBoardBackupPayload {
     pinnedTaskIds: string[];
     pinnedHideoutTargets: string[];
     pinnedCraftIds: string[];
+    pinnedCraftUnlockIds?: string[];
     pinnedItemTpls?: string[];
     pinnedAchievementIds?: string[];
     pinnedEndingId?: string | null;
@@ -62,6 +63,7 @@ export interface BuildSettingsBackupInput {
   pinnedTaskIds: ReadonlySet<string> | readonly string[];
   pinnedHideoutTargets: ReadonlySet<string> | readonly string[];
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
+  pinnedCraftUnlockIds?: ReadonlySet<string> | readonly string[];
   pinnedItemTpls?: ReadonlySet<string> | readonly string[];
   pinnedAchievementIds?: ReadonlySet<string> | readonly string[];
   pinnedEndingId?: string | null;
@@ -204,6 +206,9 @@ export function buildSettingsBackupPayload(
       pinnedTaskIds: normalizeStringPinArray(state.pinnedTaskIds),
       pinnedHideoutTargets: normalizeHideoutTargetArray(state.pinnedHideoutTargets),
       pinnedCraftIds: normalizeStringPinArray(state.pinnedCraftIds),
+      ...(state.pinnedCraftUnlockIds && {
+        pinnedCraftUnlockIds: normalizeStringPinArray(state.pinnedCraftUnlockIds),
+      }),
       ...(state.pinnedItemTpls && {
         pinnedItemTpls: normalizeStringPinArray(state.pinnedItemTpls),
       }),
@@ -282,6 +287,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   const rawTaskPins = parsed.pins.pinnedTaskIds;
   const rawHideoutPins = parsed.pins.pinnedHideoutTargets;
   const rawCraftPins = parsed.pins.pinnedCraftIds;
+  const rawCraftUnlockPins = parsed.pins.pinnedCraftUnlockIds;
   const rawItemPins = parsed.pins.pinnedItemTpls;
   const rawAchievementPins = parsed.pins.pinnedAchievementIds;
   const rawEndingPin = parsed.pins.pinnedEndingId;
@@ -289,6 +295,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
     !validateStringArray(rawCraftPins) ||
+    (rawCraftUnlockPins !== undefined && !validateStringArray(rawCraftUnlockPins)) ||
     (rawItemPins !== undefined && !validateStringArray(rawItemPins)) ||
     (rawAchievementPins !== undefined && !validateStringArray(rawAchievementPins)) ||
     (rawEndingPin !== undefined &&
@@ -376,6 +383,9 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         pinnedTaskIds: normalizeStringPinArray(rawTaskPins),
         pinnedHideoutTargets: normalizeHideoutTargetArray(rawHideoutPins),
         pinnedCraftIds: normalizeStringPinArray(rawCraftPins),
+        ...(rawCraftUnlockPins !== undefined && {
+          pinnedCraftUnlockIds: normalizeStringPinArray(rawCraftUnlockPins),
+        }),
         ...(rawItemPins !== undefined && { pinnedItemTpls: normalizeStringPinArray(rawItemPins) }),
         ...(rawAchievementPins !== undefined && {
           pinnedAchievementIds: normalizeStringPinArray(rawAchievementPins),

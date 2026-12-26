@@ -26,6 +26,17 @@ public sealed class WatchlistTests
             Assert.Equal(["ach-1", "ach-2"], savedAchievements);
             var savedEnding = store.SetPinnedEndingId("a", " 68a6e8f1a7455e5e23099ad8 ");
             Assert.Equal("68a6e8f1a7455e5e23099ad8", savedEnding);
+            var savedCraftUnlocks = store.UpdateProfilePinsComplete(
+                "a",
+                updateTasks: false,
+                taskIds: null,
+                updateHideout: false,
+                hideoutTargets: null,
+                updateCrafts: false,
+                craftIds: null,
+                updateCraftUnlocks: true,
+                craftUnlockIds: [" craft-unlock-1 ", "CRAFT-UNLOCK-1", "", "craft-unlock-2"]);
+            Assert.Equal(["craft-unlock-1", "craft-unlock-2"], savedCraftUnlocks.PinnedCraftUnlockIds);
             store.SetAllPins("a", ["updated"], ["10:2"], ["craft"]);
             store.SetPinnedItemTpls("b", Enumerable.Range(0, 501).Select(i => $"item-{i}"));
             store.SetPinnedAchievementIds("b", Enumerable.Range(0, 501).Select(i => $"ach-{i}"));
@@ -34,6 +45,7 @@ public sealed class WatchlistTests
             Assert.Equal(["updated"], reloaded.GetPinnedTaskIds("a"));
             Assert.Equal(["10:2"], reloaded.GetPinnedHideoutTargets("a"));
             Assert.Equal(["craft"], reloaded.GetPinnedCraftIds("a"));
+            Assert.Equal(["craft-unlock-1", "craft-unlock-2"], reloaded.GetFullPinsSnapshotComplete("a").CraftUnlockIds);
             Assert.Equal(["tpl", "other"], reloaded.GetPinnedItemTpls("a"));
             Assert.Equal(["ach-1", "ach-2"], reloaded.GetPinnedAchievementIds("a"));
             Assert.Equal("68a6e8f1a7455e5e23099ad8", reloaded.GetPinnedEndingId("a"));
@@ -48,8 +60,21 @@ public sealed class WatchlistTests
             var revisionAfterAchievements = reloaded.GetProfileRevision("a");
             reloaded.SetPinnedEndingId("a", null);
             Assert.NotEqual(revisionAfterAchievements, reloaded.GetProfileRevision("a"));
+            var revisionAfterEnding = reloaded.GetProfileRevision("a");
+            reloaded.UpdateProfilePinsComplete(
+                "a",
+                updateTasks: false,
+                taskIds: null,
+                updateHideout: false,
+                hideoutTargets: null,
+                updateCrafts: false,
+                craftIds: null,
+                updateCraftUnlocks: true,
+                craftUnlockIds: []);
+            Assert.NotEqual(revisionAfterEnding, reloaded.GetProfileRevision("a"));
             Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedItemTpls("a"));
             Assert.Empty(new PinnedTasksStore(logger, path).GetPinnedAchievementIds("a"));
+            Assert.Empty(new PinnedTasksStore(logger, path).GetFullPinsSnapshotComplete("a").CraftUnlockIds);
             Assert.Null(new PinnedTasksStore(logger, path).GetPinnedEndingId("a"));
         }
         finally

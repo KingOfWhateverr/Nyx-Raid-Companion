@@ -122,6 +122,51 @@ public sealed class TaskUnlockLevelTests
     }
 
     [Fact]
+    public void InferredLevelsCombineTraderLoyaltyMinLevelsAndPrerequisiteChains()
+    {
+        const string mechanicId = "5a7c2eca46aef81a7ca2145d";
+        const string ragmanId = "5ac3b934156ae10c4430e83c";
+
+        var traderLoyaltyMinLevels = new Dictionary<string, IReadOnlyDictionary<int, int>>(StringComparer.OrdinalIgnoreCase)
+        {
+            [mechanicId] = new Dictionary<int, int> { [1] = 1, [2] = 20, [3] = 30, [4] = 40 },
+            [ragmanId] = new Dictionary<int, int> { [1] = 1, [2] = 17, [3] = 32, [4] = 42 },
+        };
+
+        var prereqGroupsByTaskId = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["q-after-ll4"] = [["q-ll4-loyalty"]],
+        };
+
+        var ll4LoyaltyTask = CreateSimpleIndexTask("q-ll4-loyalty", minLevel: 1) with
+        {
+            TraderId = mechanicId,
+            TraderName = "Mechanic",
+            StartRequirements =
+            [
+                new TaskStartRequirementDto(Kind: "TraderLoyalty", CompareMethod: ">=", Value: 4, TraderId: mechanicId),
+            ],
+        };
+        var ll3PoolTask = CreateSimpleIndexTask("q-ll3-pool", minLevel: 10) with
+        {
+            TraderId = ragmanId,
+            TraderName = "Ragman",
+            QuestPool = new TaskQuestPoolDto("pool-ragman-3", ragmanId, 3, 2, 0),
+        };
+        var followUpAfterLl4 = CreateSimpleIndexTask("q-after-ll4", minLevel: 15, prereqIds: ["q-ll4-loyalty"]);
+
+        var inferred = TaskIndexBuilder.ApplyInferredMinLevels(
+            [ll4LoyaltyTask, ll3PoolTask, followUpAfterLl4],
+            prereqGroupsByTaskId,
+            traderLoyaltyMinLevels)
+            .ToDictionary(static t => t.TaskId, static t => t.MinLevel);
+
+        Assert.Equal(40, inferred["q-ll4-loyalty"]);
+        Assert.Equal(32, inferred["q-ll3-pool"]);
+        Assert.Equal(40, inferred["q-after-ll4"]);
+    }
+
+    [Fact]
     public void DispersedDelaysRequireAuthoritativeUnlockTimestamps()
     {
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();

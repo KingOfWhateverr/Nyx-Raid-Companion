@@ -7,6 +7,7 @@ import { TaskDetailContent } from "../components/TaskDetailContent";
 import { TaskDetailDrawer } from "../components/TaskDetailDrawer";
 import { TraderOffersBadge } from "../components/TraderOffersBadge";
 import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
+import { CaseInsensitiveMap } from "../domain/lookup";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { createTranslator } from "../i18n";
@@ -1294,8 +1295,8 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
       expect(offerSummary?.textContent).toContain("Buy · 1 offer");
       expect(offerSummary?.textContent).toContain("91,857");
 
-      // 6. Unified Unlock Requirements & clear time badges (omits duplicate +1h on single prereq)
-      expect(container.textContent).toContain("Unlock Requirements (2)");
+      // 6. Unified Requirements & clear time badges (omits duplicate +1h on single prereq)
+      expect(container.textContent).toContain("Requirements (2)");
       expect(container.textContent).toContain("1h unlock wait");
       expect(container.textContent).toContain("~1h total wait");
       const prereqRowText = container.querySelector(".nrc-rel-item")?.textContent ?? "";
@@ -1319,5 +1320,181 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     } finally {
       openAchSpy.mockRestore();
     }
+  });
+
+  it("renders live met/unmet Requirements chips, omits empty Unlocks, drops Purchase Unlock badge, inlines up to 2 concise items, renders gold checkmark FIR badges, and suppresses trader offers on FIR objectives unless traderPurchasesAreFir", () => {
+    const task = makeTask({
+      taskId: "q-detail-polish",
+      taskName: "Detail Polish",
+      title: "Detail Polish",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      minLevel: 20,
+      startRequirements: [
+        { kind: "Level", compareMethod: ">=", value: 15 },
+        { kind: "TraderLoyalty", traderId: TEST_TRADER_IDS.PRAPOR, compareMethod: ">=", value: 4 },
+      ],
+      rewards: [
+        {
+          stage: "Success",
+          type: "AssortmentUnlock",
+          amount: 1,
+          label: "Unlock purchase of BP ammo at Prapor LL4",
+        },
+      ],
+      objectives: [
+        makeObjective({
+          conditionId: "obj-fir-cap",
+          taskType: "FindItem",
+          conditionText: "Find Tagilla's BOSS cap in raid",
+          requiredItems: [
+            {
+              targetItemTpls: ["tpl-boss-cap"],
+              targetItemLabels: ["BOSS cap"],
+              quantity: 1,
+              foundInRaid: true,
+              targetMatch: "Exact",
+            },
+          ],
+          map: { id: "factory", name: "Factory", source: "Resolved" },
+        }),
+        makeObjective({
+          conditionId: "obj-two-keys",
+          taskType: "FindItem",
+          conditionText: "Find keys",
+          requiredItems: [
+            {
+              targetItemTpls: ["tpl-key-a", "tpl-key-b"],
+              targetItemLabels: ["Dorm 206 key", "Machinery key"],
+              quantity: 1,
+              foundInRaid: false,
+              targetMatch: "AnyOf",
+            },
+          ],
+          map: { id: "customs", name: "Customs", source: "Resolved" },
+        }),
+      ],
+    });
+
+    const { built: taskIndex, meta } = makeTestIndex([task]);
+    const traderMeta = {
+      ...meta,
+      traderPurchasesAreFir: false,
+      traderOffers: {
+        "tpl-boss-cap": [
+          {
+            assortId: "fence-cap-1",
+            itemTpl: "tpl-boss-cap",
+            traderId: "579dc571d53a0658a154fbec",
+            traderName: "Fence",
+            loyaltyLevel: 1,
+            isBarter: false,
+            costs: [
+              {
+                templateId: "5449016a4bdc2d6f028b456f",
+                label: "Roubles",
+                count: 13532,
+                isCurrency: true,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-detail-polish",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new CaseInsensitiveMap([
+      [
+        TEST_TRADER_IDS.PRAPOR,
+        {
+          traderId: TEST_TRADER_IDS.PRAPOR,
+          loyaltyLevel: 3,
+          standing: 0.45,
+          salesSum: 1_500_000,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const { container, unmount } = renderWithStore(
+      <TaskDetailContent
+        task={taskIndex.taskById.get("q-detail-polish")!}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      {
+        meta: traderMeta,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        activeProfile: {
+          profileId: "pmc-1",
+          nickname: "Operator",
+          side: "Usec",
+          level: 28,
+        },
+      },
+      { reset: true }
+    );
+
+    // 1. Live met/unmet Requirements chips (Lv 28 >= 15 met ✓; Prapor LL 3 < 4 unmet ✗)
+    expect(container.textContent).toContain("Requirements (2)");
+    const metChips = container.querySelectorAll(".nrc-req-chip.is-met");
+    const unmetChips = container.querySelectorAll(".nrc-req-chip.is-unmet");
+    expect(metChips.length).toBe(1);
+    expect(unmetChips.length).toBe(1);
+    expect(metChips[0]?.textContent).toContain("✓");
+    expect(unmetChips[0]?.textContent).toContain("✗");
+
+    // 2. Empty Unlocks section is omitted completely
+    expect(container.textContent).not.toContain("Unlocks (0)");
+    expect(container.textContent).not.toContain("End of chain");
+
+    // 3. Purchase Unlock prefix badge is omitted on AssortmentUnlock rewards
+    const rewardTypes = Array.from(
+      container.querySelectorAll(".nrc-reward-item .nrc-reward-type"),
+      (el) => el.textContent?.trim()
+    );
+    expect(rewardTypes).not.toContain("Purchase Unlock");
+    expect(container.textContent).toContain("Unlock purchase of BP ammo at Prapor LL4");
+
+    // 4. Gold checkmark FIR badge and suppressed Fence offer when traderPurchasesAreFir === false
+    const firBadge = container.querySelector(".nrc-fir-badge");
+    expect(firBadge?.textContent).toBe("✓");
+    expect(firBadge?.getAttribute("data-fir")).toBe("true");
+    expect(container.textContent).not.toContain("13,532");
+    expect(container.textContent).not.toContain("Bought/bartered items aren't FIR");
+
+    // 5. Up to 2 concise items inline in .nrc-obj-tags
+    const inlineTwo = container.querySelectorAll(".nrc-obj-tags .nrc-item-pill.is-inline");
+    expect(inlineTwo.length).toBe(2);
+    unmount();
+
+    // When traderPurchasesAreFir === true (mod override), trader offer IS shown on FIR objective
+    const firModMount = renderWithStore(
+      <TaskDetailContent
+        task={taskIndex.taskById.get("q-detail-polish")!}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        onSelectTask={() => {}}
+      />,
+      {
+        meta: { ...traderMeta, traderPurchasesAreFir: true },
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+      },
+      { reset: true }
+    );
+    expect(firModMount.container.textContent).toContain("13,532");
+    firModMount.unmount();
   });
 });

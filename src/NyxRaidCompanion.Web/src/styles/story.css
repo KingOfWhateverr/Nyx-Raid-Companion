@@ -1923,3 +1923,286 @@
 .nrc-story-ending-disclosure-body {
   margin-top: 6px;
 }
+
+/* Native chapter hero banner + consequence tick progress bar */
+.nrc-story-chapter-hero {
+  position: relative;
+  overflow: hidden;
+}
+
+.nrc-story-chapter-hero-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.nrc-story-chapter-hero.has-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(14, 20, 27, 0.92) 0%,
+    rgba(14, 20, 27, 0.68) 55%,
+    rgba(14, 20, 27, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+[data-theme="light"] .nrc-story-chapter-hero.has-banner::before {
+  background: linear-gradient(
+    90deg,
+    rgba(251, 249, 244, 0.92) 0%,
+    rgba(251, 249, 244, 0.72) 55%,
+    rgba(251, 249, 244, 0.9) 100%
+  );
+}
+
+.nrc-story-chapter-hero-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nrc-story-hero-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.nrc-story-hero-ticks {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  height: 16px;
+}
+
+.nrc-story-hero-track-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(235, 228, 212, 0.14);
+  overflow: hidden;
+}
+
+[data-theme="light"] .nrc-story-hero-track-bg {
+  background: rgba(32, 28, 22, 0.16);
+}
+
+.nrc-story-hero-track-fill {
+  height: 100%;
+  background: var(--nrc-gold);
+  border-radius: 999px;
+  transition: width 180ms ease;
+}
+
+.nrc-story-hero-track-fill.is-complete {
+  background: var(--nrc-status-complete-fg);
+}
+
+.nrc-story-hero-tick-row {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.nrc-story-hero-tick {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease;
+}
+
+.nrc-story-hero-tick:hover {
+  transform: scale(1.45);
+  border-color: var(--nrc-gold);
+}
+
+.nrc-story-hero-tick.is-complete {
+  background: var(--nrc-status-complete-fg);
+  border-color: var(--nrc-status-complete-border);
+}
+
+.nrc-story-hero-tick.is-active {
+  width: 9px;
+  height: 9px;
+  background: var(--nrc-gold-bright);
+  border-color: var(--nrc-gold);
+  box-shadow: 0 0 0 2px var(--nrc-gold-dim);
+}
+
+.nrc-story-hero-tick.is-consequence-warning {
+  width: 8px;
+  height: 8px;
+  background: var(--nrc-status-active-fg);
+  border-color: var(--nrc-status-active-border);
+}
+
+.nrc-story-hero-tick.is-consequence-critical {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--nrc-status-failed-accent);
+  border-color: var(--nrc-status-failed-fg);
+}
+
+.nrc-story-hero-tick.is-consequence-critical:hover {
+  transform: rotate(45deg) scale(1.35);
+}
+
+/* Aligned step status glyph */
+.nrc-story-step-glyph {
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.nrc-story-step-glyph.is-available {
+  color: var(--nrc-status-available-fg);
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+}
+
+.nrc-story-step-glyph.is-failed {
+  color: var(--nrc-status-failed-fg);
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+}
+
+.nrc-story-step-glyph.is-locked {
+  color: var(--nrc-text-muted);
+}
+
+/* Icon-only severity markers */
+.nrc-story-sev-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nrc-story-sev-icon.is-critical {
+  color: var(--nrc-status-failed-fg);
+}
+
+.nrc-story-sev-icon.is-warning {
+  color: var(--nrc-status-active-fg);
+}
+
+.nrc-story-sev-icon.is-tip {
+  color: var(--nrc-status-available-fg);
+}
+
+/* Inline Optional prefix on subtasks */
+.nrc-story-opt-prefix {
+  margin-right: 6px;
+  font-size: 10px;
+  padding: 0 5px;
+  vertical-align: middle;
+}
+
+/* Side-by-side Decision Fork container */
+.nrc-story-fork-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-status-failed-border);
+  background: color-mix(in srgb, var(--nrc-bg-surface) 92%, var(--nrc-status-failed-bg));
+}
+
+.nrc-story-fork-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.nrc-story-fork-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.nrc-story-fork-option-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nrc-story-fork-option-col > .nrc-story-step-card {
+  flex: 1 1 auto;
+}
+
+.nrc-story-fork-or {
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+  color: var(--nrc-gold-bright);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  .nrc-story-fork-options {
+    grid-template-columns: 1fr;
+  }
+  .nrc-story-fork-or {
+    position: static;
+    transform: none;
+    align-self: center;
+    margin-bottom: 6px;
+  }
+}
+
+/* Static vs interactive header telemetry */
+.nrc-story-telemetry-item.is-static {
+  cursor: default;
+}
+.nrc-story-telemetry-item.is-static:hover {
+  border-color: var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-secondary);
+}
+.nrc-story-telemetry-item.is-interactive:hover {
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-gold-bright);
+}
+
+/* Focused tape highlight when deep-linked from a chapter step */
+.nrc-story-tape-card.is-focused {
+  border-color: var(--nrc-gold);
+  box-shadow: 0 0 0 2px var(--nrc-gold-dim);
+}

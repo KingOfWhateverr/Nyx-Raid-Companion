@@ -11,6 +11,7 @@ import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import { useDialogFocusTrap } from "./focusTrap";
 import { IconPin } from "./Icons";
+import { FirBadge } from "./StatusViews";
 
 export function isCraftRecipePinned(
   pinnedCraftIds: ReadonlySet<string> | null | undefined,
@@ -339,9 +340,7 @@ export function CraftSuggestionsBadge({
                             {tr(t, "craft.busyToolBlocked", "Tool in Active Craft")}
                           </span>
                         )}
-                        {ing.requiresFoundInRaid && (
-                          <span class="nrc-fir-badge">{t("common.fir")}</span>
-                        )}
+                        {ing.requiresFoundInRaid && <FirBadge />}
                       </span>
                       <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
                         {formatNumber(availableCount, locale)} / {formatNumber(ing.count, locale)}

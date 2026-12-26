@@ -2124,3 +2124,52 @@
 #nrc-arrow-highlight path {
   fill: var(--nrc-gold-bright);
 }
+
+/* Single-column Requirements grid when Unlocks is empty + structured Requirement status chips */
+.nrc-detail-links-grid.is-single-col {
+  grid-template-columns: 1fr;
+}
+
+.nrc-req-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-req-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-primary);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.nrc-req-chip.is-met {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+
+.nrc-req-chip.is-unmet {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+}
+
+.nrc-req-check {
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.nrc-req-check.is-met {
+  color: var(--nrc-status-complete-fg);
+}
+
+.nrc-req-check.is-unmet {
+  color: var(--nrc-status-failed-fg);
+}

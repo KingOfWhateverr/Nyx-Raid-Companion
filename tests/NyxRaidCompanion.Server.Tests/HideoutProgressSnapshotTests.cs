@@ -753,6 +753,106 @@ public sealed class HideoutProgressSnapshotTests
             Slots = 0,
         };
 
+    [Fact]
+    public void GeneratorStatusExtractsPowerFuelSlotsPercentAndSolarBurnReduction()
+    {
+        const string blueFuelTpl = "5d1b371186f774253763a656";
+        const string metalFuelTpl = "5d1b36a186f7742523398433";
+
+        var hideout = CreateHideoutTable();
+        hideout.Areas!.Add(CreateArea(
+            "600000000000000000000041",
+            HideoutAreas.Generator,
+            new Dictionary<string, Stage>
+            {
+                ["0"] = CreateStage(),
+                ["1"] = CreateStage(),
+                ["2"] = CreateStage(),
+            }));
+        hideout.Areas.Add(CreateArea(
+            "600000000000000000000042",
+            HideoutAreas.SolarPower,
+            new Dictionary<string, Stage>
+            {
+                ["0"] = CreateStage(),
+                ["1"] = CreateStage(),
+            }));
+
+        // 1. Without Solar Power: Generator Lv.2 active with 1 blue tank (30/60) + 1 metal tank (50/100) + 2 empty slots
+        var generatorArea = new BotHideoutArea
+        {
+            Type = HideoutAreas.Generator,
+            Level = 2,
+            Active = true,
+            Slots =
+            [
+                new HideoutSlot
+                {
+                    LocationIndex = 0,
+                    Items = [new HideoutItem { Id = new MongoId("900000000000000000000001"), Template = new MongoId(blueFuelTpl), Upd = new Upd { Resource = new UpdResource { Value = 30 } } }],
+                },
+                new HideoutSlot
+                {
+                    LocationIndex = 1,
+                    Items = [new HideoutItem { Id = new MongoId("900000000000000000000002"), Template = new MongoId(metalFuelTpl), Upd = new Upd { Resource = new UpdResource { Value = 50 } } }],
+                },
+                new HideoutSlot { LocationIndex = 2, Items = [] },
+                new HideoutSlot { LocationIndex = 3, Items = [] },
+            ],
+        };
+
+        var pmcNoSolar = new PmcData
+        {
+            Info = new SptInfo { Nickname = "FuelTester", Side = "Usec", Level = 20 },
+            Inventory = new BotBaseInventory { Items = [] },
+            Hideout = new SPTarkov.Server.Core.Models.Eft.Common.Tables.Hideout
+            {
+                Areas =
+                [
+                    generatorArea,
+                    new BotHideoutArea { Type = HideoutAreas.SolarPower, Level = 0 },
+                ],
+                Production = [],
+            },
+        };
+
+        var jsonUtil = CreateJsonUtil();
+        using var tempA = new TempTestDirectory();
+        var responseNoSolar = CreateProvider(tempA, hideout, pmcNoSolar, jsonUtil).Build(ProfileId);
+        Assert.NotNull(responseNoSolar.Generator);
+        Assert.Equal(2, responseNoSolar.Generator!.Level);
+        Assert.True(responseNoSolar.Generator.IsActive);
+        Assert.Equal(2, responseNoSolar.Generator.FuelSlotsFilled);
+        Assert.Equal(4, responseNoSolar.Generator.FuelSlotsTotal);
+        Assert.Equal(50, responseNoSolar.Generator.FuelRemainingPercent); // (30+50)/(60+100) = 50%
+        Assert.NotNull(responseNoSolar.Generator.FuelRemainingSeconds);
+        Assert.True(responseNoSolar.Generator.FuelRemainingSeconds > 0);
+
+        // 2. With Solar Power Lv.1: fuel burn rate halves, doubling remaining fuel seconds
+        var pmcWithSolar = new PmcData
+        {
+            Info = pmcNoSolar.Info,
+            Inventory = pmcNoSolar.Inventory,
+            Hideout = new SPTarkov.Server.Core.Models.Eft.Common.Tables.Hideout
+            {
+                Areas =
+                [
+                    generatorArea,
+                    new BotHideoutArea { Type = HideoutAreas.SolarPower, Level = 1 },
+                ],
+                Production = [],
+            },
+        };
+
+        using var tempB = new TempTestDirectory();
+        var responseWithSolar = CreateProvider(tempB, hideout, pmcWithSolar, jsonUtil).Build(ProfileId);
+        Assert.NotNull(responseWithSolar.Generator?.FuelRemainingSeconds);
+        Assert.InRange(
+            responseWithSolar.Generator!.FuelRemainingSeconds!.Value,
+            (responseNoSolar.Generator.FuelRemainingSeconds!.Value * 2) - 5,
+            (responseNoSolar.Generator.FuelRemainingSeconds!.Value * 2) + 5);
+    }
+
     private static HideoutProduction CreateRecipe(
         string id,
         HideoutAreas areaType,

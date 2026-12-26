@@ -99,7 +99,7 @@
     "severity": "Warning",
     "category": "PointOfNoReturn",
     "title": "Recover the RFID device",
-    "message": "Two failed or exited Labs runs without the device trigger Mechanic's penalty of 40 Physical Bitcoins."
+    "message": "Leaving The Lab twice without the device triggers Mechanic's penalty of 40 Physical Bitcoins."
   },
   {
     "advisoryId": "trust",

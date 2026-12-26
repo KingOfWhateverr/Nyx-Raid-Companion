@@ -163,6 +163,105 @@ public static class StoryEndingViabilityEvaluator
                     .FirstOrDefault(id => IsActive(SideStatus(id))),
                 _ => null
             };
+            if (advisory.AdvisoryId == "read")
+            {
+                var inInventoryKeys = profile.CompletableItems
+                    .Where(static pair => string.Equals(pair.Value, "InInventory", StringComparison.OrdinalIgnoreCase))
+                    .Select(static pair => pair.Key)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (inInventoryKeys.Count == 0) continue;
+
+                var matchedChapters = new List<(string ChapterId, string ChapterName, string? StepId, List<string> ItemNames)>();
+                foreach (var candidateChapter in index.Chapters)
+                {
+                    if (IsFinished(Status(candidateChapter.ChapterId))) continue;
+                    var itemNames = new List<string>();
+                    string? firstStepId = null;
+
+                    foreach (var st in candidateChapter.Steps)
+                    {
+                        foreach (var obj in st.Objectives)
+                        {
+                            if (!obj.IsCompletableItem && !obj.IsTape) continue;
+                            var hit = (!string.IsNullOrWhiteSpace(obj.TargetId) && inInventoryKeys.Contains(obj.TargetId))
+                                || (!string.IsNullOrWhiteSpace(obj.ConditionId) && inInventoryKeys.Contains(obj.ConditionId));
+                            if (!hit) continue;
+                            firstStepId ??= st.StepId;
+                            var label = !string.IsNullOrWhiteSpace(obj.TargetName) ? obj.TargetName! : obj.Text;
+                            if (!string.IsNullOrWhiteSpace(label) && !itemNames.Contains(label, StringComparer.OrdinalIgnoreCase))
+                            {
+                                itemNames.Add(label);
+                            }
+                        }
+                    }
+
+                    foreach (var tape in index.Tapes)
+                    {
+                        if (!StringComparer.OrdinalIgnoreCase.Equals(tape.ChapterId, candidateChapter.ChapterId)) continue;
+                        if (!inInventoryKeys.Contains(tape.TapeId)) continue;
+                        firstStepId ??= tape.StepIds.Count > 0 ? tape.StepIds[0] : null;
+                        if (!string.IsNullOrWhiteSpace(tape.Name) && !itemNames.Contains(tape.Name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            itemNames.Add(tape.Name);
+                        }
+                    }
+
+                    foreach (var ev in index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems))
+                    {
+                        if (!StringComparer.OrdinalIgnoreCase.Equals(ev.ChapterId, candidateChapter.ChapterId)) continue;
+                        if (!inInventoryKeys.Contains(ev.ItemTpl) && !inInventoryKeys.Contains(ev.VariableId)) continue;
+                        firstStepId ??= ev.SourceStepId;
+                        if (!string.IsNullOrWhiteSpace(ev.Name) && !itemNames.Contains(ev.Name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            itemNames.Add(ev.Name);
+                        }
+                    }
+
+                    if (itemNames.Count > 0)
+                    {
+                        matchedChapters.Add((candidateChapter.ChapterId, candidateChapter.Name, firstStepId, itemNames));
+                    }
+                }
+
+                if (matchedChapters.Count > 0)
+                {
+                    foreach (var match in matchedChapters)
+                    {
+                        var itemSummary = string.Join(", ", match.ItemNames.Take(3));
+                        var message = match.ItemNames.Count > 3
+                            ? $"{advisory.Message} ({itemSummary} +{match.ItemNames.Count - 3} more)"
+                            : $"{advisory.Message} ({itemSummary})";
+                        results.Add(new StoryActiveHazardDto(
+                            HazardId: $"{advisory.AdvisoryId}:{match.ChapterId}",
+                            Severity: advisory.Severity,
+                            Category: advisory.Category,
+                            ChapterId: match.ChapterId,
+                            ChapterName: match.ChapterName,
+                            StepId: match.StepId,
+                            MapId: null,
+                            RelatedSideTaskId: null,
+                            Title: advisory.Title,
+                            Message: message));
+                    }
+                }
+                else
+                {
+                    results.Add(new StoryActiveHazardDto(
+                        HazardId: advisory.AdvisoryId,
+                        Severity: advisory.Severity,
+                        Category: advisory.Category,
+                        ChapterId: advisory.ChapterId,
+                        ChapterName: "General",
+                        StepId: null,
+                        MapId: null,
+                        RelatedSideTaskId: null,
+                        Title: advisory.Title,
+                        Message: advisory.Message));
+                }
+
+                continue;
+            }
+
             var show = advisory.AdvisoryId switch
             {
                 "arrs" => open && Status(StorylineIds.ArrsFlashDrive) != TaskStatus.Success && !IsFinished(Status(StorylineIds.ArrsSpecifications)),
@@ -170,7 +269,6 @@ public static class StoryEndingViabilityEvaluator
                 "skier" => !IsFinished(skierStatus) && (skierStatus == TaskStatus.AvailableForStart || IsActive(skierStatus) || Active(StorylineIds.TicketChapter)) &&
                     Status(StorylineIds.DriverReputation) != TaskStatus.Success && endings.Any(ending => ending.EndingId == Savior && ending.State is not ("LockedOut" or "Achieved")),
                 "labyrinth" => open && Status(StorylineIds.LabyrinthReport) != TaskStatus.Success,
-                "read" => profile.CompletableItems.Values.Contains("InInventory"),
                 "case" => step != null && choice == "Undecided",
                 "rfid" => advisory.StepIds.Count > 0 && Active(advisory.StepIds[0]),
                 "hangover" => step != null && !IsFinished(SideStatus(side!)),

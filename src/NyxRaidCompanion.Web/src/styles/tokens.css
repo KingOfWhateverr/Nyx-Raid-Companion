@@ -1,12 +1,17 @@
 :root {
   color-scheme: dark;
 
-  /* Matte gunmetal charcoal elevation ramp */
-  --nrc-bg-canvas: #0b0d10;
-  --nrc-bg-base: #121519;
-  --nrc-bg-surface: #1a1f24;
-  --nrc-bg-elevated: #232a31;
-  --nrc-bg-hover: #2b333c;
+  /* Brushed gunmetal-steel dark elevation ramp */
+  --nrc-bg-canvas: #0d1218;
+  --nrc-bg-canvas-gradient:
+    radial-gradient(1200px 640px at 18% -10%, rgba(56, 78, 102, 0.28), transparent 65%),
+    linear-gradient(180deg, #141c25 0%, #0e1319 42%, #0a0e13 100%);
+  --nrc-header-bg: linear-gradient(180deg, #1f2934 0%, #161d25 100%);
+  --nrc-header-border: rgba(186, 206, 228, 0.22);
+  --nrc-bg-base: #131921;
+  --nrc-bg-surface: #1a212b;
+  --nrc-bg-elevated: #232c38;
+  --nrc-bg-hover: #2c3745;
 
   /* Crisp structural hairlines */
   --nrc-border-subtle: rgba(235, 228, 212, 0.1);
@@ -64,6 +69,9 @@
 
   /* "Field Paper" warm drafting-paper elevation ramp */
   --nrc-bg-canvas: #e5dfd3;
+  --nrc-bg-canvas-gradient: #e5dfd3;
+  --nrc-header-bg: #ede8dd;
+  --nrc-header-border: rgba(32, 28, 22, 0.18);
   --nrc-bg-base: #ede8dd;
   --nrc-bg-surface: #fbf9f4;
   --nrc-bg-elevated: #dfd9cb;

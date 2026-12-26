@@ -1480,3 +1480,164 @@
   padding: 2px 7px;
   font-weight: 700;
 }
+
+/* Dedicated Crafting Tab */
+.nrc-crafting-workspace {
+  padding: 16px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1760px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.nrc-crafting-top-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .nrc-crafting-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nrc-generator-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nrc-active-crafts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px;
+}
+
+.nrc-active-craft-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+
+.nrc-active-craft-pill.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+
+.nrc-active-craft-pill.is-paused {
+  border-color: var(--nrc-status-active-border);
+}
+
+.nrc-active-craft-pill-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.nrc-crafting-unlocks-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-gold-border);
+  background: color-mix(in srgb, var(--nrc-bg-surface) 92%, var(--nrc-gold-dim));
+}
+
+.nrc-crafting-unlocks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-crafting-unlock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+
+.nrc-crafting-unlock-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nrc-crafting-unlock-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-crafting-unlock-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nrc-crafting-unlock-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-crafting-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-crafting-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nrc-crafting-search {
+  flex: 1 1 240px;
+  min-width: 180px;
+  max-width: 380px;
+}
+
+.nrc-crafting-station-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-crafting-recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+  gap: 10px;
+}
+
+.nrc-station-craft-card.is-locked-recipe {
+  border-style: dashed;
+}
+
+/* Cap Prestige Ladder scroll height so it stays sleek without expanding the row */
+.nrc-prestige-tier-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}

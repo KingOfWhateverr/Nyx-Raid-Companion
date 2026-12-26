@@ -1,10 +1,10 @@
 import type { JSX } from "preact";
-import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import { IconAlert } from "../../components/Icons";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { IconAlert, IconCritical } from "../../components/Icons";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { StorySpoilerMode } from "../../state/store";
-import { appStore } from "../../state/store";
+import { appStore, useAppStore } from "../../state/store";
 import type {
   StoryIndexResponseDto,
   StoryStatusResponseDto,
@@ -26,17 +26,47 @@ export function StoryTapesTab({
   spoilerMode,
 }: StoryTapesTabProps): JSX.Element {
   const { t } = useTranslation();
+  const { focusedStoryTapeId } = useAppStore();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<TapeFilter>("all");
   const [expandedTapeIds, setExpandedTapeIds] = useState<Set<string>>(() => new Set());
   const [revealedSpoilerTapeIds, setRevealedSpoilerTapeIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [highlightedTapeId, setHighlightedTapeId] = useState<string | null>(null);
+  const tapeRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   useEffect(() => {
     setRevealedSpoilerTapeIds(new Set());
     setExpandedTapeIds(new Set());
   }, [storyStatus?.profileId, spoilerMode]);
+
+  useEffect(() => {
+    if (!focusedStoryTapeId) return;
+    const norm = focusedStoryTapeId.trim().toLowerCase();
+    const matched = storyIndex.tapes.find(
+      (tp) => tp.tapeId.trim().toLowerCase() === norm || tp.name.trim().toLowerCase() === norm
+    );
+    if (!matched) {
+      appStore.clearFocusedStoryTape();
+      return;
+    }
+    setSearch("");
+    setStatusFilter("all");
+    setHighlightedTapeId(matched.tapeId);
+    const raf = window.requestAnimationFrame(() => {
+      const el = tapeRefs.current.get(matched.tapeId);
+      el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    });
+    const timer = window.setTimeout(() => {
+      setHighlightedTapeId((cur) => (cur === matched.tapeId ? null : cur));
+    }, 3200);
+    appStore.clearFocusedStoryTape();
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [focusedStoryTapeId, storyIndex.tapes]);
 
   const tapeStateByLowerId = useMemo(
     () => buildLowercaseRecordMap(storyStatus?.tapeStates),
@@ -159,7 +189,11 @@ export function StoryTapesTab({
             return (
               <article
                 key={tape.tapeId}
-                class={`nrc-story-tape-card ${getTapeStateCssClass(liveState)} ${showTranscript ? "is-expanded" : ""}`}
+                ref={(el) => {
+                  if (el) tapeRefs.current.set(tape.tapeId, el);
+                  else tapeRefs.current.delete(tape.tapeId);
+                }}
+                class={`nrc-story-tape-card ${getTapeStateCssClass(liveState)} ${showTranscript ? "is-expanded" : ""} ${highlightedTapeId === tape.tapeId ? "is-focused" : ""}`}
                 data-tape-id={tape.tapeId}
               >
                 <div class="nrc-story-tape-head">
@@ -196,7 +230,11 @@ export function StoryTapesTab({
                     class={`nrc-story-warning-banner ${tape.hazardSeverity === "Critical" ? "is-critical" : "is-warning"}`}
                   >
                     <div class="nrc-story-tape-hazard-row">
-                      <IconAlert size={13} />
+                      {tape.hazardSeverity === "Critical" ? (
+                        <IconCritical size={14} />
+                      ) : (
+                        <IconAlert size={13} />
+                      )}
                       <span class="nrc-story-warning-body">{tape.hazardNote}</span>
                     </div>
                   </div>

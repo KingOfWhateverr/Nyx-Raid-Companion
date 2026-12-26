@@ -23,6 +23,7 @@ import type {
   TaskStatusTraderInfoDto,
 } from "../types/api";
 import { AchievementsTab } from "./dashboard/AchievementsTab";
+import { CraftingTab } from "./dashboard/CraftingTab";
 import { GunsmithTab } from "./dashboard/GunsmithTab";
 import { HideoutTab } from "./dashboard/HideoutTab";
 import { OverviewTab } from "./dashboard/OverviewTab";
@@ -59,6 +60,7 @@ export function DashboardView({
   const stashTabs: Array<{ id: StashTab; label: string }> = [
     { id: "items", label: t("dashboard.tabItems") },
     { id: "hideout", label: t("dashboard.tabHideout") },
+    { id: "crafting", label: tr(t, "dashboard.tabCrafting", "Crafting") },
     { id: "gunsmith", label: t("dashboard.tabGunsmith") },
   ];
 
@@ -439,7 +441,8 @@ export function DashboardView({
   }
 
   if (mode === "stash") {
-    const activeStashTab: StashTab = tab === "hideout" || tab === "gunsmith" ? tab : "items";
+    const activeStashTab: StashTab =
+      tab === "hideout" || tab === "crafting" || tab === "gunsmith" ? tab : "items";
 
     return (
       <div class="nrc-dashboard-view">
@@ -471,6 +474,15 @@ export function DashboardView({
           )}
           {activeStashTab === "hideout" && (
             <HideoutTab
+              hideoutProgress={hideoutProgress}
+              taskIndex={taskIndex}
+              statusMaps={statusMaps}
+              locale={locale}
+              t={t}
+            />
+          )}
+          {activeStashTab === "crafting" && (
+            <CraftingTab
               hideoutProgress={hideoutProgress}
               taskIndex={taskIndex}
               statusMaps={statusMaps}

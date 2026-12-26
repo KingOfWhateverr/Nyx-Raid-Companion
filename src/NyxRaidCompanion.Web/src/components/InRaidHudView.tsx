@@ -29,6 +29,7 @@ import type {
 import { getSeverityCssClass, getSeverityLabel } from "../views/story/storyHelpers";
 import { IconAlert, IconClose } from "./Icons";
 import { formatTaskInventoryActionLabel } from "./LiveAlertsBar";
+import { FirBadge } from "./StatusViews";
 import { TarkovClockPill } from "./TarkovClockPill";
 
 interface InRaidHudViewProps {
@@ -460,7 +461,7 @@ export function InRaidHudView({
                           <img class="nrc-item-icon" src={item.iconUrl} alt="" loading="lazy" />
                         )}
                         <span class="nrc-global-loot-item-name">{item.label}</span>
-                        {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                        {item.fir && <FirBadge />}
                         <span class="nrc-tag">{item.sourceTag}</span>
                       </div>
                       <span class="nrc-shortage-badge nrc-mono">
@@ -635,7 +636,7 @@ export function InRaidHudView({
                           <img class="nrc-item-icon" src={item.iconUrl} alt="" loading="lazy" />
                         )}
                         <span class="nrc-global-loot-item-name">{item.label}</span>
-                        {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                        {item.fir && <FirBadge />}
                         <span class="nrc-tag">{item.sourceTag}</span>
                       </div>
                       <span class="nrc-shortage-badge nrc-mono">

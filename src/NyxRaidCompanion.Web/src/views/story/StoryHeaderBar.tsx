@@ -10,11 +10,13 @@ import type {
   StoryStatusResponseDto,
 } from "../../types/api";
 import {
+  endingToTicketRouteKey,
   getEndingStateCssClass,
   getEndingStateLabel,
   isStoryEvidenceRevealed,
   resolveActiveStoryChapter,
   resolvePinnedEnding,
+  TICKET_ROUTE_ORDER,
 } from "./storyHelpers";
 
 interface StoryHeaderBarProps {
@@ -29,7 +31,8 @@ export function StoryHeaderBar({
   spoilerMode = "full",
 }: StoryHeaderBarProps): JSX.Element {
   const { t } = useTranslation();
-  const { pinnedEndingId } = useAppStore();
+  const { pinnedEndingId, route } = useAppStore();
+  const isOnIntelTab = route.storyTab === "evidence" || route.storyTab === "tapes";
   const activeChapter = useMemo(
     () => resolveActiveStoryChapter(storyIndex, storyStatus),
     [storyIndex, storyStatus]
@@ -52,8 +55,16 @@ export function StoryHeaderBar({
       if (sysKey) endingLiveById.set(sysKey, e);
     }
 
+    const orderedEndings = [...storyIndex.endings].sort((a, b) => {
+      const aKey = endingToTicketRouteKey(a);
+      const bKey = endingToTicketRouteKey(b);
+      const aRank = aKey ? TICKET_ROUTE_ORDER.indexOf(aKey) : 99;
+      const bRank = bKey ? TICKET_ROUTE_ORDER.indexOf(bKey) : 99;
+      return aRank - bRank;
+    });
+
     let activeRouteMatch: { title: string; state: StoryEndingLiveState } | null = null;
-    for (const ending of storyIndex.endings) {
+    for (const ending of orderedEndings) {
       const live =
         endingLiveById.get(ending.endingId.trim().toLowerCase()) ??
         endingLiveById.get(ending.systemName.trim().toLowerCase());
@@ -128,18 +139,27 @@ export function StoryHeaderBar({
           )
         )}
 
-        {showEvidenceCounter && (
-          <button
-            type="button"
-            class="nrc-story-telemetry-item nrc-mono"
-            onClick={() => appStore.setStoryTab("evidence")}
-          >
-            {t("story.majorEvidenceCounter", {
-              delivered: majorDelivered,
-              required: majorRequired,
-            })}
-          </button>
-        )}
+        {showEvidenceCounter &&
+          (isOnIntelTab ? (
+            <span class="nrc-story-telemetry-item is-static nrc-mono">
+              {t("story.majorEvidenceCounter", {
+                delivered: majorDelivered,
+                required: majorRequired,
+              })}
+            </span>
+          ) : (
+            <button
+              type="button"
+              class="nrc-story-telemetry-item is-interactive nrc-mono"
+              title={tr(t, "story.openIntelTooltip", "Open Intel & Lore")}
+              onClick={() => appStore.setStoryTab("evidence")}
+            >
+              {t("story.majorEvidenceCounter", {
+                delivered: majorDelivered,
+                required: majorRequired,
+              })}
+            </button>
+          ))}
 
         {armoredCaseLabel && (
           <button

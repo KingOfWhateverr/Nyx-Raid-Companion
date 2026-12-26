@@ -15,7 +15,8 @@ namespace NyxRaidCompanion.Server.Story;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDialogueAndEvidenceAnalyzer analyzer,
- StoryAdvisoriesCatalog advisories, TaskIndexRewardExtractor? rewards = null, MapLocaleResolver? mapLocale = null, ObjectiveMapAssigner? mapAssigner = null)
+ StoryAdvisoriesCatalog advisories, TaskIndexRewardExtractor? rewards = null, MapLocaleResolver? mapLocale = null, ObjectiveMapAssigner? mapAssigner = null,
+ TaskImageResolver? taskImages = null)
 {
     internal StoryIndexResponseDto Build(StoryData data)
     {
@@ -93,6 +94,46 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
     private static bool IsNonMapConditionType(string conditionType)
         => conditionType is "HandoverItem" or "TraderStanding" or "TraderLoyalty" or "HideoutArea" or "GlobalVariableValue" or "Quest" or "HasItem" or "Skill";
 
+    private static bool IsInRaidTrader(string? traderId)
+        => string.Equals(traderId, TraderIdentityRegistry.Lightkeeper, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(traderId, TraderIdentityRegistry.BtrDriver, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMenuTraderDialogue(string? traderId, string? text)
+    {
+        if (IsInRaidTrader(traderId) || string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var trimmed = text.Trim();
+        var isTalkPrompt = trimmed.StartsWith("Talk to ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Speak to ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Speak with ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Ask ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Contact ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Report to ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Discuss ", StringComparison.OrdinalIgnoreCase)
+            || (trimmed.StartsWith("Gain access to ", StringComparison.OrdinalIgnoreCase)
+                && !MapLocaleTextMatcher.TryMatchSingleCanonicalMap(trimmed, out _)
+                && !trimmed.Contains("facility", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.Contains("bunker", StringComparison.OrdinalIgnoreCase));
+        if (!isTalkPrompt)
+        {
+            return false;
+        }
+
+        // In-raid NPCs (Lightkeeper on Lighthouse, BTR Driver on Woods/Streets) require entering a raid.
+        if (trimmed.Contains("Lightkeeper", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("BTR", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("Driver", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("in person", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private static bool IsShorelineTerminalEntry(string conditionType, string text)
         => conditionType == "LocationTrigger"
             || text.Contains("entrance pathway", StringComparison.OrdinalIgnoreCase)
@@ -139,7 +180,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         }
     }
 
-    private MapRefDto? ResolveConditionMap(BuildContext context, string taskId, JsonElement condition, string text, MapRefDto? taskMap)
+    private MapRefDto? ResolveConditionMap(BuildContext context, string taskId, string traderId, JsonElement condition, string text, MapRefDto? taskMap)
     {
         var conditionType = condition.Str("conditionType");
         var children = condition.Field("counter").Rows("conditions");
@@ -159,6 +200,7 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
 
         if (explicitMap != null) return explicitMap;
         if (taskId == StorylineIds.ArrsSpecifications) return null;
+        if (IsMenuTraderDialogue(traderId, text)) return null;
         var curated = TryResolveCuratedStoryConditionMap(context, taskId, conditionType, text);
         if (curated != null) return curated;
         if (conditionType == "Quest")
@@ -345,7 +387,8 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         var totalFailPointCount = steps.Sum(step => step.FailTriggers.Count) + advisoryOnlyFailCount;
 
         return new(chapter, order, name, locale.Text(chapter + " description", root),
-            context.Data.Notes.Count(note => note.Str("chapterId") == chapter), totalFailPointCount, [], steps);
+            context.Data.Notes.Count(note => note.Str("chapterId") == chapter), totalFailPointCount, [], steps,
+            ImageUrl: taskImages?.GetTaskImageAssetUrl(chapter));
     }
 
     private string ResolveFunctionalStoryTrader(string chapter, string stepId, string rawTraderId, string title, StoryObjectiveDto[] objectives)
@@ -422,8 +465,8 @@ public sealed class StoryIndexBuilder(StoryLocalizationResolver locale, StoryDia
         }
         else if (objectives.Length > 0
             && !hasRaidFailCondition
-            && objectives.All(objective => objective.Map == null && IsNonMapConditionType(objective.ConditionType))
-            && !string.Equals(trader, TraderIdentityRegistry.Lightkeeper, StringComparison.OrdinalIgnoreCase))
+            && objectives.All(objective => objective.Map == null && (IsNonMapConditionType(objective.ConditionType) || IsMenuTraderDialogue(trader, objective.Text)))
+            && !IsInRaidTrader(trader))
         {
             map = null;
         }
@@ -519,7 +562,7 @@ JsonElement task, MapRefDto? map, List<StoryNoteDto> notes, JsonElement conditio
             _ => type,
         };
         var text = locale.Text(conditionId, task, label ?? fallbackText);
-        var objectiveMap = ResolveConditionMap(context, id, condition, text, map);
+        var objectiveMap = ResolveConditionMap(context, id, task.Str("traderId"), condition, text, map);
         var compareMethod = Empty(condition.Str("compareMethod"));
         var showCounter = condition.Field("showCounter").ValueKind != JsonValueKind.False;
         var isOptional = condition.Field("isNecessary").ValueKind == JsonValueKind.False;

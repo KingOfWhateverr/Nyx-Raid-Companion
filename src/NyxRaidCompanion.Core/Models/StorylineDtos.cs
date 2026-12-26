@@ -25,7 +25,8 @@ public sealed record StoryChapterDto(
     [property: JsonPropertyName("noteCount")] int NoteCount,
     [property: JsonPropertyName("failPointCount")] int FailPointCount,
     [property: JsonPropertyName("majorEvidenceIds")] IReadOnlyList<string> MajorEvidenceIds,
-    [property: JsonPropertyName("steps")] IReadOnlyList<StoryStepDto> Steps);
+    [property: JsonPropertyName("steps")] IReadOnlyList<StoryStepDto> Steps,
+    [property: JsonPropertyName("imageUrl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ImageUrl = null);
 
 public sealed record StoryStepDto(
     [property: JsonPropertyName("stepId")] string StepId,

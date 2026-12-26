@@ -65,6 +65,7 @@ import { ScavRunPanel } from "./ScavRunPanel";
 import {
   ChoiceForkBadge,
   DerankRiskBadge,
+  FirBadge,
   formatHourPad,
   PinTaskButton,
   RaidConstraintsPills,
@@ -2025,7 +2026,7 @@ export function RaidPrepPanel({
                           >
                             {item.label}
                           </button>
-                          {item.fir && <span class="nrc-fir-badge">{t("common.fir")}</span>}
+                          {item.fir && <FirBadge />}
                           <span class="nrc-tag" title={item.stationLabels.join(", ")}>
                             {stationTag}
                           </span>
@@ -2565,10 +2566,7 @@ export function RaidPrepPanel({
                                 <strong class="nrc-mono">
                                   {formatNumber(item.totalNeeded, locale)}×
                                 </strong>{" "}
-                                {item.label}{" "}
-                                <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                  {t("maps.firLootTag")}
-                                </span>
+                                {item.label} <FirBadge />
                               </span>
                             </div>
                             <div class="nrc-prep-item-tasks">

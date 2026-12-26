@@ -255,6 +255,23 @@ public sealed class StoryEndingViabilityEvaluatorTests
         _items["item-held"] = "Completed";
         Assert.Empty(Evaluate(readIndex, Profile()).ActiveHazards);
 
+        // Contextual per-chapter read tip binds to the chapter owning the unread InInventory tape and omits unrelated chapters
+        var chapterA = new StoryChapterDto("ch-a", 0, "Chapter A", "", 1, 1, [], []);
+        var chapterB = new StoryChapterDto("ch-b", 1, "Chapter B", "", 1, 1, [], []);
+        var tapeA = new StoryTapeDto("tape-a", "Crash Recording", "ch-a", "Chapter A", ["step-a"], false, "Minor", null, null, []);
+        var contextualReadIndex = Index() with
+        {
+            Chapters = [chapterA, chapterB],
+            Tapes = [tapeA],
+            Advisories = [new("read", "general", [], null, "Tip", "TapeOrder", "Play tapes and read documents", "Open recordings in stash.")],
+        };
+        _items["tape-a"] = "InInventory";
+        var contextualHazard = Assert.Single(Evaluate(contextualReadIndex, Profile()).ActiveHazards);
+        Assert.Equal("ch-a", contextualHazard.ChapterId);
+        Assert.Equal("step-a", contextualHazard.StepId);
+        Assert.Contains("Crash Recording", contextualHazard.Message);
+        _items.Remove("tape-a");
+
         // Case-insensitive StepStatuses and AchievedEndingIds
         var upperSteps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {

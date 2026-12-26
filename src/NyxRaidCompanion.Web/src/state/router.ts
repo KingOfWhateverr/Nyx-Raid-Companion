@@ -2,7 +2,7 @@
 export type AppView = "raid-prep" | "story" | "tasks" | "tree" | "stash" | "dossier" | "settings";
 
 export type StoryTab = "chapters" | "evidence" | "tapes" | "watchlist" | "endings";
-export type StashTab = "items" | "hideout" | "gunsmith";
+export type StashTab = "items" | "hideout" | "crafting" | "gunsmith";
 export type DossierTab = "overview" | "achievements" | "kappa";
 export type DashboardTab = StashTab | DossierTab | "skills"; // Legacy progress query only.
 
@@ -27,7 +27,7 @@ const VALID_STORY_TABS = new Set<StoryTab>([
   "watchlist",
   "endings",
 ]);
-const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "gunsmith"]);
+const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "crafting", "gunsmith"]);
 const VALID_DOSSIER_TABS = new Set<DossierTab>(["overview", "achievements", "kappa"]);
 const VALID_TABS = new Set<DashboardTab>([...VALID_STASH_TABS, ...VALID_DOSSIER_TABS]);
 

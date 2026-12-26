@@ -17,6 +17,7 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
+import { FirBadge } from "./StatusViews";
 
 function getHandbookIconUrl(
   handbookByLowerTpl: ReadonlyMap<string, ItemHandbookEntryDto>,
@@ -320,11 +321,7 @@ export function GlobalPinnedLootPanel({
                         />
                       )}
                       <span class="nrc-global-loot-item-name">{item.label}</span>
-                      {item.requiresFoundInRaid && (
-                        <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                          {t("common.fir")}
-                        </span>
-                      )}
+                      {item.requiresFoundInRaid && <FirBadge />}
                     </div>
                     <div class="nrc-pinned-loot-row-nums nrc-mono">
                       <span class="nrc-text-xs nrc-text-muted">

@@ -320,6 +320,24 @@ export function StoryEndingsTab({
               class="nrc-story-flowchart-viewport"
               role="region"
               aria-label={t("story.flowchartAria")}
+              onWheel={(e) => {
+                const el = e.currentTarget;
+                if (el.scrollWidth <= el.clientWidth) return;
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey && !e.metaKey) {
+                  const atLeft = el.scrollLeft <= 0 && e.deltaY < 0;
+                  const atRight =
+                    el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+                  if (atLeft || atRight) return;
+                  e.preventDefault();
+                  const step =
+                    e.deltaMode === 1
+                      ? e.deltaY * 32
+                      : e.deltaMode === 2
+                        ? e.deltaY * el.clientWidth
+                        : e.deltaY;
+                  el.scrollLeft += step;
+                }
+              }}
             >
               <div
                 class="nrc-story-flowchart-stage"

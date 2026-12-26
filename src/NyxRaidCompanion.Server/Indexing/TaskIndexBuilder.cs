@@ -37,6 +37,7 @@ public sealed partial class TaskIndexBuilder
     internal readonly TaskVisibilityStore _taskVisibility;
     internal readonly SptSeasonalEventVisibilityResolver _seasonalVisibility;
     private readonly TemplateTable? _templates;
+    private readonly TradersTable? _traders;
     internal readonly SptTaskConfigProvider _taskConfig;
     internal readonly MapLocaleResolver _mapLocale;
     internal readonly TraderLocaleResolver _traderLocale;
@@ -70,9 +71,11 @@ public sealed partial class TaskIndexBuilder
         SptDisplayNameResolver displayNameResolver,
         TaskKeyCatalog? taskKeyCatalog = null,
         TaskMapOverrideCatalog? taskMapOverrideCatalog = null,
-        TemplateTable? templates = null)
+        TemplateTable? templates = null,
+        TradersTable? traders = null)
     {
         _templates = templates;
+        _traders = traders;
         _jsonUtil = jsonUtil;
         _profileSelection = profileSelection;
         _taskVisibility = taskVisibility;
@@ -92,6 +95,41 @@ public sealed partial class TaskIndexBuilder
         _displayNameResolver = displayNameResolver;
         _taskKeyCatalog = taskKeyCatalog;
         _taskMapOverrideCatalog = taskMapOverrideCatalog;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyDictionary<int, int>>? BuildTraderLoyaltyMinLevels(TradersTable? traders)
+    {
+        if (traders is null || traders.Count == 0)
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, IReadOnlyDictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (traderMongoId, trader) in traders)
+        {
+            var loyaltyLevels = trader?.Base?.LoyaltyLevels;
+            if (loyaltyLevels is null || loyaltyLevels.Count == 0)
+            {
+                continue;
+            }
+
+            var byLevel = new Dictionary<int, int>();
+            for (var i = 0; i < loyaltyLevels.Count; i++)
+            {
+                var minLevel = loyaltyLevels[i]?.MinLevel ?? 0;
+                if (minLevel > 1)
+                {
+                    byLevel[i + 1] = minLevel;
+                }
+            }
+
+            if (byLevel.Count > 0)
+            {
+                map[traderMongoId.ToString()] = byLevel;
+            }
+        }
+
+        return map.Count > 0 ? map : null;
     }
 
     internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null)
@@ -359,7 +397,9 @@ public sealed partial class TaskIndexBuilder
                 }
             }
 
-            var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(ApplyInferredMinLevels(builtTasks, prerequisiteGroupsByTaskId));
+            var traderLoyaltyMinLevels = BuildTraderLoyaltyMinLevels(_traders);
+            var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(
+                ApplyInferredMinLevels(builtTasks, prerequisiteGroupsByTaskId, traderLoyaltyMinLevels));
             sw.Stop();
 
             var dto = dtoAssembler.AssembleResponse(
