@@ -1073,7 +1073,8 @@ function layoutTieredTraderTree(
     cursorY += bandHeight + BAND_GAP;
   }
 
-  // Chains & Cross-Trader band (non-pool tasks & pool-gated notMember chain starters laid out via Dagre).
+  // Chains & Cross-Trader band: group connected multi-step chains into ordered horizontal tracks,
+  // followed by standalone cross-trader/side tasks in a tidy grid sorted by minLevel then title.
   const dagreChainEdgePoints = new Map<string, Array<{ x: number; y: number }>>();
   if (effectiveFilter === "all" || effectiveFilter === "chains") {
     const allChainTasks = allTraderTasks.filter((q) => !isPoolMemberTask(q));
@@ -1083,59 +1084,171 @@ function layoutTieredTraderTree(
       .filter((s): s is TaskNodeSpec => Boolean(s));
 
     if (visibleChainSpecs.length > 0) {
-      const chainTaskIdSet = new Set(visibleChainSpecs.map((s) => s.task.taskId));
+      const chainSpecById = new Map(visibleChainSpecs.map((s) => [s.task.taskId, s]));
       const chainEdges = Array.from(rawEdgeMap.values()).filter(
-        (e) => chainTaskIdSet.has(e.sourceTaskId) && chainTaskIdSet.has(e.targetTaskId)
+        (e) => chainSpecById.has(e.sourceTaskId) && chainSpecById.has(e.targetTaskId)
       );
-      const chainLayout = runDagreLayout(
-        "trader",
-        visibleChainSpecs,
-        chainEdges,
-        index,
-        statusMaps,
-        {
+
+      // Partition into connected components (undirected) and track in-degree for root ordering.
+      const undirected = new Map<string, string[]>();
+      const inDegree = new Map<string, number>();
+      for (const spec of visibleChainSpecs) {
+        undirected.set(spec.task.taskId, []);
+        inDegree.set(spec.task.taskId, 0);
+      }
+      for (const edge of chainEdges) {
+        undirected.get(edge.sourceTaskId)?.push(edge.targetTaskId);
+        undirected.get(edge.targetTaskId)?.push(edge.sourceTaskId);
+        inDegree.set(edge.targetTaskId, (inDegree.get(edge.targetTaskId) ?? 0) + 1);
+      }
+
+      const visited = new Set<string>();
+      const multiStepChains: TaskNodeSpec[][] = [];
+      const standaloneSpecs: TaskNodeSpec[] = [];
+
+      for (const spec of visibleChainSpecs) {
+        if (visited.has(spec.task.taskId)) continue;
+        const compIds: string[] = [];
+        const queue = [spec.task.taskId];
+        visited.add(spec.task.taskId);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          if (!cur) continue;
+          compIds.push(cur);
+          for (const next of undirected.get(cur) ?? []) {
+            if (!visited.has(next)) {
+              visited.add(next);
+              queue.push(next);
+            }
+          }
+        }
+        const compSpecs = compIds
+          .map((id) => chainSpecById.get(id))
+          .filter((s): s is TaskNodeSpec => Boolean(s));
+        if (compSpecs.length > 1) {
+          multiStepChains.push(compSpecs);
+        } else if (compSpecs.length === 1) {
+          standaloneSpecs.push(compSpecs[0]);
+        }
+      }
+
+      const getComponentSortMeta = (comp: TaskNodeSpec[]) => {
+        const roots = comp.filter((s) => (inDegree.get(s.task.taskId) ?? 0) === 0);
+        const candidates = roots.length > 0 ? roots : comp;
+        const minLvl = Math.min(...candidates.map((s) => s.task.minLevel ?? 999));
+        const firstTitle =
+          candidates
+            .map((s) => getTaskDisplayTitle(s.task))
+            .sort((a, b) => a.localeCompare(b))[0] ?? "";
+        return { minLvl, firstTitle };
+      };
+
+      multiStepChains.sort((a, b) => {
+        const ma = getComponentSortMeta(a);
+        const mb = getComponentSortMeta(b);
+        if (ma.minLvl !== mb.minLvl) return ma.minLvl - mb.minLvl;
+        if (b.length !== a.length) return b.length - a.length;
+        return ma.firstTitle.localeCompare(mb.firstTitle);
+      });
+
+      standaloneSpecs.sort((a, b) => {
+        const lvl = (a.task.minLevel ?? 999) - (b.task.minLevel ?? 999);
+        if (lvl !== 0) return lvl;
+        return getTaskDisplayTitle(a.task).localeCompare(getTaskDisplayTitle(b.task));
+      });
+
+      const CHAIN_TRACK_GAP = 24;
+      const STANDALONE_GAP = 28;
+      const STANDALONE_COL_GAP = 32;
+      const contentStartX = OUTER_PAD + BAND_PAD_X;
+      const contentStartY = cursorY + BAND_HEADER_H + 8;
+      let trackY = contentStartY;
+      let maxTrackWidth = opts.nodeWidth;
+
+      for (const compSpecs of multiStepChains) {
+        const compIdSet = new Set(compSpecs.map((s) => s.task.taskId));
+        const compEdges = chainEdges.filter(
+          (e) => compIdSet.has(e.sourceTaskId) && compIdSet.has(e.targetTaskId)
+        );
+        const compLayout = runDagreLayout("trader", compSpecs, compEdges, index, statusMaps, {
           nodesep: opts.nodesep,
           ranksep: opts.ranksep,
           truncatedByCap: false,
           totalAncestorCount: 0,
           shownAncestorCount: 0,
           notice: null,
+        });
+
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxR = 0;
+        let maxB = 0;
+        for (const n of compLayout.nodes) {
+          minX = Math.min(minX, n.x);
+          minY = Math.min(minY, n.y);
+          maxR = Math.max(maxR, n.x + n.width);
+          maxB = Math.max(maxB, n.y + n.height);
         }
-      );
+        if (!Number.isFinite(minX)) minX = 0;
+        if (!Number.isFinite(minY)) minY = 0;
 
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxRight = 0;
-      let maxBottom = 0;
-      for (const n of chainLayout.nodes) {
-        minX = Math.min(minX, n.x);
-        minY = Math.min(minY, n.y);
-        maxRight = Math.max(maxRight, n.x + n.width);
-        maxBottom = Math.max(maxBottom, n.y + n.height);
-      }
-      if (!Number.isFinite(minX)) minX = 0;
-      if (!Number.isFinite(minY)) minY = 0;
-
-      const offsetX = OUTER_PAD + BAND_PAD_X - minX;
-      const offsetY = cursorY + BAND_HEADER_H + 8 - minY;
-
-      for (const n of chainLayout.nodes) {
-        const spec = specByTaskId.get(n.taskId);
-        if (spec) {
-          makeNode(spec, n.x + offsetX, n.y + offsetY, "tier-chains");
+        const offsetX = contentStartX - minX;
+        const offsetY = trackY - minY;
+        for (const n of compLayout.nodes) {
+          const spec = chainSpecById.get(n.taskId);
+          if (spec) {
+            makeNode(spec, n.x + offsetX, n.y + offsetY, "tier-chains");
+          }
         }
-      }
-      for (const e of chainLayout.edges) {
-        if (!e.isBackEdge && e.points.length > 0) {
-          dagreChainEdgePoints.set(
-            e.id,
-            e.points.map((pt) => ({ x: pt.x + offsetX, y: pt.y + offsetY }))
-          );
+        for (const e of compLayout.edges) {
+          if (!e.isBackEdge && e.points.length > 0) {
+            dagreChainEdgePoints.set(
+              e.id,
+              e.points.map((pt) => ({ x: pt.x + offsetX, y: pt.y + offsetY }))
+            );
+          }
         }
+
+        const compW = Math.max(opts.nodeWidth, maxR - minX);
+        const compH = Math.max(opts.baseHeight, maxB - minY);
+        maxTrackWidth = Math.max(maxTrackWidth, compW);
+        trackY += compH + CHAIN_TRACK_GAP;
       }
 
-      const contentW = Math.max(opts.nodeWidth, maxRight - minX);
-      const contentH = Math.max(opts.baseHeight, maxBottom - minY);
+      if (standaloneSpecs.length > 0) {
+        if (multiStepChains.length > 0) {
+          trackY += STANDALONE_GAP - CHAIN_TRACK_GAP;
+        }
+        const fitCols = Math.max(
+          1,
+          Math.floor((maxTrackWidth + STANDALONE_COL_GAP) / (opts.nodeWidth + STANDALONE_COL_GAP))
+        );
+        const targetCols = Math.min(
+          standaloneSpecs.length,
+          Math.max(fitCols, Math.min(4, standaloneSpecs.length))
+        );
+        for (let i = 0; i < standaloneSpecs.length; i += targetCols) {
+          const rowSpecs = standaloneSpecs.slice(i, i + targetCols);
+          let rowHeight = opts.baseHeight;
+          for (let col = 0; col < rowSpecs.length; col++) {
+            const spec = rowSpecs[col];
+            const x = contentStartX + col * (opts.nodeWidth + STANDALONE_COL_GAP);
+            makeNode(spec, x, trackY, "tier-chains");
+            rowHeight = Math.max(rowHeight, spec.height);
+          }
+          const rowW =
+            rowSpecs.length * opts.nodeWidth +
+            Math.max(0, rowSpecs.length - 1) * STANDALONE_COL_GAP;
+          maxTrackWidth = Math.max(maxTrackWidth, rowW);
+          trackY += rowHeight + ROW_GAP;
+        }
+        trackY -= ROW_GAP;
+      } else if (multiStepChains.length > 0) {
+        trackY -= CHAIN_TRACK_GAP;
+      }
+
+      const contentW = Math.max(opts.nodeWidth, maxTrackWidth);
+      const contentH = Math.max(opts.baseHeight, trackY - contentStartY);
       const bandWidth = contentW + BAND_PAD_X * 2;
       const bandHeight = BAND_HEADER_H + 8 + contentH + BAND_PAD_BOTTOM;
       const chainCompleted = allChainTasks.filter(

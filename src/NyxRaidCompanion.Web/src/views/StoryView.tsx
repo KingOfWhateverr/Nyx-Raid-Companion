@@ -9,7 +9,6 @@ import { StoryChaptersTab } from "./story/StoryChaptersTab";
 import { StoryEndingsTab } from "./story/StoryEndingsTab";
 import { StoryEvidenceTab } from "./story/StoryEvidenceTab";
 import { StoryHeaderBar } from "./story/StoryHeaderBar";
-import { isStoryEvidenceRevealed } from "./story/storyHelpers";
 
 interface StoryViewProps {
   storyTab: StoryTab;
@@ -50,29 +49,13 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
     );
   }
 
-  const criticalCount =
-    storyStatus?.activeHazards?.filter((h) => h.severity === "Critical").length ?? 0;
-  const showEvidenceCount =
-    storySpoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
-
   const tabs: Array<{
     id: "chapters" | "evidence" | "endings";
     label: string;
-    count?: number;
-    critical?: boolean;
   }> = [
-    {
-      id: "chapters",
-      label: t("story.tabChapters"),
-      count: storyIndex.chapters.length,
-      critical: criticalCount > 0,
-    },
-    {
-      id: "evidence",
-      label: tr(t, "story.tabIntel", "Intel & Lore"),
-      count: showEvidenceCount ? storyIndex.evidenceCatalog.majorItems.length : undefined,
-    },
-    { id: "endings", label: t("story.tabEndings"), count: storyIndex.endings.length },
+    { id: "chapters", label: t("story.tabChapters") },
+    { id: "evidence", label: tr(t, "story.tabIntel", "Intel & Lore") },
+    { id: "endings", label: t("story.tabEndings") },
   ];
 
   return (
@@ -87,15 +70,10 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
                 type="button"
                 role="tab"
                 aria-selected={active}
-                class={`nrc-subtab nrc-story-tab-btn ${active ? "is-active" : ""} ${tab.critical ? "is-critical" : ""}`}
+                class={`nrc-subtab nrc-story-tab-btn ${active ? "is-active" : ""}`}
                 onClick={() => appStore.setStoryTab(tab.id)}
               >
                 <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span class={`nrc-story-tab-count nrc-mono ${tab.critical ? "is-critical" : ""}`}>
-                    {tab.count}
-                  </span>
-                )}
               </button>
             );
           })}

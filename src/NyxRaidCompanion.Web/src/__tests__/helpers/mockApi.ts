@@ -482,8 +482,14 @@ export function installMockRaidBoardApi(
             const pinnedTaskIds = readStringArray(body.pinnedTaskIds);
             const pinnedHideoutTargets = readStringArray(body.pinnedHideoutTargets);
             const pinnedCraftIds = readStringArray(body.pinnedCraftIds);
+            const pinnedCraftUnlockIds = readStringArray(body.pinnedCraftUnlockIds);
             const pinnedItemTpls = readStringArray(body.pinnedItemTpls);
             const pinnedAchievementIds = readStringArray(body.pinnedAchievementIds);
+            const hasEndingPin = "pinnedEndingId" in body;
+            const pinnedEndingId =
+              typeof body.pinnedEndingId === "string" && body.pinnedEndingId.trim()
+                ? body.pinnedEndingId.trim()
+                : null;
             state.pins = {
               ...state.pins,
               ok: true,
@@ -491,8 +497,10 @@ export function installMockRaidBoardApi(
               ...(pinnedTaskIds !== undefined ? { pinnedTaskIds } : {}),
               ...(pinnedHideoutTargets !== undefined ? { pinnedHideoutTargets } : {}),
               ...(pinnedCraftIds !== undefined ? { pinnedCraftIds } : {}),
+              ...(pinnedCraftUnlockIds !== undefined ? { pinnedCraftUnlockIds } : {}),
               ...(pinnedItemTpls !== undefined ? { pinnedItemTpls } : {}),
               ...(pinnedAchievementIds !== undefined ? { pinnedAchievementIds } : {}),
+              ...(hasEndingPin ? { pinnedEndingId } : {}),
             };
           }
           return jsonResponse(state.pins);

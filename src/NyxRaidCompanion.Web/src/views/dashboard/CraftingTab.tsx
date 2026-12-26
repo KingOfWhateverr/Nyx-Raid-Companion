@@ -45,6 +45,7 @@ export function CraftingTab({
   const [selectedStation, setSelectedStation] = useState<number | "all">("all");
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<CraftFilterMode>("all");
+  const [hideLocked, setHideLocked] = useState(false);
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
 
   const hasActiveTimer = useMemo(
@@ -74,19 +75,6 @@ export function CraftingTab({
     }
     return map;
   }, [areas]);
-
-  const stations = useMemo(() => {
-    const seen = new Map<number, { areaType: number; name: string; count: number }>();
-    for (const r of recipes) {
-      const existing = seen.get(r.areaType);
-      if (existing) {
-        existing.count++;
-      } else {
-        seen.set(r.areaType, { areaType: r.areaType, name: r.areaName, count: 1 });
-      }
-    }
-    return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [recipes]);
 
   const evaluatedRecipes = useMemo(() => {
     return recipes.map((recipe) => {
@@ -120,6 +108,33 @@ export function CraftingTab({
     state.pinnedCraftUnlockIds,
   ]);
 
+  const stations = useMemo(() => {
+    const seen = new Map<number, { areaType: number; name: string; count: number }>();
+    for (const entry of evaluatedRecipes) {
+      if (hideLocked && entry.isLocked) continue;
+      const r = entry.recipe;
+      const existing = seen.get(r.areaType);
+      if (existing) {
+        existing.count++;
+      } else {
+        seen.set(r.areaType, { areaType: r.areaType, name: r.areaName, count: 1 });
+      }
+    }
+    return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [evaluatedRecipes, hideLocked]);
+
+  useEffect(() => {
+    if (selectedStation === "all") return;
+    if (!stations.some((st) => st.areaType === selectedStation)) {
+      setSelectedStation("all");
+    }
+  }, [stations, selectedStation]);
+
+  const totalVisibleStationRecipeCount = useMemo(
+    () => stations.reduce((sum, st) => sum + st.count, 0),
+    [stations]
+  );
+
   const pinnedUnlockEntries = useMemo(
     () => evaluatedRecipes.filter((e) => e.isUnlockPinned),
     [evaluatedRecipes]
@@ -129,6 +144,7 @@ export function CraftingTab({
     const q = search.trim().toLowerCase();
     return evaluatedRecipes
       .filter((entry) => {
+        if (hideLocked && entry.isLocked) return false;
         if (selectedStation !== "all" && entry.recipe.areaType !== selectedStation) return false;
         if (filterMode === "craftable" && !entry.canCraftNow) return false;
         if (filterMode === "unlocked" && entry.isLocked) return false;
@@ -153,7 +169,7 @@ export function CraftingTab({
         if (a.isLocked !== b.isLocked) return a.isLocked ? 1 : -1;
         return a.recipe.endProductLabel.localeCompare(b.recipe.endProductLabel);
       });
-  }, [evaluatedRecipes, selectedStation, filterMode, search]);
+  }, [evaluatedRecipes, hideLocked, selectedStation, filterMode, search]);
 
   const pausedCraftCount = activeCrafts.filter((c) => c.isPaused).length;
   const readyCraftCount = activeCrafts.filter((c) => c.isReadyToCollect).length;
@@ -574,12 +590,31 @@ export function CraftingTab({
                 type="button"
                 class={`nrc-seg-btn ${filterMode === id ? "is-active" : ""}`}
                 aria-pressed={filterMode === id}
-                onClick={() => setFilterMode(id)}
+                onClick={() => {
+                  if (id === "locked" && hideLocked) {
+                    setHideLocked(false);
+                  }
+                  setFilterMode(id);
+                }}
               >
                 {label}
               </button>
             ))}
           </div>
+          <label class="nrc-toggle-chip">
+            <input
+              type="checkbox"
+              checked={hideLocked}
+              onChange={(e) => {
+                const checked = e.currentTarget.checked;
+                setHideLocked(checked);
+                if (checked && filterMode === "locked") {
+                  setFilterMode("all");
+                }
+              }}
+            />
+            <span>{tr(t, "tasks.hideLocked", "Hide Locked")}</span>
+          </label>
         </div>
 
         <div class="nrc-crafting-station-chips" role="group">
@@ -589,7 +624,8 @@ export function CraftingTab({
             aria-pressed={selectedStation === "all"}
             onClick={() => setSelectedStation("all")}
           >
-            {tr(t, "crafting.allStations", "All Stations")} ({formatNumber(recipes.length, locale)})
+            {tr(t, "crafting.allStations", "All Stations")} (
+            {formatNumber(totalVisibleStationRecipeCount, locale)})
           </button>
           {stations.map((st) => (
             <button
@@ -607,7 +643,7 @@ export function CraftingTab({
         {filteredRecipes.length === 0 ? (
           <div class="nrc-empty-inline">
             <p class="nrc-text-muted nrc-text-sm">{t("hideout.noMatchingCrafts")}</p>
-            {(search || filterMode !== "all" || selectedStation !== "all") && (
+            {(search || filterMode !== "all" || selectedStation !== "all" || hideLocked) && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
@@ -615,6 +651,7 @@ export function CraftingTab({
                   setSearch("");
                   setFilterMode("all");
                   setSelectedStation("all");
+                  setHideLocked(false);
                 }}
               >
                 {t("hideout.resetCraftFilters")}

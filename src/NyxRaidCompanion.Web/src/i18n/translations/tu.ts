@@ -1411,6 +1411,25 @@ const tu: TranslationDictionary = {
   "crafting.unlockPinned": "Açılış Sabitlendi",
   "crafting.unpinUnlock": "Açılış Sabitini Kaldır",
   "crafting.upgradeItemsRemaining": "{count} yükseltme eşyası gerekli",
+  "detail.bossSpawnsCount": "Boss Doğuş Noktaları ({count})",
+  "detail.multipleMapsCount": "Birden Fazla Harita ({count})",
+  "story.flowchartTitle": "Hikâye Kararları ve Son Yolu",
+  "story.terminalEntryHeading": "Terminal Giriş Eşyaları — Kıyı'ya Götür",
+  "story.terminalRiskIrreplaceable": "Yerine Konulamaz — Kaybetme",
+  "story.terminalRiskRecraftable": "Yeniden Üretilebilir",
+  "story.terminalRiskRebuyable": "Yeniden Satın Alınabilir",
+  "story.terminalRiskKeyItem": "Anahtar Eşya",
+  "story.terminalItemPacked": "PMC Üzerinde Hazır",
+  "story.terminalItemStash": "Zulada — Yanına Al",
+  "story.terminalItemMissing": "Eksik",
+  "tree.tierCenterAria": "Görünümü sadakat seviyesine ortala",
+  "settings.autoUnpinCompleted": "Tamamlanan hedeflerin sabitini otomatik kaldır",
+  "pin.confirmCompletedShort": "Tamamlananı sabitle?",
+  "pin.confirmCompletedTitle":
+    "Bu görev zaten tamamlandı. Sabitlemeyi onaylamak için tekrar tıklayın.",
+  "pin.confirmUnlockedShort": "Açılanı sabitle?",
+  "pin.confirmUnlockedAchTitle": "Zaten açıldı — sabitlemeyi onaylamak için tekrar tıklayın",
+  "tasks.hideLocked": "Kilitlileri Gizle",
 };
 
 export default tu;

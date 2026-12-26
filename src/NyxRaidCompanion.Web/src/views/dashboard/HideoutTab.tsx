@@ -29,20 +29,12 @@ function remainingStages(area: HideoutAreaProgressDto) {
   return [];
 }
 
-function resolveFirPolicyBanner(
-  policy: string,
-  t: Translator
-): { label: string; cssClass: string } | null {
-  switch (policy) {
-    case "non_fir":
-      return { label: t("hideout.firPolicyNonFir"), cssClass: "is-non-fir" };
-    case "mixed":
-      return { label: t("hideout.firPolicyMixed"), cssClass: "is-mixed" };
-    case "all_fir":
-      return { label: t("hideout.firPolicyAllFir"), cssClass: "is-all-fir" };
-    default:
-      return null;
-  }
+function isAreaLocked(area: HideoutAreaProgressDto): boolean {
+  if (area.maxLevel > 0 && area.currentLevel >= area.maxLevel) return false;
+  if (area.isConstructing) return false;
+  const next = area.nextStage ?? area.upcomingStages?.[0] ?? null;
+  if (!next) return false;
+  return next.requirements.some((req) => req.kind.trim().toLowerCase() !== "item" && !req.isMet);
 }
 
 function formatStationProgressLabel(
@@ -142,6 +134,7 @@ export function HideoutTab({
   const [selectedType, setSelectedType] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<HideoutStatusFilter>("all");
   const [hideCompleted, setHideCompleted] = useState(true);
+  const [hideLocked, setHideLocked] = useState(false);
   const [craftSearch, setCraftSearch] = useState("");
   const [craftableNowOnly, setCraftableNowOnly] = useState(false);
   const [unlockedLevelOnly, setUnlockedLevelOnly] = useState(false);
@@ -203,13 +196,25 @@ export function HideoutTab({
     }
   };
 
+  const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
+    area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
+
+  const baseVisibleAreas = useMemo(() => {
+    return areas.filter((a) => {
+      if (hideLocked && isAreaLocked(a) && a.type !== state.selectedHideoutAreaType) {
+        return false;
+      }
+      return true;
+    });
+  }, [areas, hideLocked, state.selectedHideoutAreaType]);
+
   const filterCounts = useMemo(() => {
     let ready = 0;
     let constructing = 0;
     let inProgress = 0;
     let maxed = 0;
     let pinned = 0;
-    for (const area of areas) {
+    for (const area of baseVisibleAreas) {
       if (area.canUpgradeNow) ready++;
       if (area.isConstructing) constructing++;
       if (area.currentLevel > 0 && area.currentLevel < area.maxLevel) inProgress++;
@@ -217,14 +222,14 @@ export function HideoutTab({
       if (pinnedAreaTypes.has(area.type)) pinned++;
     }
     return {
-      all: areas.length,
+      all: baseVisibleAreas.length,
       ready,
       constructing,
       inProgress,
       maxed,
       pinned,
     };
-  }, [areas, pinnedAreaTypes]);
+  }, [baseVisibleAreas, pinnedAreaTypes]);
 
   const activeCraftAreaTypes = useMemo(() => {
     const set = new Set<number>();
@@ -244,11 +249,8 @@ export function HideoutTab({
     return map;
   }, [areas]);
 
-  const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
-    area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
-
   const { filteredAreas, hiddenMaxedCount } = useMemo(() => {
-    const preHide = areas.filter((a) => matchesFilter(a, statusFilter));
+    const preHide = baseVisibleAreas.filter((a) => matchesFilter(a, statusFilter));
     if (!hideCompleted || statusFilter === "maxed") {
       return { filteredAreas: preHide, hiddenMaxedCount: 0 };
     }
@@ -267,7 +269,7 @@ export function HideoutTab({
     }
     return { filteredAreas: visible, hiddenMaxedCount: hiddenCount };
   }, [
-    areas,
+    baseVisibleAreas,
     statusFilter,
     pinnedAreaTypes,
     hideCompleted,
@@ -275,6 +277,23 @@ export function HideoutTab({
     state.selectedHideoutAreaType,
     activeCraftAreaTypes,
   ]);
+
+  useEffect(() => {
+    if (!hideLocked || statusFilter === "all") return;
+    const activeCount =
+      statusFilter === "ready"
+        ? filterCounts.ready
+        : statusFilter === "constructing"
+          ? filterCounts.constructing
+          : statusFilter === "in_progress"
+            ? filterCounts.inProgress
+            : statusFilter === "maxed"
+              ? filterCounts.maxed
+              : filterCounts.pinned;
+    if (activeCount === 0) {
+      setStatusFilter("all");
+    }
+  }, [hideLocked, statusFilter, filterCounts]);
 
   useEffect(() => {
     const targetAreaType = state.selectedHideoutAreaType;
@@ -292,6 +311,9 @@ export function HideoutTab({
       setStatusFilter("all");
       if (isAreaMaxed(matchAll)) {
         setHideCompleted(false);
+      }
+      if (isAreaLocked(matchAll)) {
+        setHideLocked(false);
       }
       return;
     }
@@ -392,28 +414,43 @@ export function HideoutTab({
     );
   }
 
-  const firPolicyNorm = (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase();
-  const firPolicyBanner = resolveFirPolicyBanner(firPolicyNorm, t);
-
-  const filterOptions: Array<{ id: HideoutStatusFilter; label: string }> = [
+  const rawFilterOptions: Array<{ id: HideoutStatusFilter; label: string; count: number }> = [
     {
       id: "all",
       label: t("hideout.filterAll", {
         count: hideCompleted ? Math.max(0, filterCounts.all - hiddenMaxedCount) : filterCounts.all,
       }),
+      count: filterCounts.all,
     },
-    { id: "ready", label: t("hideout.filterReady", { count: filterCounts.ready }) },
+    {
+      id: "ready",
+      label: t("hideout.filterReady", { count: filterCounts.ready }),
+      count: filterCounts.ready,
+    },
     {
       id: "constructing",
       label: t("hideout.filterConstructing", { count: filterCounts.constructing }),
+      count: filterCounts.constructing,
     },
     {
       id: "in_progress",
       label: t("hideout.filterInProgress", { count: filterCounts.inProgress }),
+      count: filterCounts.inProgress,
     },
-    { id: "maxed", label: t("hideout.filterMaxed", { count: filterCounts.maxed }) },
-    { id: "pinned", label: t("hideout.filterPinned", { count: filterCounts.pinned }) },
+    {
+      id: "maxed",
+      label: t("hideout.filterMaxed", { count: filterCounts.maxed }),
+      count: filterCounts.maxed,
+    },
+    {
+      id: "pinned",
+      label: t("hideout.filterPinned", { count: filterCounts.pinned }),
+      count: filterCounts.pinned,
+    },
   ];
+  const filterOptions = hideLocked
+    ? rawFilterOptions.filter((opt) => opt.id === "all" || opt.count > 0)
+    : rawFilterOptions;
 
   const stages = activeArea ? remainingStages(activeArea) : [];
   const stageKeys = activeArea
@@ -507,43 +544,35 @@ export function HideoutTab({
 
   return (
     <div class="nrc-hideout-tab">
-      {(firPolicyBanner || activeCrafts.length > 0) && (
+      {activeCrafts.length > 0 && (
         <div class="nrc-hideout-top-bar">
           <div class="nrc-hideout-top-strip">
-            {firPolicyBanner && (
-              <div class={`nrc-hideout-policy-pill ${firPolicyBanner.cssClass}`}>
-                {firPolicyBanner.label}
-              </div>
-            )}
-
-            {activeCrafts.length > 0 && (
-              <div class="nrc-active-crafts-summary-bar">
-                <span class="nrc-active-crafts-title">
-                  {translateWithFallback(
-                    t,
-                    "hideout.activeCraftsSummary",
-                    "Crafts: {ready} ready · {running} running",
-                    {
-                      ready: activeCraftSummary.ready,
-                      running: activeCraftSummary.running,
-                    }
-                  )}
-                </span>
-                {activeCraftSummary.nextCountdown && (
-                  <span class="nrc-tag nrc-mono">Next {activeCraftSummary.nextCountdown}</span>
+            <div class="nrc-active-crafts-summary-bar">
+              <span class="nrc-active-crafts-title">
+                {translateWithFallback(
+                  t,
+                  "hideout.activeCraftsSummary",
+                  "Crafts: {ready} ready · {running} running",
+                  {
+                    ready: activeCraftSummary.ready,
+                    running: activeCraftSummary.running,
+                  }
                 )}
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  aria-expanded={activeCraftsExpanded}
-                  onClick={() => setActiveCraftsExpanded((v) => !v)}
-                >
-                  {activeCraftsExpanded
-                    ? `${translateWithFallback(t, "story.collapseStep", "Hide")} ▾`
-                    : `${translateWithFallback(t, "story.expandStep", "Show")} (${activeCrafts.length}) ▸`}
-                </button>
-              </div>
-            )}
+              </span>
+              {activeCraftSummary.nextCountdown && (
+                <span class="nrc-tag nrc-mono">Next {activeCraftSummary.nextCountdown}</span>
+              )}
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                aria-expanded={activeCraftsExpanded}
+                onClick={() => setActiveCraftsExpanded((v) => !v)}
+              >
+                {activeCraftsExpanded
+                  ? `${translateWithFallback(t, "story.collapseStep", "Hide")} ▾`
+                  : `${translateWithFallback(t, "story.expandStep", "Show")} (${activeCrafts.length}) ▸`}
+              </button>
+            </div>
           </div>
 
           {activeCrafts.length > 0 && activeCraftsExpanded && (
@@ -601,11 +630,14 @@ export function HideoutTab({
           <div class="nrc-panel-head nrc-panel-head-row">
             <span>{t("dashboard.hideoutStations", { count: filteredAreas.length })}</span>
             <div class="nrc-tag-row">
-              {hideCompleted && hiddenMaxedCount > 0 && (
-                <span class="nrc-count-pill nrc-mono">
-                  {t("hideout.maxedHiddenHint", { count: hiddenMaxedCount })}
-                </span>
-              )}
+              <label class="nrc-toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={hideLocked}
+                  onChange={(e) => setHideLocked(e.currentTarget.checked)}
+                />
+                <span>{translateWithFallback(t, "tasks.hideLocked", "Hide Locked")}</span>
+              </label>
               <label class="nrc-toggle-chip">
                 <input
                   type="checkbox"

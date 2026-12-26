@@ -29,6 +29,13 @@ public sealed class SptLocationMapSignalCatalog
         "town"
     };
 
+    // Story-finale-only maps whose template exits/bosses are placeholder or gated scenario spawns
+    // and must never be inferred as raid destinations for normal side tasks.
+    internal static readonly IReadOnlySet<string> SideTaskExcludedLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "terminal"
+    };
+
     private static readonly IReadOnlySet<string> s_ignoredGenericBotRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "assault",
@@ -200,7 +207,9 @@ public sealed class SptLocationMapSignalCatalog
 
             var canonicalMapId = MapIdentityRegistry.TryResolveCanonicalId(rawId)
                 ?? MapIdentityRegistry.TryResolveCanonicalId(locationKey);
-            if (string.IsNullOrWhiteSpace(canonicalMapId) || NonPlayableLocationIds.Contains(canonicalMapId))
+            if (string.IsNullOrWhiteSpace(canonicalMapId)
+                || NonPlayableLocationIds.Contains(canonicalMapId)
+                || SideTaskExcludedLocationIds.Contains(canonicalMapId))
             {
                 continue;
             }

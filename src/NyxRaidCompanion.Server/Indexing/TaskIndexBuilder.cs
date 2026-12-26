@@ -132,6 +132,87 @@ public sealed partial class TaskIndexBuilder
         return map.Count > 0 ? map : null;
     }
 
+    private IReadOnlyDictionary<string, IReadOnlyList<TaskRewardDto>> BuildDerivedAchievementRewardsByTaskId(TemplateTable? templates)
+    {
+        const string collectorTaskId = "5c51aac186f77432ea65c552";
+        const string kappaPathAchievementId = "664f1f8768508d74604bf556";
+
+        var result = new Dictionary<string, List<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        var achievements = templates?.Achievements;
+        if (achievements is null || achievements.Count == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        void AddLink(string taskId, string achievementId)
+        {
+            if (string.IsNullOrWhiteSpace(taskId) || string.IsNullOrWhiteSpace(achievementId))
+            {
+                return;
+            }
+
+            if (!result.TryGetValue(taskId, out var list))
+            {
+                list = [];
+                result[taskId] = list;
+            }
+
+            if (!list.Any(r => string.Equals(r.SourceItemTpl, achievementId, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(_rewardExtractor.BuildAchievementRewardById(achievementId));
+            }
+        }
+
+        foreach (var achievement in achievements)
+        {
+            var achId = achievement?.Id.ToString();
+            if (string.IsNullOrWhiteSpace(achId))
+            {
+                continue;
+            }
+
+            if (string.Equals(achId, kappaPathAchievementId, StringComparison.OrdinalIgnoreCase))
+            {
+                AddLink(collectorTaskId, achId);
+                continue;
+            }
+
+            var finishConditions = achievement?.Conditions?.AvailableForFinish;
+            if (finishConditions is not { Count: 1 })
+            {
+                continue;
+            }
+
+            var cond = finishConditions[0];
+            if (!string.Equals(cond?.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var statuses = cond?.Status;
+            if (statuses is null || !statuses.Any(static s => (int)s == 4))
+            {
+                continue;
+            }
+
+            var targetId = cond?.Target?.Item;
+            if (string.IsNullOrWhiteSpace(targetId) && cond?.Target?.List is { Count: 1 } listTarget)
+            {
+                targetId = listTarget[0];
+            }
+
+            if (!string.IsNullOrWhiteSpace(targetId))
+            {
+                AddLink(targetId.Trim(), achId.Trim());
+            }
+        }
+
+        return result.ToDictionary(
+            static kv => kv.Key,
+            static kv => (IReadOnlyList<TaskRewardDto>)kv.Value,
+            StringComparer.OrdinalIgnoreCase);
+    }
+
     internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null)
     {
         try
@@ -282,6 +363,7 @@ public sealed partial class TaskIndexBuilder
 
             var questPools = BuildQuestPoolCatalog(preparedDefinitions, unnamedBridgePrereqs);
 
+            var derivedAchievementsByTaskId = BuildDerivedAchievementRewardsByTaskId(_templates);
             var prerequisiteGroupsByTaskId = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase);
             foreach (var prepared in preparedDefinitions)
             {
@@ -362,7 +444,8 @@ public sealed partial class TaskIndexBuilder
                     }
                     chains.TryGetValue(definition.TaskId, out var chainInfo);
                     taskConfig.QuestLocationUnlocks.TryGetValue(definition.TaskId, out var unlockedMap);
-                    var rewards = AssembleRewards(definition, profileEdition, unlockedMap);
+                    derivedAchievementsByTaskId.TryGetValue(definition.TaskId, out var derivedAchievements);
+                    var rewards = AssembleRewards(definition, profileEdition, unlockedMap, derivedAchievements);
                     var taskDto = dtoAssembler.AssembleTask(
                         definition,
                         extractedObjectives,
@@ -1403,7 +1486,11 @@ public sealed partial class TaskIndexBuilder
         return map with { Id = canonicalId, Name = pretty };
     }
 
-    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition, string? profileEdition, string? unlockedMap)
+    private TaskRewardBuildModel AssembleRewards(
+        TaskDefinitionBuildModel definition,
+        string? profileEdition,
+        string? unlockedMap,
+        IReadOnlyList<TaskRewardDto>? derivedAchievements = null)
     {
         JsonElement taskJson;
         try
@@ -1451,6 +1538,7 @@ public sealed partial class TaskIndexBuilder
             derivedAssortRewards,
             derivedServiceRewards,
             derivedProductionRewards,
+            derivedAchievements,
             string.IsNullOrWhiteSpace(unlockedMap) ? [] : [_rewardExtractor.LocationUnlock(unlockedMap)]);
 
         var startingItems = taskJson.ValueKind == JsonValueKind.Object

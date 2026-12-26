@@ -182,9 +182,13 @@ public static class StoryEndingViabilityEvaluator
                     {
                         foreach (var obj in st.Objectives)
                         {
-                            if (!obj.IsCompletableItem && !obj.IsTape) continue;
-                            var hit = (!string.IsNullOrWhiteSpace(obj.TargetId) && inInventoryKeys.Contains(obj.TargetId))
-                                || (!string.IsNullOrWhiteSpace(obj.ConditionId) && inInventoryKeys.Contains(obj.ConditionId));
+                            var matchedTpl = obj.RequiredItems?
+                                .SelectMany(static ri => ri.TargetItemTpls)
+                                .FirstOrDefault(tpl => !string.IsNullOrWhiteSpace(tpl) && inInventoryKeys.Contains(tpl));
+                            var hit = ((obj.IsCompletableItem || obj.IsTape)
+                                && ((!string.IsNullOrWhiteSpace(obj.TargetId) && inInventoryKeys.Contains(obj.TargetId))
+                                    || (!string.IsNullOrWhiteSpace(obj.ConditionId) && inInventoryKeys.Contains(obj.ConditionId))))
+                                || !string.IsNullOrWhiteSpace(matchedTpl);
                             if (!hit) continue;
                             firstStepId ??= st.StepId;
                             var label = !string.IsNullOrWhiteSpace(obj.TargetName) ? obj.TargetName! : obj.Text;
@@ -244,14 +248,18 @@ public static class StoryEndingViabilityEvaluator
                             Message: message));
                     }
                 }
-                else
+                else if (!string.IsNullOrWhiteSpace(advisory.ChapterId)
+                    && !string.Equals(advisory.ChapterId, "general", StringComparison.OrdinalIgnoreCase))
                 {
+                    var fallbackChapterName = index.Chapters
+                        .FirstOrDefault(c => StringComparer.OrdinalIgnoreCase.Equals(c.ChapterId, advisory.ChapterId))?.Name
+                        ?? "General";
                     results.Add(new StoryActiveHazardDto(
                         HazardId: advisory.AdvisoryId,
                         Severity: advisory.Severity,
                         Category: advisory.Category,
                         ChapterId: advisory.ChapterId,
-                        ChapterName: "General",
+                        ChapterName: fallbackChapterName,
                         StepId: null,
                         MapId: null,
                         RelatedSideTaskId: null,

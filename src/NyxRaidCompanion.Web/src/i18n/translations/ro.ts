@@ -1423,6 +1423,25 @@ const ro: TranslationDictionary = {
   "crafting.unlockPinned": "Deblocare fixată",
   "crafting.unpinUnlock": "Anulează fixarea deblocării",
   "crafting.upgradeItemsRemaining": "{count} obiecte de îmbunătățire necesare",
+  "detail.bossSpawnsCount": "Apariții Boși ({count})",
+  "detail.multipleMapsCount": "Hărți multiple ({count})",
+  "story.flowchartTitle": "Decizii ale poveștii și traseul finalurilor",
+  "story.terminalEntryHeading": "Obiecte pentru intrarea în Terminal — Adu-le pe Shoreline",
+  "story.terminalRiskIrreplaceable": "De neînlocuit — Nu le pierde",
+  "story.terminalRiskRecraftable": "Refabricabil",
+  "story.terminalRiskRebuyable": "Recumpărabil",
+  "story.terminalRiskKeyItem": "Obiect cheie",
+  "story.terminalItemPacked": "Pregătit pe PMC",
+  "story.terminalItemStash": "În stoc — Împachetează",
+  "story.terminalItemMissing": "Lipsă",
+  "tree.tierCenterAria": "Centrează vizualizarea pe nivelul de loialitate",
+  "settings.autoUnpinCompleted": "Anulează automat fixarea obiectivelor finalizate",
+  "pin.confirmCompletedShort": "Fixezi finalizată?",
+  "pin.confirmCompletedTitle":
+    "Această sarcină este deja finalizată. Apasă din nou pentru a confirma fixarea.",
+  "pin.confirmUnlockedShort": "Fixezi deblocat?",
+  "pin.confirmUnlockedAchTitle": "Deja deblocat — apasă din nou pentru a confirma fixarea",
+  "tasks.hideLocked": "Ascunde blocatele",
 };
 
 export default ro;

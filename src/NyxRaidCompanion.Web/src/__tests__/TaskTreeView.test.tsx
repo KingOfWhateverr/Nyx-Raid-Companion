@@ -566,13 +566,20 @@ describe("TaskTreeView", () => {
     const ll1Btn = findButtonByText(container, /^LL1$/);
     act(() => ll1Btn.click());
     expect(ll1Btn.getAttribute("aria-pressed")).toBe("true");
+    // Tier buttons center/focus the chosen tier band while keeping all tiers visible on canvas
     expect(container.textContent).toContain("Make ULTRA Great Again");
-    expect(container.textContent).not.toContain("Ballet Lover");
+    expect(container.textContent).toContain("Ballet Lover");
+    expect(
+      container.querySelector('[data-section-id="tier-ll1"]')?.classList.contains("is-focused-band")
+    ).toBe(true);
 
     // Clicking the already-active Ragman trader tab resets back to All tiers
     const ragmanTab = mustQuery<HTMLButtonElement>(container, '[role="tab"].nrc-trader-pill');
     act(() => ragmanTab.click());
     expect(findButtonByText(container, /^All$/).getAttribute("aria-pressed")).toBe("true");
+    expect(
+      container.querySelector('[data-section-id="tier-ll1"]')?.classList.contains("is-focused-band")
+    ).toBe(false);
     expect(container.textContent).toContain("Ballet Lover");
   });
 

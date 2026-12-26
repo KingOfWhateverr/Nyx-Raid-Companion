@@ -28,7 +28,11 @@ import {
   updatePins,
 } from "../api/client";
 import { OPERATIONAL_SECTION_SENTINEL } from "../domain/eftIds";
-import { makeHideoutPinKey, parseHideoutPinKey } from "../domain/hideoutIntel";
+import {
+  evaluateCraftReadiness,
+  makeHideoutPinKey,
+  parseHideoutPinKey,
+} from "../domain/hideoutIntel";
 import {
   buildItemLabelsByTpl,
   buildRecapBaseline,
@@ -53,32 +57,32 @@ import {
   pickDefaultTraderId,
 } from "../domain/taskIndex";
 import { normalizeSptLocaleCode } from "../i18n";
-import type {
-  AchievementProgressResponseDto,
-  CashBalancesDto,
-  HideoutProgressResponseDto,
-  IndexBuildStateSnapshotDto,
-  LocaleSettingsResponseDto,
-  OwnedKeyStatusDto,
-  PinnedTasksResponseDto,
-  PmcLoadoutSnapshotDto,
-  RaidBoardMetaDto,
-  RaidBoardProfileSummaryDto,
-  RepeatableTaskDto,
-  RequiredItemCategoryCountDto,
-  RequiredItemInventoryStackDto,
-  ScavInventoryItemDto,
-  SkillProgressGroupDto,
-  StashWeaponDurabilityDto,
-  StoryIndexResponseDto,
-  StoryStatusResponseDto,
-  TaskNotesResponseDto,
+import {
+  type AchievementProgressResponseDto,
+  type CashBalancesDto,
+  type HideoutProgressResponseDto,
+  type IndexBuildStateSnapshotDto,
+  type LocaleSettingsResponseDto,
+  type OwnedKeyStatusDto,
+  type PinnedTasksResponseDto,
+  type PmcLoadoutSnapshotDto,
+  type RaidBoardMetaDto,
+  type RaidBoardProfileSummaryDto,
+  type RepeatableTaskDto,
+  type RequiredItemCategoryCountDto,
+  type RequiredItemInventoryStackDto,
+  type ScavInventoryItemDto,
+  type SkillProgressGroupDto,
+  type StashWeaponDurabilityDto,
+  type StoryIndexResponseDto,
+  type StoryStatusResponseDto,
+  type TaskNotesResponseDto,
   TaskStatus,
-  TaskStatusProfileDto,
-  TaskStatusTraderInfoDto,
-  TaskTreeIndexResponseDto,
-  TaskVisibilitySettingsDto,
-  UpdateTaskVisibilityRequestDto,
+  type TaskStatusProfileDto,
+  type TaskStatusTraderInfoDto,
+  type TaskTreeIndexResponseDto,
+  type TaskVisibilitySettingsDto,
+  type UpdateTaskVisibilityRequestDto,
 } from "../types/api";
 import {
   type AppView,
@@ -95,6 +99,7 @@ import {
   ALLOC_PRIORITY_KEY,
   AUTO_FOCUS_RAID_MAP_KEY,
   AUTO_IN_RAID_HUD_KEY,
+  AUTO_UNPIN_COMPLETED_KEY,
   INCLUDE_REPEATABLES_KEY,
   INDEX_CACHE_PREFIX,
   RECAP_BASELINE_PREFIX,
@@ -152,6 +157,7 @@ export interface AppStoreState {
   raidPrepMode: "pmc" | "scav";
   autoFocusRaidMap: boolean;
   autoInRaidHud: boolean;
+  autoUnpinCompleted: boolean;
   scavItems: ScavInventoryItemDto[];
   categoryMatchedItemNames: Record<string, string[]>;
   stashWeaponDurabilities: StashWeaponDurabilityDto[];
@@ -209,6 +215,8 @@ export interface AppStoreState {
   selectedOperationalTaskId: string | null;
   selectedTraderTaskId: string | null;
   treeHighlightedTaskId: string | null;
+  treeResetNonce: number;
+  storyResetNonce: number;
 
   pinnedTaskIds: Set<string>;
   pinnedHideoutTargets: Set<string>;
@@ -947,6 +955,7 @@ function createInitialAppStoreState(): AppStoreState {
     raidPrepMode: "pmc",
     autoFocusRaidMap: readPreference(AUTO_FOCUS_RAID_MAP_KEY) !== "false",
     autoInRaidHud: readPreference(AUTO_IN_RAID_HUD_KEY) !== "false",
+    autoUnpinCompleted: readPreference(AUTO_UNPIN_COMPLETED_KEY) !== "false",
     includeAvailableInPrep: false,
     pinnedRailCollapsed: false,
     selectedItemTpl: null,
@@ -955,6 +964,8 @@ function createInitialAppStoreState(): AppStoreState {
     selectedOperationalTaskId: null,
     selectedTraderTaskId: null,
     treeHighlightedTaskId: null,
+    treeResetNonce: 0,
+    storyResetNonce: 0,
     pinnedTaskIds: new Set(),
     pinnedHideoutTargets: new Set(),
     pinnedCraftIds: new Set(),
@@ -1000,6 +1011,7 @@ export class AppStore {
   private drawerOpenedInApp = false;
   private pinsNeedsRetry = false;
   private notesNeedsRetry = false;
+  private manualCompletedPins = new Set<string>();
 
   private captureProfileSnapshot(): ProfileSnapshot {
     return {
@@ -1244,6 +1256,7 @@ export class AppStore {
     this.noteMutationSeq++;
     this.noteWriteChain = Promise.resolve();
     this.profileSelectionSeq++;
+    this.manualCompletedPins.clear();
     this.state = patch
       ? { ...createInitialAppStoreState(), ...patch }
       : createInitialAppStoreState();
@@ -1280,6 +1293,9 @@ export class AppStore {
         nextPatch.inRaidHudOpen = true;
       }
     } else if (raidEnded || profileSwitched) {
+      if (profileSwitched) {
+        this.manualCompletedPins.clear();
+      }
       if (patch.inRaidHudOpen === undefined) {
         nextPatch.inRaidHudOpen = false;
       }
@@ -1869,7 +1885,173 @@ export class AppStore {
     }
 
     this.setState(patch);
+    this.pruneCompletedPinsIfEnabled(effectiveProfileId);
     return { settingsFetchFailed };
+  }
+
+  private pruneCompletedPinsIfEnabled(overrideProfileId?: string): void {
+    if (!this.state.autoUnpinCompleted) return;
+    const profileId =
+      overrideProfileId ||
+      this.state.selectedProfileId ||
+      this.state.activeProfile?.profileId ||
+      "";
+    if (!profileId) return;
+
+    const optimisticPatch: Partial<
+      Pick<
+        AppStoreState,
+        | "pinnedTaskIds"
+        | "pinnedHideoutTargets"
+        | "pinnedCraftUnlockIds"
+        | "pinnedAchievementIds"
+        | "raidPrepPinnedOnly"
+      >
+    > = {};
+    const apiPayload: {
+      pinnedTaskIds?: string[];
+      pinnedHideoutTargets?: string[];
+      pinnedCraftUnlockIds?: string[];
+      pinnedAchievementIds?: string[];
+      profileId: string;
+    } = { profileId };
+    let changed = false;
+
+    // 1. Prune completed tasks (story/side + repeatables).
+    if (
+      this.state.pinnedTaskIds.size > 0 &&
+      (this.state.statusMaps.taskStatusById.size > 0 || this.state.repeatableTasks.length > 0)
+    ) {
+      const repStatusById = new Map<string, TaskStatus>();
+      for (const rq of this.state.repeatableTasks) {
+        repStatusById.set(rq.taskId.trim().toLowerCase(), rq.status);
+      }
+      const nextTasks: string[] = [];
+      let taskRemoved = false;
+      for (const tid of this.state.pinnedTaskIds) {
+        const keyLower = tid.trim().toLowerCase();
+        const isManual = this.manualCompletedPins.has(`task:${keyLower}`);
+        const status = this.state.statusMaps.taskStatusById.get(tid) ?? repStatusById.get(keyLower);
+        if (!isManual && status === TaskStatus.Success) {
+          taskRemoved = true;
+        } else {
+          nextTasks.push(tid);
+        }
+      }
+      if (taskRemoved) {
+        const normalized = normalizePinList(nextTasks);
+        optimisticPatch.pinnedTaskIds = new Set(normalized);
+        apiPayload.pinnedTaskIds = normalized;
+        if (normalized.length === 0 && this.state.raidPrepPinnedOnly) {
+          optimisticPatch.raidPrepPinnedOnly = false;
+        }
+        changed = true;
+      }
+    }
+
+    // 2. Prune built hideout targets.
+    const areas = this.state.hideoutProgress?.areas;
+    if (this.state.pinnedHideoutTargets.size > 0 && areas && areas.length > 0) {
+      const areaLevelByType = new Map<number, number>();
+      for (const area of areas) {
+        areaLevelByType.set(area.type, area.currentLevel);
+      }
+      const nextHideout: string[] = [];
+      let hideoutRemoved = false;
+      for (const key of this.state.pinnedHideoutTargets) {
+        const parsed = parseHideoutPinKey(key);
+        const isManual = this.manualCompletedPins.has(`hideout:${key}`);
+        const currentLvl = parsed ? areaLevelByType.get(parsed.areaType) : undefined;
+        if (!isManual && parsed && currentLvl !== undefined && currentLvl >= parsed.level) {
+          hideoutRemoved = true;
+        } else {
+          nextHideout.push(key);
+        }
+      }
+      if (hideoutRemoved) {
+        const normalized = normalizeHideoutPinList(nextHideout);
+        optimisticPatch.pinnedHideoutTargets = new Set(normalized);
+        apiPayload.pinnedHideoutTargets = normalized;
+        changed = true;
+      }
+    }
+
+    // 3. Prune unlocked craft-unlock pins (never touches standalone pinnedItemTpls or pinnedCraftIds).
+    const craftRecipes = this.state.hideoutProgress?.craftRecipes;
+    if (
+      this.state.pinnedCraftUnlockIds.size > 0 &&
+      craftRecipes &&
+      craftRecipes.length > 0 &&
+      areas &&
+      areas.length > 0
+    ) {
+      const areaLevelByType = new Map<number, number>();
+      for (const area of areas) {
+        areaLevelByType.set(area.type, area.currentLevel);
+      }
+      const recipeByLower = new Map(craftRecipes.map((r) => [r.recipeId.trim().toLowerCase(), r]));
+      const nextUnlocks: string[] = [];
+      let unlockRemoved = false;
+      for (const rid of this.state.pinnedCraftUnlockIds) {
+        const keyLower = rid.trim().toLowerCase();
+        const isManual = this.manualCompletedPins.has(`craftUnlock:${keyLower}`);
+        const recipe = recipeByLower.get(keyLower);
+        if (!isManual && recipe) {
+          const readiness = evaluateCraftReadiness(
+            recipe,
+            areaLevelByType,
+            this.state.taskIndex,
+            this.state.statusMaps
+          );
+          if (
+            readiness.stationReady &&
+            readiness.missingTaskIds.length === 0 &&
+            !readiness.isLocked
+          ) {
+            unlockRemoved = true;
+            continue;
+          }
+        }
+        nextUnlocks.push(rid);
+      }
+      if (unlockRemoved) {
+        const normalized = normalizePinList(nextUnlocks);
+        optimisticPatch.pinnedCraftUnlockIds = new Set(normalized);
+        apiPayload.pinnedCraftUnlockIds = normalized;
+        changed = true;
+      }
+    }
+
+    // 4. Prune unlocked achievements.
+    const achievements = this.state.achievementsProgress?.achievements;
+    if (this.state.pinnedAchievementIds.size > 0 && achievements && achievements.length > 0) {
+      const unlockedByLower = new Set<string>();
+      for (const ach of achievements) {
+        if (ach.isUnlocked) {
+          unlockedByLower.add(ach.achievementId.trim().toLowerCase());
+        }
+      }
+      const nextAch: string[] = [];
+      let achRemoved = false;
+      for (const aid of this.state.pinnedAchievementIds) {
+        const keyLower = aid.trim().toLowerCase();
+        const isManual = this.manualCompletedPins.has(`ach:${keyLower}`);
+        if (!isManual && unlockedByLower.has(keyLower)) {
+          achRemoved = true;
+        } else {
+          nextAch.push(aid);
+        }
+      }
+      if (achRemoved) {
+        const normalized = normalizePinList(nextAch);
+        optimisticPatch.pinnedAchievementIds = new Set(normalized);
+        apiPayload.pinnedAchievementIds = normalized;
+        changed = true;
+      }
+    }
+
+    if (!changed) return;
+    this.commitPinMutation(profileId, optimisticPatch, () => updatePins(apiPayload));
   }
 
   private applyHydratedPinsToPatch(
@@ -2623,6 +2805,17 @@ export class AppStore {
           lastSyncedAt: now.toISOString(),
         });
       }
+      if (
+        "statusMaps" in patch ||
+        "hideoutProgress" in patch ||
+        "achievementsProgress" in patch ||
+        "pinnedTaskIds" in patch ||
+        "pinnedHideoutTargets" in patch ||
+        "pinnedCraftUnlockIds" in patch ||
+        "pinnedAchievementIds" in patch
+      ) {
+        this.pruneCompletedPinsIfEnabled(targetSettingsPid || undefined);
+      }
       this.scheduleNextPoll(POLL_INTERVAL_MS);
       scheduledNext = true;
     } catch {
@@ -2691,6 +2884,7 @@ export class AppStore {
       view === "stash" &&
       this.state.route.tab !== "items" &&
       this.state.route.tab !== "hideout" &&
+      this.state.route.tab !== "crafting" &&
       this.state.route.tab !== "gunsmith"
     ) {
       this.navigate({
@@ -2716,6 +2910,73 @@ export class AppStore {
       return;
     }
     this.navigate({ view, task: null, ...focusPatch, ...traderPatch });
+  }
+
+  selectPrimaryNavTab(view: AppView): void {
+    const defaultTraderPatch: Partial<RouteState> =
+      (view === "tasks" || view === "tree") &&
+      !this.state.route.trader &&
+      this.state.taskIndex &&
+      this.state.taskIndex.traders.length > 0 &&
+      this.state.traderStatusById.size > 0
+        ? {
+            trader: pickDefaultTraderId(
+              this.state.taskIndex,
+              this.state.statusMaps,
+              this.state.traderStatusById
+            ),
+          }
+        : {};
+
+    switch (view) {
+      case "raid-prep":
+        this.navigate({ view: "raid-prep", task: null, focus: null });
+        return;
+      case "story":
+        this.setState({
+          focusedStoryStepId: null,
+          focusedStoryTapeId: null,
+          storyResetNonce: this.state.storyResetNonce + 1,
+        });
+        this.navigate({
+          view: "story",
+          storyTab: "chapters",
+          chapter: null,
+          task: null,
+          focus: null,
+        });
+        return;
+      case "tasks":
+        this.navigate({
+          view: "tasks",
+          mode: "trader",
+          task: null,
+          focus: null,
+          ...defaultTraderPatch,
+        });
+        return;
+      case "tree":
+        this.setState({
+          treeHighlightedTaskId: null,
+          treeResetNonce: this.state.treeResetNonce + 1,
+        });
+        this.navigate({
+          view: "tree",
+          focus: null,
+          task: null,
+          ...defaultTraderPatch,
+        });
+        return;
+      case "stash":
+        this.navigate({ view: "stash", tab: "items", task: null, focus: null });
+        return;
+      case "dossier":
+        this.navigate({ view: "dossier", tab: "overview", task: null, focus: null });
+        return;
+      case "settings":
+        this.navigate({ view: "settings", task: null, focus: null });
+        return;
+    }
   }
 
   setDashboardTab(tab: DashboardTab): void {
@@ -2814,6 +3075,14 @@ export class AppStore {
   setAutoInRaidHud(enabled: boolean): void {
     writePreference(AUTO_IN_RAID_HUD_KEY, String(enabled));
     this.setState({ autoInRaidHud: enabled });
+  }
+
+  setAutoUnpinCompleted(enabled: boolean): void {
+    writePreference(AUTO_UNPIN_COMPLETED_KEY, String(enabled));
+    this.setState({ autoUnpinCompleted: enabled });
+    if (enabled) {
+      this.pruneCompletedPinsIfEnabled();
+    }
   }
 
   setInRaidHudOpen(open: boolean): void {
@@ -3046,11 +3315,21 @@ export class AppStore {
     }
   }
 
-  togglePinnedTask(taskId: string): void {
+  togglePinnedTask(taskId: string, options?: { allowCompleted?: boolean }): void {
     const trimmed = taskId.trim();
     if (!trimmed) return;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
     if (!profileId) return;
+
+    const key = `task:${trimmed.toLowerCase()}`;
+    const wasPinned = Array.from(this.state.pinnedTaskIds).some(
+      (id) => id.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (wasPinned) {
+      this.manualCompletedPins.delete(key);
+    } else if (options?.allowCompleted) {
+      this.manualCompletedPins.add(key);
+    }
 
     const nextList = toggleStringInPinList(this.state.pinnedTaskIds, trimmed);
     const optimisticPatch: Partial<Pick<AppStoreState, "pinnedTaskIds" | "raidPrepPinnedOnly">> = {
@@ -3078,7 +3357,7 @@ export class AppStore {
     this.commitPinMutation(profileId, optimisticPatch, () => updatePinnedTasks([], profileId));
   }
 
-  togglePinHideout(areaType: number, level: number): void {
+  togglePinHideout(areaType: number, level: number, options?: { allowCompleted?: boolean }): void {
     if (!Number.isInteger(areaType) || areaType < 0 || !Number.isInteger(level) || level < 1) {
       return;
     }
@@ -3089,8 +3368,12 @@ export class AppStore {
     const next = new Set(this.state.pinnedHideoutTargets);
     if (next.has(key)) {
       next.delete(key);
+      this.manualCompletedPins.delete(`hideout:${key}`);
     } else {
       next.add(key);
+      if (options?.allowCompleted) {
+        this.manualCompletedPins.add(`hideout:${key}`);
+      }
     }
 
     const nextList = normalizeHideoutPinList(Array.from(next));
@@ -3181,11 +3464,21 @@ export class AppStore {
     );
   }
 
-  togglePinCraftUnlock(recipeId: string): void {
+  togglePinCraftUnlock(recipeId: string, options?: { allowCompleted?: boolean }): void {
     const trimmed = recipeId.trim();
     if (!trimmed) return;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
     if (!profileId) return;
+
+    const key = `craftUnlock:${trimmed.toLowerCase()}`;
+    const wasPinned = Array.from(this.state.pinnedCraftUnlockIds).some(
+      (id) => id.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (wasPinned) {
+      this.manualCompletedPins.delete(key);
+    } else if (options?.allowCompleted) {
+      this.manualCompletedPins.add(key);
+    }
 
     const nextList = toggleStringInPinList(this.state.pinnedCraftUnlockIds, trimmed);
     this.commitPinMutation(profileId, { pinnedCraftUnlockIds: new Set(nextList) }, () =>
@@ -3208,11 +3501,21 @@ export class AppStore {
     );
   }
 
-  togglePinnedAchievement(achievementId: string): void {
+  togglePinnedAchievement(achievementId: string, options?: { allowCompleted?: boolean }): void {
     const trimmed = achievementId.trim();
     if (!trimmed) return;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
     if (!profileId) return;
+
+    const key = `ach:${trimmed.toLowerCase()}`;
+    const wasPinned = Array.from(this.state.pinnedAchievementIds).some(
+      (id) => id.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (wasPinned) {
+      this.manualCompletedPins.delete(key);
+    } else if (options?.allowCompleted) {
+      this.manualCompletedPins.add(key);
+    }
 
     const nextList = toggleStringInPinList(this.state.pinnedAchievementIds, trimmed);
     this.commitPinMutation(profileId, { pinnedAchievementIds: new Set(nextList) }, () =>
@@ -3576,6 +3879,9 @@ export class AppStore {
       }
       if (payload.preferences.autoInRaidHud !== undefined) {
         this.setAutoInRaidHud(payload.preferences.autoInRaidHud);
+      }
+      if (payload.preferences.autoUnpinCompleted !== undefined) {
+        this.setAutoUnpinCompleted(payload.preferences.autoUnpinCompleted);
       }
       if (payload.preferences.showArchivedAchievements !== undefined) {
         this.setShowArchivedAchievements(payload.preferences.showArchivedAchievements);

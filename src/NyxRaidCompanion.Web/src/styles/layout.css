@@ -380,16 +380,18 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--nrc-radius-sm);
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+  padding: 0;
+  border-radius: 999px;
   background: var(--nrc-gold-dim);
   border: 1px solid var(--nrc-gold-border);
   color: var(--nrc-gold-bright);
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
+  flex: 0 0 auto;
 }
 [data-theme="light"] .nrc-fir-badge {
   color: var(--nrc-gold);
@@ -556,7 +558,9 @@ select {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 [data-theme="light"] .nrc-topbar {
-  box-shadow: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 1px 3px rgba(32, 28, 22, 0.08);
 }
 .nrc-topbar-inner {
   display: flex;
@@ -835,10 +839,10 @@ select {
 }
 .nrc-panel-head {
   padding: 10px 12px;
-  font-weight: 600;
-  font-size: 12px;
+  font-weight: 700;
+  font-size: 14px;
   letter-spacing: 0.01em;
-  color: var(--nrc-text-secondary);
+  color: var(--nrc-text-heading);
   background: var(--nrc-bg-surface);
   border-bottom: 1px solid var(--nrc-border-subtle);
 }
@@ -1090,6 +1094,10 @@ select {
 .nrc-command-item-meta {
   flex: 0 0 auto;
 }
+.nrc-command-item-meta .nrc-tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .nrc-command-title {
   font-weight: 600;
   color: var(--nrc-text-heading);
@@ -1298,10 +1306,10 @@ select {
   gap: 8px;
 }
 .nrc-kpi-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--nrc-text-muted-raised);
+  color: var(--nrc-text-heading);
 }
 .nrc-kpi-value {
   font-size: 18px;

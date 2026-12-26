@@ -15,6 +15,7 @@ import {
   getEndingStateLabel,
   isStoryEvidenceRevealed,
   resolvePinnedEnding,
+  TICKET_ROUTE_ORDER,
 } from "./storyHelpers";
 
 function formatEvidenceMarginText(margin: number | null, t: Translator): string | null {
@@ -79,6 +80,16 @@ export function StoryEndingsTab({
     return map;
   }, [storyStatus]);
 
+  const orderedEndings = useMemo(() => {
+    return [...storyIndex.endings].sort((a, b) => {
+      const aKey = endingToTicketRouteKey(a);
+      const bKey = endingToTicketRouteKey(b);
+      const aRank = aKey ? TICKET_ROUTE_ORDER.indexOf(aKey) : 99;
+      const bRank = bKey ? TICKET_ROUTE_ORDER.indexOf(bKey) : 99;
+      return aRank - bRank;
+    });
+  }, [storyIndex.endings]);
+
   const flowchart = useMemo(
     () => buildStoryFlowchartLayout(storyIndex, storyStatus),
     [storyIndex, storyStatus]
@@ -100,11 +111,11 @@ export function StoryEndingsTab({
     <div class="nrc-story-endings-tab">
       <section class="nrc-story-section">
         <div class="nrc-story-section-head">
-          <h2 class="nrc-section-heading">{t("story.endingsHeading")}</h2>
+          <h2 class="nrc-section-heading nrc-story-endings-heading">{t("story.endingsHeading")}</h2>
         </div>
 
         <div class="nrc-story-endings-grid">
-          {storyIndex.endings.map((ending) => {
+          {orderedEndings.map((ending) => {
             const live =
               endingLiveById.get(ending.endingId.toLowerCase()) ??
               endingLiveById.get(ending.systemName.toLowerCase()) ??
@@ -275,7 +286,9 @@ export function StoryEndingsTab({
       {flowchart.nodes.length > 0 && (
         <section class="nrc-story-section nrc-story-flowchart-section">
           <div class="nrc-story-section-head">
-            <h2 class="nrc-section-heading">{t("story.flowchartHeading")}</h2>
+            <h2 class="nrc-section-heading nrc-story-endings-heading">
+              {tr(t, "story.flowchartTitle", "Storyline Decision & Ending Path")}
+            </h2>
             {!flowchartSpoilerGuarded ? (
               <div class="nrc-story-flowchart-legend">
                 <span class="nrc-story-legend-chip is-taken">{t("story.legendTaken")}</span>

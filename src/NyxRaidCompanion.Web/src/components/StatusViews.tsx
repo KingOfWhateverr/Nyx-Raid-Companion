@@ -7,12 +7,12 @@ import {
   type TraderDerankWarning,
 } from "../domain/progressionIntel";
 import { summarizeConstraintGroups } from "../domain/raidPrep";
-import { getTaskStatusCategory, getTaskStatusLabel } from "../domain/taskIndex";
-import { formatTime, t } from "../i18n";
+import { getTaskStatus, getTaskStatusCategory, getTaskStatusLabel } from "../domain/taskIndex";
+import { formatTime, t, translateWithFallback } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
-import type { TaskEventMetadataDto, TaskRaidConstraintsDto, TaskStatus } from "../types/api";
+import { type AppStoreState, appStore, getActiveLocale, useAppStore } from "../state/store";
+import { type TaskEventMetadataDto, type TaskRaidConstraintsDto, TaskStatus } from "../types/api";
 import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
 
 export function FirBadge({ class: className }: { class?: string } = {}): JSX.Element {
@@ -76,27 +76,70 @@ export function PinTaskButton({
   showLabel?: boolean;
 }): JSX.Element {
   const { t: tr } = useTranslation();
-  const label = pinned ? tr("pin.pinned") : tr("pin.pinQuest");
-  const title = pinned ? tr("pin.unpinTitle") : tr("pin.pinTitle");
+  const state = useAppStore();
+  const [confirmingRepin, setConfirmingRepin] = useState(false);
+
+  const isCompleted = (() => {
+    if (getTaskStatus(taskId, state.statusMaps) === TaskStatus.Success) return true;
+    const rq = state.repeatableTasks.find((r) => r.taskId === taskId);
+    return rq?.status === TaskStatus.Success;
+  })();
+
+  useEffect(() => {
+    if (pinned || !isCompleted) {
+      setConfirmingRepin(false);
+    }
+  }, [pinned, isCompleted]);
+
+  const label = confirmingRepin
+    ? translateWithFallback(tr, "pin.confirmCompletedShort", "Pin completed?")
+    : pinned
+      ? tr("pin.pinned")
+      : tr("pin.pinQuest");
+  const title = confirmingRepin
+    ? translateWithFallback(
+        tr,
+        "pin.confirmCompletedTitle",
+        "This task is already completed. Click again to confirm pinning."
+      )
+    : pinned
+      ? tr("pin.unpinTitle")
+      : tr("pin.pinTitle");
+
   return (
     <button
       type="button"
-      class={`nrc-pin-btn ${pinned ? "is-pinned" : ""} ${compact ? "is-compact" : ""} ${showLabel ? "has-label" : ""}`}
+      class={`nrc-pin-btn ${pinned ? "is-pinned" : ""} ${confirmingRepin ? "is-confirming" : ""} ${compact ? "is-compact" : ""} ${showLabel || confirmingRepin ? "has-label" : ""}`}
       aria-pressed={pinned}
       aria-label={title}
       title={title}
       onKeyDown={(e) => {
+        if (e.key === "Escape" && confirmingRepin) {
+          e.stopPropagation();
+          setConfirmingRepin(false);
+          return;
+        }
         if (e.key === "Enter" || e.key === " ") {
           e.stopPropagation();
         }
       }}
+      onBlur={() => setConfirmingRepin(false)}
       onClick={(e) => {
         e.stopPropagation();
+        if (!pinned && isCompleted) {
+          if (!confirmingRepin) {
+            setConfirmingRepin(true);
+            return;
+          }
+          setConfirmingRepin(false);
+          appStore.togglePinnedTask(taskId, { allowCompleted: true });
+          return;
+        }
         appStore.togglePinnedTask(taskId);
       }}
     >
       <IconPin size={compact ? 11 : 13} filled={pinned} />
-      {showLabel && <span>{label}</span>}
+      {(showLabel || confirmingRepin) && <span>{label}</span>}
     </button>
   );
 }

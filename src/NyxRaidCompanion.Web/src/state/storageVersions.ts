@@ -1,5 +1,6 @@
 export const AUTO_FOCUS_RAID_MAP_KEY = "nrc:autoFocusRaidMap" as const;
 export const AUTO_IN_RAID_HUD_KEY = "nrc:autoInRaidHud" as const;
+export const AUTO_UNPIN_COMPLETED_KEY = "nrc:autoUnpinCompleted" as const;
 export const THEME_STORAGE_KEY = "nrc:theme" as const;
 export const SHOW_INTERNAL_IDS_KEY = "nrc:showInternalIds" as const;
 export const SHOW_ARCHIVED_ACHIEVEMENTS_KEY = "nrc:showArchivedAchievements" as const;

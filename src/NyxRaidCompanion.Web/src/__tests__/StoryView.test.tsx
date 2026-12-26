@@ -62,7 +62,7 @@ describe("StoryView & Storyline tabs", () => {
       return <TopBar state={st} onOpenSearch={() => {}} />;
     }
     const topBar = mountComponent(<TopBarWrap />);
-    expect(topBar.container.querySelector(".nrc-nav-hazard-dot")).not.toBeNull();
+    expect(topBar.container.querySelector(".nrc-nav-hazard-dot")).toBeNull();
     topBar.unmount();
 
     function StoryHarness() {
@@ -2130,13 +2130,13 @@ describe("StoryView & Storyline tabs", () => {
         { reset: true }
       );
 
-      // 1. Native chapter banner + consequence tick progress bar
+      // 1. Native chapter banner + consequence tick progress bar (Decision Fork #3A/#3B collapsed to 1 shared tick)
       const heroBanner = chaptersMount.container.querySelector<HTMLElement>(
         ".nrc-story-chapter-hero-bg"
       );
       expect(heroBanner?.style.backgroundImage).toContain("/raidboard/assets/tasks/falling-skies");
       const ticks = chaptersMount.container.querySelectorAll(".nrc-story-hero-tick");
-      expect(ticks.length).toBe(4);
+      expect(ticks.length).toBe(3);
       expect(ticks[0]?.className).toContain("is-complete");
       expect(ticks[1]?.className).toContain("is-consequence-warning");
       expect(ticks[2]?.className).toContain("is-consequence-critical");

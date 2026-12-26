@@ -468,11 +468,7 @@ public sealed class TaskIndexRewardExtractor
 
         if (rewardType.Equals("TraderDialogueUnlock", StringComparison.OrdinalIgnoreCase))
         {
-            var id = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
-                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId") ?? defaultTraderId;
-            var name = ResolveTraderUnlockName(id);
-            results.Add(new TaskRewardDto("TraderDialogueUnlock",
-                string.IsNullOrWhiteSpace(name) ? "Trader dialogue" : $"Dialogue with {name}", null, targetTraderId: id));
+            // Dialogue unlocks duplicate trader/story progression and add clutter to task reward lists.
             return;
         }
 
@@ -828,14 +824,12 @@ public sealed class TaskIndexRewardExtractor
         return new TaskRewardDto(isOffer ? "CustomizationOffer" : "CustomizationDirect", label, null);
     }
 
-    private TaskRewardDto BuildAchievementReward(JsonElement reward)
+    internal TaskRewardDto BuildAchievementRewardById(string achievementId)
     {
-        var achievementId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
-            ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
-            ?? string.Empty;
-        var achievementName = string.IsNullOrWhiteSpace(achievementId)
+        var trimmed = achievementId?.Trim() ?? string.Empty;
+        var achievementName = string.IsNullOrWhiteSpace(trimmed)
             ? null
-            : _displayNameResolver.AchievementNameOrId(achievementId);
+            : _displayNameResolver.AchievementNameOrId(trimmed);
         var label = string.IsNullOrWhiteSpace(achievementName)
             ? GetPhrase("reward.achievement_fallback")
             : FormatPhrase("reward.achievement_named", achievementName);
@@ -843,7 +837,15 @@ public sealed class TaskIndexRewardExtractor
             "Achievement",
             label,
             null,
-            sourceItemTpl: string.IsNullOrWhiteSpace(achievementId) ? null : achievementId.Trim());
+            sourceItemTpl: string.IsNullOrWhiteSpace(trimmed) ? null : trimmed);
+    }
+
+    private TaskRewardDto BuildAchievementReward(JsonElement reward)
+    {
+        var achievementId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+            ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
+            ?? string.Empty;
+        return BuildAchievementRewardById(achievementId);
     }
 
     private TaskRewardDto BuildWebPromoCodeReward(IReadOnlyList<string> popupSummaries)

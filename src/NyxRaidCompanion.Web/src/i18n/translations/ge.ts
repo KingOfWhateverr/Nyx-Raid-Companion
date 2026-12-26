@@ -1425,6 +1425,25 @@ const ge: TranslationDictionary = {
   "crafting.unlockPinned": "Freischaltung angepinnt",
   "crafting.unpinUnlock": "Freischaltung lösen",
   "crafting.upgradeItemsRemaining": "{count} Ausbaugegenstände benötigt",
+  "detail.bossSpawnsCount": "Boss-Spawns ({count})",
+  "detail.multipleMapsCount": "Mehrere Karten ({count})",
+  "story.flowchartTitle": "Handlungsentscheidungen & Enden-Pfad",
+  "story.terminalEntryHeading": "Terminal-Zugangsgegenstände — Zur Küste mitnehmen",
+  "story.terminalRiskIrreplaceable": "Unersetzlich — Nicht verlieren",
+  "story.terminalRiskRecraftable": "Neu herstellbar",
+  "story.terminalRiskRebuyable": "Neu kaufbar",
+  "story.terminalRiskKeyItem": "Schlüsselgegenstand",
+  "story.terminalItemPacked": "Am PMC eingepackt",
+  "story.terminalItemStash": "Im Lager — Einpacken",
+  "story.terminalItemMissing": "Fehlt",
+  "tree.tierCenterAria": "Ansicht auf Loyalitätsstufe zentrieren",
+  "settings.autoUnpinCompleted": "Abgeschlossene Ziele automatisch lösen",
+  "pin.confirmCompletedShort": "Abgeschlossene anheften?",
+  "pin.confirmCompletedTitle":
+    "Diese Aufgabe ist bereits abgeschlossen. Erneut klicken zum Bestätigen.",
+  "pin.confirmUnlockedShort": "Freigeschaltete anheften?",
+  "pin.confirmUnlockedAchTitle": "Bereits freigeschaltet — erneut klicken zum Bestätigen",
+  "tasks.hideLocked": "Gesperrte ausblenden",
 };
 
 export default ge;

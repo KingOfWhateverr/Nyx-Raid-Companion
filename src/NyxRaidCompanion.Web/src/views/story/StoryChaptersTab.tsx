@@ -24,6 +24,7 @@ import type {
 } from "../../types/api";
 import { TaskStatus as TaskStatusEnum } from "../../types/api";
 import {
+  evaluateTerminalEntryChecklist,
   findEndingForTicketRoute,
   findTicketRouteForStepId,
   getAdvisoryCategoryLabel,
@@ -195,7 +196,7 @@ export function StoryChaptersTab({
   initialWarningsOpen = false,
 }: StoryChaptersTabProps): JSX.Element {
   const { locale, t } = useTranslation();
-  const { focusedStoryStepId, pinnedEndingId } = useAppStore();
+  const { focusedStoryStepId, pinnedEndingId, inventoryStacks, storyResetNonce } = useAppStore();
   const focusedStepLower = focusedStoryStepId?.trim().toLowerCase() || null;
   const detailScrollRef = useRef<HTMLElement | null>(null);
   const prevChapterIdRef = useRef<string | null>(null);
@@ -302,12 +303,26 @@ export function StoryChaptersTab({
   );
   const [expandedLargeSteps, setExpandedLargeSteps] = useState<Set<string>>(() => new Set());
   const [manualTicketRoute, setManualTicketRoute] = useState<TicketRouteFilter | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const pendingRecoveryScrollRef = useRef<string | null>(null);
   const stepRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  useEffect(() => {
+    if (!recoveryOpen || !pendingRecoveryScrollRef.current) return;
+    const targetId = pendingRecoveryScrollRef.current;
+    pendingRecoveryScrollRef.current = null;
+    const raf1 = window.requestAnimationFrame(() => {
+      const el = stepRefs.current.get(targetId);
+      el?.scrollIntoView?.({ behavior: "auto", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(raf1);
+  }, [recoveryOpen]);
 
   useEffect(() => {
     setExpandedCompletedSteps(new Set());
     setExpandedLargeSteps(new Set());
     setManualTicketRoute(null);
+    setRecoveryOpen(false);
   }, [activeChapter?.chapterId]);
 
   useEffect(() => {
@@ -444,6 +459,19 @@ export function StoryChaptersTab({
     return null;
   }, [orderedSteps, storyStatus?.stepStatuses, stepStatusByLowerId]);
 
+  const lastStoryResetNonceRef = useRef(storyResetNonce);
+  useEffect(() => {
+    if (storyResetNonce === lastStoryResetNonceRef.current) return;
+    lastStoryResetNonceRef.current = storyResetNonce;
+    const raf = window.requestAnimationFrame(() => {
+      const scrollHost = detailScrollRef.current?.closest(".nrc-story-view");
+      if (scrollHost) scrollHost.scrollTop = 0;
+      if (detailScrollRef.current) detailScrollRef.current.scrollTop = 0;
+      window.scrollTo?.({ top: 0, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [storyResetNonce]);
+
   useEffect(() => {
     const nextChapterId = activeChapter?.chapterId ?? null;
     if (prevChapterIdRef.current === nextChapterId) return;
@@ -472,10 +500,15 @@ export function StoryChaptersTab({
 
   const sortedActiveHazards = useMemo(() => {
     const order: Record<string, number> = { Critical: 0, Warning: 1, Tip: 2 };
-    return [...(storyStatus?.activeHazards ?? [])].sort(
-      (a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)
-    );
-  }, [storyStatus?.activeHazards]);
+    const activeChapterLower = activeChapter?.chapterId?.trim().toLowerCase() ?? null;
+    return [...(storyStatus?.activeHazards ?? [])]
+      .filter((h) => {
+        if (!activeChapterLower) return true;
+        const hCh = h.chapterId?.trim().toLowerCase();
+        return Boolean(hCh && hCh === activeChapterLower);
+      })
+      .sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+  }, [storyStatus?.activeHazards, activeChapter?.chapterId]);
 
   const toggleCompletedStep = (stepId: string) => {
     setExpandedCompletedSteps((prev) => {
@@ -716,6 +749,61 @@ export function StoryChaptersTab({
             )}
           </div>
         </div>
+
+        {/* Terminal Entry Loadout & Loss-Risk Check */}
+        {(() => {
+          if (spoilerMode === "progressive" && stepStatus === TaskStatusEnum.Locked) return null;
+          const entryItems = evaluateTerminalEntryChecklist(step, inventoryStacks);
+          if (entryItems.length === 0) return null;
+          return (
+            <div class="nrc-story-terminal-entry-card" data-testid="terminal-entry-checklist">
+              <div class="nrc-story-terminal-entry-head">
+                <strong>
+                  {tr(t, "story.terminalEntryHeading", "Terminal Entry Items — Bring to Shoreline")}
+                </strong>
+              </div>
+              <ul class="nrc-story-terminal-entry-list">
+                {entryItems.map((item) => {
+                  const statusLabel =
+                    item.status === "packed"
+                      ? tr(t, "story.terminalItemPacked", "Packed on PMC")
+                      : item.status === "in_stash"
+                        ? tr(t, "story.terminalItemStash", "In Stash — Pack")
+                        : tr(t, "story.terminalItemMissing", "Missing");
+                  const riskLabel =
+                    item.risk === "irreplaceable"
+                      ? tr(t, "story.terminalRiskIrreplaceable", "Irreplaceable — Do Not Lose")
+                      : item.risk === "recraftable"
+                        ? tr(t, "story.terminalRiskRecraftable", "Re-craftable")
+                        : item.risk === "rebuyable"
+                          ? tr(t, "story.terminalRiskRebuyable", "Re-buyable")
+                          : tr(t, "story.terminalRiskKeyItem", "Key Item");
+                  return (
+                    <li
+                      key={item.id}
+                      class={`nrc-story-terminal-entry-row is-${item.status} ${item.risk === "irreplaceable" ? "is-irreplaceable" : ""}`}
+                    >
+                      <div class="nrc-story-terminal-entry-main">
+                        <strong>{item.label}</strong>
+                        <span class="nrc-tag-row">
+                          <span
+                            class={`nrc-tag is-compact ${item.risk === "irreplaceable" ? "is-danger" : ""}`}
+                          >
+                            {riskLabel}
+                          </span>
+                          <span class={`nrc-tag is-compact nrc-terminal-status is-${item.status}`}>
+                            {statusLabel}
+                          </span>
+                        </span>
+                      </div>
+                      <p class="nrc-text-xs nrc-text-secondary">{item.note}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })()}
 
         {/* Pinned high-visibility Fail-Point & Advisory Banners — ALWAYS visible even in Progressive mode */}
         {visibleFailTriggers.map((trigger) => {
@@ -1143,12 +1231,235 @@ export function StoryChaptersTab({
                   <p class="nrc-text-sm nrc-text-secondary">{activeChapter.description}</p>
                 )}
                 {(() => {
-                  const visibleChapterSteps = activeChapter.steps.filter(isStepVisible);
-                  if (visibleChapterSteps.length === 0) return null;
-                  const doneCount = visibleChapterSteps.filter(
-                    (st) => getStepStatus(st) === TaskStatusEnum.Success
-                  ).length;
-                  const pct = Math.round((doneCount / visibleChapterSteps.length) * 100);
+                  // Build progress ticks 1:1 from the exact rendered visible timeline:
+                  // - Standard chapters: single steps + collapsed single diamond per Decision Fork + R1/R2 recovery sub-ticks
+                  // - The Ticket: active Armored Case opening + Kerman RFID (non-Survivor) + active/Leading/Pinned route + R1/R2 recovery sub-ticks
+                  type HeroTick = {
+                    key: string;
+                    scrollKey: string;
+                    label: string;
+                    title: string;
+                    isComplete: boolean;
+                    isActive: boolean;
+                    isCritConsequence: boolean;
+                    isWarnConsequence: boolean;
+                    isRecovery: boolean;
+                  };
+
+                  const evalStepConsequence = (st: StoryStepDto) => {
+                    const stAdvs = st.advisoryIds
+                      .map((id) => advisoryById.get(id.trim().toLowerCase()))
+                      .filter((a): a is StoryFieldAdvisoryDto => Boolean(a));
+                    const isCrit =
+                      Boolean(st.decisionForkId) ||
+                      stAdvs.some((a) => a.severity === "Critical") ||
+                      st.failTriggers.some(
+                        (trItem) =>
+                          trItem.severity === "EndingLockout" || trItem.severity === "EvidenceLoss"
+                      );
+                    const isWarn =
+                      !isCrit &&
+                      (stAdvs.some((a) => a.severity === "Warning") ||
+                        st.failTriggers.some(
+                          (trItem) =>
+                            trItem.severity === "Penalty" || trItem.severity === "ResetAttempt"
+                        ));
+                    return { isCrit, isWarn };
+                  };
+
+                  const mainTicks: HeroTick[] = [];
+                  const recoveryTicks: HeroTick[] = [];
+
+                  if (ticketPartition.isTicketLayout) {
+                    const hasAnyAct = (steps: readonly StoryStepDto[]) =>
+                      steps.some(
+                        (step) =>
+                          getStepStatus(step) !== TaskStatusEnum.Locked || isStepFocused(step)
+                      );
+                    const caseChoice = storyStatus?.armoredCaseChoice ?? "Undecided";
+                    let openingSeq: StoryStepDto[];
+                    if (
+                      caseChoice === "KeptForSelf" &&
+                      ticketPartition.openingPraporCase.length > 0 &&
+                      !hasAnyAct(ticketPartition.openingPraporCase)
+                    ) {
+                      openingSeq = [
+                        ...ticketPartition.openingStart,
+                        ...ticketPartition.openingKeptCase,
+                        ...ticketPartition.openingConverge,
+                      ].sort((a, b) => a.order - b.order);
+                    } else if (
+                      caseChoice === "GaveToPrapor" &&
+                      ticketPartition.openingKeptCase.length > 0 &&
+                      !hasAnyAct(ticketPartition.openingKeptCase)
+                    ) {
+                      openingSeq = [
+                        ...ticketPartition.openingStart,
+                        ...ticketPartition.openingPraporCase,
+                        ...ticketPartition.openingConverge,
+                      ].sort((a, b) => a.order - b.order);
+                    } else {
+                      openingSeq = [
+                        ...ticketPartition.openingStart,
+                        ...ticketPartition.openingKeptCase,
+                        ...ticketPartition.openingPraporCase,
+                        ...ticketPartition.openingConverge,
+                      ].sort((a, b) => a.order - b.order);
+                    }
+
+                    const routeStepsSeq: StoryStepDto[] =
+                      activeTicketRoute === "all"
+                        ? TICKET_ROUTE_ORDER.flatMap((rk) => ticketPartition.routes[rk])
+                        : ticketPartition.routes[activeTicketRoute];
+                    const combinedMain = [
+                      ...openingSeq,
+                      ...(activeTicketRoute === "survivor" ? [] : ticketPartition.rfidShared),
+                      ...routeStepsSeq,
+                    ].filter(isStepVisible);
+
+                    combinedMain.forEach((st, idx) => {
+                      const stStatus = getStepStatus(st);
+                      const { isCrit, isWarn } = evalStepConsequence(st);
+                      mainTicks.push({
+                        key: st.stepId,
+                        scrollKey: st.stepId,
+                        label: `#${idx + 1}`,
+                        title: st.title,
+                        isComplete: stStatus === TaskStatusEnum.Success,
+                        isActive:
+                          stStatus === TaskStatusEnum.Started ||
+                          stStatus === TaskStatusEnum.AvailableForFinish,
+                        isCritConsequence: isCrit,
+                        isWarnConsequence: isWarn,
+                        isRecovery: false,
+                      });
+                    });
+
+                    const recSteps = ticketPartition.recovery.filter(isStepVisible);
+                    recSteps.forEach((st, idx) => {
+                      const stStatus = getStepStatus(st);
+                      recoveryTicks.push({
+                        key: st.stepId,
+                        scrollKey: st.stepId,
+                        label: `R${idx + 1}`,
+                        title: st.title,
+                        isComplete: stStatus === TaskStatusEnum.Success,
+                        isActive:
+                          stStatus === TaskStatusEnum.Started ||
+                          stStatus === TaskStatusEnum.AvailableForFinish,
+                        isCritConsequence: true,
+                        isWarnConsequence: false,
+                        isRecovery: true,
+                      });
+                    });
+                  } else {
+                    const visibleMain = mainSteps.filter(isStepVisible);
+                    let num = 1;
+                    for (let i = 0; i < visibleMain.length; i++) {
+                      const cur = visibleMain[i];
+                      const next = visibleMain[i + 1];
+                      if (next) {
+                        const curAdvSet = new Set(
+                          cur.advisoryIds.map((id) => id.trim().toLowerCase())
+                        );
+                        const sharedPointOfNoReturn = next.advisoryIds
+                          .map((id) => id.trim().toLowerCase())
+                          .filter((id) => curAdvSet.has(id))
+                          .map((id) => advisoryById.get(id))
+                          .filter(
+                            (a): a is StoryFieldAdvisoryDto =>
+                              Boolean(a) && a?.category === "PointOfNoReturn"
+                          );
+                        const bothAlt =
+                          alternatePathStepIds.has(cur.stepId.trim().toLowerCase()) &&
+                          alternatePathStepIds.has(next.stepId.trim().toLowerCase());
+                        const sameFork =
+                          Boolean(cur.decisionForkId && next.decisionForkId) &&
+                          cur.decisionForkId === next.decisionForkId;
+                        if ((sharedPointOfNoReturn.length > 0 && bothAlt) || sameFork) {
+                          const sA = getStepStatus(cur);
+                          const sB = getStepStatus(next);
+                          const forkDone =
+                            sA === TaskStatusEnum.Success || sB === TaskStatusEnum.Success;
+                          const forkActive =
+                            !forkDone &&
+                            (sA === TaskStatusEnum.Started ||
+                              sA === TaskStatusEnum.AvailableForFinish ||
+                              sB === TaskStatusEnum.Started ||
+                              sB === TaskStatusEnum.AvailableForFinish);
+                          mainTicks.push({
+                            key: `fork-${cur.stepId}-${next.stepId}`,
+                            scrollKey: `fork-${cur.stepId}-${next.stepId}`,
+                            label: `#${num}`,
+                            title: `${t("story.decisionForkBadge")}: ${cur.title} / ${next.title}`,
+                            isComplete: forkDone,
+                            isActive: forkActive,
+                            isCritConsequence: true,
+                            isWarnConsequence: false,
+                            isRecovery: false,
+                          });
+                          num++;
+                          i++;
+                          continue;
+                        }
+                      }
+                      const stStatus = getStepStatus(cur);
+                      const { isCrit, isWarn } = evalStepConsequence(cur);
+                      mainTicks.push({
+                        key: cur.stepId,
+                        scrollKey: cur.stepId,
+                        label: `#${num}`,
+                        title: cur.title,
+                        isComplete: stStatus === TaskStatusEnum.Success,
+                        isActive:
+                          stStatus === TaskStatusEnum.Started ||
+                          stStatus === TaskStatusEnum.AvailableForFinish,
+                        isCritConsequence: isCrit,
+                        isWarnConsequence: isWarn,
+                        isRecovery: false,
+                      });
+                      num++;
+                    }
+
+                    const recSteps = collapsedRecoverySteps.filter(isStepVisible);
+                    recSteps.forEach((st, idx) => {
+                      const stStatus = getStepStatus(st);
+                      recoveryTicks.push({
+                        key: st.stepId,
+                        scrollKey: st.stepId,
+                        label: `R${idx + 1}`,
+                        title: st.title,
+                        isComplete: stStatus === TaskStatusEnum.Success,
+                        isActive:
+                          stStatus === TaskStatusEnum.Started ||
+                          stStatus === TaskStatusEnum.AvailableForFinish,
+                        isCritConsequence: true,
+                        isWarnConsequence: false,
+                        isRecovery: true,
+                      });
+                    });
+                  }
+
+                  if (mainTicks.length === 0 && recoveryTicks.length === 0) return null;
+                  const doneCount = mainTicks.filter((tk) => tk.isComplete).length;
+                  const pct =
+                    mainTicks.length > 0 ? Math.round((doneCount / mainTicks.length) * 100) : 0;
+
+                  const handleTickClick = (tk: HeroTick) => {
+                    if (tk.isRecovery) {
+                      if (!recoveryOpen) {
+                        pendingRecoveryScrollRef.current = tk.scrollKey;
+                        setRecoveryOpen(true);
+                      } else {
+                        const el = stepRefs.current.get(tk.scrollKey);
+                        el?.scrollIntoView?.({ behavior: "auto", block: "center" });
+                      }
+                      return;
+                    }
+                    const el = stepRefs.current.get(tk.scrollKey);
+                    el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+                  };
+
                   return (
                     <div class="nrc-story-hero-progress">
                       <div
@@ -1163,61 +1474,49 @@ export function StoryChaptersTab({
                           />
                         </div>
                         <div class="nrc-story-hero-tick-row">
-                          {visibleChapterSteps.map((st, idx) => {
-                            const stStatus = getStepStatus(st);
-                            const stAdvs = st.advisoryIds
-                              .map((id) => advisoryById.get(id.trim().toLowerCase()))
-                              .filter((a): a is StoryFieldAdvisoryDto => Boolean(a));
-                            const isCritConsequence =
-                              Boolean(st.decisionForkId) ||
-                              stAdvs.some((a) => a.severity === "Critical") ||
-                              st.failTriggers.some(
-                                (trItem) =>
-                                  trItem.severity === "EndingLockout" ||
-                                  trItem.severity === "EvidenceLoss"
-                              );
-                            const isWarnConsequence =
-                              !isCritConsequence &&
-                              (stAdvs.some((a) => a.severity === "Warning") ||
-                                st.failTriggers.some(
-                                  (trItem) =>
-                                    trItem.severity === "Penalty" ||
-                                    trItem.severity === "ResetAttempt"
-                                ));
-                            const toneClass = isCritConsequence
+                          {mainTicks.map((tk) => {
+                            const toneClass = tk.isCritConsequence
                               ? "is-consequence-critical"
-                              : isWarnConsequence
+                              : tk.isWarnConsequence
                                 ? "is-consequence-warning"
-                                : stStatus === TaskStatusEnum.Success
+                                : tk.isComplete
                                   ? "is-complete"
-                                  : stStatus === TaskStatusEnum.Started ||
-                                      stStatus === TaskStatusEnum.AvailableForFinish
+                                  : tk.isActive
                                     ? "is-active"
                                     : "is-locked";
-                            const noteSuffix = isCritConsequence
+                            const noteSuffix = tk.isCritConsequence
                               ? ` · ${t("story.severityCritical")}`
-                              : isWarnConsequence
+                              : tk.isWarnConsequence
                                 ? ` · ${t("story.severityWarning")}`
                                 : "";
                             return (
                               <button
-                                key={st.stepId}
+                                key={tk.key}
                                 type="button"
                                 class={`nrc-story-hero-tick ${toneClass}`}
-                                title={`#${idx + 1} ${st.title}${noteSuffix}`}
-                                aria-label={`#${idx + 1} ${st.title}${noteSuffix}`}
-                                onClick={() => {
-                                  const el = stepRefs.current.get(st.stepId);
-                                  el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-                                }}
+                                title={`${tk.label} ${tk.title}${noteSuffix}`}
+                                aria-label={`${tk.label} ${tk.title}${noteSuffix}`}
+                                onClick={() => handleTickClick(tk)}
                               />
                             );
                           })}
+                          {recoveryTicks.length > 0 && (
+                            <span class="nrc-story-hero-tick-sep" aria-hidden="true" />
+                          )}
+                          {recoveryTicks.map((tk) => (
+                            <button
+                              key={tk.key}
+                              type="button"
+                              class={`nrc-story-hero-tick is-recovery ${tk.isComplete ? "is-complete" : ""}`}
+                              title={`${tk.label} ${tk.title} · ${t("story.severityCritical")}`}
+                              aria-label={`${tk.label} ${tk.title} · ${t("story.severityCritical")}`}
+                              onClick={() => handleTickClick(tk)}
+                            />
+                          ))}
                         </div>
                       </div>
-                      <span class="nrc-mono nrc-text-xs nrc-text-secondary">
-                        {formatNumber(doneCount, locale)}/
-                        {formatNumber(visibleChapterSteps.length, locale)}
+                      <span class="nrc-mono nrc-text-xs nrc-story-hero-progress-count">
+                        {formatNumber(doneCount, locale)}/{formatNumber(mainTicks.length, locale)}
                       </span>
                     </div>
                   );
@@ -1503,7 +1802,13 @@ export function StoryChaptersTab({
                       )}
 
                       {tuckedRecoverySteps.length > 0 && (
-                        <details class="nrc-story-recovery-group">
+                        <details
+                          class="nrc-story-recovery-group"
+                          open={recoveryOpen}
+                          onToggle={(e) =>
+                            setRecoveryOpen((e.currentTarget as HTMLDetailsElement).open)
+                          }
+                        >
                           <summary class="nrc-story-journal-summary">
                             <strong>
                               {tr(
@@ -1582,10 +1887,15 @@ export function StoryChaptersTab({
                           const suppressSet = new Set(
                             entry.sharedAdvisories.map((a) => a.advisoryId.trim().toLowerCase())
                           );
+                          const forkKey = `fork-${entry.steps.map((s) => s.stepId).join("-")}`;
                           return (
                             <section
-                              key={`fork-${entry.steps.map((s) => s.stepId).join("-")}`}
+                              key={forkKey}
                               class="nrc-story-fork-group"
+                              ref={(el) => {
+                                if (el) stepRefs.current.set(forkKey, el);
+                                else stepRefs.current.delete(forkKey);
+                              }}
                             >
                               <div class="nrc-story-fork-group-head">
                                 <span class="nrc-story-step-num nrc-mono">#{entry.num}</span>
@@ -1633,7 +1943,13 @@ export function StoryChaptersTab({
                       </div>
 
                       {collapsedRecoverySteps.length > 0 && (
-                        <details class="nrc-story-recovery-group">
+                        <details
+                          class="nrc-story-recovery-group"
+                          open={recoveryOpen}
+                          onToggle={(e) =>
+                            setRecoveryOpen((e.currentTarget as HTMLDetailsElement).open)
+                          }
+                        >
                           <summary class="nrc-story-journal-summary">
                             <strong>
                               {tr(

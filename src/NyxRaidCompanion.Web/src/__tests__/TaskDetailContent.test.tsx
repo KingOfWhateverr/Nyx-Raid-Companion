@@ -1497,4 +1497,145 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     expect(firModMount.container.textContent).toContain("13,532");
     firModMount.unmount();
   });
+
+  it("condenses 3+ bosses and 3+ maps into popovers, links task requirements, omits On Complete & Hideout badges, and confirms re-pinning completed tasks", () => {
+    const qPreA = makeTask({
+      taskId: "q-pre-a",
+      title: "Alpha Prereq",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const qPreB = makeTask({
+      taskId: "q-pre-b",
+      title: "Beta Prereq",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const qMain = makeTask({
+      taskId: "q-main-condensed",
+      title: "Boss & Multi-Map Hunt",
+      traderId: TEST_TRADER_IDS.RAGMAN,
+      unlockedBy: [
+        {
+          trigger: "OnComplete",
+          sourceTaskId: "q-pre-a",
+          targetTaskId: "q-main-condensed",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: null,
+          availableAfterSeconds: null,
+          availableAfterSecondsMax: null,
+        },
+      ],
+      startRequirements: [
+        {
+          kind: "UnlockRequirement",
+          compareMethod: null,
+          value: null,
+          traderId: null,
+          targetId: "q-pre-a,q-pre-b",
+          label: "Complete Alpha Prereq or Beta Prereq",
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-multi-map",
+          conditionId: "c-multi-map",
+          taskId: "q-main-condensed",
+          taskType: "Elimination",
+          conditionText: "Eliminate any Boss",
+          requiredCount: 5,
+          map: {
+            id: "customs",
+            name: "Customs",
+            source: "MultipleMaps",
+            ids: ["customs", "woods", "shoreline"],
+            names: ["Customs", "Woods", "Shoreline"],
+          },
+          killTargets: ["bossBully", "bossKojaniy", "bossSanitar"],
+        }),
+      ],
+      rewards: [
+        {
+          type: "HideoutCustomization",
+          label: "Hideout Customization: Laminate",
+          amount: null,
+          sourceItemTpl: null,
+          stage: "Success",
+        },
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qPreA, qPreB, qMain], {
+      meta: {
+        mapBossSpawns: {
+          customs: [{ bossId: "bossBully", displayName: "Reshala", spawnChance: 50 }],
+          woods: [{ bossId: "bossKojaniy", displayName: "Shturman", spawnChance: 50 }],
+          shoreline: [{ bossId: "bossSanitar", displayName: "Sanitar", spawnChance: 50 }],
+        },
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-main-condensed",
+        status: TaskStatus.Success,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-pre-a",
+        status: TaskStatus.Success,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const onSelectTask = vi.fn();
+    const togglePinSpy = vi.spyOn(appStore, "togglePinnedTask").mockImplementation(() => {});
+    try {
+      const { container, unmount } = renderWithStore(
+        <TaskDetailContent
+          task={taskIndex.taskById.get("q-main-condensed")!}
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          onSelectTask={onSelectTask}
+        />,
+        { meta, taskIndex, statusMaps },
+        { reset: true }
+      );
+
+      // 1. Condensed Boss Spawns (3) and Multiple Maps (3) pills
+      expect(container.textContent).toContain("Boss Spawns (3)");
+      expect(container.textContent).toContain("Multiple Maps (3)");
+
+      // 2. On Complete trigger badge omitted on prerequisite rows
+      expect(container.textContent).not.toContain("On Complete");
+
+      // 3. AnyQuests requirement renders clickable task buttons for Alpha Prereq & Beta Prereq
+      const reqBtn = Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".nrc-req-chip-links button")
+      ).find((b) => b.textContent?.includes("Beta Prereq"));
+      expect(reqBtn).toBeDefined();
+      act(() => reqBtn?.click());
+      expect(onSelectTask).toHaveBeenCalledWith("q-pre-b");
+
+      // 4. Redundant Hideout reward type badge omitted on Hideout Customization
+      const rewardBadges = Array.from(
+        container.querySelectorAll(".nrc-reward-item .nrc-reward-type"),
+        (el) => el.textContent?.trim()
+      );
+      expect(rewardBadges).not.toContain("Hideout");
+      expect(container.textContent).toContain("Hideout Customization: Laminate");
+
+      // 5. Re-pinning an already-completed task requires confirmation click
+      const pinBtn = container.querySelector<HTMLButtonElement>(
+        ".nrc-detail-actions .nrc-pin-btn"
+      )!;
+      act(() => pinBtn.click());
+      expect(togglePinSpy).not.toHaveBeenCalled();
+      expect(pinBtn.textContent).toContain("Pin completed?");
+      act(() => pinBtn.click());
+      expect(togglePinSpy).toHaveBeenCalledWith("q-main-condensed", { allowCompleted: true });
+
+      unmount();
+    } finally {
+      togglePinSpy.mockRestore();
+    }
+  });
 });

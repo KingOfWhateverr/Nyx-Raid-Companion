@@ -59,7 +59,11 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
-import { getSeverityCssClass, getSeverityLabel } from "../views/story/storyHelpers";
+import {
+  getActiveTerminalEntryChecklist,
+  getSeverityCssClass,
+  getSeverityLabel,
+} from "../views/story/storyHelpers";
 import { IconAlert, IconLock } from "./Icons";
 import { ScavRunPanel } from "./ScavRunPanel";
 import {
@@ -1783,6 +1787,85 @@ export function RaidPrepPanel({
             ) : null}
           </div>
         )}
+        {mode === "pmc" &&
+          showStory &&
+          (normalizedSelected === "shoreline" || normalizedSelected === "terminal") &&
+          (() => {
+            const activeTerminal = getActiveTerminalEntryChecklist(
+              state.storyIndex,
+              state.storyStatus,
+              inventoryStacks
+            );
+            if (activeTerminal.length === 0) return null;
+            return (
+              <section
+                class="nrc-prep-card nrc-story-terminal-entry-card"
+                data-testid="raidprep-terminal-entry"
+              >
+                <div class="nrc-story-briefing-head">
+                  <h3 class="nrc-prep-card-title">
+                    {tr(
+                      t,
+                      "story.terminalEntryHeading",
+                      "Terminal Entry Items — Bring to Shoreline"
+                    )}
+                  </h3>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() =>
+                      appStore.openStoryChapter(activeTerminal[0].step.chapterId, "chapters")
+                    }
+                  >
+                    {t("story.openInStory")}
+                  </button>
+                </div>
+                <ul class="nrc-story-terminal-entry-list">
+                  {activeTerminal.flatMap(({ step, items }) =>
+                    items.map((item) => {
+                      const statusLabel =
+                        item.status === "packed"
+                          ? tr(t, "story.terminalItemPacked", "Packed on PMC")
+                          : item.status === "in_stash"
+                            ? tr(t, "story.terminalItemStash", "In Stash — Pack")
+                            : tr(t, "story.terminalItemMissing", "Missing");
+                      const riskLabel =
+                        item.risk === "irreplaceable"
+                          ? tr(t, "story.terminalRiskIrreplaceable", "Irreplaceable — Do Not Lose")
+                          : item.risk === "recraftable"
+                            ? tr(t, "story.terminalRiskRecraftable", "Re-craftable")
+                            : item.risk === "rebuyable"
+                              ? tr(t, "story.terminalRiskRebuyable", "Re-buyable")
+                              : tr(t, "story.terminalRiskKeyItem", "Key Item");
+                      return (
+                        <li
+                          key={`${step.stepId}-${item.id}`}
+                          class={`nrc-story-terminal-entry-row is-${item.status} ${item.risk === "irreplaceable" ? "is-irreplaceable" : ""}`}
+                        >
+                          <div class="nrc-story-terminal-entry-main">
+                            <strong>{item.label}</strong>
+                            <span class="nrc-tag-row">
+                              <span
+                                class={`nrc-tag is-compact ${item.risk === "irreplaceable" ? "is-danger" : ""}`}
+                              >
+                                {riskLabel}
+                              </span>
+                              <span
+                                class={`nrc-tag is-compact nrc-terminal-status is-${item.status}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </span>
+                          </div>
+                          <p class="nrc-text-xs nrc-text-secondary">{item.note}</p>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              </section>
+            );
+          })()}
         {mode === "pmc" && showStory && hasStoryForMap && (
           <section
             class="nrc-prep-card nrc-story-briefing-card"

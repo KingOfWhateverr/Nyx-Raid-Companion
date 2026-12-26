@@ -223,9 +223,9 @@
 }
 .nrc-prep-card-title {
   margin: 0;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--nrc-gold);
 }
 .nrc-prep-list,

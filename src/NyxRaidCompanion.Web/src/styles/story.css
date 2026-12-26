@@ -1935,8 +1935,13 @@
   inset: 0;
   background-size: cover;
   background-position: center;
-  opacity: 0.34;
+  opacity: 0.44;
   pointer-events: none;
+}
+
+.nrc-story-chapter-hero.has-banner {
+  background: #10161e;
+  border-color: rgba(186, 206, 228, 0.24);
 }
 
 .nrc-story-chapter-hero.has-banner::before {
@@ -1945,20 +1950,30 @@
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(14, 20, 27, 0.92) 0%,
-    rgba(14, 20, 27, 0.68) 55%,
-    rgba(14, 20, 27, 0.88) 100%
+    rgba(12, 17, 24, 0.88) 0%,
+    rgba(12, 17, 24, 0.56) 52%,
+    rgba(12, 17, 24, 0.82) 100%
   );
   pointer-events: none;
 }
 
-[data-theme="light"] .nrc-story-chapter-hero.has-banner::before {
-  background: linear-gradient(
-    90deg,
-    rgba(251, 249, 244, 0.92) 0%,
-    rgba(251, 249, 244, 0.72) 55%,
-    rgba(251, 249, 244, 0.9) 100%
-  );
+.nrc-story-chapter-hero.has-banner .nrc-story-chapter-hero-top h2 {
+  color: #f5f0e5;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-text-secondary {
+  color: #d4cec2;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-btn {
+  background: rgba(20, 27, 36, 0.82);
+  border-color: rgba(235, 228, 212, 0.28);
+  color: #f5f0e5;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-btn:hover {
+  background: rgba(34, 45, 58, 0.94);
 }
 
 .nrc-story-chapter-hero-content {
@@ -1973,7 +1988,119 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 2px;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(10, 14, 19, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(4px);
+}
+
+.nrc-story-chapter-hero:not(.has-banner) .nrc-story-hero-progress {
+  background: var(--nrc-bg-elevated);
+  border-color: var(--nrc-border-subtle);
+}
+
+.nrc-story-hero-progress-count {
+  flex: 0 0 auto;
+  color: #e6dfd1;
+}
+
+.nrc-story-chapter-hero:not(.has-banner) .nrc-story-hero-progress-count {
+  color: var(--nrc-text-secondary);
+}
+
+.nrc-story-hero-tick-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(235, 228, 212, 0.3);
+  margin: 0 2px;
+  flex: 0 0 auto;
+}
+
+.nrc-story-hero-tick.is-recovery {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  border-color: #d45d4e;
+  background: rgba(212, 93, 78, 0.35);
+}
+
+.nrc-story-hero-tick.is-recovery.is-complete {
+  border-color: #8ec07c;
+  background: #8ec07c;
+}
+
+.nrc-story-endings-heading {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.nrc-story-terminal-entry-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+}
+
+.nrc-story-terminal-entry-head {
+  font-size: 12.5px;
+  color: var(--nrc-text-heading);
+}
+
+.nrc-story-terminal-entry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nrc-story-terminal-entry-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--nrc-radius-xs);
+  background: var(--nrc-bg-surface);
+  border: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-story-terminal-entry-row.is-irreplaceable {
+  border-left: 3px solid var(--nrc-status-failed-accent);
+}
+
+.nrc-story-terminal-entry-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.nrc-terminal-status.is-packed {
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+  border-color: var(--nrc-status-complete-border);
+}
+
+.nrc-terminal-status.is-in_stash {
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+  border-color: var(--nrc-status-active-border);
+}
+
+.nrc-terminal-status.is-missing {
+  background: var(--nrc-status-failed-bg);
+  color: var(--nrc-status-failed-fg);
+  border-color: var(--nrc-status-failed-border);
 }
 
 .nrc-story-hero-ticks {
@@ -1998,6 +2125,10 @@
 
 [data-theme="light"] .nrc-story-hero-track-bg {
   background: rgba(32, 28, 22, 0.16);
+}
+
+[data-theme="light"] .nrc-story-chapter-hero.has-banner .nrc-story-hero-track-bg {
+  background: rgba(235, 228, 212, 0.22);
 }
 
 .nrc-story-hero-track-fill {

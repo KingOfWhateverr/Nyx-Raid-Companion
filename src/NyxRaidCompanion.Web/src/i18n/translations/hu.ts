@@ -1422,6 +1422,25 @@ const hu: TranslationDictionary = {
   "crafting.unlockPinned": "Feloldás kitűzve",
   "crafting.unpinUnlock": "Feloldás levétele",
   "crafting.upgradeItemsRemaining": "{count} fejlesztési tárgy szükséges",
+  "detail.bossSpawnsCount": "Boss megjelenések ({count})",
+  "detail.multipleMapsCount": "Több térkép ({count})",
+  "story.flowchartTitle": "Történeti döntések és befejezési útvonal",
+  "story.terminalEntryHeading": "Terminál belépési tárgyak — Vidd a Shoreline-ra",
+  "story.terminalRiskIrreplaceable": "Pótolhatatlan — Ne veszítsd el",
+  "story.terminalRiskRecraftable": "Újragyártható",
+  "story.terminalRiskRebuyable": "Újravásárolható",
+  "story.terminalRiskKeyItem": "Kulcstárgy",
+  "story.terminalItemPacked": "Becsomagolva a PMC-n",
+  "story.terminalItemStash": "Tárolóban — Csomagold be",
+  "story.terminalItemMissing": "Hiányzik",
+  "tree.tierCenterAria": "Nézet középre igazítása a hűségszintre",
+  "settings.autoUnpinCompleted": "Teljesített célok automatikus levétele",
+  "pin.confirmCompletedShort": "Teljesített kitűzése?",
+  "pin.confirmCompletedTitle":
+    "Ez a feladat már teljesítve van. Kattints újra a kitűzés megerősítéséhez.",
+  "pin.confirmUnlockedShort": "Feloldott kitűzése?",
+  "pin.confirmUnlockedAchTitle": "Már feloldva — kattints újra a kitűzés megerősítéséhez",
+  "tasks.hideLocked": "Zároltak elrejtése",
 };
 
 export default hu;

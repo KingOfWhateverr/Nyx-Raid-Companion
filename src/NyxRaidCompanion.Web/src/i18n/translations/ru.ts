@@ -1414,6 +1414,25 @@ const ru: TranslationDictionary = {
   "crafting.unlockPinned": "Открытие закреплено",
   "crafting.unpinUnlock": "Открепить открытие",
   "crafting.upgradeItemsRemaining": "Нужно предметов для улучшения: {count}",
+  "detail.bossSpawnsCount": "Спавны боссов ({count})",
+  "detail.multipleMapsCount": "Несколько локаций ({count})",
+  "story.flowchartTitle": "Сюжетные решения и пути к концовкам",
+  "story.terminalEntryHeading": "Предметы для входа в Терминал — Взять на Берег",
+  "story.terminalRiskIrreplaceable": "Невосполнимый — Не потеряйте",
+  "story.terminalRiskRecraftable": "Можно скрафтить заново",
+  "story.terminalRiskRebuyable": "Можно купить заново",
+  "story.terminalRiskKeyItem": "Ключевой предмет",
+  "story.terminalItemPacked": "Взято на ЧВК",
+  "story.terminalItemStash": "В схроне — Возьмите с собой",
+  "story.terminalItemMissing": "Отсутствует",
+  "tree.tierCenterAria": "Центрировать вид на уровне доверия",
+  "settings.autoUnpinCompleted": "Автоматически откреплять выполненные цели",
+  "pin.confirmCompletedShort": "Закрепить завершённое?",
+  "pin.confirmCompletedTitle":
+    "Это задание уже завершено. Нажмите ещё раз для подтверждения закрепления.",
+  "pin.confirmUnlockedShort": "Закрепить полученное?",
+  "pin.confirmUnlockedAchTitle": "Уже получено — нажмите ещё раз для подтверждения закрепления",
+  "tasks.hideLocked": "Скрыть закрытые",
 };
 
 export default ru;

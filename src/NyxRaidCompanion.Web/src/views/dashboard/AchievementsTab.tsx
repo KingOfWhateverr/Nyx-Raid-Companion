@@ -83,10 +83,12 @@ export function AchievementsTab({
   const [rarityFilter, setRarityFilter] = useState<AchievementRarityFilter>("all");
   const [sortMode, setSortMode] = useState<AchievementSortMode>("default");
   const [hideUnlocked, setHideUnlocked] = useState(false);
+  const [hideLocked, setHideLocked] = useState(false);
   const [revealHidden, setRevealHidden] = useState(false);
   const [rewardsOnly, setRewardsOnly] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [confirmingAchPinId, setConfirmingAchPinId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [highlightTrigger, setHighlightTrigger] = useState(0);
   const [expandedCriteriaIds, setExpandedCriteriaIds] = useState<Set<string>>(() => new Set());
@@ -106,6 +108,7 @@ export function AchievementsTab({
     rarityFilter !== "all" ||
     sortMode !== "default" ||
     hideUnlocked ||
+    hideLocked ||
     revealHidden ||
     rewardsOnly ||
     customOnly ||
@@ -117,6 +120,7 @@ export function AchievementsTab({
     setRarityFilter("all");
     setSortMode("default");
     setHideUnlocked(false);
+    setHideLocked(false);
     setRevealHidden(false);
     setRewardsOnly(false);
     setCustomOnly(false);
@@ -156,6 +160,7 @@ export function AchievementsTab({
       setStatusFilter("all");
       setRarityFilter("all");
       setHideUnlocked(false);
+      setHideLocked(false);
       setRewardsOnly(false);
       setCustomOnly(false);
     } else {
@@ -179,6 +184,7 @@ export function AchievementsTab({
       if (rarityFilter !== "all" && rarity !== rarityFilter) return false;
 
       const inProgress = isAchievementInProgress(ach);
+      if (hideLocked && !ach.isUnlocked && !inProgress) return false;
       if (statusFilter === "unlocked" && !ach.isUnlocked) return false;
       if (statusFilter === "in_progress" && !inProgress) return false;
       if (statusFilter === "locked" && (ach.isUnlocked || inProgress)) return false;
@@ -219,6 +225,7 @@ export function AchievementsTab({
     rarityFilter,
     sortMode,
     hideUnlocked,
+    hideLocked,
     revealHidden,
     highlightedId,
     rewardsOnly,
@@ -282,20 +289,23 @@ export function AchievementsTab({
           </div>
         </div>
         <div class="nrc-ach-summary-rarities nrc-mono nrc-text-xs">
-          <span class="nrc-tag">
+          <span class="nrc-rarity-badge is-common">
             {t("achievements.rarityCommon")} {formatNumber(summary.commonUnlocked, locale)}/
             {formatNumber(summary.commonTotal, locale)}
           </span>
-          <span class="nrc-tag">
+          <span class="nrc-rarity-badge is-rare">
             {t("achievements.rarityRare")} {formatNumber(summary.rareUnlocked, locale)}/
             {formatNumber(summary.rareTotal, locale)}
           </span>
-          <span class="nrc-tag nrc-tag-kappa">
+          <span class="nrc-rarity-badge is-legendary">
             {t("achievements.rarityLegendary")} {formatNumber(summary.legendaryUnlocked, locale)}/
             {formatNumber(summary.legendaryTotal, locale)}
           </span>
           {extraRarityCounts.map((r) => (
-            <span key={r.key} class="nrc-tag">
+            <span
+              key={r.key}
+              class={`nrc-rarity-badge is-${r.key === "seasonal" ? "seasonal" : "other"}`}
+            >
               {r.display} {formatNumber(r.unlocked, locale)}/{formatNumber(r.total, locale)}
             </span>
           ))}
@@ -367,6 +377,21 @@ export function AchievementsTab({
             onChange={(e) => setHideUnlocked(e.currentTarget.checked)}
           />
           <span>{t("achievements.hideUnlocked")}</span>
+        </label>
+
+        <label class="nrc-toggle-chip">
+          <input
+            type="checkbox"
+            checked={hideLocked}
+            onChange={(e) => {
+              const checked = e.currentTarget.checked;
+              setHideLocked(checked);
+              if (checked && statusFilter === "locked") {
+                setStatusFilter("all");
+              }
+            }}
+          />
+          <span>{tr(t, "tasks.hideLocked", "Hide Locked")}</span>
         </label>
 
         <label class="nrc-toggle-chip">
@@ -476,26 +501,53 @@ export function AchievementsTab({
                         const isPinned = pinnedAchievementIdsLower.has(
                           ach.achievementId.trim().toLowerCase()
                         );
-                        const pinLabel = isPinned
-                          ? tr(t, "pin.unpinAchievementTitle", "Unpin achievement")
-                          : tr(t, "pin.pinAchievementTitle", "Pin achievement");
+                        const isConfirming = confirmingAchPinId === ach.achievementId;
+                        const pinLabel = isConfirming
+                          ? tr(
+                              t,
+                              "pin.confirmUnlockedAchTitle",
+                              "Already unlocked — click again to confirm pinning"
+                            )
+                          : isPinned
+                            ? tr(t, "pin.unpinAchievementTitle", "Unpin achievement")
+                            : tr(t, "pin.pinAchievementTitle", "Pin achievement");
                         return (
                           <button
                             type="button"
-                            class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                            class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""} ${isConfirming ? "is-confirming has-label" : ""}`}
                             aria-pressed={isPinned}
                             aria-label={pinLabel}
                             title={pinLabel}
-                            onClick={() => appStore.togglePinnedAchievement(ach.achievementId)}
+                            onBlur={() => {
+                              if (isConfirming) setConfirmingAchPinId(null);
+                            }}
+                            onClick={() => {
+                              if (!isPinned && ach.isUnlocked) {
+                                if (!isConfirming) {
+                                  setConfirmingAchPinId(ach.achievementId);
+                                  return;
+                                }
+                                setConfirmingAchPinId(null);
+                                appStore.togglePinnedAchievement(ach.achievementId, {
+                                  allowCompleted: true,
+                                });
+                                return;
+                              }
+                              setConfirmingAchPinId(null);
+                              appStore.togglePinnedAchievement(ach.achievementId);
+                            }}
                           >
                             <IconPin size={12} filled={isPinned} />
+                            {isConfirming && (
+                              <span>{tr(t, "pin.confirmUnlockedShort", "Pin unlocked?")}</span>
+                            )}
                           </button>
                         );
                       })()}
                     </div>
                     <div class="nrc-tag-row">
                       <span
-                        class={`nrc-rarity-badge is-${CLASSIC_RARITIES.has(rarity) ? rarity : "other"}`}
+                        class={`nrc-rarity-badge is-${CLASSIC_RARITIES.has(rarity) ? rarity : rarity === "seasonal" ? "seasonal" : "other"}`}
                       >
                         {rarityLabel(rarity, ach.rarity)}
                       </span>

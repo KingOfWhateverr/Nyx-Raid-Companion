@@ -466,6 +466,14 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               {tr(t, "settings.autoInRaidHud", "Switch to In-Raid View when a raid starts")}
             </span>
           </label>
+          <label class="nrc-checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.autoUnpinCompleted}
+              onChange={(e) => appStore.setAutoUnpinCompleted(e.currentTarget.checked)}
+            />
+            <span>{tr(t, "settings.autoUnpinCompleted", "Auto-unpin completed objectives")}</span>
+          </label>
           <div class="nrc-settings-actions">
             <button
               type="button"

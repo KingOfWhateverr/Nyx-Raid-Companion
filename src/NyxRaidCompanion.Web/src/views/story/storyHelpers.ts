@@ -582,3 +582,170 @@ export function resolveDefaultTicketRoute(
 
   return "savior";
 }
+
+export interface TerminalEntryItemSpec {
+  id: string;
+  tpls: readonly string[];
+  defaultLabel: string;
+  risk: "irreplaceable" | "recraftable" | "rebuyable" | "key_item";
+  note: string;
+}
+
+export interface EvaluatedTerminalEntryItem extends TerminalEntryItemSpec {
+  label: string;
+  packedCount: number;
+  stashCount: number;
+  status: "packed" | "in_stash" | "missing";
+}
+
+const TERMINAL_ENTRY_ITEMS_BY_STEP_ID: Record<string, readonly TerminalEntryItemSpec[]> = {
+  // Savior finale
+  "67bdf8c066ca1d79a202463a": [
+    {
+      id: "alpha-1-case",
+      tpls: ["67c033719dacd7c19f0f9f46", "68f77d874ea3f761790e8c05"],
+      defaultLabel: "Secure container Alpha-1 with TerraGroup evidence",
+      risk: "irreplaceable",
+      note: "Do not lose — confiscated on Terminal entry and must be recovered from the armory before extracting.",
+    },
+    {
+      id: "kerman-rfid",
+      tpls: ["67c033fd0610e91bea056998"],
+      defaultLabel: "Reprogrammed RFID card (Mr. Kerman)",
+      risk: "recraftable",
+      note: "Required for the Shoreline intercom. Can be re-crafted at Intelligence Center if lost.",
+    },
+  ],
+  // Fallen finale
+  "67c862bd9f9b7ef9090651d8": [
+    {
+      id: "prapor-rfid",
+      tpls: ["67c04a6f9152fbdfa306cc66"],
+      defaultLabel: "Reprogrammed RFID card (Prapor)",
+      risk: "recraftable",
+      note: "Required for the Shoreline intercom. Can be rewritten onto another blank RFID card if lost.",
+    },
+  ],
+  // Debtor finale
+  "67c9877aff0329206209cb67": [
+    {
+      id: "lightkeeper-rfid",
+      tpls: ["67c04a6f9152fbdfa306cc66", "67c033fd0610e91bea056998"],
+      defaultLabel: "RFID card from Lightkeeper",
+      risk: "key_item",
+      note: "Bring Lightkeeper's RFID card to the Shoreline Terminal intercom.",
+    },
+  ],
+  // Survivor finale
+  "67c08f0268e50a07b10d25a6": [
+    {
+      id: "prapor-letter",
+      tpls: ["68f213f8ea61d1803707cf7a"],
+      defaultLabel: "Letter from Prapor for Terminal Checkpoint",
+      risk: "rebuyable",
+      note: "Required for the Shoreline checkpoint intercom. Can be bought again from Prapor if lost.",
+    },
+  ],
+};
+
+export function evaluateTerminalEntryChecklist(
+  step: StoryStepDto,
+  inventoryStacks: ReadonlyArray<{
+    templateId: string;
+    totalCount?: number;
+    pmcEquippedCount?: number;
+    securedContainerCount?: number;
+    specialSlotCount?: number;
+  }>,
+  itemLabelsByTpl?: ReadonlyMap<string, string>
+): EvaluatedTerminalEntryItem[] {
+  const stepLower = step.stepId.trim().toLowerCase();
+  const specs = TERMINAL_ENTRY_ITEMS_BY_STEP_ID[stepLower];
+  if (!specs || specs.length === 0) return [];
+
+  const stackByTpl = new Map<string, (typeof inventoryStacks)[number]>();
+  for (const st of inventoryStacks) {
+    stackByTpl.set(st.templateId.trim().toLowerCase(), st);
+  }
+
+  // Also include any HasItem objective TPLs on the step itself if not already listed
+  const hasItemTpls = new Map<string, string>();
+  for (const obj of step.objectives) {
+    if (obj.conditionType === "HasItem" && obj.targetId) {
+      hasItemTpls.set(obj.targetId.trim().toLowerCase(), obj.targetName || obj.text);
+    }
+    for (const ri of obj.requiredItems ?? []) {
+      for (let i = 0; i < ri.targetItemTpls.length; i++) {
+        const tpl = ri.targetItemTpls[i]?.trim().toLowerCase();
+        const lbl = ri.targetItemLabels?.[i];
+        if (tpl && lbl) hasItemTpls.set(tpl, lbl);
+      }
+    }
+  }
+
+  return specs.map((spec) => {
+    let packedCount = 0;
+    let totalCount = 0;
+    let resolvedLabel = spec.defaultLabel;
+    for (const rawTpl of spec.tpls) {
+      const lower = rawTpl.trim().toLowerCase();
+      const stack = stackByTpl.get(lower);
+      if (stack) {
+        const packed =
+          (stack.pmcEquippedCount ?? 0) +
+          (stack.securedContainerCount ?? 0) +
+          (stack.specialSlotCount ?? 0);
+        packedCount += packed;
+        totalCount += stack.totalCount ?? 0;
+      }
+      const foundLabel = itemLabelsByTpl?.get(lower) ?? hasItemTpls.get(lower);
+      if (foundLabel) {
+        resolvedLabel = foundLabel;
+      }
+    }
+    const stashCount = Math.max(0, totalCount - packedCount);
+    const status: EvaluatedTerminalEntryItem["status"] =
+      packedCount > 0 ? "packed" : stashCount > 0 ? "in_stash" : "missing";
+    return {
+      ...spec,
+      label: resolvedLabel,
+      packedCount,
+      stashCount,
+      status,
+    };
+  });
+}
+
+export function getActiveTerminalEntryChecklist(
+  storyIndex: StoryIndexResponseDto | null | undefined,
+  storyStatus: StoryStatusResponseDto | null | undefined,
+  inventoryStacks: ReadonlyArray<{
+    templateId: string;
+    totalCount?: number;
+    pmcEquippedCount?: number;
+    securedContainerCount?: number;
+    specialSlotCount?: number;
+  }>,
+  itemLabelsByTpl?: ReadonlyMap<string, string>
+): Array<{ step: StoryStepDto; items: EvaluatedTerminalEntryItem[] }> {
+  if (!storyIndex || !storyStatus) return [];
+  const stepStatusLower = new Map<string, number>();
+  for (const [k, v] of Object.entries(storyStatus.stepStatuses ?? {})) {
+    stepStatusLower.set(k.trim().toLowerCase(), v.status);
+  }
+  const out: Array<{ step: StoryStepDto; items: EvaluatedTerminalEntryItem[] }> = [];
+  for (const ch of storyIndex.chapters) {
+    for (const step of ch.steps) {
+      const idLower = step.stepId.trim().toLowerCase();
+      if (!TERMINAL_ENTRY_ITEMS_BY_STEP_ID[idLower]) continue;
+      const st = stepStatusLower.get(idLower);
+      if (st === TaskStatus.Started || st === TaskStatus.AvailableForFinish) {
+        const items = evaluateTerminalEntryChecklist(step, inventoryStacks, itemLabelsByTpl);
+        if (items.length > 0) {
+          out.push({ step, items });
+        }
+      }
+    }
+  }
+  return out;
+}

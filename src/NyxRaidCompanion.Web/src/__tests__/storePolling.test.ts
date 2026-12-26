@@ -18,7 +18,11 @@ import {
   normalizeAllocationPriority,
   readCachedStoryIndex,
 } from "../state/store";
-import type { RaidBoardVersionsResponseDto, StoryIndexResponseDto } from "../types/api";
+import {
+  type RaidBoardVersionsResponseDto,
+  type StoryIndexResponseDto,
+  TaskStatus,
+} from "../types/api";
 import {
   makeStoryFixture,
   makeTask,
@@ -1627,5 +1631,154 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     expect(appStore.getState().inRaid).toBe(false);
     expect(appStore.getState().inRaidHudOpen).toBe(false);
     expect(appStore.getState().inRaidCheckedKeys.size).toBe(0);
+  });
+
+  it("auto-unpins completed tasks, built hideout stages, unlocked craft unlocks, and unlocked achievements while preserving standalone item pins", async () => {
+    const qDone = makeTask({ taskId: "q-done", title: "Finished Quest" });
+    const qActive = makeTask({ taskId: "q-active", title: "Active Quest" });
+    const { index, meta } = makeTestIndex([qDone, qActive]);
+
+    installMockRaidBoardApi({
+      state: {
+        meta,
+        index,
+        versions: makeVersionsResponse({
+          indexVersion: meta.indexVersion,
+          statusVersion: "st-auto-1",
+          hideoutVersion: "hd-auto-1",
+          achievementsVersion: "ach-auto-1",
+        }),
+        status: {
+          apiVersion: "1.1.0",
+          indexVersion: meta.indexVersion,
+          statusVersion: "st-auto-1",
+          generatedAtUtc: "2026-01-01T00:00:00Z",
+          profile: { profileId: "pmc-test-1", nickname: "Tester", side: "Usec", level: 20 },
+          stats: {
+            taskCount: 2,
+            objectiveCount: 0,
+            completeObjectiveCount: 0,
+            inProgressObjectiveCount: 0,
+            unknownObjectiveCount: 0,
+          },
+          traders: [],
+          tasks: [
+            {
+              taskId: "q-done",
+              status: TaskStatus.Success,
+              completedConditionIds: [],
+              objectives: [],
+            },
+            {
+              taskId: "q-active",
+              status: TaskStatus.Started,
+              completedConditionIds: [],
+              objectives: [],
+            },
+          ],
+          repeatableTasks: [],
+        },
+        hideout: {
+          apiVersion: "1.1.0",
+          hideoutVersion: "hd-auto-1",
+          generatedAtUtc: "2026-01-01T00:00:00Z",
+          profile: { profileId: "pmc-test-1", nickname: "Tester", side: "Usec", level: 20 },
+          areas: [
+            {
+              type: 10,
+              name: "Workbench",
+              currentLevel: 2,
+              maxLevel: 3,
+              progress01: 0.66,
+              isConstructing: false,
+              currentStageDescription: "",
+              nextStage: null,
+              upcomingStages: [],
+            },
+          ],
+          craftRecipes: [
+            {
+              recipeId: "craft-unlocked-now",
+              areaType: 10,
+              areaName: "Workbench",
+              requiredAreaLevel: 2,
+              productionTimeSeconds: 1800,
+              endProductTpl: "tpl-ammo",
+              endProductLabel: "Ammo",
+              count: 60,
+              isLocked: false,
+              requiredTaskIds: [],
+              ingredients: [],
+            },
+          ],
+          activeCrafts: [],
+        },
+        achievements: {
+          apiVersion: "1.1.0",
+          achievementsVersion: "ach-auto-1",
+          generatedAtUtc: "2026-01-01T00:00:00Z",
+          profile: { profileId: "pmc-test-1", nickname: "Tester", side: "Usec", level: 20 },
+          summary: {
+            total: 1,
+            unlocked: 1,
+            commonTotal: 1,
+            commonUnlocked: 1,
+            rareTotal: 0,
+            rareUnlocked: 0,
+            legendaryTotal: 0,
+            legendaryUnlocked: 0,
+          },
+          achievements: [
+            {
+              achievementId: "ach-done",
+              index: 0,
+              name: "Welcome to Tarkov",
+              description: "Die once.",
+              rarity: "Common",
+              side: "All",
+              hidden: false,
+              showConditions: true,
+              showProgress: false,
+              isCustom: false,
+              isUnobtainable: false,
+              isUnlocked: true,
+              unlockedAtUnix: 1700000000,
+              progressPercent: 100,
+              progressBarEnabled: false,
+              imageUrl: null,
+              conditions: [],
+              rewards: [],
+            },
+          ],
+        },
+        pins: {
+          ok: true,
+          profileId: "pmc-test-1",
+          initialized: true,
+          pinnedTaskIds: ["q-done", "q-active"],
+          pinnedHideoutTargets: ["10:2", "10:3"],
+          pinnedCraftIds: ["craft-unlocked-now"],
+          pinnedCraftUnlockIds: ["craft-unlocked-now"],
+          pinnedItemTpls: ["tpl-standalone-item"],
+          pinnedAchievementIds: ["ach-done"],
+          pinnedEndingId: null,
+        },
+      },
+    });
+
+    await startReady();
+    await flushMicrotasks(12);
+
+    const st = appStore.getState();
+    // Completed objectives auto-unpinned:
+    expect(st.pinnedTaskIds.has("q-done")).toBe(false);
+    expect(st.pinnedTaskIds.has("q-active")).toBe(true);
+    expect(st.pinnedHideoutTargets.has("10:2")).toBe(false);
+    expect(st.pinnedHideoutTargets.has("10:3")).toBe(true);
+    expect(st.pinnedCraftUnlockIds.has("craft-unlocked-now")).toBe(false);
+    expect(st.pinnedAchievementIds.has("ach-done")).toBe(false);
+    // Standalone item pins and active craft ingredient pins are NEVER auto-unpinned:
+    expect(st.pinnedItemTpls.has("tpl-standalone-item")).toBe(true);
+    expect(st.pinnedCraftIds.has("craft-unlocked-now")).toBe(true);
   });
 });

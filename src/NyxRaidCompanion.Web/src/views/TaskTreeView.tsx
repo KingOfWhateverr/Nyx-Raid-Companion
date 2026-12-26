@@ -13,6 +13,7 @@ import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import {
   type CrossTraderPortalChip,
   type DagNodeLayout,
+  type DagSectionBand,
   type FocusScope,
   layoutMultiFocusSubgraph,
   layoutTraderTree,
@@ -66,6 +67,12 @@ interface TransformState {
   k: number;
 }
 
+function tierToSectionId(tier: TraderTierFilter): string | null {
+  if (tier === "all") return null;
+  if (tier === "chains") return "tier-chains";
+  return `tier-${tier}`;
+}
+
 const MIN_SCALE = 0.16;
 const MAX_SCALE = 2.2;
 const KEYBOARD_PAN_STEP = 60;
@@ -96,7 +103,7 @@ export function TaskTreeView({
   const [includeDownstream, setIncludeDownstream] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
   const [dimCompleted, setDimCompleted] = useState(true);
-  const [tierFilter, setTierFilter] = useState<TraderTierFilter>("all");
+  const [focusedTier, setFocusedTier] = useState<TraderTierFilter>("all");
   const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
   const presetResolution = useMemo(() => {
     if (!activePreset) return null;
@@ -208,27 +215,34 @@ export function TaskTreeView({
     return counts;
   }, [taskIndex, statusMaps]);
 
-  const pendingTierFilterRef = useRef<{ traderId: string; tier: TraderTierFilter } | null>(null);
+  const pendingTierFocusRef = useRef<{ traderId: string; tier: TraderTierFilter } | null>(null);
+  const lastTreeResetNonceRef = useRef(state.treeResetNonce);
 
   useEffect(() => {
-    const pending = pendingTierFilterRef.current;
+    if (state.treeResetNonce === lastTreeResetNonceRef.current) return;
+    lastTreeResetNonceRef.current = state.treeResetNonce;
+    setActivePreset(null);
+    setFocusedTier("all");
+  }, [state.treeResetNonce]);
+
+  useEffect(() => {
+    const pending = pendingTierFocusRef.current;
     if (pending && pending.traderId === activeTraderId) {
-      pendingTierFilterRef.current = null;
-      setTierFilter(pending.tier);
+      setFocusedTier(pending.tier);
       return;
     }
-    setTierFilter("all");
+    setFocusedTier("all");
   }, [activeTraderId]);
 
   useEffect(() => {
-    if (tierFilter === "all") return;
+    if (focusedTier === "all") return;
     if (treeHighlightedTaskId) {
       const highlighted = taskIndex.taskById.get(treeHighlightedTaskId);
       if (highlighted && highlighted.traderId === activeTraderId) {
-        setTierFilter("all");
+        setFocusedTier("all");
       }
     }
-  }, [treeHighlightedTaskId, activeTraderId, taskIndex, tierFilter]);
+  }, [treeHighlightedTaskId, activeTraderId, taskIndex, focusedTier]);
 
   const layout = useMemo(() => {
     const targets = multiFocusPresetMode
@@ -247,9 +261,11 @@ export function TaskTreeView({
         poolVariables,
       });
     }
+    // Always keep all loyalty tiers & chains rendered so tier buttons pan & center cleanly
+    // instead of hiding neighboring tiers.
     return layoutTraderTree(taskIndex, activeTraderId, statusMaps, {
       hideCompleted,
-      tierFilter,
+      tierFilter: "all",
       poolVariables,
       nodeWidth: NODE_WIDTH,
       baseNodeHeight: NODE_HEIGHT,
@@ -266,7 +282,6 @@ export function TaskTreeView({
     focusScope,
     includeDownstream,
     hideCompleted,
-    tierFilter,
     poolVariables,
     locale,
   ]);
@@ -441,6 +456,41 @@ export function TaskTreeView({
     });
   }, []);
 
+  const centerOnSection = useCallback((section: DagSectionBand) => {
+    const el = viewportRef.current;
+    if (!el || section.width <= 0 || section.height <= 0) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+
+    const pad = 32;
+    const scaleX = (vw - pad * 2) / section.width;
+    const scaleY = (vh - pad * 2) / section.height;
+    const fitK = Math.min(scaleX, scaleY);
+
+    if (fitK >= 0.52) {
+      const k = Math.max(MIN_SCALE, Math.min(0.95, fitK));
+      const cx = section.x + section.width / 2;
+      const cy = section.y + section.height / 2;
+      setTransform({
+        x: Math.round(vw / 2 - cx * k),
+        y: Math.round(vh / 2 - cy * k),
+        k,
+      });
+      return;
+    }
+
+    // Large section (e.g. tall Chains band): keep cards readable and frame the band top cleanly.
+    const k = Math.max(0.55, Math.min(0.88, scaleX));
+    const scaledW = section.width * k;
+    const x =
+      scaledW <= vw - pad * 2
+        ? Math.round(vw / 2 - (section.x + section.width / 2) * k)
+        : Math.round(pad - section.x * k);
+    const y = Math.round(pad - section.y * k);
+    setTransform({ x, y, k });
+  }, []);
+
   const centerInitialCamera = useCallback(() => {
     const el = viewportRef.current;
     if (!el || layout.width <= 0 || layout.height <= 0 || layout.nodes.length === 0) return;
@@ -495,13 +545,30 @@ export function TaskTreeView({
     centerOnNode(activeOrAvailable, 0.85);
   }, [layout, mode, centerOnNode]);
 
+  const focusTierSection = useCallback(
+    (tier: TraderTierFilter) => {
+      setFocusedTier(tier);
+      if (tier === "all") {
+        centerInitialCamera();
+        return;
+      }
+      const sectionId = tierToSectionId(tier);
+      const section = sectionId ? layout.sections?.find((s) => s.id === sectionId) : undefined;
+      if (section) {
+        centerOnSection(section);
+      } else {
+        centerInitialCamera();
+      }
+    },
+    [layout.sections, centerOnSection, centerInitialCamera]
+  );
+
   const navigationKey = JSON.stringify([
     selectedTraderId,
     activeTraderId,
     focusTaskId,
     activePreset,
     focusScope,
-    tierFilter,
   ]);
   const lastCenteredNavigationKey = useRef<string | null>(null);
   const lastCenteredHighlight = useRef<string | null>(null);
@@ -519,6 +586,17 @@ export function TaskTreeView({
     const raf = window.requestAnimationFrame(() => {
       const viewport = viewportRef.current;
       if (!viewport || viewport.clientWidth <= 0 || viewport.clientHeight <= 0) return;
+      const pending = pendingTierFocusRef.current;
+      if (pending && pending.traderId === activeTraderId && mode !== "focus") {
+        pendingTierFocusRef.current = null;
+        const targetId = tierToSectionId(pending.tier);
+        const section = targetId ? layout.sections?.find((s) => s.id === targetId) : undefined;
+        if (section) {
+          centerOnSection(section);
+          lastCenteredNavigationKey.current = navigationKey;
+          return;
+        }
+      }
       if (highlightedNode && mode !== "focus") {
         centerOnNode(highlightedNode, 0.85);
         lastCenteredHighlight.current = treeHighlightedTaskId;
@@ -531,7 +609,16 @@ export function TaskTreeView({
       lastCenteredNavigationKey.current = navigationKey;
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [navigationKey, treeHighlightedTaskId, layout, centerInitialCamera, centerOnNode]);
+  }, [
+    navigationKey,
+    treeHighlightedTaskId,
+    activeTraderId,
+    mode,
+    layout,
+    centerInitialCamera,
+    centerOnNode,
+    centerOnSection,
+  ]);
 
   // Keyboard shortcuts: +, -, F, C, Esc
   useEffect(() => {
@@ -811,16 +898,17 @@ export function TaskTreeView({
     hideCompleted ||
     !dimCompleted ||
     activePreset !== null ||
-    (mode === "trader" && tierFilter !== "all") ||
+    (mode === "trader" && focusedTier !== "all") ||
     (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
 
   const resetFilters = () => {
     setHideCompleted(false);
     setDimCompleted(true);
-    setTierFilter("all");
+    setFocusedTier("all");
     setFocusScope("remaining");
     setIncludeDownstream(false);
     setActivePreset(null);
+    centerInitialCamera();
   };
 
   const isPresetActive = (preset: MilestonePresetId): boolean =>
@@ -842,7 +930,7 @@ export function TaskTreeView({
     }
 
     setActivePreset(preset);
-    setTierFilter("all");
+    setFocusedTier("all");
     if (preset === "pinned" || preset === "labyrinth") {
       appStore.clearTreeHighlight();
       if (focusTaskId) appStore.navigate({ focus: null });
@@ -917,10 +1005,10 @@ export function TaskTreeView({
       const dimmedByHover = highlightedIds !== null && !highlightedIds.has(node.taskId);
       const openMilestoneTier = () => {
         if (multiFocusPresetMode) setActivePreset(null);
-        if (activeTraderId === m.traderId) {
-          setTierFilter(tierKey);
+        if (activeTraderId === m.traderId && mode === "trader") {
+          focusTierSection(tierKey);
         } else {
-          pendingTierFilterRef.current = { traderId: m.traderId, tier: tierKey };
+          pendingTierFocusRef.current = { traderId: m.traderId, tier: tierKey };
         }
         appStore.navigate({
           view: "tree",
@@ -1321,8 +1409,9 @@ export function TaskTreeView({
               onClick={() => {
                 if (multiFocusPresetMode) setActivePreset(null);
                 if (isSelected) {
-                  setTierFilter("all");
+                  setFocusedTier("all");
                   setActivePreset(null);
+                  centerInitialCamera();
                 }
                 if (treeHighlightedTaskId) {
                   appStore.clearTreeHighlight();
@@ -1571,7 +1660,11 @@ export function TaskTreeView({
             <div
               class="nrc-segmented nrc-tree-tier-filter"
               role="group"
-              aria-label={translateWithFallback(t, "tree.tierFilterAria", "Filter by loyalty tier")}
+              aria-label={translateWithFallback(
+                t,
+                "tree.tierCenterAria",
+                "Center view on loyalty tier"
+              )}
             >
               {layout.availableTiers.map((tier) => {
                 const label =
@@ -1584,9 +1677,9 @@ export function TaskTreeView({
                   <button
                     key={tier}
                     type="button"
-                    class={`nrc-seg-btn ${tierFilter === tier ? "is-active" : ""}`}
-                    aria-pressed={tierFilter === tier}
-                    onClick={() => setTierFilter(tier)}
+                    class={`nrc-seg-btn ${focusedTier === tier ? "is-active" : ""}`}
+                    aria-pressed={focusedTier === tier}
+                    onClick={() => focusTierSection(tier)}
                   >
                     {label}
                   </button>
@@ -1698,10 +1791,11 @@ export function TaskTreeView({
                     : translateWithFallback(t, "tree.tierPoolHeading", "LL{level}", {
                         level: section.loyaltyLevel ?? 1,
                       });
+                const isFocusedBand = tierToSectionId(focusedTier) === section.id;
                 return (
                   <div
                     key={section.id}
-                    class={`nrc-tree-section-band is-${section.kind}`}
+                    class={`nrc-tree-section-band is-${section.kind} ${isFocusedBand ? "is-focused-band" : ""}`}
                     data-section-id={section.id}
                     style={{
                       left: `${section.x}px`,

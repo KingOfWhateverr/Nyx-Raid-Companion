@@ -376,4 +376,40 @@ describe("CraftingTab & merged RequiredItemsTab Source column", () => {
     expect(firCellBadge?.textContent).toBe("✓");
     unmount();
   });
+
+  it("hides locked recipes and empty station category chips when Hide Locked is toggled in CraftingTab", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const hideoutProgress = makeHideoutCraftingFixture();
+
+    const { container, unmount } = renderWithStore(
+      <CraftingTab
+        hideoutProgress={hideoutProgress}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        locale="en"
+        t={t}
+      />,
+      { meta, taskIndex, statusMaps, hideoutProgress },
+      { reset: true }
+    );
+
+    // By default Hide Locked is OFF: both Medstation (unlocked) and Workbench (locked) chips appear
+    const hideLockedChk = Array.from(container.querySelectorAll<HTMLInputElement>("input")).find(
+      (i) => i.closest("label")?.textContent?.includes("Hide Locked")
+    );
+    expect(hideLockedChk).toBeDefined();
+    expect(hideLockedChk?.checked).toBe(false);
+    const chipBar = container.querySelector(".nrc-crafting-station-chips");
+    expect(chipBar?.textContent).toContain("Medstation");
+    expect(chipBar?.textContent).toContain("Workbench");
+
+    // Toggling Hide Locked hides locked Workbench recipes AND removes the empty Workbench station chip
+    act(() => hideLockedChk?.click());
+    expect(chipBar?.textContent).toContain("Medstation");
+    expect(chipBar?.textContent).not.toContain("Workbench");
+    expect(container.textContent).toContain("Salewa first aid kit");
+    expect(container.textContent).not.toContain("7.62x39mm BP gzh");
+    unmount();
+  });
 });

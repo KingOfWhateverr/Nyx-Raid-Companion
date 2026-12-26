@@ -664,7 +664,12 @@ const SELF_DESCRIPTIVE_REWARD_TYPES = new Set([
   "item",
   "skill",
   "assortmentunlock",
+  "hideout",
+  "hideoutcustomization",
 ]);
+
+const WEAPON_ICON_RE =
+  /weapon|rifle|shotgun|pistol|revolver|smg|carbine|sniper|machinegun|launcher|marksman/i;
 
 function RewardList({
   rewards,
@@ -701,9 +706,13 @@ function RewardList({
         const amt = formatRewardAmount(reward, locale);
         const display = formatRewardDisplay(reward, locale);
         const sourceItemTpl = reward.sourceItemTpl;
-        const iconUrl = sourceItemTpl
-          ? handbookByTpl.get(sourceItemTpl.trim().toLowerCase())?.iconUrl
-          : null;
+        const handbookEntry = sourceItemTpl
+          ? handbookByTpl.get(sourceItemTpl.trim().toLowerCase())
+          : undefined;
+        const isWeaponIcon = Boolean(
+          handbookEntry?.icon && WEAPON_ICON_RE.test(handbookEntry.icon)
+        );
+        const iconUrl = !isWeaponIcon ? (handbookEntry?.iconUrl ?? null) : null;
         const unlockTaskId = reward.targetTaskId ?? sourceItemTpl;
         const isSpecial =
           Boolean(sourceItemTpl) &&
@@ -733,7 +742,11 @@ function RewardList({
           !amt.startsWith("₽") &&
           !amt.startsWith("$") &&
           !amt.startsWith("€");
-        const showTypeBadge = isSpecial || !SELF_DESCRIPTIVE_REWARD_TYPES.has(typeLower);
+        const isHideoutSelfDescriptive =
+          display.typeLabel.trim().toLowerCase() === "hideout" ||
+          display.label.trim().toLowerCase().startsWith("hideout ");
+        const showTypeBadge =
+          isSpecial || (!SELF_DESCRIPTIVE_REWARD_TYPES.has(typeLower) && !isHideoutSelfDescriptive);
 
         return (
           <li key={`${reward.type}-${idx}`} class="nrc-reward-item">
@@ -1156,7 +1169,45 @@ export function TaskDetailContent({
                   ·
                 </span>
               )}
-              {visibleMapIds.length > 0 ? (
+              {visibleMapIds.length >= 3 ? (
+                <span class="nrc-map-chip nrc-has-hover-popover">
+                  <button type="button" class="nrc-hover-popover-trigger">
+                    {tr(t, "detail.multipleMapsCount", "Multiple Maps ({count})", {
+                      count: formatNumber(visibleMapIds.length, locale),
+                    })}
+                  </button>
+                  <span class="nrc-hover-popover-card nrc-multi-map-popover" role="tooltip">
+                    <span class="nrc-hover-popover-list">
+                      {visibleMapIds.map((mid) => (
+                        <button
+                          key={mid}
+                          type="button"
+                          class="nrc-map-chip"
+                          onClick={() =>
+                            isNonRaidMapId(mid)
+                              ? appStore.navigate({
+                                  view: "tasks",
+                                  mode: "map",
+                                  map: mid,
+                                  task: null,
+                                })
+                              : appStore.openRaidPrepForMap(mid, {
+                                  pinnedOnly:
+                                    state.raidPrepPinnedOnly &&
+                                    state.pinnedTaskIds.has(task.taskId),
+                                  includeAvailable: isTaskAvailableStatus(status)
+                                    ? true
+                                    : undefined,
+                                })
+                          }
+                        >
+                          {taskIndex.mapById.get(mid)?.name ?? mid}
+                        </button>
+                      ))}
+                    </span>
+                  </span>
+                </span>
+              ) : visibleMapIds.length > 0 ? (
                 visibleMapIds.map((mid) => (
                   <button
                     key={mid}
@@ -1466,16 +1517,42 @@ export function TaskDetailContent({
             <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
           ) : null}
           <EventCategoryBadge event={task.event} />
-          {Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
-            <span
-              key={key}
-              class="nrc-tag nrc-tag-timegate"
-              title={spawn.isNightOnly ? "Night-only spawn" : undefined}
-            >
-              {spawn.displayName}: {formatNumber(spawn.spawnChance, locale)}% on {mapName}
-              {spawn.isNightOnly && " (night)"}
-            </span>
-          ))}
+          {bossSpawns.size >= 3
+            ? (() => {
+                const byMap = new Map<string, string[]>();
+                for (const [, { spawn, mapName }] of bossSpawns) {
+                  const entry = `${spawn.displayName} ${formatNumber(spawn.spawnChance, locale)}%${spawn.isNightOnly ? " (night)" : ""}`;
+                  const list = byMap.get(mapName) ?? [];
+                  list.push(entry);
+                  byMap.set(mapName, list);
+                }
+                return (
+                  <span class="nrc-tag nrc-tag-timegate nrc-has-hover-popover">
+                    <button type="button" class="nrc-hover-popover-trigger">
+                      {tr(t, "detail.bossSpawnsCount", "Boss Spawns ({count})", {
+                        count: formatNumber(bossSpawns.size, locale),
+                      })}
+                    </button>
+                    <span class="nrc-hover-popover-card nrc-boss-spawns-popover" role="tooltip">
+                      {Array.from(byMap, ([mapName, entries]) => (
+                        <div key={mapName} class="nrc-boss-popover-row">
+                          <strong>{mapName}:</strong> <span>{entries.join(" · ")}</span>
+                        </div>
+                      ))}
+                    </span>
+                  </span>
+                );
+              })()
+            : Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
+                <span
+                  key={key}
+                  class="nrc-tag nrc-tag-timegate"
+                  title={spawn.isNightOnly ? "Night-only spawn" : undefined}
+                >
+                  {spawn.displayName}: {formatNumber(spawn.spawnChance, locale)}% on {mapName}
+                  {spawn.isNightOnly && " (night)"}
+                </span>
+              ))}
           {acceptDelay && (
             <span
               class="nrc-tag nrc-tag-timegate"
@@ -2012,6 +2089,88 @@ export function TaskDetailContent({
                       isMet = true;
                     }
 
+                    // Resolve task IDs referenced by UnlockRequirement (e.g. "Complete A or B" or "Do not fail A")
+                    const linkedReqTaskIds: string[] = [];
+                    if (req.kind === "UnlockRequirement") {
+                      if (req.taskId && taskIndex.taskById.has(req.taskId)) {
+                        linkedReqTaskIds.push(req.taskId);
+                      }
+                      if (req.targetId) {
+                        for (const rawId of req.targetId.split(",")) {
+                          const id = rawId.trim();
+                          if (id && taskIndex.taskById.has(id) && !linkedReqTaskIds.includes(id)) {
+                            linkedReqTaskIds.push(id);
+                          }
+                        }
+                      }
+                      if (linkedReqTaskIds.length === 0 && trimmedLabel) {
+                        const stripped = trimmedLabel
+                          .replace(/^(?:Complete|Do not fail|Start|Accept|Fail)\s+/i, "")
+                          .trim();
+                        const parts = stripped
+                          .split(/\s+or\s+/i)
+                          .map((p) => p.trim().toLowerCase());
+                        for (const part of parts) {
+                          if (!part) continue;
+                          const matched = taskIndex.allTasks.find(
+                            (cand) =>
+                              getTaskDisplayTitle(cand).trim().toLowerCase() === part ||
+                              cand.taskName.trim().toLowerCase() === part
+                          );
+                          if (matched && !linkedReqTaskIds.includes(matched.taskId)) {
+                            linkedReqTaskIds.push(matched.taskId);
+                          }
+                        }
+                      }
+                    }
+
+                    if (linkedReqTaskIds.length > 0) {
+                      const isNotFail = /^do not fail\b/i.test(trimmedLabel);
+                      const isOrChoice = linkedReqTaskIds.length > 1;
+                      const linkedMet = isNotFail
+                        ? linkedReqTaskIds.every((id) => {
+                            const st = getTaskStatus(id, statusMaps);
+                            return st !== TaskStatus.Fail && st !== TaskStatus.FailRestartable;
+                          })
+                        : linkedReqTaskIds.some(
+                            (id) => getTaskStatus(id, statusMaps) === TaskStatus.Success
+                          );
+                      return (
+                        <span
+                          key={idx}
+                          class={`nrc-req-chip nrc-req-chip-links ${linkedMet ? "is-met" : "is-unmet"}`}
+                        >
+                          <span
+                            class={`nrc-req-check ${linkedMet ? "is-met" : "is-unmet"}`}
+                            aria-hidden="true"
+                          >
+                            {linkedMet ? "✓" : "✗"}
+                          </span>
+                          {isNotFail && <span class="nrc-text-xs">Do not fail</span>}
+                          {!isNotFail && <span class="nrc-text-xs">Complete</span>}
+                          {linkedReqTaskIds.map((tid, tIdx) => {
+                            const targetTask = taskIndex.taskById.get(tid);
+                            return (
+                              <span key={tid} class="nrc-req-inline-link-wrap">
+                                {tIdx > 0 && (
+                                  <span class="nrc-text-xs nrc-text-muted">
+                                    {isOrChoice ? t("common.or") : "&"}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  class="nrc-link-btn nrc-req-task-btn"
+                                  onClick={() => onSelectTask(tid)}
+                                >
+                                  {targetTask ? getTaskDisplayTitle(targetTask) : tid}
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </span>
+                      );
+                    }
+
                     return (
                       <span
                         key={idx}
@@ -2042,6 +2201,9 @@ export function TaskDetailContent({
                 const showPrereqDelay = Boolean(
                   delay && !(prereqLinks.length === 1 && acceptDelay && delay === acceptDelay)
                 );
+                const prereqTriggerLabel = formatTriggerLabel(link.trigger, locale);
+                const showPrereqTrigger =
+                  Boolean(prereqTriggerLabel) && prereqTriggerLabel !== t("trigger.onComplete");
                 const isPrereqMet =
                   link.targetStatuses && link.targetStatuses.length > 0
                     ? link.targetStatuses.includes(srcStatus)
@@ -2068,7 +2230,9 @@ export function TaskDetailContent({
                       {src ? getTaskDisplayTitle(src) : link.sourceTaskId}
                     </span>
                     <span class="nrc-text-muted nrc-text-xs">{srcTrader?.name}</span>
-                    <span class="nrc-trigger-pill">{formatTriggerLabel(link.trigger, locale)}</span>
+                    {showPrereqTrigger && (
+                      <span class="nrc-trigger-pill">{prereqTriggerLabel}</span>
+                    )}
                     {showPrereqDelay && delay && (
                       <span class="nrc-timegate-pill">
                         {tr(t, "detail.waitShort", "{duration} wait", { duration: delay })}

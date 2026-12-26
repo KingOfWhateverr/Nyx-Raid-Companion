@@ -1409,6 +1409,25 @@ const sk: TranslationDictionary = {
   "crafting.unlockPinned": "Odomknutie pripnuté",
   "crafting.unpinUnlock": "Odopnúť odomknutie",
   "crafting.upgradeItemsRemaining": "Zostáva {count} predmetov na vylepšenie",
+  "detail.bossSpawnsCount": "Výskyty bossov ({count})",
+  "detail.multipleMapsCount": "Viacero máp ({count})",
+  "story.flowchartTitle": "Príbehové rozhodnutia a cesta ku koncom",
+  "story.terminalEntryHeading": "Predmety na vstup do Terminálu — Priniesť na Pobrežie",
+  "story.terminalRiskIrreplaceable": "Nenahraditeľné — Nestratiť",
+  "story.terminalRiskRecraftable": "Možno znova vyrobiť",
+  "story.terminalRiskRebuyable": "Možno znova kúpiť",
+  "story.terminalRiskKeyItem": "Kľúčový predmet",
+  "story.terminalItemPacked": "Zbalené na PMC",
+  "story.terminalItemStash": "V skrýši — Zbaliť",
+  "story.terminalItemMissing": "Chýba",
+  "tree.tierCenterAria": "Vycentrovať pohľad na úroveň lojality",
+  "settings.autoUnpinCompleted": "Automaticky odopnúť splnené ciele",
+  "pin.confirmCompletedShort": "Pripnúť dokončenú?",
+  "pin.confirmCompletedTitle":
+    "Táto úloha je už dokončená. Kliknite znova pre potvrdenie pripnutia.",
+  "pin.confirmUnlockedShort": "Pripnúť odomknuté?",
+  "pin.confirmUnlockedAchTitle": "Už odomknuté — kliknite znova pre potvrdenie pripnutia",
+  "tasks.hideLocked": "Skryť uzamknuté",
 };
 
 export default sk;

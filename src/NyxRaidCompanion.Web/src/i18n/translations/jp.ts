@@ -1410,6 +1410,25 @@ const jp: TranslationDictionary = {
   "crafting.unlockPinned": "解放ピン済み",
   "crafting.unpinUnlock": "解放ピン解除",
   "crafting.upgradeItemsRemaining": "アップグレード用アイテム残り {count} 個",
+  "detail.bossSpawnsCount": "ボス出現 ({count})",
+  "detail.multipleMapsCount": "複数マップ ({count})",
+  "story.flowchartTitle": "ストーリー分岐とエンディング経路",
+  "story.terminalEntryHeading": "ターミナル進入アイテム — ショアラインへ持参",
+  "story.terminalRiskIrreplaceable": "代替不可 — 紛失厳禁",
+  "story.terminalRiskRecraftable": "再クラフト可能",
+  "story.terminalRiskRebuyable": "再購入可能",
+  "story.terminalRiskKeyItem": "重要アイテム",
+  "story.terminalItemPacked": "PMCに携帯済み",
+  "story.terminalItemStash": "スタッシュ内 — 詰める",
+  "story.terminalItemMissing": "未所持",
+  "tree.tierCenterAria": "信頼レベルに視点を中央合わせ",
+  "settings.autoUnpinCompleted": "完了した目標の固定を自動解除",
+  "pin.confirmCompletedShort": "完了済みを固定？",
+  "pin.confirmCompletedTitle":
+    "このタスクは既に完了しています。もう一度クリックして固定を確定します。",
+  "pin.confirmUnlockedShort": "解除済みを固定？",
+  "pin.confirmUnlockedAchTitle": "既に解除済み — もう一度クリックして固定を確定",
+  "tasks.hideLocked": "未解放を非表示",
 };
 
 export default jp;

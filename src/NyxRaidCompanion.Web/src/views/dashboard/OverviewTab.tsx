@@ -540,19 +540,22 @@ export function OverviewTab({
           <div class="nrc-progress-track">
             <div class="nrc-progress-fill is-gold" style={{ width: `${achPct}%` }} />
           </div>
-          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
-            <span>
+          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs">
+            <span class="nrc-rarity-badge is-compact is-common">
               {t("achievements.rarityCommon")}: {achSummary.commonUnlocked}/{achSummary.commonTotal}
             </span>
-            <span>
+            <span class="nrc-rarity-badge is-compact is-rare">
               {t("achievements.rarityRare")}: {achSummary.rareUnlocked}/{achSummary.rareTotal}
             </span>
-            <span>
+            <span class="nrc-rarity-badge is-compact is-legendary">
               {t("achievements.rarityLegendary")}: {achSummary.legendaryUnlocked}/
               {achSummary.legendaryTotal}
             </span>
             {achExtraRarities.map((r) => (
-              <span key={r.key}>
+              <span
+                key={r.key}
+                class={`nrc-rarity-badge is-compact is-${r.key === "seasonal" ? "seasonal" : "other"}`}
+              >
                 {r.display}: {r.unlocked}/{r.total}
               </span>
             ))}

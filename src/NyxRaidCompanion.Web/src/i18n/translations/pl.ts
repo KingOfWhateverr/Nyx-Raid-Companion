@@ -1420,6 +1420,25 @@ const pl: TranslationDictionary = {
   "crafting.unlockPinned": "Odblokowanie przypięte",
   "crafting.unpinUnlock": "Odepnij odblokowanie",
   "crafting.upgradeItemsRemaining": "Potrzeba jeszcze {count} przedmiotów do ulepszenia",
+  "detail.bossSpawnsCount": "Odrodzenia bossów ({count})",
+  "detail.multipleMapsCount": "Wiele map ({count})",
+  "story.flowchartTitle": "Decyzje fabularne i ścieżka zakończeń",
+  "story.terminalEntryHeading": "Przedmioty wejścia do Terminalu — Zabierz na Wybrzeże",
+  "story.terminalRiskIrreplaceable": "Niezastąpione — Nie zgub",
+  "story.terminalRiskRecraftable": "Do ponownego wytworzenia",
+  "story.terminalRiskRebuyable": "Do ponownego kupienia",
+  "story.terminalRiskKeyItem": "Kluczowy przedmiot",
+  "story.terminalItemPacked": "Spakowane na PMC",
+  "story.terminalItemStash": "W skrytce — Spakuj",
+  "story.terminalItemMissing": "Brak",
+  "tree.tierCenterAria": "Wyśrodkuj widok na poziomie lojalności",
+  "settings.autoUnpinCompleted": "Automatycznie odpinaj ukończone cele",
+  "pin.confirmCompletedShort": "Przypiąć ukończone?",
+  "pin.confirmCompletedTitle":
+    "To zadanie jest już ukończone. Kliknij ponownie, aby potwierdzić przypięcie.",
+  "pin.confirmUnlockedShort": "Przypiąć odblokowane?",
+  "pin.confirmUnlockedAchTitle": "Już odblokowane — kliknij ponownie, aby potwierdzić przypięcie",
+  "tasks.hideLocked": "Ukryj zablokowane",
 };
 
 export default pl;

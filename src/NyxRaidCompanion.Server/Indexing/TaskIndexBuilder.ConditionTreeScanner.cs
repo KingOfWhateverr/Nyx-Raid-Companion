@@ -445,9 +445,11 @@ internal sealed class TaskConditionTreeScanner
         foreach (var id in rule.Failed ?? [])
             yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Fail], Label: $"Fail {taskName(id.ToString())}");
         foreach (var id in rule.NotFailed ?? [])
-            yield return new("UnlockRequirement", Label: $"Do not fail {taskName(id.ToString())}");
+            yield return new("UnlockRequirement", TaskId: id.ToString(), Label: $"Do not fail {taskName(id.ToString())}");
         if (rule.AnyQuests is { Count: > 0 } tasks)
-            yield return new("UnlockRequirement", Label: "Complete " + string.Join(" or ", tasks.Select(id => taskName(id.ToString()))));
+            yield return new("UnlockRequirement",
+                TargetId: string.Join(",", tasks.Select(static id => id.ToString())),
+                Label: "Complete " + string.Join(" or ", tasks.Select(id => taskName(id.ToString()))));
 
         // Keep alternatives together so the flat list does not imply all branches are required.
         var choices = rule.AnyOf?.Where(option => string.IsNullOrEmpty(side) || string.IsNullOrEmpty(option.Side)

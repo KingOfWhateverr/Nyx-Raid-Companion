@@ -885,10 +885,12 @@ describe("DashboardView & dashboard tabs", () => {
       expect(container.textContent).toContain(label);
     }
 
-    // Hide Completed default ON hides maxed Security
+    // Hide Completed default ON hides maxed Security without showing redundant maxed-hidden counter
     const hideCompletedChk = findCheckboxByLabel(container, "Hide Completed");
     expect(hideCompletedChk.checked).toBe(true);
-    expect(container.textContent).toContain("1 maxed hidden");
+    expect(container.textContent).not.toContain("1 maxed hidden");
+    const hideLockedChk = findCheckboxByLabel(container, "Hide Locked");
+    expect(hideLockedChk.checked).toBe(false);
     const cardNames = () =>
       Array.from(container.querySelectorAll(".nrc-hideout-card strong"), (el) =>
         el.textContent?.trim()
@@ -896,6 +898,16 @@ describe("DashboardView & dashboard tabs", () => {
     expect(cardNames()).toEqual(["Workbench"]);
     act(() => hideCompletedChk.click());
     expect(cardNames()).toEqual(["Workbench", "Security"]);
+
+    // Composable Hide Locked hides Workbench (unmet Prestige/Carry requirements) while leaving unlocked Security
+    act(() => hideLockedChk.click());
+    expect(cardNames()).toEqual(["Security"]);
+    act(() => hideLockedChk.click());
+    expect(cardNames()).toEqual(["Workbench", "Security"]);
+    const workbenchCard = Array.from(
+      container.querySelectorAll<HTMLElement>(".nrc-hideout-card")
+    ).find((el) => el.textContent?.includes("Workbench"));
+    act(() => workbenchCard?.click());
 
     // Station Crafts tab + search + busy tool indicator
     act(() => findButtonByText(container, /^Crafts \(2\)$/).click());

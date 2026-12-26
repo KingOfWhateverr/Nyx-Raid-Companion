@@ -392,7 +392,7 @@ public sealed class TaskRewardAndTreeEdgeTests
     }
 
     [Fact]
-    public void UnlockRewardsNameTheMapAndTraderAndOmitInternalVariables()
+    public void UnlockRewardsNameTheMapAndOmitInternalVariablesAndDialogueUnlocks()
     {
         using var doc = JsonDocument.Parse("""
             {"rewards":{"Success":[
@@ -401,9 +401,8 @@ public sealed class TaskRewardAndTreeEdgeTests
                 {"type":"TraderDialogueUnlock","target":"54cb50c76803fa8b248b4571"}]}}
             """);
         var rewards = CreateDefaultRewardExtractor().ExtractTaskSuccessRewards(doc.RootElement, PraporId);
-        Assert.Equal(["LocationUnlock", "TraderDialogueUnlock"], rewards.Select(r => r.Type));
+        Assert.Equal(["LocationUnlock"], rewards.Select(r => r.Type));
         Assert.Contains("Icebreaker", rewards[0].Label);
-        Assert.Contains("Prapor", rewards[1].Label);
     }
 
     private static TaskIndexRewardExtractor CreateDefaultRewardExtractor()

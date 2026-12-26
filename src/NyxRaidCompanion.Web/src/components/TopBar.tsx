@@ -154,9 +154,6 @@ export function TopBar({
     setCrestFailed(false);
   }, [crestUrl]);
 
-  const hasCriticalStoryHazard = Boolean(
-    state.storyStatus?.activeHazards?.some((h) => h.severity === "Critical")
-  );
   const isInRaidHudActive = Boolean(state.inRaidHudOpen);
 
   return (
@@ -166,7 +163,7 @@ export function TopBar({
           <button
             type="button"
             class="nrc-brand-btn"
-            onClick={() => appStore.setView("raid-prep")}
+            onClick={() => appStore.selectPrimaryNavTab("raid-prep")}
             title={t("topbar.brandTitle")}
           >
             <span class="nrc-brand-mark">NRC</span>
@@ -182,13 +179,10 @@ export function TopBar({
                   type="button"
                   class={`nrc-nav-tab ${active ? "is-active" : ""}`}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => appStore.setView(item.view)}
+                  onClick={() => appStore.selectPrimaryNavTab(item.view)}
                 >
                   {item.renderIcon()}
                   <span>{t(item.labelKey)}</span>
-                  {item.view === "story" && hasCriticalStoryHazard && (
-                    <span class="nrc-nav-hazard-dot" aria-hidden="true" />
-                  )}
                 </button>
               );
             })}

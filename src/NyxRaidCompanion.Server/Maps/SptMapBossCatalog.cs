@@ -47,9 +47,11 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
         foreach (var (key, location) in locationTable.GetDictionary())
         {
             if (SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(key)
+                || SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(key)
                 || key.Equals("sandbox_start", StringComparison.OrdinalIgnoreCase)
                 || location?.Base?.BossLocationSpawn is not { Count: > 0 } spawns
                 || SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(location.Base.Id ?? "")
+                || SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(location.Base.Id ?? "")
                 || string.Equals(location.Base.Id, "sandbox_start", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -57,6 +59,10 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
 
             var id = MapIdentityRegistry.TryResolveCanonicalId(location.Base.Id)
                 ?? MapIdentityRegistry.TryResolveCanonicalId(key) ?? key.ToLowerInvariant();
+            if (SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(id))
+            {
+                continue;
+            }
             var night = id is "factory4_night" or "factory4night";
             var map = id switch
             {
