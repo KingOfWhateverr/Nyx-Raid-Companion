@@ -1442,6 +1442,12 @@ const ro: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Fixezi deblocat?",
   "pin.confirmUnlockedAchTitle": "Deja deblocat — apasă din nou pentru a confirma fixarea",
   "tasks.hideLocked": "Ascunde blocatele",
+  "items.lookaheadLabel": "Anticipare",
+  "items.lookaheadAria": "Adâncime anticipare îmbunătățiri",
+  "items.lookaheadStep1": "Nivel urm.",
+  "items.lookaheadStep2": "+2 pași",
+  "items.lookaheadStep3": "+3 pași",
+  "items.lookaheadStepMax": "Îmbun. max.",
 };
 
 export default ro;

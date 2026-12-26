@@ -1441,6 +1441,12 @@ const es: TranslationDictionary = {
   "pin.confirmUnlockedShort": "¿Fijar desbloqueado?",
   "pin.confirmUnlockedAchTitle": "Ya desbloqueado — haz clic de nuevo para confirmar",
   "tasks.hideLocked": "Ocultar bloqueadas",
+  "items.lookaheadLabel": "Previsión",
+  "items.lookaheadAria": "Profundidad de previsión de mejoras",
+  "items.lookaheadStep1": "Sig. nivel",
+  "items.lookaheadStep2": "+2 pasos",
+  "items.lookaheadStep3": "+3 pasos",
+  "items.lookaheadStepMax": "Mejora máx.",
 };
 
 export default es;

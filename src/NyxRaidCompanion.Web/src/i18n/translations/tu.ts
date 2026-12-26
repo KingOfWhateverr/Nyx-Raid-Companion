@@ -1430,6 +1430,12 @@ const tu: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Açılanı sabitle?",
   "pin.confirmUnlockedAchTitle": "Zaten açıldı — sabitlemeyi onaylamak için tekrar tıklayın",
   "tasks.hideLocked": "Kilitlileri Gizle",
+  "items.lookaheadLabel": "Öngörü",
+  "items.lookaheadAria": "Yükseltme öngörü derinliği",
+  "items.lookaheadStep1": "Sonraki Sev.",
+  "items.lookaheadStep2": "+2 Adım",
+  "items.lookaheadStep3": "+3 Adım",
+  "items.lookaheadStepMax": "Maks. Yükseltme",
 };
 
 export default tu;

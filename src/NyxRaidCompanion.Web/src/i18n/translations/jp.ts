@@ -1429,6 +1429,12 @@ const jp: TranslationDictionary = {
   "pin.confirmUnlockedShort": "解除済みを固定？",
   "pin.confirmUnlockedAchTitle": "既に解除済み — もう一度クリックして固定を確定",
   "tasks.hideLocked": "未解放を非表示",
+  "items.lookaheadLabel": "先読み",
+  "items.lookaheadAria": "アップグレードの先読み深度",
+  "items.lookaheadStep1": "次の段階",
+  "items.lookaheadStep2": "+2 段階",
+  "items.lookaheadStep3": "+3 段階",
+  "items.lookaheadStepMax": "最大強化",
 };
 
 export default jp;

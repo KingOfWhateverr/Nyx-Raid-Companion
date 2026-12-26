@@ -1433,6 +1433,12 @@ const ru: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Закрепить полученное?",
   "pin.confirmUnlockedAchTitle": "Уже получено — нажмите ещё раз для подтверждения закрепления",
   "tasks.hideLocked": "Скрыть закрытые",
+  "items.lookaheadLabel": "Наперёд",
+  "items.lookaheadAria": "Глубина прогноза улучшений",
+  "items.lookaheadStep1": "След. ур.",
+  "items.lookaheadStep2": "+2 шага",
+  "items.lookaheadStep3": "+3 шага",
+  "items.lookaheadStepMax": "Макс. ур.",
 };
 
 export default ru;

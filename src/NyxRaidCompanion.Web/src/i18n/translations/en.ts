@@ -1414,6 +1414,12 @@ const en = {
   "pin.confirmUnlockedShort": "Pin unlocked?",
   "pin.confirmUnlockedAchTitle": "Already unlocked — click again to confirm pinning",
   "tasks.hideLocked": "Hide Locked",
+  "items.lookaheadLabel": "Lookahead",
+  "items.lookaheadAria": "Upgrade lookahead depth",
+  "items.lookaheadStep1": "Next Tier",
+  "items.lookaheadStep2": "+2 Steps",
+  "items.lookaheadStep3": "+3 Steps",
+  "items.lookaheadStepMax": "Max Upgrade",
 } as const;
 
 export default en;

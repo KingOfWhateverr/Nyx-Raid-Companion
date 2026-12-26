@@ -1428,6 +1428,12 @@ const sk: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Pripnúť odomknuté?",
   "pin.confirmUnlockedAchTitle": "Už odomknuté — kliknite znova pre potvrdenie pripnutia",
   "tasks.hideLocked": "Skryť uzamknuté",
+  "items.lookaheadLabel": "Výhľad",
+  "items.lookaheadAria": "Hĺbka výhľadu vylepšení",
+  "items.lookaheadStep1": "Ďalšia úroveň",
+  "items.lookaheadStep2": "+2 kroky",
+  "items.lookaheadStep3": "+3 kroky",
+  "items.lookaheadStepMax": "Max. vylepš.",
 };
 
 export default sk;

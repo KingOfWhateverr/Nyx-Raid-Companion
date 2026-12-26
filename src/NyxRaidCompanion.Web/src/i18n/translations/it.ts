@@ -1441,6 +1441,12 @@ const it: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Fissare sbloccato?",
   "pin.confirmUnlockedAchTitle": "Già sbloccato — clicca di nuovo per confermare il fissaggio",
   "tasks.hideLocked": "Nascondi bloccate",
+  "items.lookaheadLabel": "Previsione",
+  "items.lookaheadAria": "Profondità di previsione potenziamenti",
+  "items.lookaheadStep1": "Liv. succ.",
+  "items.lookaheadStep2": "+2 fasi",
+  "items.lookaheadStep3": "+3 fasi",
+  "items.lookaheadStepMax": "Potenz. max",
 };
 
 export default it;

@@ -1429,6 +1429,12 @@ const cz: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Připnout odemčený?",
   "pin.confirmUnlockedAchTitle": "Již odemčeno — klikněte znovu pro potvrzení připnutí",
   "tasks.hideLocked": "Skrýt uzamčené",
+  "items.lookaheadLabel": "Výhled",
+  "items.lookaheadAria": "Hloubka výhledu vylepšení",
+  "items.lookaheadStep1": "Další úroveň",
+  "items.lookaheadStep2": "+2 kroky",
+  "items.lookaheadStep3": "+3 kroky",
+  "items.lookaheadStepMax": "Max. vylepšení",
 };
 
 export default cz;

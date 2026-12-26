@@ -1439,6 +1439,12 @@ const pl: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Przypiąć odblokowane?",
   "pin.confirmUnlockedAchTitle": "Już odblokowane — kliknij ponownie, aby potwierdzić przypięcie",
   "tasks.hideLocked": "Ukryj zablokowane",
+  "items.lookaheadLabel": "Wyprzedzenie",
+  "items.lookaheadAria": "Głębokość wyprzedzenia ulepszeń",
+  "items.lookaheadStep1": "Nast. poziom",
+  "items.lookaheadStep2": "+2 kroki",
+  "items.lookaheadStep3": "+3 kroki",
+  "items.lookaheadStepMax": "Maks. ulepsz.",
 };
 
 export default pl;

@@ -1435,6 +1435,12 @@ const po: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Fixar desbloqueada?",
   "pin.confirmUnlockedAchTitle": "Já desbloqueada — clique novamente para confirmar",
   "tasks.hideLocked": "Ocultar bloqueadas",
+  "items.lookaheadLabel": "Antecipação",
+  "items.lookaheadAria": "Profundidade de antecipação de melhorias",
+  "items.lookaheadStep1": "Próx. nível",
+  "items.lookaheadStep2": "+2 etapas",
+  "items.lookaheadStep3": "+3 etapas",
+  "items.lookaheadStepMax": "Melhoria máx.",
 };
 
 export default po;

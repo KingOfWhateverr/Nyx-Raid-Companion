@@ -1441,6 +1441,12 @@ const hu: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Feloldott kitűzése?",
   "pin.confirmUnlockedAchTitle": "Már feloldva — kattints újra a kitűzés megerősítéséhez",
   "tasks.hideLocked": "Zároltak elrejtése",
+  "items.lookaheadLabel": "Előretekintés",
+  "items.lookaheadAria": "Fejlesztési előretekintés mélysége",
+  "items.lookaheadStep1": "Köv. szint",
+  "items.lookaheadStep2": "+2 lépés",
+  "items.lookaheadStep3": "+3 lépés",
+  "items.lookaheadStepMax": "Max. fejlesztés",
 };
 
 export default hu;

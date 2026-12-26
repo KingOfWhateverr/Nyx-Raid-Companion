@@ -628,12 +628,12 @@ describe("DashboardView & dashboard tabs", () => {
         (el) => el.textContent?.trim() ?? ""
       );
 
-    // Scope switching: Now -> All Remaining -> Pinned Only -> Reset Filters
+    // Lookahead slider: Next Tier (1) -> Max Upgrade (4) -> Pinned Only -> Reset Filters
     expect(getTitles()).toContain("Corrugated hose");
     expect(getTitles()).toContain("Salewa first aid kit");
     expect(getTitles()).not.toContain("Screw nuts");
 
-    act(() => findButtonByText(container, "All Remaining").click());
+    act(() => findButtonByText(container, "Max Upgrade").click());
     expect(getTitles()).toContain("Screw nuts");
 
     // Selecting Story source filters to Story items, detail badge jumps to chapter, switching to Pinned resets filter

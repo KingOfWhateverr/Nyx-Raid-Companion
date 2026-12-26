@@ -113,6 +113,8 @@ export interface ItemAllocationOptions {
   storyIndex?: StoryIndexResponseDto | null;
   storyStatus?: StoryStatusResponseDto | null;
   currentTasksOnly?: boolean;
+  /** Number of progression tiers / chain hops ahead to include (1 = current tier, 2 = +1 tier, 3 = +2 tiers, undefined/4+ = all remaining). */
+  lookaheadSteps?: number;
   traderStatusById?: ReadonlyMap<string, import("../types/api").TaskStatusTraderInfoDto>;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
@@ -1750,10 +1752,17 @@ export function buildItemAllocations(
   }
 
   // Hidden locked tasks must not reserve stock ahead of visible hideout upgrades.
-  // In "Now" mode, include Active/Available/Pinned tasks PLUS uncompleted tasks inside
-  // unlocked traders' current Loyalty Tier pools and direct 1-hop chain follow-ups so
-  // players can loot ahead for their active trader tier without drowning in endgame items.
-  if (options.currentTasksOnly) {
+  // With lookaheadSteps (1 = current tier + 1-hop follow-ups, 2 = +1 loyalty tier + 2-hop,
+  // 3 = +2 loyalty tiers + 3-hop), players can slide smoothly from Next Tier up to Max Upgrade.
+  const effectiveLookaheadSteps =
+    options.lookaheadSteps !== undefined
+      ? options.lookaheadSteps
+      : options.currentTasksOnly
+        ? 1
+        : undefined;
+  if (effectiveLookaheadSteps !== undefined && effectiveLookaheadSteps < 4) {
+    const steps = Math.max(1, Math.floor(effectiveLookaheadSteps));
+    const tierOffset = steps - 1;
     const activeOrAvailableTaskIds = new Set<string>();
     const currentTierLookaheadIds = new Set<string>();
 
@@ -1771,29 +1780,38 @@ export function buildItemAllocations(
         if (
           traderInfo?.unlocked &&
           !traderInfo.disabled &&
-          pool.loyaltyLevel <= Math.max(1, traderInfo.loyaltyLevel)
+          pool.loyaltyLevel <= Math.max(1, traderInfo.loyaltyLevel) + tierOffset
         ) {
           currentTierLookaheadIds.add(task.taskId);
         }
       }
     }
 
-    // 1-hop follow-ups for linear Quest -> Quest chains and specialist traders.
+    // N-hop follow-ups for linear Quest -> Quest chains and specialist traders.
     if (options.traderStatusById && activeOrAvailableTaskIds.size > 0) {
-      for (const task of index.allTasks) {
-        if (currentTierLookaheadIds.has(task.taskId) || activeOrAvailableTaskIds.has(task.taskId)) {
-          continue;
+      let frontier = new Set<string>(activeOrAvailableTaskIds);
+      for (let hop = 0; hop < steps && frontier.size > 0; hop++) {
+        const nextFrontier = new Set<string>();
+        for (const task of index.allTasks) {
+          if (
+            currentTierLookaheadIds.has(task.taskId) ||
+            activeOrAvailableTaskIds.has(task.taskId)
+          ) {
+            continue;
+          }
+          const st = getTaskStatus(task.taskId, statusMaps);
+          if (st === TaskStatus.Success) continue;
+          const traderInfo = options.traderStatusById.get(task.traderId);
+          if (traderInfo && (!traderInfo.unlocked || traderInfo.disabled)) continue;
+          const hasFrontierPrereq =
+            (task.prerequisiteTaskIds ?? []).some((pid) => frontier.has(pid)) ||
+            (task.unlockedBy ?? []).some((link) => frontier.has(link.sourceTaskId));
+          if (hasFrontierPrereq) {
+            currentTierLookaheadIds.add(task.taskId);
+            nextFrontier.add(task.taskId);
+          }
         }
-        const st = getTaskStatus(task.taskId, statusMaps);
-        if (st === TaskStatus.Success) continue;
-        const traderInfo = options.traderStatusById.get(task.traderId);
-        if (traderInfo && (!traderInfo.unlocked || traderInfo.disabled)) continue;
-        const hasActiveOrAvailPrereq =
-          (task.prerequisiteTaskIds ?? []).some((pid) => activeOrAvailableTaskIds.has(pid)) ||
-          (task.unlockedBy ?? []).some((link) => activeOrAvailableTaskIds.has(link.sourceTaskId));
-        if (hasActiveOrAvailPrereq) {
-          currentTierLookaheadIds.add(task.taskId);
-        }
+        frontier = nextFrontier;
       }
     }
 

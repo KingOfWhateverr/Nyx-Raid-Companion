@@ -48,7 +48,7 @@ export interface RequiredItemsTabProps {
   t: Translator;
 }
 
-type ItemsScope = "now" | "all" | "pinned";
+type LookaheadSteps = 1 | 2 | 3 | 4;
 type ItemsSource = "all" | "tasks" | "hideout" | "story";
 type ItemsTypeFilter = "all" | "items" | "currency";
 type ItemsSortMode = "default" | "rub_value";
@@ -345,7 +345,8 @@ export function RequiredItemsTab({
 
   const [search, setSearch] = useState("");
   const [watchQuery, setWatchQuery] = useState<string | null>(null);
-  const [scope, setScope] = useState<ItemsScope>("now");
+  const [lookaheadSteps, setLookaheadSteps] = useState<LookaheadSteps>(1);
+  const [pinnedScope, setPinnedScope] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<ItemsSource>("all");
   const [typeFilter, setTypeFilter] = useState<ItemsTypeFilter>("all");
   const [firOnly, setFirOnly] = useState(false);
@@ -363,21 +364,32 @@ export function RequiredItemsTab({
   const detailPaneRef = useRef<HTMLDivElement>(null);
   const detailScrollRef = useRef<HTMLDivElement>(null);
 
-  const handleScopeChange = (nextScope: ItemsScope) => {
-    setScope(nextScope);
-    if (nextScope === "pinned" && sourceFilter === "story") {
-      setSourceFilter("all");
-    }
+  const isMaxScope = !pinnedScope && lookaheadSteps >= 4;
+  const isLookaheadLimited = !pinnedScope && lookaheadSteps < 4;
+
+  const handleSelectLookahead = (steps: LookaheadSteps) => {
+    setPinnedScope(false);
+    setLookaheadSteps(steps);
+  };
+
+  const handleTogglePinnedScope = () => {
+    setPinnedScope((prev) => {
+      const next = !prev;
+      if (next && sourceFilter === "story") {
+        setSourceFilter("all");
+      }
+      return next;
+    });
   };
 
   useEffect(() => {
-    if (scope === "pinned" && sourceFilter === "story") {
+    if (pinnedScope && sourceFilter === "story") {
       setSourceFilter("all");
     }
-  }, [scope, sourceFilter]);
+  }, [pinnedScope, sourceFilter]);
 
   const handleSourceChange = (nextSource: ItemsSource) => {
-    if (scope === "pinned" && nextSource === "story") {
+    if (pinnedScope && nextSource === "story") {
       setSourceFilter("all");
       return;
     }
@@ -388,7 +400,8 @@ export function RequiredItemsTab({
   };
 
   const resetFilters = () => {
-    setScope("now");
+    setLookaheadSteps(1);
+    setPinnedScope(false);
     setSourceFilter("all");
     setTypeFilter("all");
     setFirOnly(false);
@@ -400,7 +413,8 @@ export function RequiredItemsTab({
   };
 
   const hasFilterOverrides =
-    scope !== "now" ||
+    lookaheadSteps !== 1 ||
+    pinnedScope ||
     sourceFilter !== "all" ||
     typeFilter !== "all" ||
     firOnly ||
@@ -414,7 +428,7 @@ export function RequiredItemsTab({
     if (!hideoutProgress) {
       return null;
     }
-    if (scope === "all") {
+    if (isMaxScope) {
       return hideoutProgress;
     }
     const filteredAreas = hideoutProgress.areas.map((area) => {
@@ -425,14 +439,20 @@ export function RequiredItemsTab({
             ? [area.nextStage]
             : [];
       const keptStages = stages.filter((stage, idx) => {
-        if (scope === "now")
+        if (pinnedScope) {
+          if (area.isConstructing && stage.level === area.currentLevel + 1) return false;
+          return pinnedHideoutTargets.has(makeHideoutPinKey(area.type, stage.level));
+        }
+        if (lookaheadSteps === 1) {
           return (
             idx === 0 &&
             !area.isConstructing &&
             isHideoutNextStageAvailable(area, hideoutProgress.areas)
           );
+        }
+        // Steps 2 & 3: include up to N upcoming Hideout stages per station (skipping currently constructing stage).
         if (area.isConstructing && stage.level === area.currentLevel + 1) return false;
-        return pinnedHideoutTargets.has(makeHideoutPinKey(area.type, stage.level));
+        return idx < lookaheadSteps;
       });
       return {
         ...area,
@@ -447,7 +467,7 @@ export function RequiredItemsTab({
       ...hideoutProgress,
       areas: filteredAreas,
     };
-  }, [hideoutProgress, scope, pinnedHideoutTargets]);
+  }, [hideoutProgress, isMaxScope, pinnedScope, lookaheadSteps, pinnedHideoutTargets]);
 
   const fullAllocation = useMemo(
     () =>
@@ -483,10 +503,10 @@ export function RequiredItemsTab({
 
   // Compute only the active sourceFilter allocation so hidden sources neither consume stock nor do wasted work.
   const effectiveSourceFilter: ItemsSource =
-    scope === "pinned" && sourceFilter === "story" ? "all" : sourceFilter;
+    pinnedScope && sourceFilter === "story" ? "all" : sourceFilter;
 
   const scopedAllocation = useMemo(() => {
-    if (scope === "all" && effectiveSourceFilter === "all") {
+    if (isMaxScope && effectiveSourceFilter === "all") {
       return fullAllocation;
     }
     return buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
@@ -497,9 +517,9 @@ export function RequiredItemsTab({
       includeStory: true,
       storyIndex,
       storyStatus,
-      currentTasksOnly: scope === "now",
+      lookaheadSteps: pinnedScope ? undefined : lookaheadSteps,
       traderStatusById: state.traderStatusById,
-      pinnedOnly: scope === "pinned",
+      pinnedOnly: pinnedScope,
       pinnedTaskIds,
       pinnedHideoutTargets,
       pinnedCraftIds,
@@ -515,7 +535,9 @@ export function RequiredItemsTab({
     repeatableTasks,
     storyIndex,
     storyStatus,
-    scope,
+    isMaxScope,
+    pinnedScope,
+    lookaheadSteps,
     state.traderStatusById,
     pinnedTaskIds,
     pinnedHideoutTargets,
@@ -622,7 +644,7 @@ export function RequiredItemsTab({
   }, [scopedGroups, matchesGroupFilters, sortMode, surplusValueByKey, verdictByKey]);
 
   const hasMatchesInAllScope = useMemo(() => {
-    if (scope !== "now" || filteredGroups.length > 0) return false;
+    if (!isLookaheadLimited || filteredGroups.length > 0) return false;
     const allScopeAllocation =
       sourceFilter === "all"
         ? fullAllocation
@@ -646,7 +668,7 @@ export function RequiredItemsTab({
       return matchesGroupFilters(projected, verdict);
     });
   }, [
-    scope,
+    isLookaheadLimited,
     filteredGroups.length,
     sourceFilter,
     includeRepeatables,
@@ -685,7 +707,8 @@ export function RequiredItemsTab({
           fullAllocation.groups.find((group) => matchesTarget(group) && group.totalNeeded > 0);
         if (fullMatch) {
           if (!scopedMatch) {
-            setScope("all");
+            setPinnedScope(false);
+            setLookaheadSteps(4);
             setSourceFilter("all");
           }
           setSearch("");
@@ -840,7 +863,7 @@ export function RequiredItemsTab({
   }, [activeGroup, keepVerdict, preparedKeepVerdict]);
 
   const itemLabelsByTpl = useMemo(() => {
-    if (!selectedZeroDemandTpl && scope !== "pinned") return null;
+    if (!selectedZeroDemandTpl && !pinnedScope) return null;
     const labels = buildItemLabelsByTpl(taskIndex, {
       repeatableTasks,
       loadout: state.loadout,
@@ -850,7 +873,7 @@ export function RequiredItemsTab({
     return labels;
   }, [
     selectedZeroDemandTpl,
-    scope,
+    pinnedScope,
     taskIndex,
     repeatableTasks,
     state.loadout,
@@ -866,7 +889,7 @@ export function RequiredItemsTab({
 
   const watchMatches = useMemo(() => {
     const q = watchQuery?.trim().toLowerCase();
-    if (!q || scope !== "pinned" || !itemLabelsByTpl) return [];
+    if (!q || !pinnedScope || !itemLabelsByTpl) return [];
     return Array.from(itemLabelsByTpl)
       .filter(
         ([tpl, label]) =>
@@ -874,7 +897,7 @@ export function RequiredItemsTab({
           (label.toLowerCase().includes(q) || tpl.includes(q))
       )
       .slice(0, 8);
-  }, [watchQuery, scope, itemLabelsByTpl, pinnedItemTplSet]);
+  }, [watchQuery, pinnedScope, itemLabelsByTpl, pinnedItemTplSet]);
 
   const zeroDemandDetail = useMemo(() => {
     if (!selectedZeroDemandTpl) return null;
@@ -1111,7 +1134,7 @@ export function RequiredItemsTab({
             >
               {t("dashboard.sourceHideoutShort")}
             </button>
-            {scope !== "pinned" && (hasActiveStoryItems || sourceFilter === "story") && (
+            {!pinnedScope && (hasActiveStoryItems || sourceFilter === "story") && (
               <button
                 type="button"
                 class={`nrc-seg-btn ${sourceFilter === "story" ? "is-active" : ""}`}
@@ -1271,46 +1294,89 @@ export function RequiredItemsTab({
       <div class="nrc-split-shell nrc-items-split">
         <div class="nrc-list-pane nrc-items-list-pane">
           <div class="nrc-items-scope-header">
-            <div
-              class="nrc-segmented nrc-items-scope-tabs"
-              role="group"
-              aria-label={t("dashboard.tabItems")}
-            >
-              {(["now", "all", "pinned"] as const).map((id) => (
-                <button
-                  type="button"
-                  key={id}
-                  class={scope === id ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
-                  aria-pressed={scope === id}
-                  title={
-                    id === "now"
-                      ? translateWithFallback(
-                          t,
-                          "items.scopeNowTooltip",
-                          "Active, available, and current unlocked trader loyalty-tier tasks plus next Hideout upgrades"
-                        )
-                      : undefined
-                  }
-                  onClick={() => handleScopeChange(id)}
-                >
-                  {id === "now" ? (
-                    t("dashboard.scopeNow")
-                  ) : id === "all" ? (
-                    t("dashboard.scopeAll")
-                  ) : locale.startsWith("en") ? (
-                    <>
-                      Pinned
-                      <span class="nrc-sr-only"> Only</span>
-                    </>
-                  ) : (
-                    t("dashboard.scopePinned")
-                  )}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const stepLabels: Record<LookaheadSteps, string> = {
+                1: translateWithFallback(t, "items.lookaheadStep1", "Next Tier"),
+                2: translateWithFallback(t, "items.lookaheadStep2", "+2 Steps"),
+                3: translateWithFallback(t, "items.lookaheadStep3", "+3 Steps"),
+                4: translateWithFallback(t, "items.lookaheadStepMax", "Max Upgrade"),
+              };
+              const sliderPct = ((lookaheadSteps - 1) / 3) * 100;
+              return (
+                <div class={`nrc-items-lookahead ${pinnedScope ? "is-pinned-override" : ""}`}>
+                  <div class="nrc-items-lookahead-head">
+                    <div class="nrc-items-lookahead-title">
+                      <label class="nrc-items-lookahead-label" for="nrc-items-lookahead-range">
+                        {translateWithFallback(t, "items.lookaheadLabel", "Lookahead")}
+                      </label>
+                      <span class="nrc-items-lookahead-value nrc-mono">
+                        {pinnedScope ? t("dashboard.scopePinned") : stepLabels[lookaheadSteps]}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class={`nrc-btn nrc-btn-xs nrc-items-pinned-btn ${pinnedScope ? "is-highlight" : ""}`}
+                      aria-pressed={pinnedScope}
+                      onClick={handleTogglePinnedScope}
+                    >
+                      {locale.startsWith("en") ? (
+                        <>
+                          Pinned
+                          <span class="nrc-sr-only"> Only</span>
+                        </>
+                      ) : (
+                        t("dashboard.scopePinned")
+                      )}
+                    </button>
+                  </div>
+                  <input
+                    id="nrc-items-lookahead-range"
+                    type="range"
+                    min={1}
+                    max={4}
+                    step={1}
+                    value={lookaheadSteps}
+                    aria-label={translateWithFallback(
+                      t,
+                      "items.lookaheadAria",
+                      "Upgrade lookahead depth"
+                    )}
+                    aria-valuetext={stepLabels[lookaheadSteps]}
+                    class="nrc-lookahead-slider"
+                    style={{ "--nrc-slider-pct": `${sliderPct}%` } as JSX.CSSProperties}
+                    onInput={(e) => {
+                      const val = Number(e.currentTarget.value);
+                      if (val === 1 || val === 2 || val === 3 || val === 4) {
+                        handleSelectLookahead(val);
+                      }
+                    }}
+                  />
+                  <div
+                    class="nrc-items-lookahead-ticks"
+                    role="group"
+                    aria-label={t("dashboard.tabItems")}
+                  >
+                    {([1, 2, 3, 4] as const).map((step) => {
+                      const isActive = !pinnedScope && lookaheadSteps === step;
+                      return (
+                        <button
+                          key={step}
+                          type="button"
+                          class={`nrc-lookahead-tick ${isActive ? "is-active" : ""}`}
+                          aria-pressed={isActive}
+                          onClick={() => handleSelectLookahead(step)}
+                        >
+                          {stepLabels[step]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           <div class="nrc-task-list-scroll" ref={listScrollRef}>
-            {scope === "pinned" && (
+            {pinnedScope && (
               <section class="nrc-detail-section">
                 <div class="nrc-task-row-top">
                   <strong>
@@ -1377,16 +1443,16 @@ export function RequiredItemsTab({
             )}
 
             {filteredGroups.length === 0 &&
-            !(scope === "pinned" && state.pinnedItemTpls.size > 0 && !search) ? (
+            !(pinnedScope && state.pinnedItemTpls.size > 0 && !search) ? (
               <div class="nrc-empty-state">
                 <strong>{t("dashboard.noItemsMatch")}</strong>
                 <p>{surplusOnly ? t("dashboard.surplusEmptyHint") : t("dashboard.noItemsHint")}</p>
                 <div class="nrc-tag-row">
-                  {scope === "now" && hasMatchesInAllScope && (
+                  {isLookaheadLimited && hasMatchesInAllScope && (
                     <button
                       type="button"
                       class="nrc-btn nrc-btn-primary nrc-btn-xs"
-                      onClick={() => setScope("all")}
+                      onClick={() => handleSelectLookahead(4)}
                     >
                       {t("items.switchToAllRemaining")}
                     </button>
@@ -1933,7 +1999,7 @@ export function RequiredItemsTab({
                             })}
                           </span>
                         )}
-                        {scope === "now" &&
+                        {isLookaheadLimited &&
                           activeGroup.targetItemTpls.length <= 1 &&
                           keepVerdict.totalNeeded > activeGroup.totalNeeded && (
                             <span class="nrc-text-secondary">

@@ -1441,6 +1441,12 @@ const fr: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Épingler (débloqué) ?",
   "pin.confirmUnlockedAchTitle": "Déjà débloqué — cliquez à nouveau pour confirmer l'épinglage",
   "tasks.hideLocked": "Masquer verrouillées",
+  "items.lookaheadLabel": "Anticipation",
+  "items.lookaheadAria": "Profondeur d'anticipation des améliorations",
+  "items.lookaheadStep1": "Palier suiv.",
+  "items.lookaheadStep2": "+2 étapes",
+  "items.lookaheadStep3": "+3 étapes",
+  "items.lookaheadStepMax": "Amélior. max",
 };
 
 export default fr;

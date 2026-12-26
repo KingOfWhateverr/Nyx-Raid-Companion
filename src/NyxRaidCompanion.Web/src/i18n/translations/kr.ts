@@ -1418,6 +1418,12 @@ const kr: TranslationDictionary = {
   "pin.confirmUnlockedShort": "달성된 업적 고정?",
   "pin.confirmUnlockedAchTitle": "이미 달성됨 — 다시 클릭하면 고정이 확정됩니다",
   "tasks.hideLocked": "잠김 숨기기",
+  "items.lookaheadLabel": "선행 예측",
+  "items.lookaheadAria": "업그레이드 선행 예측 깊이",
+  "items.lookaheadStep1": "다음 단계",
+  "items.lookaheadStep2": "+2단계",
+  "items.lookaheadStep3": "+3단계",
+  "items.lookaheadStepMax": "최대 강화",
 };
 
 export default kr;

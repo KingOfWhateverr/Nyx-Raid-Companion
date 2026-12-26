@@ -1444,6 +1444,12 @@ const ge: TranslationDictionary = {
   "pin.confirmUnlockedShort": "Freigeschaltete anheften?",
   "pin.confirmUnlockedAchTitle": "Bereits freigeschaltet — erneut klicken zum Bestätigen",
   "tasks.hideLocked": "Gesperrte ausblenden",
+  "items.lookaheadLabel": "Vorausschau",
+  "items.lookaheadAria": "Vorausschautiefe für Ausbauten",
+  "items.lookaheadStep1": "Nächste Stufe",
+  "items.lookaheadStep2": "+2 Stufen",
+  "items.lookaheadStep3": "+3 Stufen",
+  "items.lookaheadStepMax": "Max. Ausbau",
 };
 
 export default ge;

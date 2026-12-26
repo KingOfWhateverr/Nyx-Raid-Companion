@@ -1402,6 +1402,12 @@ const ch: TranslationDictionary = {
   "pin.confirmUnlockedShort": "固定已解锁成就？",
   "pin.confirmUnlockedAchTitle": "已解锁 — 再次点击以确认固定",
   "tasks.hideLocked": "隐藏未解锁",
+  "items.lookaheadLabel": "前瞻范围",
+  "items.lookaheadAria": "升级与任务前瞻深度",
+  "items.lookaheadStep1": "下一阶",
+  "items.lookaheadStep2": "+2 步",
+  "items.lookaheadStep3": "+3 步",
+  "items.lookaheadStepMax": "升至满级",
 };
 
 export default ch;
