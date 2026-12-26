@@ -562,153 +562,163 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           )}
         </section>
 
-        <section class="nrc-settings-card nrc-settings-wide">
-          <h2 class="nrc-settings-title">{t("settings.backupTitle")}</h2>
-
-          <div class="nrc-backup-pin-summary nrc-mono">
-            {t("settings.pinCounts", {
-              quests: formatNumber(taskPinCount, locale),
-              hideout: formatNumber(hideoutPinCount, locale),
-              crafts: formatNumber(craftPinCount, locale),
-              items: formatNumber(itemPinCount, locale),
-            })}
-            {" · "}
-            {formatNumber(achievementPinCount, locale)} {t("dashboard.tabAchievements")}
-            {" · "}
-            {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
-          </div>
-
-          <div class="nrc-settings-actions">
-            <button type="button" class="nrc-btn nrc-btn-primary" onClick={handleExportBackup}>
-              {t("settings.exportBackup")}
-            </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              class="nrc-file-input-hidden"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => void handleImportFileChange(e)}
-            />
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-secondary"
-              disabled={isImportingBackup || controlsDisabled}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {t("settings.importBackup")}
-            </button>
-
-            {!confirmClearPins ? (
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-danger-outline nrc-settings-clear-btn"
-                disabled={totalPinCount === 0 || isImportingBackup}
-                onClick={() => setConfirmClearPins(true)}
-              >
-                {t("settings.clearAllPins")}
-              </button>
-            ) : (
-              <div class="nrc-confirm-inline">
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-danger"
-                  onClick={() => {
-                    appStore.clearAllPinsForActiveProfile();
-                    setConfirmClearPins(false);
-                    setBackupFeedback({ kind: "success", text: t("settings.pinsCleared") });
-                  }}
-                >
-                  {t("settings.confirmClearAllPins")}
-                </button>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => setConfirmClearPins(false)}
-                >
-                  {t("settings.cancelClearPins")}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {pendingCrossProfileBackup && (
-            <div class="nrc-backup-feedback is-error" role="alert">
-              <div>
-                {t(
-                  pendingCrossProfileBackup.payload.notes !== undefined
-                    ? "settings.importCrossProfileWarningWithNotes"
-                    : "settings.importCrossProfileWarning",
-                  {
-                    source:
-                      pendingCrossProfileBackup.payload.profileNickname ||
-                      (state.showInternalIds
-                        ? pendingCrossProfileBackup.payload.profileId
-                        : t("settings.backupProfileFallback")),
-                    target:
-                      state.activeProfile?.nickname ||
-                      (state.showInternalIds
-                        ? pendingCrossProfileBackup.targetProfileId
-                        : t("settings.activePmcFallback")),
-                  }
-                )}
-              </div>
-              <div class="nrc-confirm-inline" style={{ marginTop: "8px" }}>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-danger nrc-btn-xs"
-                  disabled={isImportingBackup}
-                  onClick={() => {
-                    const pending = pendingCrossProfileBackup;
-                    setIsImportingBackup(true);
-                    void applyParsedBackup(pending.payload, pending.targetProfileId)
-                      .catch((err) => {
-                        setBackupFeedback({
-                          kind: "error",
-                          text: t("settings.importErrorFailed", {
-                            error:
-                              err instanceof Error && err.message
-                                ? err.message
-                                : t("settings.stateError"),
-                          }),
-                        });
-                      })
-                      .finally(() => {
-                        setIsImportingBackup(false);
-                      });
-                  }}
-                >
-                  {t("settings.importBackup")}
-                </button>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  disabled={isImportingBackup}
-                  onClick={() => setPendingCrossProfileBackup(null)}
-                >
-                  {t("settings.cancelClearPins")}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {backupFeedback && (
-            <div
-              class={`nrc-backup-feedback ${backupFeedback.kind === "success" ? "is-success" : "is-error"}`}
-              role="status"
-            >
-              {backupFeedback.text}
-            </div>
-          )}
-        </section>
-
         <details class="nrc-settings-advanced nrc-settings-card" style={{ display: "block" }}>
           <summary class="nrc-settings-title" style={{ cursor: "pointer" }}>
             {t("settings.advancedDiagnosticsTitle")}
           </summary>
-          <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
+          <div style={{ display: "grid", gap: 14, marginTop: 12, overflowWrap: "anywhere" }}>
+            <div style={{ display: "grid", gap: 8 }}>
+              <h3 class="nrc-settings-title" style={{ margin: 0, fontSize: "13px" }}>
+                {t("settings.backupTitle")}
+              </h3>
+
+              <div class="nrc-backup-pin-summary nrc-mono">
+                {t("settings.pinCounts", {
+                  quests: formatNumber(taskPinCount, locale),
+                  hideout: formatNumber(hideoutPinCount, locale),
+                  crafts: formatNumber(craftPinCount, locale),
+                  items: formatNumber(itemPinCount, locale),
+                })}
+                {" · "}
+                {formatNumber(achievementPinCount, locale)} {t("dashboard.tabAchievements")}
+                {" · "}
+                {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
+              </div>
+
+              <div class="nrc-settings-actions">
+                <button type="button" class="nrc-btn nrc-btn-primary" onClick={handleExportBackup}>
+                  {t("settings.exportBackup")}
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  class="nrc-file-input-hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(e) => void handleImportFileChange(e)}
+                />
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-secondary"
+                  disabled={isImportingBackup || controlsDisabled}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {t("settings.importBackup")}
+                </button>
+
+                {!confirmClearPins ? (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-danger-outline nrc-settings-clear-btn"
+                    disabled={totalPinCount === 0 || isImportingBackup}
+                    onClick={() => setConfirmClearPins(true)}
+                  >
+                    {t("settings.clearAllPins")}
+                  </button>
+                ) : (
+                  <div class="nrc-confirm-inline">
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-danger"
+                      onClick={() => {
+                        appStore.clearAllPinsForActiveProfile();
+                        setConfirmClearPins(false);
+                        setBackupFeedback({ kind: "success", text: t("settings.pinsCleared") });
+                      }}
+                    >
+                      {t("settings.confirmClearAllPins")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => setConfirmClearPins(false)}
+                    >
+                      {t("settings.cancelClearPins")}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {pendingCrossProfileBackup && (
+                <div class="nrc-backup-feedback is-error" role="alert">
+                  <div>
+                    {t(
+                      pendingCrossProfileBackup.payload.notes !== undefined
+                        ? "settings.importCrossProfileWarningWithNotes"
+                        : "settings.importCrossProfileWarning",
+                      {
+                        source:
+                          pendingCrossProfileBackup.payload.profileNickname ||
+                          (state.showInternalIds
+                            ? pendingCrossProfileBackup.payload.profileId
+                            : t("settings.backupProfileFallback")),
+                        target:
+                          state.activeProfile?.nickname ||
+                          (state.showInternalIds
+                            ? pendingCrossProfileBackup.targetProfileId
+                            : t("settings.activePmcFallback")),
+                      }
+                    )}
+                  </div>
+                  <div class="nrc-confirm-inline" style={{ marginTop: "8px" }}>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-danger nrc-btn-xs"
+                      disabled={isImportingBackup}
+                      onClick={() => {
+                        const pending = pendingCrossProfileBackup;
+                        setIsImportingBackup(true);
+                        void applyParsedBackup(pending.payload, pending.targetProfileId)
+                          .catch((err) => {
+                            setBackupFeedback({
+                              kind: "error",
+                              text: t("settings.importErrorFailed", {
+                                error:
+                                  err instanceof Error && err.message
+                                    ? err.message
+                                    : t("settings.stateError"),
+                              }),
+                            });
+                          })
+                          .finally(() => {
+                            setIsImportingBackup(false);
+                          });
+                      }}
+                    >
+                      {t("settings.importBackup")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={isImportingBackup}
+                      onClick={() => setPendingCrossProfileBackup(null)}
+                    >
+                      {t("settings.cancelClearPins")}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {backupFeedback && (
+                <div
+                  class={`nrc-backup-feedback ${backupFeedback.kind === "success" ? "is-success" : "is-error"}`}
+                  role="status"
+                >
+                  {backupFeedback.text}
+                </div>
+              )}
+            </div>
+
+            <hr
+              style={{
+                border: 0,
+                borderTop: "1px solid var(--nrc-border-subtle)",
+                margin: "2px 0",
+              }}
+            />
+
             <label class="nrc-checkbox-row nrc-settings-internal-ids-row">
               <input
                 type="checkbox"

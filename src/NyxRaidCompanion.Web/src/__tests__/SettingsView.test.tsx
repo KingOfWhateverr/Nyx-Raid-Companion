@@ -564,7 +564,9 @@ describe("SettingsView", () => {
     });
 
     const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
-    expect(mustQuery(container, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
+    const advancedDrawer = mustQuery(container, "details.nrc-settings-advanced");
+    const summaryEl = mustQuery(advancedDrawer, ".nrc-backup-pin-summary");
+    expect(summaryEl.textContent?.trim()).toBe(
       "0 Tasks · 0 Hideout · 0 Crafts · 2 Items · 1 Achievements · 1 Target Ending"
     );
     expect(findButtonByText(container, /Clear All/i).disabled).toBe(false);

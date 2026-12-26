@@ -319,35 +319,39 @@ export function CraftSuggestionsBadge({
 
             {s.ingredients.length > 0 && (
               <ul class="nrc-craft-ing-list">
-                {s.ingredients.map((ing, idx) => {
-                  const availableCount = getAvailableCraftIngredientCount(ing);
-                  const met = availableCount >= ing.count;
-                  const isBusyToolBlocked =
-                    Boolean(ing.isTool) &&
-                    (ing.inActiveCraftCount ?? 0) > 0 &&
-                    availableCount < ing.count;
-                  return (
-                    <li
-                      key={`${s.recipeId}-${ing.templateId}-${idx}`}
-                      class={`nrc-craft-ing-row ${met ? "is-met" : "is-missing"} ${isBusyToolBlocked ? "is-busy-tool" : ""}`}
-                    >
-                      <span class="nrc-craft-ing-name">
-                        <span class="nrc-mono">{met ? "✓" : "·"}</span>
-                        <span>{ing.label}</span>
-                        {ing.isTool && <span class="nrc-craft-tool-tag">{t("craft.toolTag")}</span>}
-                        {isBusyToolBlocked && (
-                          <span class="nrc-craft-status is-blocked">
-                            {tr(t, "craft.busyToolBlocked", "Tool in Active Craft")}
-                          </span>
-                        )}
-                        {ing.requiresFoundInRaid && <FirBadge />}
-                      </span>
-                      <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
-                        {formatNumber(availableCount, locale)} / {formatNumber(ing.count, locale)}
-                      </span>
-                    </li>
-                  );
-                })}
+                {[...s.ingredients]
+                  .sort((a, b) => Number(Boolean(b.isTool)) - Number(Boolean(a.isTool)))
+                  .map((ing, idx) => {
+                    const availableCount = getAvailableCraftIngredientCount(ing);
+                    const met = availableCount >= ing.count;
+                    const isBusyToolBlocked =
+                      Boolean(ing.isTool) &&
+                      (ing.inActiveCraftCount ?? 0) > 0 &&
+                      availableCount < ing.count;
+                    return (
+                      <li
+                        key={`${s.recipeId}-${ing.templateId}-${idx}`}
+                        class={`nrc-craft-ing-row ${met ? "is-met" : "is-missing"} ${isBusyToolBlocked ? "is-busy-tool" : ""}`}
+                      >
+                        <span class="nrc-craft-ing-name">
+                          <span class="nrc-mono">{met ? "✓" : "·"}</span>
+                          {ing.isTool && (
+                            <span class="nrc-craft-tool-tag">{t("craft.toolTag")}</span>
+                          )}
+                          <span>{ing.label}</span>
+                          {isBusyToolBlocked && (
+                            <span class="nrc-craft-status is-blocked">
+                              {tr(t, "craft.busyToolBlocked", "Tool in Active Craft")}
+                            </span>
+                          )}
+                          {ing.requiresFoundInRaid && <FirBadge />}
+                        </span>
+                        <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
+                          {formatNumber(availableCount, locale)} / {formatNumber(ing.count, locale)}
+                        </span>
+                      </li>
+                    );
+                  })}
               </ul>
             )}
           </div>

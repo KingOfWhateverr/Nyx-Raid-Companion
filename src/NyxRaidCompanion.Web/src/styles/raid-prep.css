@@ -970,6 +970,17 @@
   box-shadow: 0 10px 28px color-mix(in srgb, var(--nrc-shadow) 65%, transparent);
   gap: 6px;
 }
+.nrc-loadout-weapon-wrap:hover::after,
+.nrc-loadout-weapon-wrap:focus-within::after,
+.nrc-loadout-weapon-wrap.is-pinned::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: max(100%, 260px);
+  height: 10px;
+  z-index: 39;
+}
 .nrc-loadout-weapon-wrap:hover > .nrc-weapon-mods-popover,
 .nrc-loadout-weapon-wrap:focus-within > .nrc-weapon-mods-popover,
 .nrc-loadout-weapon-wrap.is-pinned > .nrc-weapon-mods-popover {

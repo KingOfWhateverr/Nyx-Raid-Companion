@@ -613,12 +613,21 @@ select {
   border-color: var(--nrc-status-active-fg);
   color: var(--nrc-text-heading);
 }
-.nrc-topbar-left,
-.nrc-topbar-right {
+.nrc-topbar-left {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.nrc-topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .nrc-brand-btn {
@@ -629,11 +638,14 @@ select {
   border: none;
   padding: 0;
   cursor: pointer;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .nrc-brand-text {
   font-weight: 700;
   font-size: 14px;
   color: var(--nrc-text-heading);
+  white-space: nowrap;
 }
 .nrc-nav {
   display: flex;
@@ -673,6 +685,9 @@ select {
   gap: 8px;
   height: 30px;
   padding: 0 10px;
+  flex: 0 1 225px;
+  min-width: 96px;
+  max-width: 240px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-base);
@@ -682,6 +697,12 @@ select {
     border-color 120ms ease,
     color 120ms ease,
     background 120ms ease;
+}
+.nrc-search-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nrc-search-trigger:hover {
   border-color: var(--nrc-border-default);
@@ -724,6 +745,7 @@ select {
   gap: 8px;
   padding: 0 4px;
   min-height: 28px;
+  flex: 0 0 auto;
 }
 .nrc-topbar-divider {
   display: inline-block;
@@ -1656,8 +1678,10 @@ select {
 .nrc-profile-cash-strip {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 3px 10px;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  gap: 8px;
   padding: 2px 2px;
   color: var(--nrc-gold-bright);
   font-family: var(--nrc-font-mono);

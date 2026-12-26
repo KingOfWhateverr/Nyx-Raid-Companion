@@ -6,7 +6,11 @@ import { TopBar } from "../components/TopBar";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { createTranslator } from "../i18n";
 import { appStore, useAppStore } from "../state/store";
-import type { StoryAdvisoryCategory, StoryStatusResponseDto } from "../types/api";
+import type {
+  StoryAdvisoryCategory,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
+} from "../types/api";
 import { TaskStatus } from "../types/api";
 import { OverviewTab } from "../views/dashboard/OverviewTab";
 import { StorylineSummaryCard } from "../views/dashboard/StorylineSummaryCard";
@@ -2266,5 +2270,200 @@ describe("StoryView & Storyline tabs", () => {
     } finally {
       openTapeSpy.mockRestore();
     }
+  });
+
+  it("cleans up completed chapter progress bars, auto-collapses closed/failed steps, and suppresses resolved decision-fork banners", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const base = makeStoryFixture();
+    const storyIndex: StoryIndexResponseDto = {
+      ...base.storyIndex,
+      storyIndexVersion: "completed-cleanup-1",
+      chapters: [
+        {
+          chapterId: "ch-clean",
+          order: 0,
+          name: "Falling Skies",
+          description: "Completed chapter with resolved fork and skipped optional",
+          steps: [
+            makeStoryStep({
+              stepId: "s-1",
+              chapterId: "ch-clean",
+              order: 0,
+              title: "Step 1",
+            }),
+            makeStoryStep({
+              stepId: "s-opt",
+              chapterId: "ch-clean",
+              order: 1,
+              title: "Missed Optional Clue",
+              isOptional: true,
+              failTriggers: [
+                {
+                  conditionId: "ft-opt",
+                  triggerKind: "QuestCompleted",
+                  sourceStepId: "s-opt",
+                  targetId: "s-1",
+                  targetLabel: "Step 1",
+                  severity: "BranchCancel",
+                  summary: "Completing Step 1 closes this step.",
+                  affectedEndingIds: [],
+                  affectedEvidenceIds: [],
+                },
+              ],
+              advisoryIds: ["adv-opt"],
+            }),
+            makeStoryStep({
+              stepId: "s-fork-a",
+              chapterId: "ch-clean",
+              order: 2,
+              title: "Give Case to Prapor",
+              isFinisher: true,
+              decisionForkId: "fork-case",
+              failTriggers: [
+                {
+                  conditionId: "ft-fa",
+                  triggerKind: "QuestCompleted",
+                  sourceStepId: "s-fork-a",
+                  targetId: "s-fork-b",
+                  targetLabel: "Keep Case for Yourself",
+                  severity: "BranchCancel",
+                  summary: "Choosing the alternate option closes this branch.",
+                  affectedEndingIds: [],
+                  affectedEvidenceIds: [],
+                },
+              ],
+              advisoryIds: ["adv-fork"],
+            }),
+            makeStoryStep({
+              stepId: "s-fork-b",
+              chapterId: "ch-clean",
+              order: 3,
+              title: "Keep Case for Yourself",
+              isFinisher: true,
+              decisionForkId: "fork-case",
+              failTriggers: [
+                {
+                  conditionId: "ft-fb",
+                  triggerKind: "QuestCompleted",
+                  sourceStepId: "s-fork-b",
+                  targetId: "s-fork-a",
+                  targetLabel: "Give Case to Prapor",
+                  severity: "BranchCancel",
+                  summary: "Choosing the alternate option closes this branch.",
+                  affectedEndingIds: [],
+                  affectedEvidenceIds: [],
+                },
+              ],
+              advisoryIds: ["adv-fork"],
+            }),
+          ],
+          noteCount: 0,
+          failPointCount: 1,
+          majorEvidenceIds: [],
+          imageUrl: null,
+        },
+      ],
+      advisories: [
+        {
+          advisoryId: "adv-opt",
+          chapterId: "ch-clean",
+          severity: "Warning",
+          category: "PointOfNoReturn",
+          title: "Collect clue first",
+          message: "Finish before continuing.",
+          stepIds: ["s-opt"],
+          mapId: null,
+        },
+        {
+          advisoryId: "adv-fork",
+          chapterId: "ch-clean",
+          severity: "Critical",
+          category: "PointOfNoReturn",
+          title: "Decide who keeps the armored case",
+          message: "Permanent choice.",
+          stepIds: ["s-fork-a", "s-fork-b"],
+          mapId: null,
+        },
+      ],
+    };
+
+    const storyStatus: StoryStatusResponseDto = {
+      ...base.storyStatus,
+      storyIndexVersion: "completed-cleanup-1",
+      storyStatusVersion: "completed-cleanup-st-1",
+      armoredCaseChoice: "KeptForSelf",
+      chapters: [
+        {
+          chapterId: "ch-clean",
+          status: TaskStatus.Success,
+          completedSteps: 2,
+          activeSteps: 0,
+          failedSteps: 2,
+          totalSteps: 4,
+        },
+      ],
+      stepStatuses: {
+        "s-1": {
+          stepId: "s-1",
+          status: TaskStatus.Success,
+          completedConditionIds: [],
+          conditionProgress: {},
+        },
+        "s-opt": {
+          stepId: "s-opt",
+          status: TaskStatus.Fail,
+          completedConditionIds: [],
+          conditionProgress: {},
+        },
+        "s-fork-a": {
+          stepId: "s-fork-a",
+          status: TaskStatus.Fail,
+          completedConditionIds: [],
+          conditionProgress: {},
+        },
+        "s-fork-b": {
+          stepId: "s-fork-b",
+          status: TaskStatus.Success,
+          completedConditionIds: [],
+          conditionProgress: {},
+        },
+      },
+      activeHazards: [],
+    };
+
+    const { container, unmount } = renderWithStore(
+      <StoryView storyTab="chapters" selectedChapterId="ch-clean" taskIndex={taskIndex} />,
+      { meta, taskIndex, storyIndex, storyStatus },
+      { reset: true }
+    );
+
+    // Chapter rail excludes unchosen fork branch (2 done + 1 missed optional = 2/3) and fills tail with .is-skipped
+    const railItem = container.querySelector(".nrc-story-chapter-item");
+    expect(railItem?.querySelector(".nrc-story-chapter-item-meta")?.textContent?.trim()).toBe(
+      "2/3"
+    );
+    expect(railItem?.querySelector(".nrc-progress-fill.is-skipped")).not.toBeNull();
+
+    // Failed optional step & unchosen fork sibling auto-collapse with Show toggle
+    const optCard = container.querySelector('[data-step-id="s-opt"]');
+    const forkACard = container.querySelector('[data-step-id="s-fork-a"]');
+    expect(optCard?.classList.contains("is-collapsed-complete")).toBe(true);
+    expect(forkACard?.classList.contains("is-collapsed-complete")).toBe(true);
+
+    // Resolved decision fork hides the red "Decide who keeps the armored case" prompt
+    const forkGroup = container.querySelector(".nrc-story-fork-group");
+    expect(forkGroup?.classList.contains("is-resolved")).toBe(true);
+    expect(forkGroup?.textContent).not.toContain("Decide who keeps the armored case");
+
+    // Expanding the failed optional step or unchosen fork sibling suppresses future-tense Watch Out banners
+    act(() => findButtonByText(optCard!, /Show/i).click());
+    expect(container.querySelector('[data-step-id="s-opt"]')?.textContent).not.toContain(
+      "Collect clue first"
+    );
+    act(() => findButtonByText(forkACard!, /Show/i).click());
+    expect(container.querySelector('[data-step-id="s-fork-a"]')?.textContent).not.toContain(
+      "Choosing the alternate option closes this branch."
+    );
+    unmount();
   });
 });

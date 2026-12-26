@@ -388,10 +388,10 @@ export function GlobalPinnedLootPanel({
                               }
                             }}
                           >
-                            <span>{badgeLabel}</span>
                             {src.isTool && (
                               <span class="nrc-craft-tool-tag">{t("craft.toolTag")}</span>
                             )}
+                            <span>{badgeLabel}</span>
                           </button>
                         );
                       }

@@ -774,33 +774,37 @@ export function CraftingTab({
 
                   {(recipe.ingredients ?? []).length > 0 && (
                     <div class="nrc-station-craft-ings">
-                      {(recipe.ingredients ?? []).map((ing, idx) => {
-                        const availableCount = getAvailableCraftIngredientCount(ing);
-                        const met = availableCount >= ing.count;
-                        const isBusyTool = Boolean(
-                          ing.isTool && ing.inStashCount >= ing.count && availableCount < ing.count
-                        );
-                        return (
-                          <span
-                            key={`${recipe.recipeId}-${ing.templateId}-${idx}`}
-                            class={`nrc-station-ing-pill ${met ? "is-met" : "is-missing"}`}
-                          >
-                            <span>{ing.label}</span>
-                            <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
-                              {formatNumber(availableCount, locale)}/
-                              {formatNumber(ing.count, locale)}
-                            </span>
-                            {ing.requiresFoundInRaid && <FirBadge />}
-                            {ing.isTool && (
-                              <span class="nrc-craft-tool-tag">
-                                {isBusyTool
-                                  ? tr(t, "craft.busyToolBlocked", "Tool in Active Craft")
-                                  : t("craft.toolTag")}
+                      {[...(recipe.ingredients ?? [])]
+                        .sort((a, b) => Number(Boolean(b.isTool)) - Number(Boolean(a.isTool)))
+                        .map((ing, idx) => {
+                          const availableCount = getAvailableCraftIngredientCount(ing);
+                          const met = availableCount >= ing.count;
+                          const isBusyTool = Boolean(
+                            ing.isTool &&
+                              ing.inStashCount >= ing.count &&
+                              availableCount < ing.count
+                          );
+                          return (
+                            <span
+                              key={`${recipe.recipeId}-${ing.templateId}-${idx}`}
+                              class={`nrc-station-ing-pill ${met ? "is-met" : "is-missing"}`}
+                            >
+                              {ing.isTool && (
+                                <span class="nrc-craft-tool-tag">
+                                  {isBusyTool
+                                    ? tr(t, "craft.busyToolBlocked", "Tool in Active Craft")
+                                    : t("craft.toolTag")}
+                                </span>
+                              )}
+                              <span>{ing.label}</span>
+                              <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
+                                {formatNumber(availableCount, locale)}/
+                                {formatNumber(ing.count, locale)}
                               </span>
-                            )}
-                          </span>
-                        );
-                      })}
+                              {ing.requiresFoundInRaid && <FirBadge />}
+                            </span>
+                          );
+                        })}
                     </div>
                   )}
                 </article>

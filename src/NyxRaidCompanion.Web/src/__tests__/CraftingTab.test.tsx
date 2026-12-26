@@ -412,4 +412,62 @@ describe("CraftingTab & merged RequiredItemsTab Source column", () => {
     expect(container.textContent).not.toContain("7.62x39mm BP gzh");
     unmount();
   });
+
+  it("places tool items first in craft ingredient lists with the TOOL badge as a prefix", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const base = makeHideoutCraftingFixture();
+    const hideoutProgress: HideoutProgressResponseDto = {
+      ...base,
+      craftRecipes: [
+        makeCraftRecipe({
+          recipeId: "craft-tool-order",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 1,
+          endProductTpl: "tpl-bandage",
+          endProductLabel: "Test Craft With Tool",
+          ingredients: [
+            {
+              templateId: "tpl-mat-1",
+              label: "Gunpowder Kite",
+              count: 2,
+              inStashCount: 0,
+              requiresFoundInRaid: false,
+              isTool: false,
+            },
+            {
+              templateId: "tpl-tool-1",
+              label: "Set of files Master",
+              count: 1,
+              inStashCount: 0,
+              requiresFoundInRaid: false,
+              isTool: true,
+            },
+          ],
+        }),
+      ],
+    };
+
+    const { container, unmount } = renderWithStore(
+      <CraftingTab
+        hideoutProgress={hideoutProgress}
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        locale="en"
+        t={t}
+      />,
+      { meta, taskIndex, statusMaps, hideoutProgress },
+      { reset: true }
+    );
+
+    const pills = Array.from(container.querySelectorAll<HTMLElement>(".nrc-station-ing-pill"));
+    expect(pills.length).toBe(2);
+    // Tool item comes first
+    expect(pills[0]?.textContent).toContain("Set of files Master");
+    expect(pills[1]?.textContent).toContain("Gunpowder Kite");
+    // TOOL badge is the first child (prefix) inside the tool pill
+    expect(pills[0]?.firstElementChild?.classList.contains("nrc-craft-tool-tag")).toBe(true);
+    unmount();
+  });
 });

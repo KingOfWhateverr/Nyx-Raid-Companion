@@ -389,12 +389,27 @@ export function StoryChaptersTab({
     return alternates;
   }, [orderedSteps]);
 
-  const getStepStatus = (step: StoryStepDto): TaskStatus => {
+  const getStepStatusById = (stepId: string): TaskStatus => {
     const live =
-      storyStatus?.stepStatuses[step.stepId] ??
-      stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
+      storyStatus?.stepStatuses[stepId] ?? stepStatusByLowerId.get(stepId.trim().toLowerCase());
     return (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
   };
+
+  const getStepStatus = (step: StoryStepDto): TaskStatus => getStepStatusById(step.stepId);
+
+  const activeChapterLiveStatus = (
+    activeChapter
+      ? chapterLiveById.get(activeChapter.chapterId.trim().toLowerCase())?.status
+      : undefined
+  ) as TaskStatus | undefined;
+  const isActiveChapterCompleted = activeChapterLiveStatus === TaskStatusEnum.Success;
+
+  const isStepClosedByFailTrigger = (step: StoryStepDto): boolean =>
+    step.failTriggers.some(
+      (trItem) =>
+        Boolean(trItem.targetId) &&
+        getStepStatusById(trItem.targetId ?? "") === TaskStatusEnum.Success
+    );
 
   const isStepFocused = (step: StoryStepDto): boolean =>
     focusedStepLower !== null && step.stepId.trim().toLowerCase() === focusedStepLower;
@@ -532,7 +547,8 @@ export function StoryChaptersTab({
     step: StoryStepDto,
     stepBadgeLabel: string,
     branchBadge?: string | null,
-    suppressAdvisoryIds?: ReadonlySet<string>
+    suppressAdvisoryIds?: ReadonlySet<string>,
+    isInDecisionFork = false
   ): JSX.Element | null => {
     if (!isStepVisible(step)) {
       return null;
@@ -578,11 +594,27 @@ export function StoryChaptersTab({
     const displayTrader = getDisplayStoryTraderName(step.traderId, step.traderName);
     const hasInlineMeta = Boolean(displayTrader) || stepMapIds.length > 0 || Boolean(stepMapLabel);
     const isCompletedStep = stepStatus === TaskStatusEnum.Success;
-    const stepStatusLabel = getStepStatusTooltip(stepStatus, t);
+    const isFailedStep =
+      stepStatus === TaskStatusEnum.Fail || stepStatus === TaskStatusEnum.FailRestartable;
+    const isSkippedOrClosedStep =
+      !isCompletedStep &&
+      (isFailedStep ||
+        isActiveChapterCompleted ||
+        (stepStatus === TaskStatusEnum.Locked && isStepClosedByFailTrigger(step)));
+    const isCollapsibleFinished = isCompletedStep || isSkippedOrClosedStep;
+    const stepStatusLabel =
+      isSkippedOrClosedStep && !isFailedStep
+        ? tr(t, "story.stepSkipped", "Skipped")
+        : getStepStatusTooltip(stepStatus, t);
     const isCollapsed =
-      isCompletedStep && !isFocusedStep && !expandedCompletedSteps.has(step.stepId);
+      isCollapsibleFinished && !isFocusedStep && !expandedCompletedSteps.has(step.stepId);
 
     if (isCollapsed) {
+      const collapsedStatusClass = isCompletedStep
+        ? "is-complete"
+        : isFailedStep
+          ? "is-failed"
+          : "is-skipped";
       return (
         <article
           key={step.stepId}
@@ -590,7 +622,7 @@ export function StoryChaptersTab({
             if (el) stepRefs.current.set(step.stepId, el);
             else stepRefs.current.delete(step.stepId);
           }}
-          class="nrc-story-step-card is-complete is-collapsed-complete"
+          class={`nrc-story-step-card ${collapsedStatusClass} is-collapsed-complete`}
           data-step-id={step.stepId}
         >
           <div class="nrc-story-step-collapsed-row">
@@ -600,6 +632,9 @@ export function StoryChaptersTab({
               <h3 class="nrc-story-step-title">{step.title}</h3>
             </div>
             <div class="nrc-tag-row">
+              {step.isOptional && !isCompletedStep && (
+                <span class="nrc-tag">{t("story.stepOptional")}</span>
+              )}
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
@@ -616,13 +651,16 @@ export function StoryChaptersTab({
 
     // Curated advisories already explain step-specific hazards in plain language; suppress
     // auto-generated EvidenceLoss triggers when a Warning/Critical advisory covers the step,
-    // and suppress repetitive boilerplate BranchCanceled boxes on The Ticket (whose routes are
-    // already partitioned cleanly into dedicated route tabs).
-    const hasCuratedWarningOrCritical = stepAdvisories.some(
+    // suppress repetitive boilerplate BranchCanceled boxes on The Ticket or inside side-by-side
+    // Decision Forks, and suppress future-tense warnings once a step or its chapter is finished.
+    const suppressFutureBanners = isCompletedStep || isSkippedOrClosedStep;
+    const visibleStepAdvisories = suppressFutureBanners ? [] : stepAdvisories;
+    const hasCuratedWarningOrCritical = visibleStepAdvisories.some(
       (adv) => adv.severity === "Critical" || adv.severity === "Warning"
     );
-    const rawTriggers =
-      stepAdvisories.length > 0
+    const rawTriggers = suppressFutureBanners
+      ? []
+      : visibleStepAdvisories.length > 0
         ? step.failTriggers.filter(
             (trigger) =>
               trigger.severity === "EvidenceLoss" &&
@@ -630,7 +668,10 @@ export function StoryChaptersTab({
           )
         : step.failTriggers;
     const visibleFailTriggers = rawTriggers.filter((trigger) => {
-      if (ticketPartition.isTicketLayout && trigger.severity === "BranchCancel") {
+      if (
+        (ticketPartition.isTicketLayout || isInDecisionFork) &&
+        trigger.severity === "BranchCancel"
+      ) {
         return false;
       }
       return true;
@@ -737,7 +778,7 @@ export function StoryChaptersTab({
                 {t("story.decisionForkBadge")}
               </button>
             )}
-            {isCompletedStep && (
+            {isCollapsibleFinished && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
@@ -836,7 +877,7 @@ export function StoryChaptersTab({
           );
         })}
 
-        {stepAdvisories.map((adv) => (
+        {visibleStepAdvisories.map((adv) => (
           <div
             key={adv.advisoryId}
             class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
@@ -1071,11 +1112,38 @@ export function StoryChaptersTab({
         <div class="nrc-story-chapter-rail-list">
           {orderedChapters.map((chapter) => {
             const live = chapterLiveById.get(chapter.chapterId.trim().toLowerCase());
-            const total = live?.totalSteps ?? chapter.steps.length;
-            const completed = live?.completedSteps ?? 0;
-            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
             const status = (live?.status ?? TaskStatusEnum.Locked) as TaskStatus;
             const isSelected = activeChapter?.chapterId === chapter.chapterId;
+
+            let completed = live?.completedSteps ?? 0;
+            let total = live?.totalSteps ?? chapter.steps.length;
+            let greenPct = total > 0 ? Math.round((completed / total) * 100) : 0;
+            let skippedPct = 0;
+
+            if (status === TaskStatusEnum.Success && chapter.steps.length > 0) {
+              // Exclude unchosen alternate branches and untouched Lightkeeper recovery steps
+              // from completed-chapter denominators; fill any genuinely missed optional steps
+              // with a subtle muted-red tail so completed bars never leave a dead empty gap.
+              const nonRecoverySteps = chapter.steps.filter(
+                (s) =>
+                  !(isLightkeeperRecoveryStep(s) && getStepStatus(s) !== TaskStatusEnum.Success)
+              );
+              const doneSteps = nonRecoverySteps.filter(
+                (s) => getStepStatus(s) === TaskStatusEnum.Success
+              ).length;
+              const missedOptionalSteps = nonRecoverySteps.filter(
+                (s) => s.isOptional && getStepStatus(s) !== TaskStatusEnum.Success
+              ).length;
+              if (doneSteps > 0) {
+                completed = doneSteps;
+                total = doneSteps + missedOptionalSteps;
+                greenPct = total > 0 ? Math.round((completed / total) * 100) : 100;
+                skippedPct = missedOptionalSteps > 0 ? Math.max(0, 100 - greenPct) : 0;
+              } else {
+                // Fallback when unit tests pass chapter summary without per-step statuses
+                greenPct = 100;
+              }
+            }
 
             return (
               <button
@@ -1092,11 +1160,14 @@ export function StoryChaptersTab({
                   <span class="nrc-story-chapter-name">{chapter.name}</span>
                   <TaskStatusBadge status={status} compact />
                 </div>
-                <div class="nrc-progress-track is-thin">
+                <div class="nrc-progress-track is-thin is-segmented">
                   <div
                     class={`nrc-progress-fill ${status === TaskStatusEnum.Success ? "is-complete" : ""}`}
-                    style={{ width: `${pct}%` }}
+                    style={{ width: `${greenPct}%` }}
                   />
+                  {skippedPct > 0 && (
+                    <div class="nrc-progress-fill is-skipped" style={{ width: `${skippedPct}%` }} />
+                  )}
                 </div>
                 <div class="nrc-story-chapter-item-meta nrc-mono">
                   <span>
@@ -1901,11 +1972,16 @@ export function StoryChaptersTab({
                           const suppressSet = new Set(
                             entry.sharedAdvisories.map((a) => a.advisoryId.trim().toLowerCase())
                           );
+                          const chosenForkStep =
+                            entry.steps.find((s) => getStepStatus(s) === TaskStatusEnum.Success) ??
+                            null;
+                          const isForkResolved =
+                            Boolean(chosenForkStep) || isActiveChapterCompleted;
                           const forkKey = `fork-${entry.steps.map((s) => s.stepId).join("-")}`;
                           return (
                             <section
                               key={forkKey}
-                              class="nrc-story-fork-group"
+                              class={`nrc-story-fork-group ${isForkResolved ? "is-resolved" : ""}`}
                               ref={(el) => {
                                 if (el) stepRefs.current.set(forkKey, el);
                                 else stepRefs.current.delete(forkKey);
@@ -1914,26 +1990,29 @@ export function StoryChaptersTab({
                               <div class="nrc-story-fork-group-head">
                                 <span class="nrc-story-step-num nrc-mono">#{entry.num}</span>
                                 <strong>{t("story.decisionForkBadge")}</strong>
-                                <span class="nrc-text-xs nrc-text-muted">
-                                  {tr(t, "story.chooseOnePath", "Choose one path")}
-                                </span>
+                                {!isForkResolved && (
+                                  <span class="nrc-text-xs nrc-text-muted">
+                                    {tr(t, "story.chooseOnePath", "Choose one path")}
+                                  </span>
+                                )}
                               </div>
-                              {entry.sharedAdvisories.map((adv) => (
-                                <div
-                                  key={adv.advisoryId}
-                                  class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
-                                  role={adv.severity === "Critical" ? "alert" : "note"}
-                                >
-                                  <div class="nrc-story-warning-head">
-                                    {renderSeverityIcon(
-                                      adv.severity,
-                                      getSeverityLabel(adv.severity, t)
-                                    )}
-                                    <strong>{adv.title}</strong>
+                              {!isForkResolved &&
+                                entry.sharedAdvisories.map((adv) => (
+                                  <div
+                                    key={adv.advisoryId}
+                                    class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
+                                    role={adv.severity === "Critical" ? "alert" : "note"}
+                                  >
+                                    <div class="nrc-story-warning-head">
+                                      {renderSeverityIcon(
+                                        adv.severity,
+                                        getSeverityLabel(adv.severity, t)
+                                      )}
+                                      <strong>{adv.title}</strong>
+                                    </div>
+                                    <p class="nrc-story-warning-body">{adv.message}</p>
                                   </div>
-                                  <p class="nrc-story-warning-body">{adv.message}</p>
-                                </div>
-                              ))}
+                                ))}
                               <div class="nrc-story-fork-options">
                                 {entry.steps.map((forkStep, fIdx) => (
                                   <div key={forkStep.stepId} class="nrc-story-fork-option-col">
@@ -1946,7 +2025,8 @@ export function StoryChaptersTab({
                                       forkStep,
                                       `#${entry.num}${String.fromCharCode(65 + fIdx)}`,
                                       null,
-                                      suppressSet
+                                      suppressSet,
+                                      true
                                     )}
                                   </div>
                                 ))}
