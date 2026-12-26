@@ -5,6 +5,42 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0-beta.3] - 2026-12-26 (SPT `5.0.0`)
+
+Major UX, storyline, crafting, lookahead, and 17-language localization polish pass ahead of the `2.0.0` release.
+
+### Crafting, Lookahead & Stash Upgrades
+
+- **Hideout Crafting Tab:** Added a dedicated **Stash & Hideout -> Crafting** sub-tab showing generator status, active
+  and ready-to-collect crafts, tool-first ingredient ordering with `TOOL` prefix badges, and separate **Pin Craft** vs.
+  **Pin Unlock** tracking.
+- **4-Step Lookahead Slider:** Replaced the binary stash lookahead toggle with a 4-stop slider (`Next Tier`, `+2 Steps`,
+  `+3 Steps`, `Max Upgrade`) backed by prerequisite-depth calculation across Hideout stages, loyalty tiers, skills, and
+  EFT 1.0 quest pools.
+- **Hideout & Achievements Filters:** Added composable **Hide Locked** toggles (hiding empty station chips in Crafting),
+  auto-unpinning for completed objectives (configurable in **Settings**, preserving standalone watched items), and
+  consistent rarity coloring (Rare = purple, Legendary = amber, Seasonal = pearlescent).
+
+### EFT 1.0 Storyline, Task Tree & UI Polish
+
+- **Storyline Polish:** Added chapter hero banners with segmented consequence progress bars, auto-collapsed skipped or
+  completed steps, cleaner Decision Fork layouts, Terminal entry carry-in checklists, consolidated **Intel & Lore**
+  header, ranked leading-ending fallback (`Savior -> Survivor -> Debtor -> Fallen`), and pinnable endings.
+- **Task Tree & Kappa:** Added a 1-screen **Kappa / Collector** checklist under **Profile -> Traders & Kappa**,
+  loyalty-level tier centering (`LL1`–`LL4`, `Chains`) without hiding neighboring tiers, ordered horizontal quest-chain
+  tracks, smooth curved arrows without overshoot, and vertical wheel scrolling with click-and-drag panning.
+- **TopBar, Themes & Settings:** Enforced single-line TopBar layout with default sub-tab reset on click, added
+  scrollable hover popovers for equipped weapon mods, steel-gradient Dark and cool slate-blue Light themes, an instant
+  zero-flash startup shell, and moved **Backup & Pins** under **Settings -> Advanced**.
+
+### Localization, Readability & Docs
+
+- **Full 17-Language Audit & Layout Safeguards:** Audited and updated all 16 non-English SPT locales (`1,434` keys per
+  locale with 100% key and placeholder parity), localized story advisories, fail triggers, Terminal item notes, Scav
+  Run, and Tarkov Clock strings, and added `:not(:lang(en))` and CJK responsive layout safeguards.
+- **Codebase Cleanup & GitHub README:** Cleaned internal identifiers, comments, scripts, and all 9 technical docs under
+  `docs/`, refreshed all v2 release screenshots, and polished [README.md](./README.md).
+
 ## [2.0.0-beta.2] - 2026-12-22 (SPT `5.0.0`)
 
 Targets stable **SPT `5.0.0`** (`~5.0.0`) with deterministic Release builds, privacy hardening, and resilience fixes.
