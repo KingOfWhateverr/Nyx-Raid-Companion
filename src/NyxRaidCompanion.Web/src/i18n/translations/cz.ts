@@ -1435,6 +1435,12 @@ const cz: TranslationDictionary = {
   "items.lookaheadStep2": "+2 kroky",
   "items.lookaheadStep3": "+3 kroky",
   "items.lookaheadStepMax": "Max. vylepšení",
+  "items.lookaheadHint1": "Stavitelné další úrovně · Aktivní a nadcházející úkoly",
+  "items.lookaheadHint2": "Až 2 kroky dopředu · Celá sada úkolů aktuální LL",
+  "items.lookaheadHint3": "Až 3 kroky dopředu · Sada úkolů příští LL obchodníka",
+  "items.lookaheadHintMax": "Všechny zbývající úrovně Úkrytu a úkoly",
+  "items.lookaheadHintPinned": "Jen připnuté úkoly, úrovně Úkrytu a výroby",
+  "story.majorEvidenceNote": "Kapitoly 04–10 · Předáno panu Kermanovi v The Ticket",
 };
 
 export default cz;

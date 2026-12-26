@@ -1447,6 +1447,12 @@ const hu: TranslationDictionary = {
   "items.lookaheadStep2": "+2 lépés",
   "items.lookaheadStep3": "+3 lépés",
   "items.lookaheadStepMax": "Max. fejlesztés",
+  "items.lookaheadHint1": "Építhető köv. szintek · Aktív és köv. hullámos feladatok",
+  "items.lookaheadHint2": "Max. 2 lépés · Jelenlegi LL teljes feladatkínálata",
+  "items.lookaheadHint3": "Max. 3 lépés · Köv. kereskedői LL feladatkínálata",
+  "items.lookaheadHintMax": "Összes hátralévő Rejtekhely-szint és feladat",
+  "items.lookaheadHintPinned": "Csak kitűzött feladatok, Rejtekhely-szintek és gyártások",
+  "story.majorEvidenceNote": "04–10. fejezetek · Átadva Mr. Kermannek a The Ticket során",
 };
 
 export default hu;

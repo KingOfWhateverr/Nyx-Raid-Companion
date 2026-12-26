@@ -96,14 +96,14 @@ function buildStashCountsByTpl(
   return counts;
 }
 
-export function isHideoutNextStageAvailable(
-  area: HideoutAreaProgressDto,
+export function isHideoutStagePrereqsMet(
+  stage: HideoutNextStageDto,
   allAreas: readonly HideoutAreaProgressDto[]
 ): boolean {
-  if (!area.nextStage) return false;
-  return area.nextStage.requirements.every((req) => {
-    if (req.isMet) return true;
+  return stage.requirements.every((req) => {
     const kindLower = req.kind.trim().toLowerCase();
+    if (kindLower === "item") return true;
+    if (req.isMet) return true;
     if (kindLower === "area") {
       const level = req.required;
       return (
@@ -111,11 +111,171 @@ export function isHideoutNextStageAvailable(
         allAreas.some((other) => other.type === req.areaType && other.currentLevel >= level)
       );
     }
-    if (kindLower === "gameversion" || kindLower === "prestigelevel") {
-      return false;
-    }
-    return true;
+    return false;
   });
+}
+
+export function isHideoutNextStageAvailable(
+  area: HideoutAreaProgressDto,
+  allAreas: readonly HideoutAreaProgressDto[]
+): boolean {
+  if (!area.nextStage) return false;
+  return isHideoutStagePrereqsMet(area.nextStage, allAreas);
+}
+
+function createHideoutStageDistanceCalculator(
+  hideoutProgress: HideoutProgressResponseDto
+): (areaType: number, targetLevel: number) => number {
+  const areaByType = new Map<number, HideoutAreaProgressDto>();
+  for (const area of hideoutProgress.areas) {
+    areaByType.set(area.type, area);
+  }
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+
+  const compute = (areaType: number, targetLevel: number): number => {
+    const area = areaByType.get(areaType);
+    if (!area) return Number.POSITIVE_INFINITY;
+    if (area.currentLevel >= targetLevel) return 0;
+    if (targetLevel > area.maxLevel) return Number.POSITIVE_INFINITY;
+
+    const key = `${areaType}:${targetLevel}`;
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+    if (visiting.has(key)) return Number.POSITIVE_INFINITY;
+
+    visiting.add(key);
+    try {
+      const stages = getAreaUpcomingStages(area);
+      const stage = stages.find((s) => s.level === targetLevel);
+      let dist = Math.max(1, targetLevel - area.currentLevel);
+
+      // Building targetLevel requires completing any unbuilt prior stage of the same station first.
+      if (targetLevel > area.currentLevel + 1) {
+        const prevDist = compute(areaType, targetLevel - 1);
+        if (!Number.isFinite(prevDist)) {
+          memo.set(key, Number.POSITIVE_INFINITY);
+          return Number.POSITIVE_INFINITY;
+        }
+        dist = Math.max(dist, prevDist + 1);
+      }
+
+      if (stage) {
+        for (const req of stage.requirements) {
+          const kindLower = req.kind.trim().toLowerCase();
+          if (kindLower === "item" || req.isMet) continue;
+
+          if (kindLower === "gameversion" || kindLower === "prestigelevel") {
+            memo.set(key, Number.POSITIVE_INFINITY);
+            return Number.POSITIVE_INFINITY;
+          }
+
+          if (kindLower === "area") {
+            if (req.areaType != null && req.required != null) {
+              const prereqArea = areaByType.get(req.areaType);
+              if (prereqArea && prereqArea.currentLevel >= req.required) {
+                continue;
+              }
+              const prereqDist = compute(req.areaType, req.required);
+              if (!Number.isFinite(prereqDist)) {
+                memo.set(key, Number.POSITIVE_INFINITY);
+                return Number.POSITIVE_INFINITY;
+              }
+              dist = Math.max(dist, prereqDist + 1);
+            } else {
+              dist = Math.max(dist, 2);
+            }
+          } else if (kindLower === "traderloyalty" || kindLower === "trader") {
+            const gap =
+              req.required != null ? Math.max(1, Math.ceil(req.required - (req.current ?? 0))) : 1;
+            dist = Math.max(dist, 1 + gap);
+          } else if (kindLower === "skill") {
+            const gap =
+              req.required != null && req.current != null ? req.required - req.current : 3;
+            dist = Math.max(dist, gap <= 2 ? 2 : 3);
+          } else {
+            // TraderUnlock, TaskComplete, HasItem, GlobalVariable, etc.
+            dist = Math.max(dist, 2);
+          }
+        }
+      }
+
+      memo.set(key, dist);
+      return dist;
+    } finally {
+      visiting.delete(key);
+    }
+  };
+
+  return compute;
+}
+
+/**
+ * Computes the progression step distance to a Hideout stage, accounting for unbuilt same-station
+ * stages, recursive Area prerequisites, Trader loyalty gaps, Skill gaps, and permanent gates
+ * (GameVersion / PrestigeLevel return Infinity so they only appear at Max Upgrade).
+ */
+export function computeHideoutStageDistance(
+  areaType: number,
+  targetLevel: number,
+  hideoutProgress: HideoutProgressResponseDto
+): number {
+  return createHideoutStageDistanceCalculator(hideoutProgress)(areaType, targetLevel);
+}
+
+export interface HideoutLookaheadFilterOptions {
+  lookaheadSteps: number;
+  pinnedScope?: boolean;
+  pinnedHideoutTargets?: ReadonlySet<string>;
+}
+
+/**
+ * Filters a HideoutProgressResponseDto to only the upcoming stages within the chosen lookahead
+ * step distance (or pinned targets). Step 1 keeps immediately buildable next stages; Steps 2–3
+ * keep stages with prerequisite distance <= lookaheadSteps; Step 4+ returns all remaining stages.
+ */
+export function filterHideoutProgressByLookahead(
+  hideoutProgress: HideoutProgressResponseDto | null,
+  options: HideoutLookaheadFilterOptions
+): HideoutProgressResponseDto | null {
+  if (!hideoutProgress) return null;
+  if (!options.pinnedScope && options.lookaheadSteps >= 4) {
+    return hideoutProgress;
+  }
+
+  const getStageDistance = createHideoutStageDistanceCalculator(hideoutProgress);
+  const steps = Math.max(1, Math.floor(options.lookaheadSteps));
+
+  const filteredAreas = hideoutProgress.areas.map((area) => {
+    const stages = getAreaUpcomingStages(area);
+    const keptStages = stages.filter((stage) => {
+      if (area.isConstructing && stage.level === area.currentLevel + 1) {
+        return false;
+      }
+      if (options.pinnedScope) {
+        return Boolean(options.pinnedHideoutTargets?.has(`${area.type}:${stage.level}`));
+      }
+      if (steps <= 1) {
+        return (
+          stage.level === area.currentLevel + 1 &&
+          isHideoutStagePrereqsMet(stage, hideoutProgress.areas)
+        );
+      }
+      return getStageDistance(area.type, stage.level) <= steps;
+    });
+    return {
+      ...area,
+      isConstructing:
+        area.isConstructing && keptStages.some((stage) => stage.level === area.currentLevel + 1),
+      nextStage: keptStages[0] ?? null,
+      upcomingStages: keptStages,
+    };
+  });
+
+  return {
+    ...hideoutProgress,
+    areas: filteredAreas,
+  };
 }
 
 export interface UnlockedHideoutLootItem {
@@ -196,6 +356,12 @@ export function buildUnlockedHideoutLootList(
 
 function getAreaUpcomingStages(area: HideoutAreaProgressDto): HideoutNextStageDto[] {
   if (area.upcomingStages && area.upcomingStages.length > 0) {
+    if (
+      area.nextStage &&
+      !area.upcomingStages.some((stage) => stage.level === area.nextStage?.level)
+    ) {
+      return [area.nextStage, ...area.upcomingStages].sort((a, b) => a.level - b.level);
+    }
     return area.upcomingStages;
   }
   return area.nextStage ? [area.nextStage] : [];

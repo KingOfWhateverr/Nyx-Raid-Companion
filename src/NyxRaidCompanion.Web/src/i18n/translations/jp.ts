@@ -1435,6 +1435,12 @@ const jp: TranslationDictionary = {
   "items.lookaheadStep2": "+2 段階",
   "items.lookaheadStep3": "+3 段階",
   "items.lookaheadStepMax": "最大強化",
+  "items.lookaheadHint1": "建設可能な次の段階 · 進行中＆次の波のタスク",
+  "items.lookaheadHint2": "最大2段階先 · 現在のLLの全タスクプール",
+  "items.lookaheadHint3": "最大3段階先 · 次のトレーダーLLタスクプール",
+  "items.lookaheadHintMax": "残りのすべてのハイドアウト段階とタスク",
+  "items.lookaheadHintPinned": "ピン留めしたタスク・ハイドアウト段階・クラフトのみ",
+  "story.majorEvidenceNote": "チャプター04〜10 · The Ticket で Mr. カーマンに引き渡し",
 };
 
 export default jp;

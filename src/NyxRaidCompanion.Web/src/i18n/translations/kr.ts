@@ -1424,6 +1424,12 @@ const kr: TranslationDictionary = {
   "items.lookaheadStep2": "+2단계",
   "items.lookaheadStep3": "+3단계",
   "items.lookaheadStepMax": "최대 강화",
+  "items.lookaheadHint1": "건설 가능한 다음 단계 · 진행 중 및 다음 웨이브 임무",
+  "items.lookaheadHint2": "최대 2단계 · 현재 LL 전체 임무 목록",
+  "items.lookaheadHint3": "최대 3단계 · 다음 상인 LL 임무 목록",
+  "items.lookaheadHintMax": "남은 모든 은신처 단계 및 임무",
+  "items.lookaheadHintPinned": "고정된 임무, 은신처 단계 및 제작만",
+  "story.majorEvidenceNote": "챕터 04–10 · The Ticket에서 미스터 커먼에게 전달",
 };
 
 export default kr;

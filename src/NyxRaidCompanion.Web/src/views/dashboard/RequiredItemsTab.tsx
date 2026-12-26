@@ -8,10 +8,9 @@ import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
   evaluateGroupKeepVerdict,
+  filterHideoutProgressByLookahead,
   findCraftSuggestionsForTpls,
   type ItemKeepVerdict,
-  isHideoutNextStageAvailable,
-  makeHideoutPinKey,
   prepareKeepVerdictReservation,
   projectGroupKeepVerdict,
   projectItemKeepVerdict,
@@ -424,50 +423,15 @@ export function RequiredItemsTab({
     sortMode !== "default" ||
     search.trim().length > 0;
 
-  const scopedHideoutProgress = useMemo<HideoutProgressResponseDto | null>(() => {
-    if (!hideoutProgress) {
-      return null;
-    }
-    if (isMaxScope) {
-      return hideoutProgress;
-    }
-    const filteredAreas = hideoutProgress.areas.map((area) => {
-      const stages =
-        area.upcomingStages && area.upcomingStages.length > 0
-          ? area.upcomingStages
-          : area.nextStage
-            ? [area.nextStage]
-            : [];
-      const keptStages = stages.filter((stage, idx) => {
-        if (pinnedScope) {
-          if (area.isConstructing && stage.level === area.currentLevel + 1) return false;
-          return pinnedHideoutTargets.has(makeHideoutPinKey(area.type, stage.level));
-        }
-        if (lookaheadSteps === 1) {
-          return (
-            idx === 0 &&
-            !area.isConstructing &&
-            isHideoutNextStageAvailable(area, hideoutProgress.areas)
-          );
-        }
-        // Steps 2 & 3: include up to N upcoming Hideout stages per station (skipping currently constructing stage).
-        if (area.isConstructing && stage.level === area.currentLevel + 1) return false;
-        return idx < lookaheadSteps;
-      });
-      return {
-        ...area,
-        isConstructing:
-          area.isConstructing && keptStages.some((stage) => stage.level === area.currentLevel + 1),
-        nextStage: keptStages[0] ?? null,
-        upcomingStages: keptStages,
-      };
-    });
-
-    return {
-      ...hideoutProgress,
-      areas: filteredAreas,
-    };
-  }, [hideoutProgress, isMaxScope, pinnedScope, lookaheadSteps, pinnedHideoutTargets]);
+  const scopedHideoutProgress = useMemo<HideoutProgressResponseDto | null>(
+    () =>
+      filterHideoutProgressByLookahead(hideoutProgress, {
+        lookaheadSteps: isMaxScope ? 4 : lookaheadSteps,
+        pinnedScope,
+        pinnedHideoutTargets,
+      }),
+    [hideoutProgress, isMaxScope, pinnedScope, lookaheadSteps, pinnedHideoutTargets]
+  );
 
   const fullAllocation = useMemo(
     () =>
@@ -519,6 +483,8 @@ export function RequiredItemsTab({
       storyStatus,
       lookaheadSteps: pinnedScope ? undefined : lookaheadSteps,
       traderStatusById: state.traderStatusById,
+      playerLevel: state.activeProfile?.level ?? null,
+      poolVariables: storyStatus?.variables ?? null,
       pinnedOnly: pinnedScope,
       pinnedTaskIds,
       pinnedHideoutTargets,
@@ -539,6 +505,7 @@ export function RequiredItemsTab({
     pinnedScope,
     lookaheadSteps,
     state.traderStatusById,
+    state.activeProfile?.level,
     pinnedTaskIds,
     pinnedHideoutTargets,
     pinnedCraftIds,
@@ -1301,6 +1268,35 @@ export function RequiredItemsTab({
                 3: translateWithFallback(t, "items.lookaheadStep3", "+3 Steps"),
                 4: translateWithFallback(t, "items.lookaheadStepMax", "Max Upgrade"),
               };
+              const stepHints: Record<LookaheadSteps, string> = {
+                1: translateWithFallback(
+                  t,
+                  "items.lookaheadHint1",
+                  "Buildable next stages · Active & next-wave tasks"
+                ),
+                2: translateWithFallback(
+                  t,
+                  "items.lookaheadHint2",
+                  "Up to 2 steps away · Full current LL task pools"
+                ),
+                3: translateWithFallback(
+                  t,
+                  "items.lookaheadHint3",
+                  "Up to 3 steps away · Next trader LL task pools"
+                ),
+                4: translateWithFallback(
+                  t,
+                  "items.lookaheadHintMax",
+                  "All remaining Hideout stages & tasks"
+                ),
+              };
+              const activeScopeHint = pinnedScope
+                ? translateWithFallback(
+                    t,
+                    "items.lookaheadHintPinned",
+                    "Only pinned tasks, Hideout stages & crafts"
+                  )
+                : stepHints[lookaheadSteps];
               const sliderPct = ((lookaheadSteps - 1) / 3) * 100;
               return (
                 <div class={`nrc-items-lookahead ${pinnedScope ? "is-pinned-override" : ""}`}>
@@ -1371,6 +1367,7 @@ export function RequiredItemsTab({
                       );
                     })}
                   </div>
+                  <div class="nrc-items-lookahead-hint">{activeScopeHint}</div>
                 </div>
               );
             })()}

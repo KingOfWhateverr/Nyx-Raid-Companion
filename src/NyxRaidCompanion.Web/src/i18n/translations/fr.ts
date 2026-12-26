@@ -1447,6 +1447,12 @@ const fr: TranslationDictionary = {
   "items.lookaheadStep2": "+2 étapes",
   "items.lookaheadStep3": "+3 étapes",
   "items.lookaheadStepMax": "Amélior. max",
+  "items.lookaheadHint1": "Prochains niveaux constructibles · Quêtes actives et suiv.",
+  "items.lookaheadHint2": "Jusqu'à 2 étapes · Toutes les quêtes du LL actuel",
+  "items.lookaheadHint3": "Jusqu'à 3 étapes · Quêtes du prochain LL marchand",
+  "items.lookaheadHintMax": "Tous les niveaux de Planque et quêtes restants",
+  "items.lookaheadHintPinned": "Uniquement quêtes, niveaux de Planque et fabrications épinglés",
+  "story.majorEvidenceNote": "Chapitres 04–10 · Remises à M. Kerman dans The Ticket",
 };
 
 export default fr;

@@ -1447,6 +1447,12 @@ const es: TranslationDictionary = {
   "items.lookaheadStep2": "+2 pasos",
   "items.lookaheadStep3": "+3 pasos",
   "items.lookaheadStepMax": "Mejora máx.",
+  "items.lookaheadHint1": "Siguientes niveles construibles · Misiones activas y sig. oleada",
+  "items.lookaheadHint2": "Hasta 2 pasos · Todas las misiones del LL actual",
+  "items.lookaheadHint3": "Hasta 3 pasos · Misiones del siguiente LL de comerciante",
+  "items.lookaheadHintMax": "Todos los niveles del Refugio y misiones restantes",
+  "items.lookaheadHintPinned": "Solo misiones, niveles del Refugio y fabricaciones fijadas",
+  "story.majorEvidenceNote": "Capítulos 04–10 · Entregado al Sr. Kerman en The Ticket",
 };
 
 export default es;

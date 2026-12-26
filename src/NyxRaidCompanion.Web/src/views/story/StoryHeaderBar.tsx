@@ -139,27 +139,19 @@ export function StoryHeaderBar({
           )
         )}
 
-        {showEvidenceCounter &&
-          (isOnIntelTab ? (
-            <span class="nrc-story-telemetry-item is-static nrc-mono">
-              {t("story.majorEvidenceCounter", {
-                delivered: majorDelivered,
-                required: majorRequired,
-              })}
-            </span>
-          ) : (
-            <button
-              type="button"
-              class="nrc-story-telemetry-item is-interactive nrc-mono"
-              title={tr(t, "story.openIntelTooltip", "Open Intel & Lore")}
-              onClick={() => appStore.setStoryTab("evidence")}
-            >
-              {t("story.majorEvidenceCounter", {
-                delivered: majorDelivered,
-                required: majorRequired,
-              })}
-            </button>
-          ))}
+        {showEvidenceCounter && !isOnIntelTab && (
+          <button
+            type="button"
+            class="nrc-story-telemetry-item is-interactive nrc-mono"
+            title={tr(t, "story.openIntelTooltip", "Open Intel & Lore")}
+            onClick={() => appStore.setStoryTab("evidence")}
+          >
+            {t("story.majorEvidenceCounter", {
+              delivered: majorDelivered,
+              required: majorRequired,
+            })}
+          </button>
+        )}
 
         {armoredCaseLabel && (
           <button

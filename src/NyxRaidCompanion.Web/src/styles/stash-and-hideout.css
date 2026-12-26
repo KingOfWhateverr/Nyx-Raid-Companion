@@ -968,6 +968,11 @@
   background: var(--nrc-gold-dim);
   border-color: var(--nrc-gold-border);
 }
+.nrc-items-lookahead-hint {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--nrc-text-muted);
+}
 .nrc-items-search-input {
   flex: 1 1 220px;
   min-width: 160px;

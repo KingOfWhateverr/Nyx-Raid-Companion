@@ -1450,6 +1450,12 @@ const ge: TranslationDictionary = {
   "items.lookaheadStep2": "+2 Stufen",
   "items.lookaheadStep3": "+3 Stufen",
   "items.lookaheadStepMax": "Max. Ausbau",
+  "items.lookaheadHint1": "Baubare nächste Stufen · Aktive & nächste Aufgabenwelle",
+  "items.lookaheadHint2": "Bis zu 2 Stufen · Alle Aufgaben der aktuellen LL",
+  "items.lookaheadHint3": "Bis zu 3 Stufen · Aufgaben der nächsten Händler-LL",
+  "items.lookaheadHintMax": "Alle verbleibenden Versteck-Stufen & Aufgaben",
+  "items.lookaheadHintPinned": "Nur angeheftete Aufgaben, Versteck-Stufen & Herstellungen",
+  "story.majorEvidenceNote": "Kapitel 04–10 · In The Ticket an Mr. Kerman übergeben",
 };
 
 export default ge;

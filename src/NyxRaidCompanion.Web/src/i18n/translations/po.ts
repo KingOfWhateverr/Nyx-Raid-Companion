@@ -1441,6 +1441,12 @@ const po: TranslationDictionary = {
   "items.lookaheadStep2": "+2 etapas",
   "items.lookaheadStep3": "+3 etapas",
   "items.lookaheadStepMax": "Melhoria máx.",
+  "items.lookaheadHint1": "Próximos estágios construíveis · Tarefas ativas e próx. onda",
+  "items.lookaheadHint2": "Até 2 etapas · Todas as tarefas do LL atual",
+  "items.lookaheadHint3": "Até 3 etapas · Tarefas do próximo LL do comerciante",
+  "items.lookaheadHintMax": "Todos os estágios do Esconderijo e tarefas restantes",
+  "items.lookaheadHintPinned": "Somente tarefas, estágios do Esconderijo e produções fixadas",
+  "story.majorEvidenceNote": "Capítulos 04–10 · Entregue ao Sr. Kerman em The Ticket",
 };
 
 export default po;

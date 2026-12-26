@@ -1439,6 +1439,12 @@ const ru: TranslationDictionary = {
   "items.lookaheadStep2": "+2 шага",
   "items.lookaheadStep3": "+3 шага",
   "items.lookaheadStepMax": "Макс. ур.",
+  "items.lookaheadHint1": "Доступные след. уровни · Активные и след. волна заданий",
+  "items.lookaheadHint2": "До 2 шагов · Все задания текущего УР",
+  "items.lookaheadHint3": "До 3 шагов · Задания следующего УР торговцев",
+  "items.lookaheadHintMax": "Все оставшиеся уровни Убежища и задания",
+  "items.lookaheadHintPinned": "Только закреплённые задания, уровни Убежища и крафт",
+  "story.majorEvidenceNote": "Главы 04–10 · Передаются мистеру Керману в The Ticket",
 };
 
 export default ru;

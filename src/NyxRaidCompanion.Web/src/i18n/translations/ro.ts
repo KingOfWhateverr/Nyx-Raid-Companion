@@ -1448,6 +1448,12 @@ const ro: TranslationDictionary = {
   "items.lookaheadStep2": "+2 pași",
   "items.lookaheadStep3": "+3 pași",
   "items.lookaheadStepMax": "Îmbun. max.",
+  "items.lookaheadHint1": "Niveluri urm. construibile · Sarcini active și urm. val",
+  "items.lookaheadHint2": "Până la 2 pași · Toate sarcinile din LL actual",
+  "items.lookaheadHint3": "Până la 3 pași · Sarcinile din următorul LL comerciant",
+  "items.lookaheadHintMax": "Toate nivelurile Ascunzătorii și sarcinile rămase",
+  "items.lookaheadHintPinned": "Doar sarcini, niveluri ale Ascunzătorii și producții fixate",
+  "story.majorEvidenceNote": "Capitolele 04–10 · Predate dlui Kerman în The Ticket",
 };
 
 export default ro;

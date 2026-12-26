@@ -1260,6 +1260,52 @@
   gap: 14px;
 }
 
+.nrc-story-evidence-header-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--nrc-bg-surface);
+  border: 1px solid var(--nrc-border-subtle);
+  border-radius: var(--nrc-radius-md);
+}
+
+.nrc-story-evidence-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.nrc-story-evidence-header-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nrc-story-evidence-header-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nrc-story-evidence-header-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.nrc-story-evidence-counter {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nrc-text-heading);
+  margin-right: 2px;
+}
+
 .nrc-story-evidence-toolbar {
   display: flex;
   flex-direction: column;

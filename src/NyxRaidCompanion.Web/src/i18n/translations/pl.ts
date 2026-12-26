@@ -1445,6 +1445,12 @@ const pl: TranslationDictionary = {
   "items.lookaheadStep2": "+2 kroki",
   "items.lookaheadStep3": "+3 kroki",
   "items.lookaheadStepMax": "Maks. ulepsz.",
+  "items.lookaheadHint1": "Następne poziomy do budowy · Aktywne i kolejne zadania",
+  "items.lookaheadHint2": "Do 2 kroków naprzód · Pełna pula zadań obecnego LL",
+  "items.lookaheadHint3": "Do 3 kroków naprzód · Pula zadań kolejnego LL handlarza",
+  "items.lookaheadHintMax": "Wszystkie pozostałe poziomy Kryjówki i zadania",
+  "items.lookaheadHintPinned": "Tylko przypięte zadania, poziomy Kryjówki i wytwarzanie",
+  "story.majorEvidenceNote": "Rozdziały 04–10 · Przekazane panu Kermanowi w The Ticket",
 };
 
 export default pl;

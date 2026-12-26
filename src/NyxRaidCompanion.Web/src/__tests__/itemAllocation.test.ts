@@ -1985,6 +1985,215 @@ describe("itemAllocation engine", () => {
     expect(trackedTpls).not.toContain(chainLaterTpl); // 2-hop chain excluded
   });
 
+  it("gates task lookahead by pool membership, wave proximity, PMC level, and progressive 1→4 slider steps", () => {
+    const imminentTpl = "tpl-wave-imminent";
+    const distantWaveTpl = "tpl-wave-distant";
+    const highLevelTpl = "tpl-high-level";
+    const nonMemberTpl = "tpl-non-member";
+    const nextLlTpl = "tpl-next-ll";
+    const farLlTpl = "tpl-far-ll";
+    const hop2Tpl = "tpl-hop-2";
+    const hop3Tpl = "tpl-hop-3";
+
+    const qActive = makeTask({
+      taskId: "q-active",
+      title: "Active Starter",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-active", 0, [SALEWA_TPL], ["Salewa"], 1, true)],
+    });
+    const qImminentWave = makeTask({
+      taskId: "q-imminent",
+      title: "Wave 4 Imminent (poolDone=2)",
+      traderId: THERAPIST_ID,
+      minLevel: 20,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 4,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-imminent", 0, [imminentTpl], ["Imminent"], 1, false)],
+    });
+    const qDistantWave = makeTask({
+      taskId: "q-distant",
+      title: "Wave 8 Distant (poolDone=2)",
+      traderId: THERAPIST_ID,
+      minLevel: 20,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 8,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [
+        makeHandoverObjective("q-distant", 0, [distantWaveTpl], ["Distant Wave"], 1, false),
+      ],
+    });
+    const qHighLevel = makeTask({
+      taskId: "q-high-level",
+      title: "High Level Wave 2",
+      traderId: THERAPIST_ID,
+      minLevel: 35,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [
+        makeHandoverObjective("q-high-level", 0, [highLevelTpl], ["High Level"], 1, false),
+      ],
+    });
+    const qNonMember = makeTask({
+      taskId: "q-non-member",
+      title: "Non-Member Starter",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+        isMember: false,
+      },
+      objectives: [
+        makeHandoverObjective("q-non-member", 0, [nonMemberTpl], ["Non-Member"], 1, false),
+      ],
+    });
+    const qNextLl = makeTask({
+      taskId: "q-next-ll",
+      title: "LL2 Pool Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll2",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 4,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-next-ll", 0, [nextLlTpl], ["Next LL"], 1, false)],
+    });
+    const qFarLl = makeTask({
+      taskId: "q-far-ll",
+      title: "LL3 Pool Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll3",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 3,
+        waveThreshold: 0,
+        poolTaskCount: 4,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-far-ll", 0, [farLlTpl], ["Far LL"], 1, false)],
+    });
+    const qHop1 = makeTask({
+      taskId: "q-hop-1",
+      title: "Hop 1",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-active"],
+      objectives: [],
+    });
+    const qHop2 = makeTask({
+      taskId: "q-hop-2",
+      title: "Hop 2",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-hop-1"],
+      objectives: [makeHandoverObjective("q-hop-2", 0, [hop2Tpl], ["Hop 2 Item"], 1, false)],
+    });
+    const qHop3 = makeTask({
+      taskId: "q-hop-3",
+      title: "Hop 3",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-hop-2"],
+      objectives: [makeHandoverObjective("q-hop-3", 0, [hop3Tpl], ["Hop 3 Item"], 1, false)],
+    });
+
+    const { built } = makeTestIndex([
+      qActive,
+      qImminentWave,
+      qDistantWave,
+      qHighLevel,
+      qNonMember,
+      qNextLl,
+      qFarLl,
+      qHop1,
+      qHop2,
+      qHop3,
+    ]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-active", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const traderStatusById = new Map([
+      [
+        THERAPIST_ID,
+        {
+          traderId: THERAPIST_ID,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const tplsAt = (steps: number) =>
+      buildItemAllocations(built, statusMaps, [], null, {
+        lookaheadSteps: steps,
+        traderStatusById,
+        playerLevel: 20,
+        poolVariables: { "pool-t-ll1": 2 },
+      }).itemGroups.flatMap((g) => g.targetItemTpls);
+
+    // Step 1 (Next): Active + imminent wave (4 <= 2+2, Lv20 <= 20+2), excludes distant wave, high level, non-member, LL2+, hop 2+
+    const s1 = tplsAt(1);
+    expect(s1).toContain(SALEWA_TPL);
+    expect(s1).toContain(imminentTpl);
+    expect(s1).not.toContain(distantWaveTpl);
+    expect(s1).not.toContain(highLevelTpl);
+    expect(s1).not.toContain(nonMemberTpl);
+    expect(s1).not.toContain(nextLlTpl);
+    expect(s1).not.toContain(hop2Tpl);
+
+    // Step 2 (+2 Steps): adds full current LL1 pool + 2-hop chain; still excludes non-member, LL2+, hop 3
+    const s2 = tplsAt(2);
+    expect(s2).toContain(distantWaveTpl);
+    expect(s2).toContain(highLevelTpl);
+    expect(s2).toContain(hop2Tpl);
+    expect(s2).not.toContain(nonMemberTpl);
+    expect(s2).not.toContain(nextLlTpl);
+    expect(s2).not.toContain(hop3Tpl);
+
+    // Step 3 (+3 Steps): adds LL2 pool + 3-hop chain; still excludes LL3 and non-member
+    const s3 = tplsAt(3);
+    expect(s3).toContain(nextLlTpl);
+    expect(s3).toContain(hop3Tpl);
+    expect(s3).not.toContain(farLlTpl);
+    expect(s3).not.toContain(nonMemberTpl);
+
+    // Step 4 (Max): includes everything
+    const s4 = tplsAt(4);
+    expect(s4).toContain(farLlTpl);
+    expect(s4).toContain(nonMemberTpl);
+  });
+
   it("formats multi-item category titles with smart English title casing and preserves single-item casing", () => {
     expect(
       formatItemGroupTitle(

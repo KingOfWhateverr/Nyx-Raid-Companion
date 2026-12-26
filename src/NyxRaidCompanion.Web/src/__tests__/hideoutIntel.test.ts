@@ -5,10 +5,12 @@ import {
   buildDashboardCraftingAvailability,
   buildGlobalPinnedLootList,
   buildUnlockedHideoutLootList,
+  computeHideoutStageDistance,
   computeHideoutUpgradeChain,
   evaluateCraftReadiness,
   evaluateGroupKeepVerdict,
   evaluateItemKeepVerdict,
+  filterHideoutProgressByLookahead,
   findCraftSuggestionsForItem,
   findCraftSuggestionsForTpls,
   getAvailableCraftIngredientCount,
@@ -2423,12 +2425,136 @@ describe("hideoutIntel domain engine", () => {
         nextStage: { level: currentLevel + 1, description: "", requirements },
       });
 
-    // Vents Lv.2 offered despite unmet skill/trader requirements
-    const vents = makeNextArea(0, "Vents", 1, [
+    // Vents Lv.2 is blocked when Skill or TraderLoyalty prerequisites are unmet,
+    // and becomes available once non-item prerequisites are met (item shortages do not block it).
+    const ventsBlocked = makeNextArea(0, "Vents", 1, [
       unmetReq("skill", "Strength", 2, 0),
       unmetReq("trader", "Mechanic loyalty", 2, 1),
     ]);
-    expect(isHideoutNextStageAvailable(vents, [vents])).toBe(true);
+    expect(isHideoutNextStageAvailable(ventsBlocked, [ventsBlocked])).toBe(false);
+
+    const ventsReady = makeNextArea(0, "Vents", 1, [
+      { ...unmetReq("skill", "Strength", 2, 2), isMet: true },
+      { ...unmetReq("trader", "Mechanic loyalty", 2, 2), isMet: true },
+      { ...unmetReq("Item", "Wires", 14, 0), templateId: "tpl-wires" },
+    ]);
+    expect(isHideoutNextStageAvailable(ventsReady, [ventsReady])).toBe(true);
+
+    // Multi-station DAG distance & lookahead filtering:
+    // Illumination Lv.3 (dist 1) -> Security Lv.3 (dist 2) -> Generator Lv.3 (dist 3) -> Solar Power Lv.1 (dist 4)
+    const illumArea = makeHideoutArea({
+      type: 5,
+      name: "Illumination",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Item", "Lamp", 12, 0), templateId: "tpl-lamp" }],
+      },
+    });
+    const secArea = makeHideoutArea({
+      type: 1,
+      name: "Security",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Illumination", 3, 2), areaType: 5 }],
+      },
+    });
+    const genArea = makeHideoutArea({
+      type: 4,
+      name: "Generator",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Security", 3, 2), areaType: 1 }],
+      },
+    });
+    const solarArea = makeHideoutArea({
+      type: 18,
+      name: "Solar Power",
+      currentLevel: 0,
+      maxLevel: 1,
+      nextStage: {
+        level: 1,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Generator", 3, 2), areaType: 4 }],
+      },
+    });
+    const medstationSkillBlocked = makeHideoutArea({
+      type: 7,
+      name: "Medstation",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [unmetReq("Skill", "Vitality Lv.3", 3, 1)],
+      },
+    });
+    const gearRackLlBlocked = makeHideoutArea({
+      type: 26,
+      name: "Gear Rack",
+      currentLevel: 1,
+      maxLevel: 3,
+      upcomingStages: [
+        {
+          level: 2,
+          description: "",
+          requirements: [unmetReq("TraderLoyalty", "Ragman LL3", 3, 2)],
+        },
+        {
+          level: 3,
+          description: "",
+          requirements: [unmetReq("TraderLoyalty", "Ragman LL4", 4, 2)],
+        },
+      ],
+      nextStage: {
+        level: 2,
+        description: "",
+        requirements: [unmetReq("TraderLoyalty", "Ragman LL3", 3, 2)],
+      },
+    });
+    const dagSnap = makeHideoutSnapshot({
+      areas: [illumArea, secArea, genArea, solarArea, medstationSkillBlocked, gearRackLlBlocked],
+    });
+
+    expect(computeHideoutStageDistance(5, 3, dagSnap)).toBe(1);
+    expect(computeHideoutStageDistance(1, 3, dagSnap)).toBe(2);
+    expect(computeHideoutStageDistance(4, 3, dagSnap)).toBe(3);
+    expect(computeHideoutStageDistance(18, 1, dagSnap)).toBe(4);
+    expect(computeHideoutStageDistance(7, 3, dagSnap)).toBe(2); // Skill gap = 2 -> dist 2
+    expect(computeHideoutStageDistance(26, 2, dagSnap)).toBe(2); // 1 LL gap -> dist 2
+    expect(computeHideoutStageDistance(26, 3, dagSnap)).toBe(3); // 2 LL gap + prev Lv.2 dist 2 -> dist 3
+
+    const keptLevels = (steps: number) => {
+      const filtered = filterHideoutProgressByLookahead(dagSnap, { lookaheadSteps: steps })!;
+      return filtered.areas.flatMap((a) => {
+        const stages =
+          a.upcomingStages && a.upcomingStages.length > 0
+            ? a.upcomingStages
+            : a.nextStage
+              ? [a.nextStage]
+              : [];
+        return stages.map((s) => `${a.name}:${s.level}`);
+      });
+    };
+    expect(keptLevels(1)).toEqual(["Illumination:3"]);
+    expect(keptLevels(2)).toEqual(["Illumination:3", "Security:3", "Medstation:3", "Gear Rack:2"]);
+    expect(keptLevels(3)).toEqual([
+      "Illumination:3",
+      "Security:3",
+      "Generator:3",
+      "Medstation:3",
+      "Gear Rack:2",
+      "Gear Rack:3",
+    ]);
+    expect(keptLevels(4)).toContain("Solar Power:1");
 
     // Solar Power requires both Generator Lv.3 and Workbench Lv.3 (verify server PascalCase "Area" too)
     const generator = makeNextArea(4, "Generator", 2);

@@ -113,9 +113,11 @@ export interface ItemAllocationOptions {
   storyIndex?: StoryIndexResponseDto | null;
   storyStatus?: StoryStatusResponseDto | null;
   currentTasksOnly?: boolean;
-  /** Number of progression tiers / chain hops ahead to include (1 = current tier, 2 = +1 tier, 3 = +2 tiers, undefined/4+ = all remaining). */
+  /** Number of progression tiers / chain hops ahead to include (1 = next, 2 = +2 steps, 3 = +3 steps, undefined/4+ = all remaining). */
   lookaheadSteps?: number;
   traderStatusById?: ReadonlyMap<string, import("../types/api").TaskStatusTraderInfoDto>;
+  playerLevel?: number | null;
+  poolVariables?: Record<string, number> | null;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
@@ -1752,8 +1754,12 @@ export function buildItemAllocations(
   }
 
   // Hidden locked tasks must not reserve stock ahead of visible hideout upgrades.
-  // With lookaheadSteps (1 = current tier + 1-hop follow-ups, 2 = +1 loyalty tier + 2-hop,
-  // 3 = +2 loyalty tiers + 3-hop), players can slide smoothly from Next Tier up to Max Upgrade.
+  // Lookahead step progression:
+  //   1 (Next): Active + Available + Pinned + 1-hop chain follow-ups + imminent waves in unlocked
+  //             traders' current LL pool (waveThreshold <= poolDone + 2, minLevel <= playerLevel + 2).
+  //   2 (+2 Steps): Step 1 + 2-hop chain follow-ups + all remaining waves in current unlocked LL pools.
+  //   3 (+3 Steps): Step 2 + 3-hop chain follow-ups + next Trader LL pool (loyaltyLevel <= currentLL + 1).
+  //   4+ / undefined (Max): All remaining uncompleted tasks.
   const effectiveLookaheadSteps =
     options.lookaheadSteps !== undefined
       ? options.lookaheadSteps
@@ -1762,9 +1768,9 @@ export function buildItemAllocations(
         : undefined;
   if (effectiveLookaheadSteps !== undefined && effectiveLookaheadSteps < 4) {
     const steps = Math.max(1, Math.floor(effectiveLookaheadSteps));
-    const tierOffset = steps - 1;
     const activeOrAvailableTaskIds = new Set<string>();
     const currentTierLookaheadIds = new Set<string>();
+    const completedByPoolId = new Map<string, number>();
 
     for (const task of index.allTasks) {
       const st = getTaskStatus(task.taskId, statusMaps);
@@ -1772,16 +1778,47 @@ export function buildItemAllocations(
         activeOrAvailableTaskIds.add(task.taskId);
         continue;
       }
+      if (st === TaskStatus.Success) {
+        const pool = task.questPool;
+        if (pool && pool.isMember !== false) {
+          completedByPoolId.set(pool.poolId, (completedByPoolId.get(pool.poolId) ?? 0) + 1);
+        }
+      }
+    }
+
+    const getPoolDone = (poolId: string): number =>
+      Math.max(options.poolVariables?.[poolId] ?? 0, completedByPoolId.get(poolId) ?? 0);
+
+    for (const task of index.allTasks) {
+      if (activeOrAvailableTaskIds.has(task.taskId)) continue;
+      const st = getTaskStatus(task.taskId, statusMaps);
       if (st === TaskStatus.Success) continue;
 
       const pool = task.questPool;
-      if (pool && options.traderStatusById) {
-        const traderInfo = options.traderStatusById.get(pool.traderId);
+      if (!pool || pool.isMember === false || !options.traderStatusById) continue;
+
+      const traderInfo = options.traderStatusById.get(pool.traderId);
+      if (!traderInfo?.unlocked || traderInfo.disabled) continue;
+
+      const currentLL = Math.max(1, traderInfo.loyaltyLevel);
+      if (steps === 1) {
+        if (pool.loyaltyLevel > currentLL) continue;
+        if (pool.waveThreshold > getPoolDone(pool.poolId) + 2) continue;
         if (
-          traderInfo?.unlocked &&
-          !traderInfo.disabled &&
-          pool.loyaltyLevel <= Math.max(1, traderInfo.loyaltyLevel) + tierOffset
+          options.playerLevel != null &&
+          task.minLevel != null &&
+          task.minLevel > options.playerLevel + 2
         ) {
+          continue;
+        }
+        currentTierLookaheadIds.add(task.taskId);
+      } else if (steps === 2) {
+        if (pool.loyaltyLevel <= currentLL) {
+          currentTierLookaheadIds.add(task.taskId);
+        }
+      } else {
+        // Step 3: include next Loyalty Tier pool
+        if (pool.loyaltyLevel <= currentLL + 1) {
           currentTierLookaheadIds.add(task.taskId);
         }
       }

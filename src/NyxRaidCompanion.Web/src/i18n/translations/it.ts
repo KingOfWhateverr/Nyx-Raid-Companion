@@ -1447,6 +1447,12 @@ const it: TranslationDictionary = {
   "items.lookaheadStep2": "+2 fasi",
   "items.lookaheadStep3": "+3 fasi",
   "items.lookaheadStepMax": "Potenz. max",
+  "items.lookaheadHint1": "Prossimi livelli costruibili · Missioni attive e prossima ondata",
+  "items.lookaheadHint2": "Fino a 2 fasi · Tutte le missioni dell'attuale LL",
+  "items.lookaheadHint3": "Fino a 3 fasi · Missioni del prossimo LL mercante",
+  "items.lookaheadHintMax": "Tutti i livelli del Rifugio e missioni rimanenti",
+  "items.lookaheadHintPinned": "Solo missioni, livelli del Rifugio e creazioni fissate",
+  "story.majorEvidenceNote": "Capitoli 04–10 · Consegnate a Mr. Kerman in The Ticket",
 };
 
 export default it;

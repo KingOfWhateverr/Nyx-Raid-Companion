@@ -1420,6 +1420,12 @@ const en = {
   "items.lookaheadStep2": "+2 Steps",
   "items.lookaheadStep3": "+3 Steps",
   "items.lookaheadStepMax": "Max Upgrade",
+  "items.lookaheadHint1": "Buildable next stages · Active & next-wave tasks",
+  "items.lookaheadHint2": "Up to 2 steps away · Full current LL task pools",
+  "items.lookaheadHint3": "Up to 3 steps away · Next trader LL task pools",
+  "items.lookaheadHintMax": "All remaining Hideout stages & tasks",
+  "items.lookaheadHintPinned": "Only pinned tasks, Hideout stages & crafts",
+  "story.majorEvidenceNote": "Chapters 04–10 · Handed to Mr. Kerman in The Ticket",
 } as const;
 
 export default en;

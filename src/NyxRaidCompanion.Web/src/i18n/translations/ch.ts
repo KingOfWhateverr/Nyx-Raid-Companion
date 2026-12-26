@@ -1408,6 +1408,12 @@ const ch: TranslationDictionary = {
   "items.lookaheadStep2": "+2 步",
   "items.lookaheadStep3": "+3 步",
   "items.lookaheadStepMax": "升至满级",
+  "items.lookaheadHint1": "可建造的下一阶 · 进行中及下波任务",
+  "items.lookaheadHint2": "最多 2 步内 · 当前 LL 全部任务池",
+  "items.lookaheadHint3": "最多 3 步内 · 下一级商人 LL 任务池",
+  "items.lookaheadHintMax": "所有剩余藏身处阶段与任务",
+  "items.lookaheadHintPinned": "仅已置顶的任务、藏身处阶段与制造",
+  "story.majorEvidenceNote": "第 04–10 章 · 在 The Ticket 中交给克尔曼先生",
 };
 
 export default ch;

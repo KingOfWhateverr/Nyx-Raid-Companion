@@ -1436,6 +1436,12 @@ const tu: TranslationDictionary = {
   "items.lookaheadStep2": "+2 Adım",
   "items.lookaheadStep3": "+3 Adım",
   "items.lookaheadStepMax": "Maks. Yükseltme",
+  "items.lookaheadHint1": "Kurulabilir sonraki aşamalar · Aktif ve sonraki dalga görevler",
+  "items.lookaheadHint2": "2 adıma kadar · Mevcut LL tüm görev havuzları",
+  "items.lookaheadHint3": "3 adıma kadar · Sonraki tüccar LL görev havuzları",
+  "items.lookaheadHintMax": "Kalan tüm Sığınak aşamaları ve görevler",
+  "items.lookaheadHintPinned": "Yalnızca sabitlenmiş görevler, Sığınak aşamaları ve üretimler",
+  "story.majorEvidenceNote": "04–10. Bölümler · The Ticket görevinde Bay Kerman'a teslim edilir",
 };
 
 export default tu;

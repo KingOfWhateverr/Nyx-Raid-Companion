@@ -2188,13 +2188,17 @@ describe("StoryView & Storyline tabs", () => {
       act(() => tapeBtn?.click());
       expect(openTapeSpy).toHaveBeenCalledWith("tape-crash-1");
 
-      // After navigating to Intel & Lore, Major Evidence becomes a static span
+      // After navigating to Intel & Lore, redundant Major Evidence pill is omitted from StoryHeaderBar
+      // and consolidated into the single Evidence Board header card
       act(() => appStore.setStoryTab("evidence"));
       chaptersMount.rerender(
         <StoryView storyTab="evidence" selectedChapterId="falling-skies" taskIndex={taskIndex} />
       );
       expect(
-        chaptersMount.container.querySelector("span.nrc-story-telemetry-item.is-static")
+        chaptersMount.container.querySelector(".nrc-story-header-bar .nrc-story-telemetry-item")
+      ).toBeNull();
+      expect(
+        chaptersMount.container.querySelector(".nrc-story-evidence-header-card")
       ).not.toBeNull();
 
       // 7. Endings flowchart translates vertical wheel delta into horizontal scrollLeft
