@@ -100,11 +100,15 @@ public sealed class ApiContractSnapshotTests
             $$"""{"profileId":"{{ProfileId}}","pinnedTaskIds":["q-level"],"pinnedAchievementIds":["660000000000000000000ac1"],"pinnedEndingId":"{{StorylineIds.Savior}}"}""");
         var pinsGet = await Request(pins, RaidBoardSettingsEndpoints.HandlePinsGetAsync);
 
+        var index = await Request("index", RaidBoardIndexEndpoints.HandleIndexTreeAsync);
+        Assert.True(index["buildDurationMs"]!.GetValue<long>() >= 0);
+        index["buildDurationMs"] = 1L;
+
         var payload = new
         {
             meta,
             versions = await Request("versions", RaidBoardProgressEndpoints.HandleVersionsAsync),
-            index = await Request("index", RaidBoardIndexEndpoints.HandleIndexTreeAsync),
+            index,
             status = await Request("status", RaidBoardProgressEndpoints.HandleStatusAsync),
             items = await Request("items", RaidBoardProgressEndpoints.HandleItemsAsync),
             hideout = await Request("hideout", RaidBoardProgressEndpoints.HandleHideoutAsync),
