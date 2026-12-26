@@ -5,11 +5,66 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-26 (SPT `5.0.0`)
+
+First stable **SPT `5.0.0`** (`~5.0.0`) release of Nyx Raid Companion, promoting all `2.0.0-beta.1` through
+`2.0.0-beta.3` features to `main`. SPT `4.1.x` players should continue using the `spt-4.1` branch (`v1.x`).
+
+### Highlights Since `v1.0.0-beta.1`
+
+- **EFT 1.0 Main Storyline Engine:** Tracks all 10 chapters, 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`),
+  Kerman's evidence board (`8/9` spare-margin tracking), 18 audio tapes, 4 decision forks, Terminal carry-in checklists,
+  and side-task traps across a streamlined 3-tab Story view (**Chapters**, **Intel & Lore**, **Endings**).
+- **Dedicated In-Raid View & Raid Prep Overhaul:** Compact PMC and Scav **In-Raid View** with session scratch
+  checklist, extracts/transits, pouch key checks, sticky Pinned Loot rail, live trader barters, weapon-category badges,
+  and scrollable weapon-mod popovers.
+- **EFT 1.0 Task Tree, Crafting & Lookahead:** Loyalty-tier (`LL1`–`LL4`) Task Tree grouping, Focus DAGs with clickable
+  LL/wave milestones, 1-screen **Kappa / Collector** checklist, dedicated **Crafting** tab with generator/active crafts
+  and `Pin Craft` vs. `Pin Unlock`, and a 4-stop prerequisite-depth stash lookahead slider.
+- **17-Language Audit, Branding & Release Pipeline:** Complete 17-locale translation audit (`1,434` keys per locale)
+  with non-English and CJK layout safeguards, refreshed flat-vector logo thumbnail (`docs/images/forge-thumbnail.png`),
+  GitHub-native [README.md](./README.md), and automated custom release pages with `CHANGELOG.md` fallback and
+  VirusTotal scan links in `.github/workflows/release.yml`.
+
 ## [2.0.0-beta.3] - 2026-12-26 (SPT `5.0.0`)
 
-Major UX, storyline, crafting, lookahead, and 17-language localization polish pass ahead of the `2.0.0` release.
+Major Raid Prep, In-Raid View, Task Tree, Storyline, Crafting, Lookahead, Profile, and 17-language polish release
+ahead of `2.0.0`.
 
-### Crafting, Lookahead & Stash Upgrades
+### Dedicated In-Raid View & Raid Prep Overhaul
+
+- **Dedicated In-Raid View:** Added a stripped-down **In-Raid View** built for a second monitor in both PMC and Scav
+  modes, with active map tasks, extracts and transits, pouch key checks, a session-only scratch checklist, manual
+  toggle, and automatic switching when a raid begins.
+- **Raid Prep Overhaul:** Reworked Raid Prep chrome with a sticky **Pinned Loot** rail, map unlock indicators,
+  deduplicated **Missing Keys**, live trader assort refreshes (updating alongside Fence instead of waiting on cached
+  assorts), clean multi-weapon category badges with full hover lists, scrollable hover popovers for equipped weapon
+  mods, and cleaner Gunsmith and kill-rule formatting.
+
+### EFT 1.0 Task Tree, Focus DAGs & 1-Screen Kappa
+
+- **Loyalty-Tier (`LL1`–`LL4`) Task Tree:** Indexed EFT 1.0 `questVariables` loyalty-tier pool metadata and grouped
+  trader trees by `LL1`–`LL4` plus an ordered **Quest Chains & Cross-Trader** section. Clicking `LL1`–`LL4` or
+  `Chains` smoothly pans and centers on that tier without hiding neighboring tiers, while clicking the active trader
+  resets the view.
+- **Focus DAG Milestones & Presets:** Added clickable Trader LL and wave milestone nodes upstream in Focus DAG paths,
+  cross-trader Focus DAG presets for **Kappa**, **Lightkeeper**, **Gunsmith**, and **The Labyrinth**, smooth curved
+  arrows without overshoot, and vertical wheel scrolling with click-and-drag panning.
+- **1-Screen Kappa / Collector Checklist:** Consolidated all EFT 1.0 **Collector** requirements (`Level`, `7× LL4`,
+  `Fence 3.0`, prerequisite tasks, and the expandable `44`-item FiR checklist) onto one view under **Profile ->
+  Traders & Kappa**, and updated trader cards with inline rep progress and `Needs Rep` states.
+
+### EFT 1.0 Storyline Redesign
+
+- **3-Tab Story Layout:** Streamlined Story into **Chapters**, **Intel & Lore** (combining Kerman's Evidence Board,
+  audio tapes, and advisories with a consolidated header), and **Endings**, with progressive evidence spoiler guards
+  and clickable audio-tape jumps from chapter steps straight to **Intel & Lore**.
+- **Chapter & Ending Polish:** Added chapter hero banners with segmented consequence progress bars, auto-collapsed
+  completed and skipped steps, cleaner Decision Fork layouts, **Terminal** entry carry-in checklists, live
+  `GlobalVariableValue` and `visibilityConditions` evaluation, **The Ticket** route switcher, ranked leading-ending
+  fallback (`Savior -> Survivor -> Debtor -> Fallen`), and pinnable ending goals.
+
+### Stash, Hideout, Crafting & Achievements
 
 - **Hideout Crafting Tab:** Added a dedicated **Stash & Hideout -> Crafting** sub-tab showing generator status, active
   and ready-to-collect crafts, tool-first ingredient ordering with `TOOL` prefix badges, and separate **Pin Craft** vs.
@@ -17,29 +72,25 @@ Major UX, storyline, crafting, lookahead, and 17-language localization polish pa
 - **4-Step Lookahead Slider:** Replaced the binary stash lookahead toggle with a 4-stop slider (`Next Tier`, `+2 Steps`,
   `+3 Steps`, `Max Upgrade`) backed by prerequisite-depth calculation across Hideout stages, loyalty tiers, skills, and
   EFT 1.0 quest pools.
-- **Hideout & Achievements Filters:** Added composable **Hide Locked** toggles (hiding empty station chips in Crafting),
-  auto-unpinning for completed objectives (configurable in **Settings**, preserving standalone watched items), and
-  consistent rarity coloring (Rare = purple, Legendary = amber, Seasonal = pearlescent).
+- **Hideout, Profile & Achievements Polish:** Added a **Total Items Needed** dropdown in Hideout, foldable **Prestige**
+  progress ladder in **Profile -> Overview**, Gunsmith **Next Up** ordering, composable **Hide Locked** toggles across
+  Hideout, Crafting (hiding empty station chips), and Achievements, pinnable achievements with clickable task-reward
+  links, an **Archived / Unobtainable Achievements** filter in Settings, consistent rarity coloring (Rare = purple,
+  Legendary = amber, Seasonal = pearlescent), and configurable **Auto-unpin completed objectives** (preserving
+  standalone watched items).
 
-### EFT 1.0 Storyline, Task Tree & UI Polish
+### Themes, TopBar, Localization & Release Infrastructure
 
-- **Storyline Polish:** Added chapter hero banners with segmented consequence progress bars, auto-collapsed skipped or
-  completed steps, cleaner Decision Fork layouts, Terminal entry carry-in checklists, consolidated **Intel & Lore**
-  header, ranked leading-ending fallback (`Savior -> Survivor -> Debtor -> Fallen`), and pinnable endings.
-- **Task Tree & Kappa:** Added a 1-screen **Kappa / Collector** checklist under **Profile -> Traders & Kappa**,
-  loyalty-level tier centering (`LL1`–`LL4`, `Chains`) without hiding neighboring tiers, ordered horizontal quest-chain
-  tracks, smooth curved arrows without overshoot, and vertical wheel scrolling with click-and-drag panning.
-- **TopBar, Themes & Settings:** Enforced single-line TopBar layout with default sub-tab reset on click, added
-  scrollable hover popovers for equipped weapon mods, steel-gradient Dark and cool slate-blue Light themes, an instant
-  zero-flash startup shell, and moved **Backup & Pins** under **Settings -> Advanced**.
-
-### Localization, Readability & Docs
-
+- **TopBar, Themes & Startup Shell:** Enforced single-line TopBar layout with default sub-tab reset on click, refined
+  steel-gradient Dark and smooth cool slate-blue Light themes, added an instant zero-flash startup shell, and moved
+  **Backup & Pins** under **Settings -> Advanced**.
 - **Full 17-Language Audit & Layout Safeguards:** Audited and updated all 16 non-English SPT locales (`1,434` keys per
   locale with 100% key and placeholder parity), localized story advisories, fail triggers, Terminal item notes, Scav
   Run, and Tarkov Clock strings, and added `:not(:lang(en))` and CJK responsive layout safeguards.
-- **Codebase Cleanup & GitHub README:** Cleaned internal identifiers, comments, scripts, and all 9 technical docs under
-  `docs/`, refreshed all v2 release screenshots, and polished [README.md](./README.md).
+- **CI, Contract Testing & VirusTotal Releases:** Added automated VirusTotal uploads and scan links to GitHub Release
+  notes, golden C#-to-TypeScript wire-contract snapshot tests, full SPT DI container graph validation, Linux CI
+  support, codebase readability cleanup, synchronized `docs/*.md`, refreshed v2 screenshots, and a polished
+  GitHub-native [README.md](./README.md).
 
 ## [2.0.0-beta.2] - 2026-12-22 (SPT `5.0.0`)
 

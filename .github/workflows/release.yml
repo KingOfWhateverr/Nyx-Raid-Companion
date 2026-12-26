@@ -120,6 +120,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
       - name: Download packaged mod artifacts
         uses: actions/download-artifact@v8
         with:
@@ -188,14 +192,45 @@ jobs:
             echo "No release assets (.zip or .sha256) found under dist/." >&2
             exit 1
           fi
-          extra_args=()
+
+          release_notes="release-notes.md"
+          version="${NYX_RELEASE_TAG#v}"
+          custom_page="docs/releases/${NYX_RELEASE_TAG}.md"
+          use_generated_notes=false
+
+          if [[ -f "$custom_page" ]]; then
+            cat "$custom_page" > "$release_notes"
+            printf '\n\n' >> "$release_notes"
+          elif [[ -f "CHANGELOG.md" ]]; then
+            awk -v ver="$version" '
+              index($0, "## [" ver "]") == 1 { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md > "$release_notes"
+            if [[ ! -s "$release_notes" ]]; then
+              use_generated_notes=true
+            else
+              printf '\n\n' >> "$release_notes"
+            fi
+          else
+            use_generated_notes=true
+          fi
+
+          {
+            echo "### Verification"
+            echo ""
+            echo "- **Package:** \`${ZIP_NAME}\`"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            if [[ -n "$VT_URL" ]]; then
+              echo "- **VirusTotal:** ${VT_URL}"
+            fi
+          } >> "$release_notes"
+
+          extra_args=(--title "Nyx Raid Companion ${NYX_RELEASE_TAG}" --notes-file "$release_notes")
+          if [[ "$use_generated_notes" == "true" ]]; then
+            extra_args+=(--generate-notes)
+          fi
           if [[ "$NYX_RELEASE_TAG" == *-* ]]; then
             extra_args+=(--prerelease)
           fi
-          notes=$'### Verification\n'
-          notes+="- **Package:** \`${ZIP_NAME}\`"$'\n'
-          notes+="- **SHA-256:** \`${SHA256}\`"$'\n'
-          if [[ -n "$VT_URL" ]]; then
-            notes+="- **VirusTotal:** ${VT_URL}"$'\n'
-          fi
-          gh release create "$NYX_RELEASE_TAG" "${assets[@]}" --verify-tag --notes "$notes" --generate-notes "${extra_args[@]}"
+          gh release create "$NYX_RELEASE_TAG" "${assets[@]}" --verify-tag "${extra_args[@]}"

@@ -416,7 +416,7 @@
       "NyxRaidCompanion-Server": {
         "type": "Project",
         "dependencies": {
-          "NyxRaidCompanion-Core": "[2.0.0-beta.3, )",
+          "NyxRaidCompanion-Core": "[2.0.0, )",
           "SPTushonka.Common": "[5.0.0, )",
           "SPTushonka.DI": "[5.0.0, )",
           "SPTushonka.Server.Core": "[5.0.0, )",
