@@ -266,11 +266,24 @@
   opacity: 0.45;
   box-shadow: none;
 }
+[data-theme="light"] .nrc-dag-node.is-dimmed,
+[data-theme="light"] .nrc-tree-node.is-dimmed {
+  opacity: 0.68;
+  filter: saturate(0.5);
+}
+[data-theme="light"] .nrc-dag-node.is-complete.is-dimmed,
+[data-theme="light"] .nrc-tree-node.is-complete.is-dimmed {
+  opacity: 0.82;
+  background: #e4ebe2;
+  border-color: rgba(31, 117, 54, 0.36);
+  filter: saturate(0.52);
+}
 .nrc-dag-node.is-dimmed:hover,
 .nrc-dag-node.is-dimmed:focus-visible,
 .nrc-tree-node.is-dimmed:hover,
 .nrc-tree-node.is-dimmed:focus-visible {
   opacity: 1;
+  filter: none;
   border-color: var(--nrc-border-strong);
 }
 

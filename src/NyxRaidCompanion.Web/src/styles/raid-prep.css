@@ -33,15 +33,32 @@
   border-color: var(--nrc-gold);
   box-shadow: 0 0 0 1px var(--nrc-gold);
 }
+.nrc-map-card.has-banner {
+  background: #12171e;
+  border-color: rgba(235, 228, 212, 0.24);
+  overflow: hidden;
+}
+.nrc-map-card.has-banner:hover {
+  border-color: rgba(235, 228, 212, 0.44);
+}
+.nrc-map-card.has-banner.is-active {
+  border-color: var(--nrc-gold);
+  box-shadow: 0 0 0 1.5px var(--nrc-gold);
+}
 .nrc-map-card-banner {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.36;
+  opacity: 0.9;
+  filter: saturate(1.12) contrast(1.04);
   border-radius: inherit;
   pointer-events: none;
+  transition: transform 160ms ease;
+}
+.nrc-map-card.has-banner:hover .nrc-map-card-banner {
+  transform: scale(1.03);
 }
 .nrc-map-card-overlay {
   position: relative;
@@ -50,15 +67,19 @@
   min-height: 74px;
   padding: 9px 10px;
   border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--nrc-bg-canvas) 60%, transparent),
-    color-mix(in srgb, var(--nrc-bg-canvas) 92%, transparent)
-  );
+  background: transparent;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 6px;
+}
+.nrc-map-card.has-banner .nrc-map-card-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 14, 19, 0.36) 0%,
+    rgba(10, 14, 19, 0.62) 55%,
+    rgba(10, 14, 19, 0.84) 100%
+  );
 }
 .nrc-map-card-name {
   display: inline-flex;
@@ -85,6 +106,22 @@
 }
 .nrc-badge-avail {
   color: var(--nrc-status-available-fg);
+}
+.nrc-map-card.has-banner .nrc-map-card-name {
+  color: #f6f2e8;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+.nrc-map-card.has-banner .nrc-badge-active {
+  color: #f4b748;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.nrc-map-card.has-banner .nrc-badge-avail {
+  color: #9ec5ee;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.nrc-map-card.has-banner .nrc-text-muted {
+  color: rgba(235, 228, 212, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 /* Raid Prep Panel and Checklist */

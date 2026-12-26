@@ -1442,8 +1442,21 @@ export function StoryChaptersTab({
 
                   if (mainTicks.length === 0 && recoveryTicks.length === 0) return null;
                   const doneCount = mainTicks.filter((tk) => tk.isComplete).length;
-                  const pct =
-                    mainTicks.length > 0 ? Math.round((doneCount / mainTicks.length) * 100) : 0;
+                  const totalTickSlots =
+                    mainTicks.length + (recoveryTicks.length > 0 ? 1 + recoveryTicks.length : 0);
+                  let lastCompletedIdx = -1;
+                  for (let idx = 0; idx < mainTicks.length; idx++) {
+                    if (mainTicks[idx]?.isComplete) {
+                      lastCompletedIdx = idx;
+                    }
+                  }
+                  const completedTrackPct =
+                    lastCompletedIdx < 0
+                      ? 0
+                      : totalTickSlots <= 1
+                        ? 100
+                        : (lastCompletedIdx / (totalTickSlots - 1)) * 100;
+                  const allMainComplete = mainTicks.length > 0 && doneCount === mainTicks.length;
 
                   const handleTickClick = (tk: HeroTick) => {
                     if (tk.isRecovery) {
@@ -1469,21 +1482,22 @@ export function StoryChaptersTab({
                       >
                         <div class="nrc-story-hero-track-bg">
                           <div
-                            class={`nrc-story-hero-track-fill ${pct === 100 ? "is-complete" : ""}`}
-                            style={{ width: `${pct}%` }}
+                            class={`nrc-story-hero-track-fill is-complete ${allMainComplete ? "is-all-complete" : ""}`}
+                            style={{ width: `${completedTrackPct}%` }}
                           />
                         </div>
                         <div class="nrc-story-hero-tick-row">
                           {mainTicks.map((tk) => {
-                            const toneClass = tk.isCritConsequence
+                            const statusClass = tk.isComplete
+                              ? "is-complete"
+                              : tk.isActive
+                                ? "is-active"
+                                : "is-locked";
+                            const consequenceClass = tk.isCritConsequence
                               ? "is-consequence-critical"
                               : tk.isWarnConsequence
                                 ? "is-consequence-warning"
-                                : tk.isComplete
-                                  ? "is-complete"
-                                  : tk.isActive
-                                    ? "is-active"
-                                    : "is-locked";
+                                : "";
                             const noteSuffix = tk.isCritConsequence
                               ? ` · ${t("story.severityCritical")}`
                               : tk.isWarnConsequence
@@ -1493,7 +1507,7 @@ export function StoryChaptersTab({
                               <button
                                 key={tk.key}
                                 type="button"
-                                class={`nrc-story-hero-tick ${toneClass}`}
+                                class={`nrc-story-hero-tick ${statusClass} ${consequenceClass}`.trim()}
                                 title={`${tk.label} ${tk.title}${noteSuffix}`}
                                 aria-label={`${tk.label} ${tk.title}${noteSuffix}`}
                                 onClick={() => handleTickClick(tk)}

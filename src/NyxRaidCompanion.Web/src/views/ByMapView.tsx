@@ -258,9 +258,8 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
   const activeMapMeta = taskIndex.mapById.get(normalizedSelected);
   const isRaidMap = !isNonRaidMapId(normalizedSelected);
 
-  const { mapTasks, hiddenLockedCount } = useMemo(() => {
+  const mapTasks = useMemo(() => {
     const result: TaskBranchDto[] = [];
-    let lockedCount = 0;
 
     for (const task of tasksMatchingFilters) {
       const flat =
@@ -269,7 +268,6 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       if (!flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected))) continue;
 
       if (hideLockedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Locked) {
-        lockedCount++;
         continue;
       }
 
@@ -288,7 +286,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
 
-    return { mapTasks: result, hiddenLockedCount: lockedCount };
+    return result;
   }, [
     taskIndex,
     tasksMatchingFilters,
@@ -356,7 +354,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       <button
         key={m.mapId}
         type="button"
-        class={`nrc-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""} ${lockInfo ? "is-locked-map" : ""}`}
+        class={`nrc-map-card ${m.bannerUrl ? "has-banner" : ""} ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""} ${lockInfo ? "is-locked-map" : ""}`}
         title={lockTitle}
         onClick={() => appStore.selectMap(m.mapId)}
       >
@@ -368,6 +366,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
             loading="lazy"
             onError={(e) => {
               e.currentTarget.style.display = "none";
+              e.currentTarget.closest(".nrc-map-card")?.classList.remove("has-banner");
             }}
           />
         )}
@@ -450,11 +449,6 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                     count: mapTasks.length,
                   })}
             </h3>
-            {hideLockedTasks && hiddenLockedCount > 0 && (
-              <span class="nrc-count-pill nrc-mono">
-                {t("maps.lockedHiddenHint", { count: hiddenLockedCount })}
-              </span>
-            )}
           </div>
 
           {isRaidMap && (

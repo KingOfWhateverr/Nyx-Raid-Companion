@@ -424,72 +424,115 @@ export function TaskTreeView({
     });
   }, [layout.nodes, mode]);
 
-  const zoomAroundCenter = useCallback((factor: number) => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const cx = el.clientWidth / 2;
-    const cy = el.clientHeight / 2;
-    setTransform((prev) => {
-      const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
-      const ratio = nextK / prev.k;
-      return {
-        x: cx - (cx - prev.x) * ratio,
-        y: cy - (cy - prev.y) * ratio,
-        k: nextK,
-      };
-    });
-  }, []);
+  const clampTransform = useCallback(
+    (next: TransformState): TransformState => {
+      if (mode !== "trader") return next;
+      const el = viewportRef.current;
+      if (!el || layout.width <= 0 || layout.height <= 0) return next;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return next;
 
-  const centerOnNode = useCallback((node: DagNodeLayout, zoomLevel = 0.85) => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    if (vw <= 0 || vh <= 0) return;
-    const k = Math.max(0.78, Math.min(MAX_SCALE, zoomLevel));
-    const cx = node.x + node.width / 2;
-    const cy = node.y + node.height / 2;
-    setTransform({
-      x: Math.round(vw / 2 - cx * k),
-      y: Math.round(vh / 2 - cy * k),
-      k,
-    });
-  }, []);
+      const pad = 28;
+      const scaledW = layout.width * next.k;
+      const scaledH = layout.height * next.k;
 
-  const centerOnSection = useCallback((section: DagSectionBand) => {
-    const el = viewportRef.current;
-    if (!el || section.width <= 0 || section.height <= 0) return;
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    if (vw <= 0 || vh <= 0) return;
+      // Bound horizontal pan strictly to the largest band width when in Trader View.
+      const x =
+        scaledW <= vw - pad * 2
+          ? Math.round((vw - scaledW) / 2)
+          : Math.round(Math.max(vw - pad - scaledW, Math.min(pad, next.x)));
 
-    const pad = 32;
-    const scaleX = (vw - pad * 2) / section.width;
-    const scaleY = (vh - pad * 2) / section.height;
-    const fitK = Math.min(scaleX, scaleY);
+      // Bound vertical pan cleanly from the top band down to the bottom band.
+      const y =
+        scaledH <= vh - pad * 2
+          ? Math.round((vh - scaledH) / 2)
+          : Math.round(Math.max(vh - pad - scaledH, Math.min(pad, next.y)));
 
-    if (fitK >= 0.52) {
-      const k = Math.max(MIN_SCALE, Math.min(0.95, fitK));
-      const cx = section.x + section.width / 2;
-      const cy = section.y + section.height / 2;
-      setTransform({
-        x: Math.round(vw / 2 - cx * k),
-        y: Math.round(vh / 2 - cy * k),
-        k,
+      return { x, y, k: next.k };
+    },
+    [mode, layout.width, layout.height]
+  );
+
+  const zoomAroundCenter = useCallback(
+    (factor: number) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const cx = el.clientWidth / 2;
+      const cy = el.clientHeight / 2;
+      setTransform((prev) => {
+        const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
+        const ratio = nextK / prev.k;
+        return clampTransform({
+          x: cx - (cx - prev.x) * ratio,
+          y: cy - (cy - prev.y) * ratio,
+          k: nextK,
+        });
       });
-      return;
-    }
+    },
+    [clampTransform]
+  );
 
-    // Large section (e.g. tall Chains band): keep cards readable and frame the band top cleanly.
-    const k = Math.max(0.55, Math.min(0.88, scaleX));
-    const scaledW = section.width * k;
-    const x =
-      scaledW <= vw - pad * 2
-        ? Math.round(vw / 2 - (section.x + section.width / 2) * k)
-        : Math.round(pad - section.x * k);
-    const y = Math.round(pad - section.y * k);
-    setTransform({ x, y, k });
-  }, []);
+  const centerOnNode = useCallback(
+    (node: DagNodeLayout, zoomLevel = 0.85) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+      const k = Math.max(0.78, Math.min(MAX_SCALE, zoomLevel));
+      const cx = node.x + node.width / 2;
+      const cy = node.y + node.height / 2;
+      setTransform(
+        clampTransform({
+          x: Math.round(vw / 2 - cx * k),
+          y: Math.round(vh / 2 - cy * k),
+          k,
+        })
+      );
+    },
+    [clampTransform]
+  );
+
+  const centerOnSection = useCallback(
+    (section: DagSectionBand) => {
+      const el = viewportRef.current;
+      if (!el || section.width <= 0 || section.height <= 0) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return;
+
+      const pad = 32;
+      const scaleX = (vw - pad * 2) / section.width;
+      const scaleY = (vh - pad * 2) / section.height;
+      const fitK = Math.min(scaleX, scaleY);
+
+      if (fitK >= 0.52) {
+        const k = Math.max(MIN_SCALE, Math.min(0.95, fitK));
+        const cx = section.x + section.width / 2;
+        const cy = section.y + section.height / 2;
+        setTransform(
+          clampTransform({
+            x: Math.round(vw / 2 - cx * k),
+            y: Math.round(vh / 2 - cy * k),
+            k,
+          })
+        );
+        return;
+      }
+
+      // Large section (e.g. tall Chains band): keep cards readable and frame the band top cleanly.
+      const k = Math.max(0.55, Math.min(0.88, scaleX));
+      const scaledW = section.width * k;
+      const x =
+        scaledW <= vw - pad * 2
+          ? Math.round(vw / 2 - (section.x + section.width / 2) * k)
+          : Math.round(pad - section.x * k);
+      const y = Math.round(pad - section.y * k);
+      setTransform(clampTransform({ x, y, k }));
+    },
+    [clampTransform]
+  );
 
   const centerInitialCamera = useCallback(() => {
     const el = viewportRef.current;
@@ -705,16 +748,16 @@ export function TaskTreeView({
 
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setTransform((prev) => ({ ...prev, y: prev.y + KEYBOARD_PAN_STEP }));
+      setTransform((prev) => clampTransform({ ...prev, y: prev.y + KEYBOARD_PAN_STEP }));
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setTransform((prev) => ({ ...prev, y: prev.y - KEYBOARD_PAN_STEP }));
+      setTransform((prev) => clampTransform({ ...prev, y: prev.y - KEYBOARD_PAN_STEP }));
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setTransform((prev) => ({ ...prev, x: prev.x + KEYBOARD_PAN_STEP }));
+      setTransform((prev) => clampTransform({ ...prev, x: prev.x + KEYBOARD_PAN_STEP }));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      setTransform((prev) => ({ ...prev, x: prev.x - KEYBOARD_PAN_STEP }));
+      setTransform((prev) => clampTransform({ ...prev, x: prev.x - KEYBOARD_PAN_STEP }));
     } else if (e.key === "+" || e.key === "=") {
       e.preventDefault();
       e.stopPropagation();
@@ -727,24 +770,40 @@ export function TaskTreeView({
   };
 
   const handleWheel = (e: WheelEvent) => {
-    if (e.deltaY === 0) return;
+    if (e.deltaY === 0 && e.deltaX === 0) return;
     e.preventDefault();
     const el = viewportRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 
-    setTransform((prev) => {
-      const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
-      const ratio = nextK / prev.k;
-      return {
-        x: mx - (mx - prev.x) * ratio,
-        y: my - (my - prev.y) * ratio,
-        k: nextK,
-      };
-    });
+    // Ctrl/Cmd + Wheel (and trackpad pinch) zooms around the cursor.
+    if (e.ctrlKey || e.metaKey) {
+      if (e.deltaY === 0) return;
+      const rect = el.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setTransform((prev) => {
+        const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
+        const ratio = nextK / prev.k;
+        return clampTransform({
+          x: mx - (mx - prev.x) * ratio,
+          y: my - (my - prev.y) * ratio,
+          k: nextK,
+        });
+      });
+      return;
+    }
+
+    // Default scroll pans vertically (Shift+Wheel or trackpad deltaX pans horizontally).
+    const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+    const dy = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
+    setTransform((prev) =>
+      clampTransform({
+        ...prev,
+        x: prev.x - dx,
+        y: prev.y - dy,
+      })
+    );
   };
 
   const handlePointerDown = (e: PointerEvent) => {
@@ -836,11 +895,13 @@ export function TaskTreeView({
         }
       }
     }
-    setTransform((prev) => ({
-      ...prev,
-      x: dragRef.current.origX + dx,
-      y: dragRef.current.origY + dy,
-    }));
+    setTransform((prev) =>
+      clampTransform({
+        ...prev,
+        x: dragRef.current.origX + dx,
+        y: dragRef.current.origY + dy,
+      })
+    );
   };
 
   const handlePointerUp = (e: PointerEvent) => {

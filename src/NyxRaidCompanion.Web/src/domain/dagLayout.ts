@@ -378,20 +378,27 @@ function buildSmoothEdgePath(
   const interior = dagrePoints && dagrePoints.length > 2 ? dagrePoints.slice(1, -1) : [];
   const pts = [{ x: sX, y: sY }, ...interior, { x: tX, y: tY }];
 
-  if (pts.length === 2) {
+  // Adjacent-rank left-to-right edges (2 points or 1 Dagre midpoint): use a clean
+  // monotonic horizontal-tangent S-curve so arrows arrive level with zero vertical overshoot.
+  if (pts.length <= 3) {
     const dx = Math.max(28, Math.abs(tX - sX) * 0.48);
     const c1x = sX + dx;
     const c2x = tX - dx;
     const pathD = `M ${sX.toFixed(1)} ${sY.toFixed(1)} C ${c1x.toFixed(1)} ${sY.toFixed(1)}, ${c2x.toFixed(1)} ${tY.toFixed(1)}, ${tX.toFixed(1)} ${tY.toFixed(1)}`;
     return {
-      points: pts,
+      points: [
+        { x: sX, y: sY },
+        { x: tX, y: tY },
+      ],
       pathD,
       labelPoint: { x: (sX + tX) / 2, y: (sY + tY) / 2 },
     };
   }
 
-  // Convert Dagre's polyline waypoints into a C1-continuous cubic Bezier spline via
-  // Catmull-Rom tangents (clamped endpoints, tension 0.28 avoids overshooting narrow ranks).
+  // Multi-rank routed edges: convert Dagre waypoints into a monotonic cubic spline
+  // with control points clamped strictly within each segment's bounding box (no hook/overshoot).
+  const clamp = (v: number, a: number, b: number) =>
+    Math.max(Math.min(a, b), Math.min(Math.max(a, b), v));
   let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[Math.max(0, i - 1)];
@@ -399,11 +406,15 @@ function buildSmoothEdgePath(
     const p2 = pts[i + 1];
     const p3 = pts[Math.min(pts.length - 1, i + 2)];
 
-    const tension = 0.28;
-    const c1x = p1.x + (p2.x - p0.x) * tension;
-    const c1y = p1.y + (p2.y - p0.y) * tension;
-    const c2x = p2.x - (p3.x - p1.x) * tension;
-    const c2y = p2.y - (p3.y - p1.y) * tension;
+    const tension = 0.25;
+    const rawC1x = p1.x + (p2.x - p0.x) * tension;
+    const rawC1y = i === 0 ? p1.y : p1.y + (p2.y - p0.y) * tension;
+    const rawC2x = p2.x - (p3.x - p1.x) * tension;
+    const rawC2y = i === pts.length - 2 ? p2.y : p2.y - (p3.y - p1.y) * tension;
+    const c1x = clamp(rawC1x, p1.x, p2.x);
+    const c1y = clamp(rawC1y, p1.y, p2.y);
+    const c2x = clamp(rawC2x, p1.x, p2.x);
+    const c2y = clamp(rawC2y, p1.y, p2.y);
     d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
 

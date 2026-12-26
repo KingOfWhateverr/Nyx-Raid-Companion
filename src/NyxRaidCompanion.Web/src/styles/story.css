@@ -2133,13 +2133,18 @@
 
 .nrc-story-hero-track-fill {
   height: 100%;
-  background: var(--nrc-gold);
+  background: var(--nrc-status-complete-fg);
   border-radius: 999px;
   transition: width 180ms ease;
 }
 
 .nrc-story-hero-track-fill.is-complete {
   background: var(--nrc-status-complete-fg);
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-track-fill,
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-track-fill.is-complete {
+  background: #84cf78;
 }
 
 .nrc-story-hero-tick-row {
@@ -2153,11 +2158,11 @@
 }
 
 .nrc-story-hero-tick {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--nrc-border-default);
+  border: 1.5px solid var(--nrc-border-default);
   background: var(--nrc-bg-elevated);
   cursor: pointer;
   transition:
@@ -2176,16 +2181,16 @@
 }
 
 .nrc-story-hero-tick.is-active {
-  width: 9px;
-  height: 9px;
-  background: var(--nrc-gold-bright);
-  border-color: var(--nrc-gold);
-  box-shadow: 0 0 0 2px var(--nrc-gold-dim);
+  width: 10px;
+  height: 10px;
+  background: var(--nrc-status-active-fg);
+  border-color: var(--nrc-gold-bright);
+  box-shadow: 0 0 0 2.5px var(--nrc-status-active-bg);
 }
 
 .nrc-story-hero-tick.is-consequence-warning {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   background: var(--nrc-status-active-fg);
   border-color: var(--nrc-status-active-border);
 }
@@ -2201,6 +2206,43 @@
 
 .nrc-story-hero-tick.is-consequence-critical:hover {
   transform: rotate(45deg) scale(1.35);
+}
+
+/* Keep progress ticks vivid and legible over dark photographic chapter banners in BOTH Dark & Light modes */
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-locked {
+  background: rgba(235, 228, 212, 0.24);
+  border-color: rgba(235, 228, 212, 0.48);
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-complete {
+  background: #84cf78;
+  border-color: #c5f0bc;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-active {
+  background: #f5b942;
+  border-color: #ffe39e;
+  box-shadow: 0 0 0 2.5px rgba(245, 185, 66, 0.36);
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-consequence-warning {
+  background: #f5b942;
+  border-color: #ffe39e;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-consequence-warning.is-complete {
+  background: #84cf78;
+  border-color: #f5b942;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-consequence-critical {
+  background: #ef6c5d;
+  border-color: #ffb8ae;
+}
+
+.nrc-story-chapter-hero.has-banner .nrc-story-hero-tick.is-consequence-critical.is-complete {
+  background: #84cf78;
+  border-color: #ef6c5d;
 }
 
 /* Aligned step status glyph */

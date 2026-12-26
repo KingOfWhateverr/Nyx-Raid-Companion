@@ -220,8 +220,8 @@ describe("ByMapView", () => {
     expect(customsCard.querySelector(".nrc-badge-active")?.textContent).toContain("1");
     expect(customsCard.querySelector(".nrc-map-pin-pill")?.textContent).toContain("1");
 
-    // 3. Locked task is hidden by default with hiddenLockedCount pill; unchecking Hide Locked reveals it
-    expect(mustQuery(container, ".nrc-count-pill").textContent).toContain("1");
+    // 3. Locked task is hidden by default without redundant hidden-locked pill; unchecking Hide Locked reveals it
+    expect(container.querySelector(".nrc-count-pill")).toBeNull();
     expect(container.textContent).not.toContain("Locked Dorms Sweep");
 
     const hideLockedChk = findCheckboxByLabel(container, "Hide Locked");
