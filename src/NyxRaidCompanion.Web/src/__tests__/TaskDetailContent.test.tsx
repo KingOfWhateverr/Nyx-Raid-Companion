@@ -90,7 +90,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Further story progress required");
-    expect(text).toContain("Complete Tour or Escape · Delay 2h");
+    expect(text).toContain("Complete Tour or Escape · 2h unlock wait");
     expect(text).not.toContain("UnlockRequirement");
     expect(
       mounted.container.querySelector('[data-testid="task-detail-chain-badge"]')?.textContent
@@ -439,9 +439,7 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
       expect(readiness?.textContent).toBe("Can Buy");
       expect(readiness?.tagName).toBe("SPAN");
       expect(container.querySelector("button, a, [role='button']")).toBeNull();
-      expect(container.querySelector(".nrc-trader-offer-trader .nrc-tag")?.textContent).toBe(
-        "Live Stock"
-      );
+      expect(container.textContent).not.toContain("Live Stock");
 
       const firNote = container.querySelector(".nrc-trader-offers-fir-note");
       if (expectFirNote) {
@@ -1045,5 +1043,281 @@ describe("TaskDetailContent, TraderOffersBadge & CraftSuggestionsBadge", () => {
     ).find((b) => b.textContent?.trim() === "Hide")!;
     act(() => hideBtn.click());
     expect(container.querySelector(".nrc-note-textarea")).toBeNull();
+  });
+
+  it("dedupes doubled BTR choice forks & fail rules, humanizes kill-rule bot roles, inlines single items, links achievement rewards, drops redundant reward prefixes, and uses compact Gunsmith offers", () => {
+    const qFriends = makeTask({
+      taskId: "q-friends",
+      title: "Choose Your Friends Wisely",
+      traderId: TEST_TRADER_IDS.SKIER,
+      acceptDelaySecondsMin: 3600,
+      storyImpacts: [
+        {
+          sideTaskId: "q-friends",
+          sideTaskTitle: "Choose Your Friends Wisely",
+          chapterId: "batya",
+          chapterName: "Batya",
+          affectedStepId: "step-1",
+          affectedEndingIds: ["savior"],
+          impactKind: "FailsStoryStep",
+          severity: "Critical",
+          summary: "Completing this can lock Batya.",
+        },
+      ],
+      failRules: [
+        {
+          rootConditionId: "f-choice-1",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "TaskStatus",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-indep-a",
+          targetStatuses: [TaskStatus.Success],
+        },
+        {
+          rootConditionId: "f-choice-2",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "TaskStatus",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-indep-b",
+          targetStatuses: [TaskStatus.Success],
+        },
+        {
+          rootConditionId: "f-kill-all",
+          rootConditionType: "CounterCreator",
+          category: "KillRule",
+          triggerKind: "Kill",
+          effectKind: "Fail",
+          effectScope: "Task",
+          killTargets: ["Savage"],
+          killBotRoles: [
+            "assault",
+            "savage",
+            "marksman",
+            "bossBoar",
+            "bossTagilla",
+            "followerBully",
+          ],
+        },
+      ],
+      startRequirements: [
+        {
+          kind: "TraderLoyalty",
+          traderId: TEST_TRADER_IDS.SKIER,
+          compareMethod: ">=",
+          value: 2,
+        },
+      ],
+      unlockedBy: [
+        {
+          trigger: "OnComplete",
+          sourceTaskId: "q-prereq",
+          targetTaskId: "q-friends",
+          targetTraderId: TEST_TRADER_IDS.SKIER,
+          targetStatuses: [TaskStatus.Success],
+          availableAfterSeconds: 3600,
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-single-key",
+          conditionId: "c-key",
+          taskId: "q-friends",
+          taskType: "FindItem",
+          conditionText: "Obtain the key to the fuel tanker truck",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          requiredCount: 1,
+          requiredItems: [
+            {
+              targetItemTpls: ["tpl-machinery-key"],
+              targetItemLabels: ["Machinery key"],
+              quantity: 1,
+              foundInRaid: false,
+              targetMatch: "AnyOf",
+            },
+          ],
+        }),
+        makeObjective({
+          objectiveId: "obj-gunsmith",
+          conditionId: "c-gunsmith",
+          taskId: "q-friends",
+          taskType: "WeaponAssembly",
+          conditionText: "Modify a T-5000M",
+          requiredCount: 1,
+          weaponAssembly: {
+            targetItemTpls: ["tpl-t5000"],
+            targetItemLabels: ["ORSIS T-5000M"],
+            containsItemTpls: [],
+            containsItemLabels: [],
+            requiredCategoryIds: [],
+            requiredCategoryLabels: [],
+            durability: null,
+            ergonomics: null,
+            recoil: null,
+            magazineCapacity: null,
+            weight: null,
+            width: null,
+            height: null,
+            baseAccuracy: null,
+            effectiveDistance: null,
+            muzzleVelocity: null,
+            emptyTacticalSlot: null,
+          },
+        }),
+      ],
+      rewards: [
+        { type: "Experience", amount: 10000, label: "10,000 EXP" },
+        {
+          type: "TraderStanding",
+          targetTraderId: TEST_TRADER_IDS.SKIER,
+          amount: 0.25,
+          label: "Skier Rep +0.25",
+        },
+        { type: "Item", sourceItemTpl: TEST_ITEM_TPLS.ROUBLES, label: "Roubles", amount: 50000 },
+        {
+          type: "Achievement",
+          sourceItemTpl: "ach-all-wheel-drive",
+          amount: null,
+          label: "Unlocks achievement All-Wheel Drive",
+        },
+      ],
+    });
+    const qIndepA = makeTask({
+      taskId: "q-indep-a",
+      title: "The Price of Independence",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      failRules: [
+        {
+          rootConditionId: "f-a",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "TaskStatus",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-friends",
+          targetStatuses: [TaskStatus.Success],
+        },
+      ],
+    });
+    const qIndepB = makeTask({
+      taskId: "q-indep-b",
+      title: "The Price of Independence",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      failRules: [
+        {
+          rootConditionId: "f-b",
+          rootConditionType: "Quest",
+          category: "TaskConsequence",
+          triggerKind: "TaskStatus",
+          effectKind: "Fail",
+          effectScope: "Task",
+          targetTaskId: "q-friends",
+          targetStatuses: [TaskStatus.Success],
+        },
+      ],
+    });
+    const qPrereq = makeTask({ taskId: "q-prereq", title: "Killer Argument" });
+
+    const { built: taskIndex, meta } = makeTestIndex([qFriends, qIndepA, qIndepB, qPrereq], {
+      meta: {
+        traderOffers: {
+          "tpl-t5000": [
+            {
+              traderId: TEST_TRADER_IDS.SKIER,
+              traderName: "Skier",
+              assortId: "a-t5000",
+              itemTpl: "tpl-t5000",
+              loyaltyLevel: 2,
+              isBarter: false,
+              costs: [
+                {
+                  templateId: TEST_ITEM_TPLS.ROUBLES,
+                  label: "Roubles",
+                  count: 91857,
+                  isCurrency: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-friends", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+      { taskId: "q-prereq", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const openAchSpy = vi.spyOn(appStore, "openAchievementInDossier").mockImplementation(() => {});
+    try {
+      const { container } = renderWithStore(
+        <TaskDetailContent
+          task={qFriends}
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          onSelectTask={() => {}}
+        />,
+        { meta, taskIndex, statusMaps },
+        { reset: true }
+      );
+
+      // 1. Doubled "The Price of Independence" collapses to 1 card in Branching Choice and 1 row in Can Fail If
+      const forkTitles = Array.from(container.querySelectorAll(".nrc-fork-title"), (el) =>
+        el.textContent?.trim()
+      ).sort();
+      expect(forkTitles).toEqual(["Choose Your Friends Wisely", "The Price of Independence"]);
+      const failTexts = Array.from(container.querySelectorAll(".nrc-fail-item"), (el) =>
+        el.textContent?.trim()
+      );
+      expect(failTexts.filter((txt) => txt?.includes("The Price of Independence"))).toHaveLength(1);
+
+      // 2. Kill rule bot roles are translated to plain English instead of raw BSG role strings
+      const killRuleText = failTexts.find((txt) => txt?.includes("any Scav, Boss, or Guard"));
+      expect(killRuleText).toBeDefined();
+      expect(container.textContent).not.toContain("bossBoar");
+      expect(container.textContent).not.toContain("followerBully");
+
+      // 3. Shortened Story Risk badge
+      expect(container.textContent).toContain("Story Risk");
+      expect(container.textContent).not.toContain("Can Fail Story Step");
+
+      // 4. Single concise item is inlined into .nrc-obj-tags instead of a separate .nrc-obj-items row
+      const inlinePill = container.querySelector(".nrc-obj-tags .nrc-item-pill.is-inline");
+      expect(inlinePill?.textContent).toContain("1×");
+      expect(inlinePill?.textContent).toContain("Machinery key");
+      expect(container.querySelector(".nrc-obj-items")).toBeNull();
+
+      // 5. Compact Gunsmith offer summary
+      const offerSummary = container.querySelector(".nrc-gunsmith-offers-summary");
+      expect(offerSummary?.textContent).toContain("Buy · 1 offer");
+      expect(offerSummary?.textContent).toContain("91,857");
+
+      // 6. Unified Unlock Requirements & clear time badges (omits duplicate +1h on single prereq)
+      expect(container.textContent).toContain("Unlock Requirements (2)");
+      expect(container.textContent).toContain("1h unlock wait");
+      expect(container.textContent).toContain("~1h total wait");
+      const prereqRowText = container.querySelector(".nrc-rel-item")?.textContent ?? "";
+      expect(prereqRowText).not.toContain("+1h");
+      expect(prereqRowText).not.toContain("1h wait");
+
+      // 7. Redundant reward prefix pills (XP, Trader Rep, Item) omitted; Achievement reward is clickable
+      const rewardTags = Array.from(
+        container.querySelectorAll(".nrc-reward-item .nrc-reward-type"),
+        (el) => el.textContent?.trim()
+      );
+      expect(rewardTags).not.toContain("XP");
+      expect(rewardTags).not.toContain("Trader Rep");
+      expect(rewardTags).not.toContain("Item");
+      expect(rewardTags).toContain("Achievement");
+
+      const achBtn = container.querySelector<HTMLButtonElement>(".nrc-reward-item .nrc-link-btn");
+      expect(achBtn?.textContent).toContain("All-Wheel Drive");
+      act(() => achBtn?.click());
+      expect(openAchSpy).toHaveBeenCalledWith("ach-all-wheel-drive");
+    } finally {
+      openAchSpy.mockRestore();
+    }
   });
 });

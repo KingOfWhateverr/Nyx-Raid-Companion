@@ -1354,6 +1354,37 @@ const esMx: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Desfijar logro",
   "achievements.showAllCriteria": "Mostrar los {count} criterios",
   "settings.seasonalEventsSummary": "Misiones de temporada y eventos ({count})",
+  "story.tabIntel": "Inteligencia e historia",
+  "story.tierRequiredBadge": "Requerido para Savior",
+  "story.majorEvidenceExplainer":
+    "Se reúne en los capítulos 04–10 y se entrega al Sr. Kerman en The Ticket (se necesitan 8 de 9).",
+  "story.tierOptionalLoreBadge": "Lore opcional",
+  "story.optionalLoreHeading": "Cintas de audio y pistas menores",
+  "story.activeWarningsCount": "{count} avisos activos",
+  "story.showWarnings": "Revisar",
+  "story.hideWarnings": "Ocultar",
+  "story.readEpilogue": "Leer epílogo",
+  "story.impactKindStoryRisk": "Riesgo de historia",
+  "detail.unlockWait": "Espera de desbloqueo: {duration}",
+  "detail.unlockWaitTooltip":
+    "Espera en tiempo real de {duration} tras completar el prerrequisito antes de desbloquear esta misión",
+  "detail.waitShort": "{duration} espera",
+  "detail.unlockRequirementsHeading": "Requisitos de desbloqueo ({count})",
+  "detail.gunsmithBuySingle": "Comprar · 1 oferta{price}",
+  "detail.gunsmithBuyMultiple": "Comprar · {count} ofertas{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Abrir en Escape from Tarkov Wiki (nota: la wiki en vivo puede diferir ligeramente de SPT 5.0 o ajustes de mods)",
+  "pathCost.summaryNoDelay": "{count} restantes · Nv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} espera total",
+  "trigger.onFinish": "Al finalizar",
+  "traderOffer.canBuy": "Disponible para comprar",
+  "items.watch": "Vigilar",
+  "items.unwatch": "Dejar de vigilar",
+  "recap.sourceHideout": "Refugio",
+  "recap.sourceRaid": "Incursión",
+  "recap.sourceStash": "Alijo",
+  "recap.sourceTask": "Misión",
 };
 
 export default esMx;

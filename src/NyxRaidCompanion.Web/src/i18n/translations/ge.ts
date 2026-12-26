@@ -1357,6 +1357,37 @@ const ge: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Erfolg lösen",
   "achievements.showAllCriteria": "Alle {count} Kriterien anzeigen",
   "settings.seasonalEventsSummary": "Saison- & Event-Aufgaben ({count})",
+  "story.tabIntel": "Infos & Lore",
+  "story.tierRequiredBadge": "Erforderlich für Savior",
+  "story.majorEvidenceExplainer":
+    "In den Kapiteln 04–10 gesammelt und in The Ticket an Mr. Kerman übergeben (8 von 9 benötigt).",
+  "story.tierOptionalLoreBadge": "Optionale Lore",
+  "story.optionalLoreHeading": "Tonbänder & Nebenhinweise",
+  "story.activeWarningsCount": "{count} aktive Warnungen",
+  "story.showWarnings": "Prüfen",
+  "story.hideWarnings": "Ausblenden",
+  "story.readEpilogue": "Epilog lesen",
+  "story.impactKindStoryRisk": "Handlungsrisiko",
+  "detail.unlockWait": "{duration} Freischalt-Wartezeit",
+  "detail.unlockWaitTooltip":
+    "Echtzeit-Wartezeit von {duration} nach Abschluss der Voraussetzung, bevor diese Aufgabe freigeschaltet wird",
+  "detail.waitShort": "{duration} Wartezeit",
+  "detail.unlockRequirementsHeading": "Freischaltbedingungen ({count})",
+  "detail.gunsmithBuySingle": "Kaufen · 1 Angebot{price}",
+  "detail.gunsmithBuyMultiple": "Kaufen · {count} Angebote{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Im Escape from Tarkov Wiki öffnen (Hinweis: Live-Wiki kann leicht von SPT 5.0 oder Mod-Änderungen abweichen)",
+  "pathCost.summaryNoDelay": "{count} verbleibend · Lv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} Gesamtwartezeit",
+  "trigger.onFinish": "Bei Beendigung",
+  "traderOffer.canBuy": "Kaufbar",
+  "items.watch": "Beobachten",
+  "items.unwatch": "Nicht beobachten",
+  "recap.sourceHideout": "Versteck",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Lager",
+  "recap.sourceTask": "Aufgabe",
 };
 
 export default ge;

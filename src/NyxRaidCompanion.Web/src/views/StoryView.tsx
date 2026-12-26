@@ -1,5 +1,7 @@
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import type { BuiltTaskIndex } from "../domain/taskIndex";
+import { translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import type { StoryTab } from "../state/router";
 import { appStore, useAppStore } from "../state/store";
@@ -7,8 +9,6 @@ import { StoryChaptersTab } from "./story/StoryChaptersTab";
 import { StoryEndingsTab } from "./story/StoryEndingsTab";
 import { StoryEvidenceTab } from "./story/StoryEvidenceTab";
 import { StoryHeaderBar } from "./story/StoryHeaderBar";
-import { StoryTapesTab } from "./story/StoryTapesTab";
-import { StoryWatchlistTab } from "./story/StoryWatchlistTab";
 import { isStoryEvidenceRevealed } from "./story/storyHelpers";
 
 interface StoryViewProps {
@@ -21,10 +21,27 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
   const { t } = useTranslation();
   const state = useAppStore();
   const { storyIndex, storyStatus, storySpoilerMode } = state;
+  const scrollHostRef = useRef<HTMLDivElement | null>(null);
+
+  const normalizedTab: "chapters" | "evidence" | "endings" =
+    storyTab === "endings"
+      ? "endings"
+      : storyTab === "evidence" || storyTab === "tapes"
+        ? "evidence"
+        : "chapters";
+
+  useEffect(() => {
+    if (scrollHostRef.current) {
+      scrollHostRef.current.scrollTop = 0;
+    }
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
+  }, [normalizedTab]);
 
   if (!storyIndex) {
     return (
-      <div class="nrc-story-view">
+      <div class="nrc-story-view" ref={scrollHostRef}>
         <div class="nrc-empty-state">
           <strong>{t("story.unavailableTitle")}</strong>
           <p>{t("story.unavailableHint")}</p>
@@ -33,25 +50,27 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
     );
   }
 
-  const hazardsCount = storyStatus?.activeHazards?.length ?? 0;
   const criticalCount =
     storyStatus?.activeHazards?.filter((h) => h.severity === "Critical").length ?? 0;
   const showEvidenceCount =
     storySpoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
 
-  const tabs: Array<{ id: StoryTab; label: string; count?: number; critical?: boolean }> = [
-    { id: "chapters", label: t("story.tabChapters"), count: storyIndex.chapters.length },
+  const tabs: Array<{
+    id: "chapters" | "evidence" | "endings";
+    label: string;
+    count?: number;
+    critical?: boolean;
+  }> = [
+    {
+      id: "chapters",
+      label: t("story.tabChapters"),
+      count: storyIndex.chapters.length,
+      critical: criticalCount > 0,
+    },
     {
       id: "evidence",
-      label: t("story.tabEvidence"),
+      label: tr(t, "story.tabIntel", "Intel & Lore"),
       count: showEvidenceCount ? storyIndex.evidenceCatalog.majorItems.length : undefined,
-    },
-    { id: "tapes", label: t("story.tabTapes"), count: storyIndex.tapes.length },
-    {
-      id: "watchlist",
-      label: t("story.tabWatchlist"),
-      count: hazardsCount,
-      critical: criticalCount > 0,
     },
     { id: "endings", label: t("story.tabEndings"), count: storyIndex.endings.length },
   ];
@@ -61,7 +80,7 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
       <div class="nrc-subtabs nrc-story-subtabs">
         <div class="nrc-story-subtabs-list" role="tablist" aria-label={t("story.tabsAria")}>
           {tabs.map((tab) => {
-            const active = storyTab === tab.id;
+            const active = normalizedTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -106,7 +125,7 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
         </div>
       </div>
 
-      <div class="nrc-story-view">
+      <div class="nrc-story-view" ref={scrollHostRef}>
         <StoryHeaderBar
           storyIndex={storyIndex}
           storyStatus={storyStatus}
@@ -114,38 +133,30 @@ export function StoryView({ storyTab, selectedChapterId, taskIndex }: StoryViewP
         />
 
         <div class="nrc-story-tab-body">
-          {storyTab === "endings" && (
+          {normalizedTab === "endings" && (
             <StoryEndingsTab
               storyIndex={storyIndex}
               storyStatus={storyStatus}
               spoilerMode={storySpoilerMode}
             />
           )}
-          {storyTab === "chapters" && (
+          {normalizedTab === "chapters" && (
             <StoryChaptersTab
               storyIndex={storyIndex}
               storyStatus={storyStatus}
               taskIndex={taskIndex}
               selectedChapterId={selectedChapterId}
               spoilerMode={storySpoilerMode}
+              initialWarningsOpen={storyTab === "watchlist"}
             />
           )}
-          {storyTab === "evidence" && (
+          {normalizedTab === "evidence" && (
             <StoryEvidenceTab
               storyIndex={storyIndex}
               storyStatus={storyStatus}
               spoilerMode={storySpoilerMode}
+              initialLoreSection={storyTab === "tapes" ? "tapes" : undefined}
             />
-          )}
-          {storyTab === "tapes" && (
-            <StoryTapesTab
-              storyIndex={storyIndex}
-              storyStatus={storyStatus}
-              spoilerMode={storySpoilerMode}
-            />
-          )}
-          {storyTab === "watchlist" && (
-            <StoryWatchlistTab storyStatus={storyStatus} taskIndex={taskIndex} />
           )}
         </div>
       </div>

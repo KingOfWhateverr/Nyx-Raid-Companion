@@ -773,5 +773,55 @@ describe("traderOffers domain", () => {
       expect(painterA[0].traderColor.toLowerCase()).not.toBe("#7a828a");
       expect(painterMixed[0].traderColor).toBe(painterA[0].traderColor);
     });
+
+    it("hides locked seasonal event offers when the event task is not indexed and falls back to server requiredTaskTitle", () => {
+      const taskIndex = makeBaseIndex();
+      const statusMaps = buildLiveStatusMaps([]);
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
+        [SKIER_ID, makeTraderStatus(SKIER_ID, 4, 0.8, true, false)],
+      ]);
+
+      const offersByTpl: Record<string, TraderItemOfferDto[]> = {
+        [TARGET_ITEM_TPL]: [
+          {
+            assortId: "assort-halloween-locked",
+            itemTpl: TARGET_ITEM_TPL,
+            traderId: SKIER_ID,
+            traderName: "Skier",
+            loyaltyLevel: 2,
+            isBarter: true,
+            requiredTaskId: "6abbae9ee591db528505e3e9",
+            requiredTaskTitle: "Halloween: Prototyping",
+            requiredTaskIsEvent: true,
+            costs: [{ templateId: CPU_TPL, label: "PC CPU", count: 1, isCurrency: false }],
+          },
+          {
+            assortId: "assort-normal-unindexed",
+            itemTpl: TARGET_ITEM_TPL,
+            traderId: SKIER_ID,
+            traderName: "Skier",
+            loyaltyLevel: 2,
+            isBarter: false,
+            requiredTaskId: "688999999999999999999999",
+            requiredTaskTitle: "Custom Mod Quest",
+            requiredTaskIsEvent: false,
+            costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 15000, isCurrency: true }],
+          },
+        ],
+      };
+
+      const evaluated = evaluateTraderOffersForTpls([TARGET_ITEM_TPL], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        inventoryStacks: [],
+        cashBalances: { rub: 50_000, usd: 0, eur: 0 },
+      });
+
+      expect(evaluated).toHaveLength(1);
+      expect(evaluated[0].offer.assortId).toBe("assort-normal-unindexed");
+      expect(evaluated[0].requiredTaskTitle).toBe("Custom Mod Quest");
+    });
   });
 });

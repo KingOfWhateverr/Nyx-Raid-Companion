@@ -591,4 +591,34 @@ public sealed class TaskRewardAndTreeEdgeTests
         using var nonArray = JsonDocument.Parse("{}");
         Assert.Empty(extractor.ExtractRewardArray(nonArray.RootElement));
     }
+
+    [Fact]
+    public void ExtractRewardArrayPopulatesSourceItemTplForAchievementRewards()
+    {
+        const string achievementId = "65141c24ec10ff011f17ccac";
+        var (localeCatalog, displayNames) = CreateLocalizationStack(
+            CreateTradersTable(),
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{achievementId} name"] = "All-Wheel Drive",
+                },
+            });
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+
+        using var doc = JsonDocument.Parse($$"""
+            [
+              {
+                "type": "Achievement",
+                "target": "{{achievementId}}"
+              }
+            ]
+            """);
+
+        var reward = Assert.Single(extractor.ExtractRewardArray(doc.RootElement));
+        Assert.Equal("Achievement", reward.Type);
+        Assert.Equal(achievementId, reward.SourceItemTpl);
+        Assert.Contains("All-Wheel Drive", reward.Label, StringComparison.Ordinal);
+    }
 }

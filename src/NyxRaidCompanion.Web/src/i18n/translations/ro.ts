@@ -1355,6 +1355,37 @@ const ro: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Anulează fixarea realizării",
   "achievements.showAllCriteria": "Afișează toate cele {count} criterii",
   "settings.seasonalEventsSummary": "Sarcini sezoniere și de eveniment ({count})",
+  "story.tabIntel": "Informații și Lore",
+  "story.tierRequiredBadge": "Necesar pentru Savior",
+  "story.majorEvidenceExplainer":
+    "Colectate în Capitolele 04–10 și predate dlui Kerman în The Ticket (necesare 8 din 9).",
+  "story.tierOptionalLoreBadge": "Lore opțional",
+  "story.optionalLoreHeading": "Casete audio și indicii minore",
+  "story.activeWarningsCount": "{count} avertismente active",
+  "story.showWarnings": "Verifică",
+  "story.hideWarnings": "Ascunde",
+  "story.readEpilogue": "Citește epilogul",
+  "story.impactKindStoryRisk": "Risc de poveste",
+  "detail.unlockWait": "Așteptare deblocare: {duration}",
+  "detail.unlockWaitTooltip":
+    "Așteptare în timp real de {duration} după finalizarea precondiției înainte ca sarcina să se deblocheze",
+  "detail.waitShort": "{duration} așteptare",
+  "detail.unlockRequirementsHeading": "Cerințe de deblocare ({count})",
+  "detail.gunsmithBuySingle": "Cumpără · 1 ofertă{price}",
+  "detail.gunsmithBuyMultiple": "Cumpără · {count} oferte{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Deschide pe Escape from Tarkov Wiki (notă: wiki-ul live poate diferi ușor de SPT 5.0 sau de moduri)",
+  "pathCost.summaryNoDelay": "{count} rămase · Nv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} așteptare totală",
+  "trigger.onFinish": "La terminare",
+  "traderOffer.canBuy": "Disponibil pentru cumpărare",
+  "items.watch": "Urmărește",
+  "items.unwatch": "Nu mai urmări",
+  "recap.sourceHideout": "Ascunzătoare",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Depozit",
+  "recap.sourceTask": "Sarcină",
 };
 
 export default ro;

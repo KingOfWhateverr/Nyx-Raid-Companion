@@ -137,6 +137,61 @@ public sealed class ItemDisplayNameResolver
         return labels;
     }
 
+    public string? WeaponCategorySummaryOrNull(IReadOnlyList<string> weaponTpls)
+    {
+        if (weaponTpls.Count < 2)
+        {
+            return null;
+        }
+
+        var distinctTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var categoryCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var rawTpl in weaponTpls)
+        {
+            var tpl = rawTpl?.Trim();
+            if (string.IsNullOrEmpty(tpl) || !distinctTpls.Add(tpl))
+            {
+                continue;
+            }
+
+            if (!_itemTemplateCatalog.TryGetParentId(tpl, out var parentId))
+            {
+                continue;
+            }
+
+            var categoryName = ItemNameOrTpl(parentId);
+            if (string.IsNullOrWhiteSpace(categoryName)
+                || string.Equals(categoryName, parentId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            categoryCounts[categoryName] = categoryCounts.GetValueOrDefault(categoryName) + 1;
+        }
+
+        if (categoryCounts.Count == 0 || distinctTpls.Count < 2)
+        {
+            return null;
+        }
+
+        var ordered = categoryCounts
+            .OrderByDescending(static kv => kv.Value)
+            .ThenBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(static kv => kv.Key)
+            .ToArray();
+
+        var totalCount = distinctTpls.Count;
+        var summary = ordered.Length switch
+        {
+            1 => ordered[0],
+            2 => $"{ordered[0]} / {ordered[1]}",
+            _ => $"{ordered[0]} / {ordered[1]} +{ordered.Length - 2}",
+        };
+
+        return string.Create(CultureInfo.InvariantCulture, $"{summary} ({totalCount})");
+    }
+
     internal static string? DescribeKnownVariant(string? internalName)
     {
         if (string.IsNullOrWhiteSpace(internalName))

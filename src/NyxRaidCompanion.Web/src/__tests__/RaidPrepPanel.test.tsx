@@ -1291,9 +1291,10 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     // 1. Equipped weapon renders a structured popover list rather than a flat comma title attribute
     const weaponChipBtn = mustQuery(container, "button.nrc-loadout-weapon-chip");
     expect(weaponChipBtn.getAttribute("title")).toBeNull();
-    const modItems = Array.from(container.querySelectorAll(".nrc-weapon-mods-list li")).map(
-      (li) => li.textContent
-    );
+    const weaponChipWrap = weaponChipBtn.parentElement;
+    const modItems = Array.from(
+      weaponChipWrap?.querySelectorAll(".nrc-weapon-mods-list li") ?? []
+    ).map((li) => li.textContent);
     expect(modItems).toEqual(["AR-15 14.5 inch barrel", "EOTech EXPS3-0"]);
 
     // 2. Multi-weapon loadout check uses OR slash summary, exposes "Show all 4 accepted items", and omits redundant Missing badge
@@ -1304,14 +1305,76 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     expect(weaponRow?.querySelector(".nrc-tag-timegate")).toBeNull();
     expect(weaponRow?.querySelector(".nrc-loadout-alts-summary")?.textContent).toContain("4");
 
-    // 3. Task card constraint pills summarize weapons + factored gear cleanly with multiline tooltips
+    // 3. Task card constraint pills render weapon lists in a structured popover and gear cleanly
     const weaponPill = mustQuery(container, ".nrc-tag-constraint.is-weapon");
     expect(weaponPill.textContent).toContain("MP-133 / MP-153 (+2)");
-    expect(weaponPill.getAttribute("title")).toContain("• MP-43-1C");
+    const weaponPopoverWrap = weaponPill.parentElement;
+    const allowedWeapons = Array.from(
+      weaponPopoverWrap?.querySelectorAll(".nrc-weapon-mods-list li") ?? []
+    ).map((li) => li.textContent);
+    expect(allowedWeapons).toEqual(["MP-133", "MP-153", "MP-155", "MP-43-1C"]);
 
     const gearPill = mustQuery(container, ".nrc-tag-constraint.is-gear");
     expect(gearPill.textContent).toContain(
       "Scav Vest + Ushanka ear flap hat / Domontovich ushanka hat (+1)"
     );
+
+    // 4. When server provides weaponCategoryLabel, badge shows category label while popover lists every allowed weapon
+    const categorizedTask = makeTask({
+      taskId: "q-setup-cat",
+      title: "Setup",
+      traderId: TEST_TRADER_IDS.SKIER,
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-setup-cat",
+          conditionId: "c-setup-cat",
+          taskId: "q-setup-cat",
+          taskType: "Kills",
+          conditionText: "Eliminate PMCs with MP shotguns",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          requiredCount: 8,
+          raidConstraints: {
+            weaponTpls: ["w-1", "w-2", "w-3", "w-4"],
+            weaponLabels: ["MP-133", "MP-153", "MP-155", "MP-43-1C"],
+            weaponCategoryLabel: "Shotgun (4)",
+          },
+        }),
+      ],
+    });
+    const catBuilt = makeTestIndex([categorizedTask]);
+    const catStatusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-setup-cat",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const catMount = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={catBuilt.built}
+        statusMaps={catStatusMaps}
+        inventoryStacks={[]}
+        selectedMapId="bigmap"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      {
+        meta: catBuilt.meta,
+        taskIndex: catBuilt.built,
+        statusMaps: catStatusMaps,
+        raidPrepMode: "pmc",
+      },
+      { reset: true }
+    );
+    const catWeaponPill = mustQuery(catMount.container, ".nrc-tag-constraint.is-weapon");
+    expect(catWeaponPill.textContent).toContain("Shotgun (4)");
+    const catWeapons = Array.from(
+      catWeaponPill.parentElement?.querySelectorAll(".nrc-weapon-mods-list li") ?? []
+    ).map((li) => li.textContent);
+    expect(catWeapons).toEqual(["MP-133", "MP-153", "MP-155", "MP-43-1C"]);
+    catMount.unmount();
   });
 });

@@ -145,6 +145,7 @@ public sealed record TaskRaidConstraintsDto(
     [property: JsonPropertyName("daytimeTo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DaytimeTo = null,
     [property: JsonPropertyName("weaponTpls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponTpls = null,
     [property: JsonPropertyName("weaponLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponLabels = null,
+    [property: JsonPropertyName("weaponCategoryLabel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WeaponCategoryLabel = null,
     [property: JsonPropertyName("weaponModGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroups = null,
     [property: JsonPropertyName("weaponModGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroupLabels = null,
     [property: JsonPropertyName("equipmentGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroups = null,

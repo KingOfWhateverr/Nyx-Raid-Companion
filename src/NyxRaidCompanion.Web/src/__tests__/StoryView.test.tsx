@@ -108,18 +108,20 @@ describe("StoryView & Storyline tabs", () => {
     act(() => appStore.setStorySpoilerMode("full"));
     expect(container.textContent).toContain("Hidden Batya Epilogue Step");
 
-    // Evidence Board tab: 9 Major + 36 Minor, Lost filter, Intel Center Lv.3 warning
+    // Intel & Lore tab: 9 Major rows + Optional Lore (18 Audio Tapes & 36 Minor Clues), Lost filter, Intel Center Lv.3 warning
     act(() => appStore.setStoryTab("evidence"));
-    expect(container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(9);
+    expect(container.querySelectorAll(".nrc-story-major-row")).toHaveLength(9);
+    expect(container.textContent).toContain("Required for Savior");
+    expect(container.textContent).toContain("Optional Lore");
     expect(container.textContent).toContain("Minor (36)");
     expect(container.textContent).toContain("1 permanently lost");
     expect(container.textContent).toContain("0 spare");
     expect(container.textContent).toContain("Intelligence Center Lv.3 Required (Currently Lv.2)");
 
     act(() => findButtonByText(container, /^Lost$/).click());
-    expect(container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(1);
+    expect(container.querySelectorAll(".nrc-story-major-row")).toHaveLength(1);
 
-    // Tapes tab: 18 tapes + spoiler-guarded transcript reveal
+    // Legacy 'tapes' deep-link routes to Intel & Lore with Audio Tapes open: 18 tapes + spoiler-guarded transcript reveal
     act(() => {
       appStore.setStorySpoilerMode("progressive");
       appStore.setStoryTab("tapes");
@@ -141,7 +143,7 @@ describe("StoryView & Storyline tabs", () => {
     expect(container.textContent).toContain("01:08");
     expect(container.textContent).toContain("Coordinates point to Terminal access.");
 
-    // Watchlist tab
+    // Legacy 'watchlist' deep-link opens Chapters with the collapsible Active Warnings bar expanded
     act(() => appStore.setStoryTab("watchlist"));
     expect(container.querySelectorAll(".nrc-story-hazard-card")).toHaveLength(1);
     expect(container.textContent).toContain("Do NOT finish Choose Your Friends Wisely yet");
@@ -651,7 +653,7 @@ describe("StoryView & Storyline tabs", () => {
     const evidence = mountComponent(
       <StoryEvidenceTab storyIndex={storyIndex} storyStatus={storyStatus} />
     );
-    expect(evidence.container.querySelector(".nrc-story-evidence-card.is-ready")).not.toBeNull();
+    expect(evidence.container.querySelector(".nrc-story-major-row.is-ready")).not.toBeNull();
     expect(evidence.container.textContent).toContain(
       "Complete before branch closes: Retrieve the Armored Case from Crash Site"
     );
@@ -659,13 +661,15 @@ describe("StoryView & Storyline tabs", () => {
       "Finish this step before its branch closes."
     );
 
+    // Switch Optional Lore subsection to Minor Clues (4)
     act(() => findButtonByText(evidence.container, /^Minor \(4\)$/).click());
-    expect(evidence.container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(0);
+    expect(evidence.container.querySelectorAll(".nrc-story-major-row")).toHaveLength(1);
     expect(evidence.container.querySelectorAll(".nrc-story-minor-row")).toHaveLength(4);
 
-    act(() => findButtonByText(evidence.container, /^All \(5\)$/).click());
-    expect(evidence.container.querySelectorAll(".nrc-story-evidence-card")).toHaveLength(1);
-    expect(evidence.container.querySelectorAll(".nrc-story-minor-row")).toHaveLength(4);
+    // Switch Optional Lore subsection back to Audio Tapes (1)
+    act(() => findButtonByText(evidence.container, /^Audio Tapes \(1\)$/).click());
+    expect(evidence.container.querySelectorAll(".nrc-story-tape-card")).toHaveLength(1);
+    expect(evidence.container.querySelectorAll(".nrc-story-minor-row")).toHaveLength(0);
 
     const chapters = mountComponent(
       <StoryChaptersTab
@@ -1786,5 +1790,86 @@ describe("StoryView & Storyline tabs", () => {
     );
     expect(chaptersMount.container.querySelectorAll(".nrc-story-fail-count")).toHaveLength(0);
     chaptersMount.unmount();
+  });
+
+  it("renders 3 consolidated Story tabs, suppresses BranchCancel auto-banners on The Ticket, and folds Endings rewards/epilogue into disclosures", () => {
+    const { built: taskIndex, meta } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const ticketId = "68da33fe00868edcb6025ac4";
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: ticketId,
+            order: 2,
+            name: "The Ticket",
+            description: null,
+            noteCount: 0,
+            failPointCount: 2,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "67c9877aff0329206209cb67",
+                chapterId: ticketId,
+                title: "Speak with Mr. Kerman",
+                order: 0,
+                failTriggers: [
+                  {
+                    conditionId: "tr-branch",
+                    triggerKind: "VariableChoice",
+                    sourceStepId: "67c9877aff0329206209cb67",
+                    targetId: "var-branch",
+                    targetLabel: "Branch",
+                    severity: "BranchCancel",
+                    summary: "Choosing another route cancels this step.",
+                    affectedEndingIds: ["savior"],
+                    affectedEvidenceIds: [],
+                  },
+                  {
+                    conditionId: "tr-lock",
+                    triggerKind: "VariableChoice",
+                    sourceStepId: "67c9877aff0329206209cb67",
+                    targetId: "var-lock",
+                    targetLabel: "Debtor Lock",
+                    severity: "EndingLockout",
+                    summary: "Point of no return for Debtor.",
+                    affectedEndingIds: ["debtor"],
+                    affectedEvidenceIds: [],
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+    });
+
+    const viewMount = renderWithStore(
+      <StoryView storyTab="chapters" selectedChapterId={ticketId} taskIndex={taskIndex} />,
+      { meta, taskIndex, statusMaps, storyIndex, storyStatus, storySpoilerMode: "full" },
+      { reset: true }
+    );
+
+    // 1. Consolidated 3-tab navigation: Chapters · Intel & Lore · Endings
+    const tabLabels = Array.from(
+      viewMount.container.querySelectorAll('.nrc-subtabs [role="tab"]'),
+      (el) => el.textContent?.trim().replace(/\d+$/, "")
+    );
+    expect(tabLabels).toEqual(["Chapters", "Intel & Lore", "Endings"]);
+
+    // 2. Boilerplate BranchCancel trigger is suppressed on The Ticket, while real EndingLockout remains
+    expect(viewMount.container.textContent).not.toContain(
+      "Choosing another route cancels this step."
+    );
+    expect(viewMount.container.textContent).toContain("Point of no return for Debtor.");
+
+    // 3. Endings rewards & epilogue are tucked inside <details> disclosures
+    viewMount.rerender(
+      <StoryView storyTab="endings" selectedChapterId={ticketId} taskIndex={taskIndex} />
+    );
+    const disclosures = viewMount.container.querySelectorAll(".nrc-story-ending-disclosure");
+    expect(disclosures.length).toBeGreaterThan(0);
+    expect(viewMount.container.textContent).toContain("Read epilogue");
+    viewMount.unmount();
   });
 });

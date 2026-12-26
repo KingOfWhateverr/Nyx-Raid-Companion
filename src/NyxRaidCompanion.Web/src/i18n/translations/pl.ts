@@ -1352,6 +1352,37 @@ const pl: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Odepnij osiągnięcie",
   "achievements.showAllCriteria": "Pokaż wszystkie kryteria ({count})",
   "settings.seasonalEventsSummary": "Zadania sezonowe i wydarzeń ({count})",
+  "story.tabIntel": "Wywiad i fabuła",
+  "story.tierRequiredBadge": "Wymagane do Savior",
+  "story.majorEvidenceExplainer":
+    "Zbierane w rozdziałach 04–10 i przekazywane panu Kermanowi w The Ticket (wymagane 8 z 9).",
+  "story.tierOptionalLoreBadge": "Opcjonalne lore",
+  "story.optionalLoreHeading": "Taśmy audio i drobne poszlaki",
+  "story.activeWarningsCount": "{count} aktywnych ostrzeżeń",
+  "story.showWarnings": "Sprawdź",
+  "story.hideWarnings": "Ukryj",
+  "story.readEpilogue": "Czytaj epilog",
+  "story.impactKindStoryRisk": "Ryzyko fabularne",
+  "detail.unlockWait": "Czas odblokowania: {duration}",
+  "detail.unlockWaitTooltip":
+    "Rzeczywisty czas oczekiwania {duration} po ukończeniu wymagania przed odblokowaniem zadania",
+  "detail.waitShort": "{duration} czekania",
+  "detail.unlockRequirementsHeading": "Wymagania odblokowania ({count})",
+  "detail.gunsmithBuySingle": "Kup · 1 oferta{price}",
+  "detail.gunsmithBuyMultiple": "Kup · {count} ofert{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Otwórz na Escape from Tarkov Wiki (uwaga: wiki może się nieznacznie różnić od SPT 5.0 lub modów)",
+  "pathCost.summaryNoDelay": "Pozostało {count} · Poz. {level}",
+  "pathCost.totalWaitSuffix": "~{duration} łącznie oczekiwania",
+  "trigger.onFinish": "Po zakończeniu",
+  "traderOffer.canBuy": "Można kupić",
+  "items.watch": "Obserwuj",
+  "items.unwatch": "Przestań obserwować",
+  "recap.sourceHideout": "Kryjówka",
+  "recap.sourceRaid": "Rajd",
+  "recap.sourceStash": "Schowek",
+  "recap.sourceTask": "Zadanie",
 };
 
 export default pl;

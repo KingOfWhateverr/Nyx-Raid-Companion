@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useCallback, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { IconAlert } from "../../components/Icons";
 import { buildLowercaseRecordMap } from "../../domain/lookup";
 import { type Translator, translateWithFallback as tr } from "../../i18n";
@@ -12,6 +12,7 @@ import type {
   StoryIndexResponseDto,
   StoryStatusResponseDto,
 } from "../../types/api";
+import { StoryTapesTab } from "./StoryTapesTab";
 import {
   getEvidenceStateCssClass,
   getEvidenceStateLabel,
@@ -46,21 +47,29 @@ interface StoryEvidenceTabProps {
   storyIndex: StoryIndexResponseDto;
   storyStatus: StoryStatusResponseDto | null;
   spoilerMode?: StorySpoilerMode;
+  initialLoreSection?: "tapes" | "minor";
 }
 
 type EvidenceFilter = "all" | StoryEvidenceLiveState;
-type EvidenceTierFilter = "major" | "minor" | "all";
+type LoreSection = "tapes" | "minor";
 
 export function StoryEvidenceTab({
   storyIndex,
   storyStatus,
   spoilerMode = "full",
+  initialLoreSection,
 }: StoryEvidenceTabProps): JSX.Element {
   const { t } = useTranslation();
-  const [tier, setTier] = useState<EvidenceTierFilter>("major");
   const [filter, setFilter] = useState<EvidenceFilter>("all");
+  const [loreSection, setLoreSection] = useState<LoreSection>(initialLoreSection ?? "tapes");
   const evidenceRevealed =
     spoilerMode === "full" || isStoryEvidenceRevealed(storyIndex, storyStatus);
+
+  useEffect(() => {
+    if (initialLoreSection) {
+      setLoreSection(initialLoreSection);
+    }
+  }, [initialLoreSection]);
 
   const catalog = storyIndex.evidenceCatalog;
   const majorTotal = catalog.majorItems.length;
@@ -110,7 +119,6 @@ export function StoryEvidenceTab({
       { chapterId: string | null; chapterName: string; items: StoryEvidenceItemDto[] }
     >();
     for (const item of catalog.minorItems) {
-      if (filter !== "all" && getItemState(item) !== filter) continue;
       const key = item.chapterId ?? "__other__";
       const existing = groups.get(key);
       if (existing) {
@@ -124,12 +132,7 @@ export function StoryEvidenceTab({
       }
     }
     return Array.from(groups.values());
-  }, [catalog.minorItems, filter, getItemState, t]);
-
-  const minorFilteredCount = useMemo(
-    () => groupedMinor.reduce((acc, g) => acc + g.items.length, 0),
-    [groupedMinor]
-  );
+  }, [catalog.minorItems, t]);
 
   const filterChips: Array<{ id: EvidenceFilter; label: string }> = [
     { id: "all", label: t("story.evidenceFilterAll") },
@@ -142,212 +145,233 @@ export function StoryEvidenceTab({
 
   const marginLabel = formatEvidenceMarginLabel(margin, t);
 
-  const showMajor = tier === "major" || tier === "all";
-  const showMinor = tier === "minor" || tier === "all";
-
-  if (!evidenceRevealed) {
-    return (
-      <div class="nrc-story-evidence-tab">
-        <div class="nrc-empty-state" data-testid="story-evidence-progressive-gate">
-          <strong>
-            {tr(
-              t,
-              "story.evidenceProgressiveTitle",
-              "Evidence tracking unlocks later in the story"
-            )}
-          </strong>
-          <p>
-            {tr(
-              t,
-              "story.evidenceProgressiveHint",
-              "Evidence items appear here once you progress past Tour or find your first piece of evidence. Switch to All Spoilers to preview ahead."
-            )}
-          </p>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs nrc-btn-primary"
-            onClick={() => appStore.setStorySpoilerMode("full")}
-          >
-            {t("story.spoilerFull")}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div class="nrc-story-evidence-tab">
-      <section class="nrc-story-evidence-toolbar">
-        <div class="nrc-story-evidence-summary-top">
-          <div class="nrc-story-evidence-title-row">
-            <h2 class="nrc-section-heading">{t("story.evidenceHeading")}</h2>
-            <span class="nrc-text-xs nrc-text-secondary nrc-mono">
-              {t("story.evidenceSummary", {
-                delivered: majorDelivered,
-                required: majorRequired,
-                total: majorTotal,
-              })}
-            </span>
-          </div>
+      {/* Gameplay-Required Tier: Major Evidence (8 of 9 required for Savior) */}
+      <section class="nrc-story-intel-section">
+        <div class="nrc-story-intel-tier-head">
           <div class="nrc-tag-row">
-            <span class={`nrc-story-margin-pill ${getEvidenceMarginPillClass(margin)}`}>
-              {marginLabel}
+            <span class="nrc-tag nrc-tag-kappa">
+              {tr(t, "story.tierRequiredBadge", "Required for Savior")}
             </span>
-            {majorLost > 0 && (
-              <span class="nrc-story-margin-pill is-critical">
-                {t("story.evidenceLostCount", { count: majorLost })}
-              </span>
-            )}
-            <span class={`nrc-tag ${intelLevel >= 3 ? "is-ok" : "is-warning"}`}>
-              {intelLevel >= 3
-                ? t("story.intelCenterReady")
-                : t("story.intelCenterNeeded", { current: intelLevel })}
-            </span>
+            <h2 class="nrc-section-heading">{t("story.evidenceHeading")}</h2>
           </div>
+          <span class="nrc-text-xs nrc-text-muted">
+            {tr(
+              t,
+              "story.majorEvidenceExplainer",
+              "Collected across Chapters 04–10 and handed to Mr. Kerman in The Ticket (8 of 9 needed)."
+            )}
+          </span>
         </div>
 
-        <div class="nrc-progress-track is-thin">
-          <div
-            class={`nrc-progress-fill ${majorDelivered >= majorRequired ? "is-complete" : ""}`}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div class="nrc-story-evidence-controls">
-          <div class="nrc-segmented" role="group" aria-label={t("story.evidenceHeading")}>
+        {!evidenceRevealed ? (
+          <div class="nrc-empty-state" data-testid="story-evidence-progressive-gate">
+            <strong>
+              {tr(
+                t,
+                "story.evidenceProgressiveTitle",
+                "Evidence tracking unlocks later in the story"
+              )}
+            </strong>
+            <p>
+              {tr(
+                t,
+                "story.evidenceProgressiveHint",
+                "Evidence items appear here once you progress past Tour or find your first piece of evidence. Switch to All Spoilers to preview ahead."
+              )}
+            </p>
             <button
               type="button"
-              class={`nrc-seg-btn ${tier === "major" ? "is-active" : ""}`}
-              aria-pressed={tier === "major"}
-              onClick={() => setTier("major")}
+              class="nrc-btn nrc-btn-xs nrc-btn-primary"
+              onClick={() => appStore.setStorySpoilerMode("full")}
             >
-              {t("story.evidenceTierMajor", { count: majorTotal })}
+              {t("story.spoilerFull")}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div class="nrc-story-evidence-toolbar">
+              <div class="nrc-story-evidence-summary-top">
+                <span class="nrc-text-xs nrc-text-secondary nrc-mono">
+                  {t("story.evidenceSummary", {
+                    delivered: majorDelivered,
+                    required: majorRequired,
+                    total: majorTotal,
+                  })}
+                </span>
+                <div class="nrc-tag-row">
+                  <span class={`nrc-story-margin-pill ${getEvidenceMarginPillClass(margin)}`}>
+                    {marginLabel}
+                  </span>
+                  {majorLost > 0 && (
+                    <span class="nrc-story-margin-pill is-critical">
+                      {t("story.evidenceLostCount", { count: majorLost })}
+                    </span>
+                  )}
+                  <span class={`nrc-tag ${intelLevel >= 3 ? "is-ok" : "is-warning"}`}>
+                    {intelLevel >= 3
+                      ? t("story.intelCenterReady")
+                      : t("story.intelCenterNeeded", { current: intelLevel })}
+                  </span>
+                </div>
+              </div>
+
+              <div class="nrc-progress-track is-thin">
+                <div
+                  class={`nrc-progress-fill ${majorDelivered >= majorRequired ? "is-complete" : ""}`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+
+              <div class="nrc-story-filter-chips" role="group">
+                {filterChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    class={`nrc-btn nrc-btn-xs ${filter === chip.id ? "nrc-btn-primary" : ""}`}
+                    aria-pressed={filter === chip.id}
+                    onClick={() => setFilter(chip.id)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredMajor.length === 0 ? (
+              <p class="nrc-text-muted nrc-text-sm">{t("story.evidenceEmpty")}</p>
+            ) : (
+              <div class="nrc-story-major-table">
+                {filteredMajor.map((item) => {
+                  const liveState = getItemState(item);
+                  const sourceStepTitle = item.sourceStepId
+                    ? (stepTitleByLowerId.get(item.sourceStepId.trim().toLowerCase()) ?? null)
+                    : null;
+                  const warningText = resolveEvidenceWarningText(item, sourceStepTitle, t);
+
+                  return (
+                    <article
+                      key={item.variableId}
+                      class={`nrc-story-major-row ${getEvidenceStateCssClass(liveState)}`}
+                      data-evidence-id={item.variableId}
+                    >
+                      <div class="nrc-story-major-row-main">
+                        <span
+                          class={`nrc-story-evidence-pill is-compact ${getEvidenceStateCssClass(liveState)}`}
+                        >
+                          {getEvidenceStateLabel(liveState, t)}
+                        </span>
+                        <strong class="nrc-story-evidence-name">{item.name}</strong>
+                        <div class="nrc-tag-row">
+                          {item.chapterId && (
+                            <button
+                              type="button"
+                              class="nrc-link-chip"
+                              onClick={() =>
+                                appStore.openStoryChapter(
+                                  item.chapterId ?? "",
+                                  "chapters",
+                                  item.sourceStepId ?? undefined
+                                )
+                              }
+                            >
+                              {item.chapterName ?? item.chapterId}
+                            </button>
+                          )}
+                          {item.isTape && (
+                            <button
+                              type="button"
+                              class="nrc-tag nrc-story-tape-chip"
+                              onClick={() => setLoreSection("tapes")}
+                            >
+                              {t("story.evidenceTapeTag")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {warningText && (
+                        <div class="nrc-story-evidence-warning">
+                          <IconAlert size={12} />
+                          <span>{warningText}</span>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Optional Lore Tier: Audio Tapes & Minor Clues */}
+      <section class="nrc-story-intel-section nrc-story-lore-section">
+        <div class="nrc-story-intel-tier-head">
+          <div class="nrc-tag-row">
+            <span class="nrc-tag">{tr(t, "story.tierOptionalLoreBadge", "Optional Lore")}</span>
+            <h2 class="nrc-section-heading">
+              {tr(t, "story.optionalLoreHeading", "Audio Tapes & Minor Clues")}
+            </h2>
+          </div>
+          <div
+            class="nrc-segmented"
+            role="group"
+            aria-label={tr(t, "story.optionalLoreHeading", "Audio Tapes & Minor Clues")}
+          >
+            <button
+              type="button"
+              class={`nrc-seg-btn ${loreSection === "tapes" ? "is-active" : ""}`}
+              aria-pressed={loreSection === "tapes"}
+              onClick={() => setLoreSection("tapes")}
+            >
+              {t("story.tabTapes")} ({storyIndex.tapes.length})
             </button>
             <button
               type="button"
-              class={`nrc-seg-btn ${tier === "minor" ? "is-active" : ""}`}
-              aria-pressed={tier === "minor"}
-              onClick={() => setTier("minor")}
+              class={`nrc-seg-btn ${loreSection === "minor" ? "is-active" : ""}`}
+              aria-pressed={loreSection === "minor"}
+              onClick={() => setLoreSection("minor")}
             >
               {t("story.evidenceTierMinor", { count: minorTotal })}
             </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${tier === "all" ? "is-active" : ""}`}
-              aria-pressed={tier === "all"}
-              onClick={() => setTier("all")}
-            >
-              {t("story.evidenceTierAll", { count: majorTotal + minorTotal })}
-            </button>
-          </div>
-
-          <div class="nrc-story-filter-chips" role="group">
-            {filterChips.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                class={`nrc-btn nrc-btn-xs ${filter === chip.id ? "nrc-btn-primary" : ""}`}
-                aria-pressed={filter === chip.id}
-                onClick={() => setFilter(chip.id)}
-              >
-                {chip.label}
-              </button>
-            ))}
           </div>
         </div>
-      </section>
 
-      {showMajor && (
-        <section class="nrc-story-section">
-          {tier === "all" && (
-            <h3 class="nrc-section-heading">
-              {t("story.majorEvidenceHeading", { count: filteredMajor.length })}
-            </h3>
-          )}
-          {filteredMajor.length === 0 ? (
-            <p class="nrc-text-muted nrc-text-sm">{t("story.evidenceEmpty")}</p>
-          ) : (
-            <div class="nrc-story-evidence-grid">
-              {filteredMajor.map((item) => {
-                const liveState = getItemState(item);
-                const sourceStepTitle = item.sourceStepId
-                  ? (stepTitleByLowerId.get(item.sourceStepId.trim().toLowerCase()) ?? null)
-                  : null;
-                const warningText = resolveEvidenceWarningText(item, sourceStepTitle, t);
-
-                return (
-                  <article
-                    key={item.variableId}
-                    class={`nrc-story-evidence-card ${getEvidenceStateCssClass(liveState)}`}
-                    data-evidence-id={item.variableId}
-                  >
-                    <div class="nrc-story-evidence-card-head">
-                      <strong class="nrc-story-evidence-name">{item.name}</strong>
-                      <span
-                        class={`nrc-story-evidence-pill ${getEvidenceStateCssClass(liveState)}`}
-                      >
-                        {getEvidenceStateLabel(liveState, t)}
-                      </span>
-                    </div>
-                    <div class="nrc-tag-row">
-                      {item.chapterId && (
-                        <button
-                          type="button"
-                          class="nrc-link-chip"
-                          onClick={() =>
-                            appStore.openStoryChapter(item.chapterId ?? "", "chapters")
-                          }
-                        >
-                          {item.chapterName ?? item.chapterId}
-                        </button>
-                      )}
-                      {item.isTape && (
-                        <button
-                          type="button"
-                          class="nrc-tag nrc-story-tape-chip"
-                          onClick={() => appStore.setStoryTab("tapes")}
-                        >
-                          {t("story.evidenceTapeTag")}
-                        </button>
-                      )}
-                    </div>
-                    {warningText && (
-                      <div class="nrc-story-evidence-warning">
-                        <IconAlert size={12} />
-                        <span>{warningText}</span>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {showMinor && (
-        <section class="nrc-story-section nrc-story-minor-board">
-          <h3 class="nrc-section-heading">
-            {t("story.minorEvidenceHeading", { count: minorFilteredCount })}
-          </h3>
+        {loreSection === "tapes" ? (
+          <StoryTapesTab
+            storyIndex={storyIndex}
+            storyStatus={storyStatus}
+            spoilerMode={spoilerMode}
+          />
+        ) : (
           <div class="nrc-story-minor-groups">
             {groupedMinor.length === 0 ? (
               <p class="nrc-text-muted nrc-text-sm">{t("story.evidenceEmpty")}</p>
             ) : (
               groupedMinor.map((group) => (
-                <div key={group.chapterId ?? group.chapterName} class="nrc-story-minor-group">
-                  <div class="nrc-story-minor-group-head">
-                    <strong>{group.chapterName}</strong>
+                <details
+                  key={group.chapterId ?? group.chapterName}
+                  class="nrc-story-minor-group nrc-story-minor-disclosure"
+                >
+                  <summary class="nrc-story-minor-group-head">
+                    <strong>
+                      {group.chapterName} ({group.items.length})
+                    </strong>
                     {group.chapterId && (
                       <button
                         type="button"
                         class="nrc-btn nrc-btn-xs"
-                        onClick={() => appStore.openStoryChapter(group.chapterId ?? "", "chapters")}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          appStore.openStoryChapter(group.chapterId ?? "", "chapters");
+                        }}
                       >
                         {t("story.jumpToChapter")}
                       </button>
                     )}
-                  </div>
+                  </summary>
                   <div class="nrc-story-minor-list">
                     {group.items.map((item) => {
                       const liveState = getItemState(item);
@@ -368,12 +392,12 @@ export function StoryEvidenceTab({
                       );
                     })}
                   </div>
-                </div>
+                </details>
               ))
             )}
           </div>
-        </section>
-      )}
+        )}
+      </section>
     </div>
   );
 }

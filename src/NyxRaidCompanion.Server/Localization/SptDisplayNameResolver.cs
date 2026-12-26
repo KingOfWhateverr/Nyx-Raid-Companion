@@ -80,6 +80,9 @@ public sealed class SptDisplayNameResolver
     public IReadOnlyList<string> ItemNamesOrTpls(IReadOnlyList<string> itemTpls)
         => _itemDisplayNames.ItemNamesOrTpls(itemTpls);
 
+    public string? WeaponCategorySummaryOrNull(IReadOnlyList<string> weaponTpls)
+        => _itemDisplayNames.WeaponCategorySummaryOrNull(weaponTpls);
+
     public bool IsTaskItemTpl(string? itemTpl)
         => _itemDisplayNames.IsTaskItemTpl(itemTpl);
 

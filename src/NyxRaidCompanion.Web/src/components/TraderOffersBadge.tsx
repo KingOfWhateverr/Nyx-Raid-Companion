@@ -200,7 +200,7 @@ export function TraderOffersBadge({
   onOpenTask,
 }: TraderOffersBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
-  const { meta } = useAppStore();
+  const { meta, taskIndex } = useAppStore();
   const traderPurchasesAreFir =
     meta?.traderPurchasesAreFir === true || meta?.traderPurchasesAreFoundInRaid === true;
   const [expanded, setExpanded] = useState(false);
@@ -262,11 +262,6 @@ export function TraderOffersBadge({
                 <span class="nrc-trader-offer-trader">
                   <span class="nrc-trader-dot" style={{ backgroundColor: item.traderColor }} />
                   <strong>{offer.traderName}</strong>
-                  {offer.isRotatingStock && (
-                    <span class="nrc-tag nrc-text-xs">
-                      {tr(t, "traderOffer.liveStock", "Live Stock")}
-                    </span>
-                  )}
                   <span
                     class={`nrc-trader-offer-ll nrc-mono ${item.loyaltyMet ? "is-met" : "is-unmet"}`}
                   >
@@ -299,27 +294,33 @@ export function TraderOffersBadge({
                   </span>
                 )}
 
-                {!item.taskMet && reqTaskId && (
-                  <button
-                    type="button"
-                    class="nrc-link-chip nrc-trader-offer-task"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                {!item.taskMet &&
+                  reqTaskId &&
+                  (onOpenTask || !taskIndex || taskIndex.taskById.has(reqTaskId) ? (
+                    <button
+                      type="button"
+                      class="nrc-link-chip nrc-trader-offer-task"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.stopPropagation();
+                        }
+                      }}
+                      onClick={(e) => {
                         e.stopPropagation();
-                      }
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onOpenTask) {
-                        onOpenTask(reqTaskId);
-                      } else {
-                        appStore.openTaskDrawer(reqTaskId);
-                      }
-                    }}
-                  >
-                    {item.requiredTaskTitle ?? reqTaskId}
-                  </button>
-                )}
+                        if (onOpenTask) {
+                          onOpenTask(reqTaskId);
+                        } else {
+                          appStore.openTaskDrawer(reqTaskId);
+                        }
+                      }}
+                    >
+                      {item.requiredTaskTitle ?? reqTaskId}
+                    </button>
+                  ) : (
+                    <span class="nrc-tag nrc-trader-offer-task">
+                      {item.requiredTaskTitle ?? reqTaskId}
+                    </span>
+                  ))}
               </div>
 
               {!compact && offer.isBarter && item.costSummaries.length > 0 && (

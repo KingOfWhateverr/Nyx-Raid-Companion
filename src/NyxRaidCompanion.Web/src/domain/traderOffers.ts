@@ -180,6 +180,7 @@ function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string
 function isTaskUnlockMet(
   requiredTaskId: string | null | undefined,
   requiredTaskStage: string | null | undefined,
+  requiredTaskFallbackTitle: string | null | undefined,
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined
 ): { taskMet: boolean; requiredTaskTitle: string | null } {
@@ -189,7 +190,9 @@ function isTaskUnlockMet(
   }
 
   const task = taskIndex.taskById.get(tid);
-  const requiredTaskTitle = task ? getTaskDisplayTitle(task) : tid;
+  const requiredTaskTitle = task
+    ? getTaskDisplayTitle(task)
+    : requiredTaskFallbackTitle?.trim() || tid;
   const status = getTaskStatus(tid, statusMaps);
   const stageLower = (requiredTaskStage ?? "").trim().toLowerCase();
 
@@ -419,7 +422,8 @@ export function evaluateTraderOffersForTpls(
     (s) => s.count > 0 && Boolean(s.templateId?.trim())
   );
 
-  const evaluated: EvaluatedTraderOffer[] = matchedOffers.map((offer) => {
+  const evaluated: EvaluatedTraderOffer[] = [];
+  for (const offer of matchedOffers) {
     const traderStatus = lookupMapCI(traderStatusById, offer.traderId);
     const traderUnlocked = traderStatus
       ? Boolean(traderStatus.unlocked && !traderStatus.disabled)
@@ -430,9 +434,18 @@ export function evaluateTraderOffersForTpls(
     const { taskMet, requiredTaskTitle } = isTaskUnlockMet(
       offer.requiredTaskId,
       offer.requiredTaskStage,
+      offer.requiredTaskTitle,
       taskIndex,
       statusMaps
     );
+
+    // Hide locked barters tied to disabled seasonal/event tasks that aren't active in the current index.
+    const reqTaskNorm = offer.requiredTaskId?.trim() ?? "";
+    const reqTaskInIndex =
+      reqTaskNorm.length > 0 && Boolean(lookupMapCI(taskIndex.taskById, reqTaskNorm));
+    if (offer.requiredTaskIsEvent && !taskMet && !reqTaskInIndex) {
+      continue;
+    }
 
     // Per-offer mutable stack & currency pools so multiple cost rows on the same offer
     // deduct claimed quantities instead of double-counting the same stack.
@@ -570,7 +583,7 @@ export function evaluateTraderOffersForTpls(
         ? offer
         : { ...offer, traderName: resolvedTraderName };
 
-    return {
+    evaluated.push({
       offer: normalizedOffer,
       readiness,
       traderUnlocked,
@@ -583,8 +596,8 @@ export function evaluateTraderOffersForTpls(
       costSummaries,
       primaryCostText: formatTraderOfferCostSummary(rawCosts, localeCode),
       traderColor: resolveTraderColor(offer.traderId, taskIndex),
-    };
-  });
+    });
+  }
 
   evaluated.sort(compareEvaluatedOffers);
 

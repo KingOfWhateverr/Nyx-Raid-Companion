@@ -53,6 +53,24 @@ public sealed class SptItemTemplateCatalog
         return true;
     }
 
+    public bool TryGetParentId(string itemTpl, out string parentId)
+    {
+        parentId = string.Empty;
+        if (!TryGetTemplate(itemTpl, out var template) || template.Parent.IsEmpty)
+        {
+            return false;
+        }
+
+        var raw = template.Parent.ToString().Trim();
+        if (raw.Length == 0)
+        {
+            return false;
+        }
+
+        parentId = raw;
+        return true;
+    }
+
     public bool TryGetTemplateMaxDurability(string itemTpl, out double maxDurability)
     {
         maxDurability = 0d;

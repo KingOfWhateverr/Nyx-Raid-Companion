@@ -839,7 +839,11 @@ public sealed class TaskIndexRewardExtractor
         var label = string.IsNullOrWhiteSpace(achievementName)
             ? GetPhrase("reward.achievement_fallback")
             : FormatPhrase("reward.achievement_named", achievementName);
-        return new TaskRewardDto("Achievement", label, null);
+        return new TaskRewardDto(
+            "Achievement",
+            label,
+            null,
+            sourceItemTpl: string.IsNullOrWhiteSpace(achievementId) ? null : achievementId.Trim());
     }
 
     private TaskRewardDto BuildWebPromoCodeReward(IReadOnlyList<string> popupSummaries)

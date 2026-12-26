@@ -1342,6 +1342,37 @@ const sk: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Odopnúť úspech",
   "achievements.showAllCriteria": "Zobraziť všetkých {count} podmienok",
   "settings.seasonalEventsSummary": "Sezónne a eventové úlohy ({count})",
+  "story.tabIntel": "Informácie a lore",
+  "story.tierRequiredBadge": "Vyžadované pre Savior",
+  "story.majorEvidenceExplainer":
+    "Zbiera sa naprieč kapitolami 04–10 a odovzdáva pánovi Kermanovi v The Ticket (potrebných 8 z 9).",
+  "story.tierOptionalLoreBadge": "Voliteľné lore",
+  "story.optionalLoreHeading": "Audiokazety a vedľajšie stopy",
+  "story.activeWarningsCount": "{count} aktívnych varovaní",
+  "story.showWarnings": "Skontrolovať",
+  "story.hideWarnings": "Skryť",
+  "story.readEpilogue": "Prečítať epilóg",
+  "story.impactKindStoryRisk": "Príbehové riziko",
+  "detail.unlockWait": "Čakanie na odomknutie {duration}",
+  "detail.unlockWaitTooltip":
+    "Čakanie v reálnom čase {duration} po splnení predpokladu, kým sa úloha odomkne",
+  "detail.waitShort": "Čakanie {duration}",
+  "detail.unlockRequirementsHeading": "Požiadavky na odomknutie ({count})",
+  "detail.gunsmithBuySingle": "Kúpiť · 1 ponuka{price}",
+  "detail.gunsmithBuyMultiple": "Kúpiť · {count} ponúk{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Otvoriť na Escape from Tarkov Wiki (pozn.: živá wiki sa môže mierne líšiť od SPT 5.0 alebo úprav modov)",
+  "pathCost.summaryNoDelay": "Zostáva {count} · Úr. {level}",
+  "pathCost.totalWaitSuffix": "~{duration} celkové čakanie",
+  "trigger.onFinish": "Po skončení",
+  "traderOffer.canBuy": "Dá sa kúpiť",
+  "items.watch": "Sledovať",
+  "items.unwatch": "Nesledovať",
+  "recap.sourceHideout": "Úkryt",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Skrýša",
+  "recap.sourceTask": "Úloha",
 };
 
 export default sk;

@@ -1348,6 +1348,37 @@ const po: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Desafixar conquista",
   "achievements.showAllCriteria": "Mostrar todos os {count} critérios",
   "settings.seasonalEventsSummary": "Missões sazonais e de evento ({count})",
+  "story.tabIntel": "Informações e Lore",
+  "story.tierRequiredBadge": "Obrigatório para Savior",
+  "story.majorEvidenceExplainer":
+    "Coletado nos Capítulos 04–10 e entregue ao Sr. Kerman em The Ticket (8 de 9 necessários).",
+  "story.tierOptionalLoreBadge": "Lore opcional",
+  "story.optionalLoreHeading": "Fitas de áudio e pistas menores",
+  "story.activeWarningsCount": "{count} avisos ativos",
+  "story.showWarnings": "Revisar",
+  "story.hideWarnings": "Ocultar",
+  "story.readEpilogue": "Ler epílogo",
+  "story.impactKindStoryRisk": "Risco na história",
+  "detail.unlockWait": "Espera de desbloqueio: {duration}",
+  "detail.unlockWaitTooltip":
+    "Espera em tempo real de {duration} após concluir o pré-requisito antes desta tarefa desbloquear",
+  "detail.waitShort": "{duration} de espera",
+  "detail.unlockRequirementsHeading": "Requisitos de desbloqueio ({count})",
+  "detail.gunsmithBuySingle": "Comprar · 1 oferta{price}",
+  "detail.gunsmithBuyMultiple": "Comprar · {count} ofertas{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Abrir na Escape from Tarkov Wiki (nota: a wiki ao vivo pode diferir um pouco do SPT 5.0 ou de mods)",
+  "pathCost.summaryNoDelay": "{count} restantes · Nv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} de espera total",
+  "trigger.onFinish": "Ao finalizar",
+  "traderOffer.canBuy": "Disponível para compra",
+  "items.watch": "Observar",
+  "items.unwatch": "Deixar de observar",
+  "recap.sourceHideout": "Esconderijo",
+  "recap.sourceRaid": "Incursão",
+  "recap.sourceStash": "Inventário",
+  "recap.sourceTask": "Tarefa",
 };
 
 export default po;

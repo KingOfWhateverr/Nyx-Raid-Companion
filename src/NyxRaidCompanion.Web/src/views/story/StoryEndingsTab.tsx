@@ -217,22 +217,15 @@ export function StoryEndingsTab({
                     </button>
                   </div>
                 ) : (
-                  <>
+                  <div class="nrc-story-ending-disclosures">
                     {ending.rewards.length > 0 && (
-                      <div class="nrc-story-ending-block">
-                        <div class="nrc-story-subhead-row">
-                          <span class="nrc-story-subhead">{t("story.rewardsHeading")}</span>
-                          {canToggleSpoiler && ending.consequences.length === 0 && (
-                            <button
-                              type="button"
-                              class="nrc-btn nrc-btn-xs"
-                              onClick={() => toggleRevealEnding(ending.endingId)}
-                            >
-                              {t("story.spoilerHide")}
-                            </button>
-                          )}
-                        </div>
-                        <div class="nrc-tag-row">
+                      <details class="nrc-story-ending-disclosure">
+                        <summary class="nrc-story-ending-disclosure-summary">
+                          <span>
+                            {t("story.rewardsHeading")} ({ending.rewards.length})
+                          </span>
+                        </summary>
+                        <div class="nrc-tag-row nrc-story-ending-disclosure-body">
                           {ending.rewards.map((reward, idx) => {
                             const display = formatRewardDisplay(reward, locale);
                             const amt = formatRewardAmount(reward, locale);
@@ -244,33 +237,34 @@ export function StoryEndingsTab({
                             );
                           })}
                         </div>
-                      </div>
+                      </details>
                     )}
 
                     {ending.consequences.length > 0 && (
-                      <div class="nrc-story-ending-block">
-                        <div class="nrc-story-subhead-row">
-                          <span class="nrc-story-subhead">{t("story.consequencesHeading")}</span>
-                          {canToggleSpoiler && (
-                            <button
-                              type="button"
-                              class="nrc-btn nrc-btn-xs"
-                              onClick={() => toggleRevealEnding(ending.endingId)}
-                            >
-                              {t("story.spoilerHide")}
-                            </button>
-                          )}
-                        </div>
-                        <div class="nrc-story-consequences">
+                      <details class="nrc-story-ending-disclosure">
+                        <summary class="nrc-story-ending-disclosure-summary">
+                          <span>{tr(t, "story.readEpilogue", "Read epilogue")}</span>
+                        </summary>
+                        <div class="nrc-story-consequences nrc-story-ending-disclosure-body">
                           <ul class="nrc-story-bullet-list">
                             {ending.consequences.map((line, idx) => (
                               <li key={idx}>{line}</li>
                             ))}
                           </ul>
                         </div>
-                      </div>
+                      </details>
                     )}
-                  </>
+
+                    {canToggleSpoiler && (
+                      <button
+                        type="button"
+                        class="nrc-btn nrc-btn-xs"
+                        onClick={() => toggleRevealEnding(ending.endingId)}
+                      >
+                        {t("story.spoilerHide")}
+                      </button>
+                    )}
+                  </div>
                 )}
               </article>
             );

@@ -985,4 +985,81 @@ public sealed class SptTraderAssortOfferCatalogTests
             }
         }
     }
+
+    [Fact]
+    public void CatalogResolvesRequiredTaskTitleEventFlagAndTracksLiveAssortChanges()
+    {
+        const string eventAssortId = "600000000000000000000091";
+        const string extraAssortId = "600000000000000000000092";
+        const string eventTaskId = "6abbae9ee591db528505e3e9";
+
+        var assort = new TraderAssort
+        {
+            Items =
+            [
+                new Item
+                {
+                    Id = new MongoId(eventAssortId),
+                    Template = new MongoId(TargetItemTpl),
+                    ParentId = "hideout",
+                },
+            ],
+            BarterScheme = new Dictionary<MongoId, List<List<BarterScheme>>>
+            {
+                [new MongoId(eventAssortId)] =
+                [
+                    [new BarterScheme { Template = new MongoId(RoublesTpl), Count = 12000 }],
+                ],
+            },
+            LoyalLevelItems = new Dictionary<MongoId, int> { [new MongoId(eventAssortId)] = 2 },
+        };
+
+        var traders = new TradersTable
+        {
+            [new MongoId(SkierId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(SkierId), Nickname = "Skier" },
+                Dialogue = [],
+                QuestAssort = new Dictionary<string, Dictionary<MongoId, MongoId>>
+                {
+                    ["success"] = new Dictionary<MongoId, MongoId>
+                    {
+                        [new MongoId(eventAssortId)] = new MongoId(eventTaskId),
+                    },
+                },
+                Assort = assort,
+            },
+        };
+
+        var catalog = new SptTraderAssortOfferCatalog(
+            traders,
+            static id => id == SkierId ? "Skier" : id,
+            static tpl => tpl == RoublesTpl ? "Roubles" : tpl,
+            taskNameResolver: static id => id == eventTaskId ? "Halloween: Prototyping" : id,
+            isEventTaskResolver: static id => id == eventTaskId);
+
+        var revBefore = catalog.StockRevision;
+        var initialOffer = Assert.Single(catalog.GetOffersByTemplateIds()[TargetItemTpl]);
+        Assert.Equal("Halloween: Prototyping", initialOffer.RequiredTaskTitle);
+        Assert.True(initialOffer.RequiredTaskIsEvent);
+        Assert.Equal(revBefore, catalog.StockRevision);
+
+        // Live assort mutation on a standard trader (not just Fence) bumps StockRevision and refreshes offers
+        assort.Items.Add(
+            new Item
+            {
+                Id = new MongoId(extraAssortId),
+                Template = new MongoId(GunsmithModTpl),
+                ParentId = "hideout",
+            });
+        assort.BarterScheme[new MongoId(extraAssortId)] =
+        [
+            [new BarterScheme { Template = new MongoId(RoublesTpl), Count = 7500 }],
+        ];
+        assort.LoyalLevelItems[new MongoId(extraAssortId)] = 1;
+
+        var refreshed = catalog.GetOffersByTemplateIds();
+        Assert.True(catalog.StockRevision > revBefore);
+        Assert.True(refreshed.ContainsKey(GunsmithModTpl));
+    }
 }

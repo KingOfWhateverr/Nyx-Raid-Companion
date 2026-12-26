@@ -1355,6 +1355,37 @@ const it: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Rimuovi obiettivo fissato",
   "achievements.showAllCriteria": "Mostra tutti i {count} criteri",
   "settings.seasonalEventsSummary": "Missioni stagionali ed eventi ({count})",
+  "story.tabIntel": "Informazioni e Lore",
+  "story.tierRequiredBadge": "Richiesto per Savior",
+  "story.majorEvidenceExplainer":
+    "Raccolte nei Capitoli 04–10 e consegnate a Mr. Kerman in The Ticket (8 su 9 necessarie).",
+  "story.tierOptionalLoreBadge": "Lore opzionale",
+  "story.optionalLoreHeading": "Nastri audio e indizi minori",
+  "story.activeWarningsCount": "{count} avvisi attivi",
+  "story.showWarnings": "Esamina",
+  "story.hideWarnings": "Nascondi",
+  "story.readEpilogue": "Leggi epilogo",
+  "story.impactKindStoryRisk": "Rischio storia",
+  "detail.unlockWait": "Attesa sblocco: {duration}",
+  "detail.unlockWaitTooltip":
+    "Attesa in tempo reale di {duration} dopo il prerequisito prima che questa missione si sblocchi",
+  "detail.waitShort": "{duration} attesa",
+  "detail.unlockRequirementsHeading": "Requisiti di sblocco ({count})",
+  "detail.gunsmithBuySingle": "Acquista · 1 offerta{price}",
+  "detail.gunsmithBuyMultiple": "Acquista · {count} offerte{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Apri su Escape from Tarkov Wiki (nota: la wiki live può differire leggermente da SPT 5.0 o mod)",
+  "pathCost.summaryNoDelay": "{count} rimanenti · Lv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} attesa totale",
+  "trigger.onFinish": "Al termine",
+  "traderOffer.canBuy": "Acquistabile",
+  "items.watch": "Osserva",
+  "items.unwatch": "Non osservare",
+  "recap.sourceHideout": "Rifugio",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Scorta",
+  "recap.sourceTask": "Missione",
 };
 
 export default it;

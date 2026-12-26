@@ -1344,6 +1344,37 @@ const tu: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Başarım sabitlemesini kaldır",
   "achievements.showAllCriteria": "Tüm {count} kriteri göster",
   "settings.seasonalEventsSummary": "Sezonluk ve Etkinlik Görevleri ({count})",
+  "story.tabIntel": "İstihbarat ve Hikâye",
+  "story.tierRequiredBadge": "Savior İçin Gerekli",
+  "story.majorEvidenceExplainer":
+    "04–10. Bölümlerde toplanır ve The Ticket görevinde Bay Kerman'a teslim edilir (9 kanıttan 8'i gerekir).",
+  "story.tierOptionalLoreBadge": "İsteğe Bağlı Hikâye",
+  "story.optionalLoreHeading": "Ses Kasetleri ve Yan İpuçları",
+  "story.activeWarningsCount": "{count} aktif uyarı",
+  "story.showWarnings": "İncele",
+  "story.hideWarnings": "Gizle",
+  "story.readEpilogue": "Sonsözü oku",
+  "story.impactKindStoryRisk": "Hikâye Riski",
+  "detail.unlockWait": "{duration} açılış beklemesi",
+  "detail.unlockWaitTooltip":
+    "Önkoşul tamamlandıktan sonra bu görevin açılması için gerçek zamanlı {duration} bekleme",
+  "detail.waitShort": "{duration} bekleme",
+  "detail.unlockRequirementsHeading": "Açılış Koşulları ({count})",
+  "detail.gunsmithBuySingle": "Satın Al · 1 teklif{price}",
+  "detail.gunsmithBuyMultiple": "Satın Al · {count} teklif{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Escape from Tarkov Wiki'de aç (not: canlı wiki SPT 5.0 veya mod değişikliklerinden biraz farklı olabilir)",
+  "pathCost.summaryNoDelay": "{count} kalan · Sv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} toplam bekleme",
+  "trigger.onFinish": "Bitişte",
+  "traderOffer.canBuy": "Satın Alınabilir",
+  "items.watch": "Takip Et",
+  "items.unwatch": "Takibi Bırak",
+  "recap.sourceHideout": "Sığınak",
+  "recap.sourceRaid": "Baskın",
+  "recap.sourceStash": "Zula",
+  "recap.sourceTask": "Görev",
 };
 
 export default tu;

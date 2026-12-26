@@ -3,11 +3,7 @@
     "advisoryId": "arrs",
     "chapterId": "6903d779fdfc4078740a4bd0",
     "stepIds": [
-      "68588edb1dbd9790be0f5ee9",
-      "68588ede90466842410d7bb8",
-      "68588edf975681ee130def28",
-      "6914d59b1bd36f988e0d95bc",
-      "68588ee109509e9fa1045b38"
+      "6914d59b1bd36f988e0d95bc"
     ],
     "mapId": "interchange",
     "severity": "Critical",

@@ -1334,6 +1334,37 @@ const kr: TranslationDictionary = {
   "pin.unpinAchievementTitle": "업적 고정 해제",
   "achievements.showAllCriteria": "조건 {count}개 모두 보기",
   "settings.seasonalEventsSummary": "시즌 및 이벤트 작업 ({count})",
+  "story.tabIntel": "정보 및 설정",
+  "story.tierRequiredBadge": "Savior 엔딩 필수",
+  "story.majorEvidenceExplainer":
+    "챕터 04–10에서 수집하여 The Ticket에서 미스터 커먼에게 전달합니다 (9개 중 8개 필요).",
+  "story.tierOptionalLoreBadge": "선택 로어",
+  "story.optionalLoreHeading": "오디오 테이프 및 보조 단서",
+  "story.activeWarningsCount": "활성 경고 {count}개",
+  "story.showWarnings": "확인",
+  "story.hideWarnings": "접기",
+  "story.readEpilogue": "에필로그 읽기",
+  "story.impactKindStoryRisk": "스토리 위험",
+  "detail.unlockWait": "해금 대기 {duration}",
+  "detail.unlockWaitTooltip":
+    "선행 임무 완료 후 이 임무가 해금되기까지 실시간으로 {duration} 대기해야 합니다",
+  "detail.waitShort": "{duration} 대기",
+  "detail.unlockRequirementsHeading": "해금 조건 ({count})",
+  "detail.gunsmithBuySingle": "구매 · 판매처 1개{price}",
+  "detail.gunsmithBuyMultiple": "구매 · 판매처 {count}개{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Escape from Tarkov Wiki에서 열기 (참고: 라이브 위키는 SPT 5.0 또는 모드 변경사항과 다소 다를 수 있습니다)",
+  "pathCost.summaryNoDelay": "남은 {count}개 · Lv {level}",
+  "pathCost.totalWaitSuffix": "총 약 {duration} 대기",
+  "trigger.onFinish": "종료 시",
+  "traderOffer.canBuy": "구매 가능",
+  "items.watch": "추적",
+  "items.unwatch": "추적 해제",
+  "recap.sourceHideout": "은신처",
+  "recap.sourceRaid": "레이드",
+  "recap.sourceStash": "보관함",
+  "recap.sourceTask": "임무",
 };
 
 export default kr;

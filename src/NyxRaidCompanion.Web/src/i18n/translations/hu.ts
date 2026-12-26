@@ -1354,6 +1354,37 @@ const hu: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Teljesítmény feloldása",
   "achievements.showAllCriteria": "Mind a(z) {count} feltétel megjelenítése",
   "settings.seasonalEventsSummary": "Szezonális és eseményküldetések ({count})",
+  "story.tabIntel": "Hírszerzés és háttér",
+  "story.tierRequiredBadge": "Szükséges a Savior befejezéshez",
+  "story.majorEvidenceExplainer":
+    "A 04–10. fejezetekben gyűjtve és a The Ticket során Mr. Kermannek átadva (9-ből 8 szükséges).",
+  "story.tierOptionalLoreBadge": "Opcionális háttértörténet",
+  "story.optionalLoreHeading": "Hangszalagok és apró nyomok",
+  "story.activeWarningsCount": "{count} aktív figyelmeztetés",
+  "story.showWarnings": "Áttekintés",
+  "story.hideWarnings": "Elrejt",
+  "story.readEpilogue": "Epilógus olvasása",
+  "story.impactKindStoryRisk": "Történeti kockázat",
+  "detail.unlockWait": "{duration} feloldási várakozás",
+  "detail.unlockWaitTooltip":
+    "Valós idejű {duration} várakozás az előfeltétel teljesítése után, mielőtt a feladat feloldódik",
+  "detail.waitShort": "{duration} várakozás",
+  "detail.unlockRequirementsHeading": "Feloldási feltételek ({count})",
+  "detail.gunsmithBuySingle": "Vásárlás · 1 ajánlat{price}",
+  "detail.gunsmithBuyMultiple": "Vásárlás · {count} ajánlat{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Megnyitás az Escape from Tarkov Wiki oldalon (megjegyzés: az élő wiki kissé eltérhet az SPT 5.0-tól vagy a modoktól)",
+  "pathCost.summaryNoDelay": "{count} hátralévő · Sz. {level}",
+  "pathCost.totalWaitSuffix": "~{duration} összes várakozás",
+  "trigger.onFinish": "Befejezéskor",
+  "traderOffer.canBuy": "Megvásárolható",
+  "items.watch": "Figyelés",
+  "items.unwatch": "Figyelés leállítása",
+  "recap.sourceHideout": "Rejtekhely",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Tároló",
+  "recap.sourceTask": "Feladat",
 };
 
 export default hu;

@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import type { StorySideTaskImpactDto } from "../types/api";
@@ -51,7 +52,7 @@ export function StoryImpactBanner({ impacts }: StoryImpactBannerProps): JSX.Elem
   const getKindLabel = (kind: StorySideTaskImpactDto["impactKind"]): string => {
     switch (kind) {
       case "FailsStoryStep":
-        return t("story.impactKindFailsStoryStep");
+        return tr(t, "story.impactKindStoryRisk", "Story Risk");
       case "RequiredForStory":
         return t("story.impactKindRequiredForStory");
       case "UnlocksStoryLocation":

@@ -2278,10 +2278,11 @@ function buildRaidPrepSummaryCore(
         if (cleanWeapons.length > 0) {
           addLoadoutConstraint(
             "Weapon",
-            summarizeConstraintGroups(
-              cleanWeapons.map((w) => [w]),
-              2
-            ),
+            (cleanWeapons.length >= 2 && rc.weaponCategoryLabel?.trim()) ||
+              summarizeConstraintGroups(
+                cleanWeapons.map((w) => [w]),
+                2
+              ),
             taskId,
             title
           );

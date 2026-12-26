@@ -1330,6 +1330,37 @@ const en = {
   "pin.unpinAchievementTitle": "Unpin achievement",
   "achievements.showAllCriteria": "Show all {count} criteria",
   "settings.seasonalEventsSummary": "Seasonal & Event Tasks ({count})",
+  "story.tabIntel": "Intel & Lore",
+  "story.tierRequiredBadge": "Required for Savior",
+  "story.majorEvidenceExplainer":
+    "Collected across Chapters 04–10 and handed to Mr. Kerman in The Ticket (8 of 9 needed).",
+  "story.tierOptionalLoreBadge": "Optional Lore",
+  "story.optionalLoreHeading": "Audio Tapes & Minor Clues",
+  "story.activeWarningsCount": "{count} active warnings",
+  "story.showWarnings": "Review",
+  "story.hideWarnings": "Hide",
+  "story.readEpilogue": "Read epilogue",
+  "story.impactKindStoryRisk": "Story Risk",
+  "detail.unlockWait": "{duration} unlock wait",
+  "detail.unlockWaitTooltip":
+    "Real-time wait of {duration} after completing the prerequisite before this task unlocks",
+  "detail.waitShort": "{duration} wait",
+  "detail.unlockRequirementsHeading": "Unlock Requirements ({count})",
+  "detail.gunsmithBuySingle": "Buy · 1 offer{price}",
+  "detail.gunsmithBuyMultiple": "Buy · {count} offers{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Open on Escape from Tarkov Wiki (note: live wiki may differ slightly from SPT 5.0 or mod overrides)",
+  "pathCost.summaryNoDelay": "{count} remaining · Lv {level}",
+  "pathCost.totalWaitSuffix": "~{duration} total wait",
+  "trigger.onFinish": "On Finish",
+  "traderOffer.canBuy": "Can Buy",
+  "items.watch": "Watch",
+  "items.unwatch": "Unwatch",
+  "recap.sourceHideout": "Hideout",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Stash",
+  "recap.sourceTask": "Task",
 } as const;
 
 export default en;

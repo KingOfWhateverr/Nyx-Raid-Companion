@@ -1791,3 +1791,135 @@
   background: var(--nrc-bg-elevated);
   color: var(--nrc-text-secondary);
 }
+
+/* Collapsible Active Warnings bar inside Chapters */
+.nrc-story-warnings-bar {
+  padding: 9px 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+}
+
+.nrc-story-warnings-bar.is-critical {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+}
+
+.nrc-story-warnings-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--nrc-text-heading);
+}
+
+.nrc-story-warnings-summary::-webkit-details-marker {
+  display: none;
+}
+
+.nrc-story-warnings-bar-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Compact Intel & Lore split */
+.nrc-story-intel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-story-intel-tier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.nrc-story-major-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nrc-story-major-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  border-left: 3px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+}
+
+.nrc-story-major-row.is-delivered {
+  border-left-color: var(--nrc-status-complete-fg);
+}
+
+.nrc-story-major-row.is-ready,
+.nrc-story-major-row.is-interact {
+  border-left-color: var(--nrc-status-active-fg);
+}
+
+.nrc-story-major-row.is-lost {
+  border-left-color: var(--nrc-status-failed-accent);
+}
+
+.nrc-story-major-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.nrc-story-major-row-main .nrc-tag-row {
+  margin-left: auto;
+}
+
+.nrc-story-lore-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-story-minor-disclosure > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.nrc-story-minor-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Compact Endings card disclosures */
+.nrc-story-ending-disclosures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.nrc-story-ending-disclosure {
+  border-top: 1px solid var(--nrc-border-subtle);
+  padding-top: 6px;
+}
+
+.nrc-story-ending-disclosure-summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--nrc-text-secondary);
+  user-select: none;
+}
+
+.nrc-story-ending-disclosure-summary:hover {
+  color: var(--nrc-gold-bright);
+}
+
+.nrc-story-ending-disclosure-body {
+  margin-top: 6px;
+}

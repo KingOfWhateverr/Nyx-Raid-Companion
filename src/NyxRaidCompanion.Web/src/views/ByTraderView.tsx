@@ -639,16 +639,28 @@ export function ByTraderView({
                           </span>
                         )}
                         {info && (
-                          <span
-                            class="nrc-ll-badge"
-                            title={
-                              info.loyaltyLevel >= 4
-                                ? t("dashboard.llMax")
-                                : t("tooltip.loyaltyLevel", { level: info.loyaltyLevel })
-                            }
-                          >
-                            {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
-                          </span>
+                          <>
+                            <span
+                              class="nrc-ll-badge"
+                              title={
+                                info.loyaltyLevel >= 4
+                                  ? t("dashboard.llMax")
+                                  : t("tooltip.loyaltyLevel", { level: info.loyaltyLevel })
+                              }
+                            >
+                              {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
+                            </span>
+                            <span
+                              class="nrc-trader-rail-rep nrc-mono"
+                              title={t("dashboard.traderRep", {
+                                rep: info.standing.toFixed(2),
+                              })}
+                            >
+                              {t("dashboard.traderRep", {
+                                rep: info.standing.toFixed(2),
+                              })}
+                            </span>
+                          </>
                         )}
                       </div>
                     )}

@@ -167,7 +167,7 @@ describe("TraderOffersBadge", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Can Buy");
-    expect(text).toContain("Live Stock");
+    expect(text).not.toContain("Live Stock");
     expect(text).toContain("3");
   });
 

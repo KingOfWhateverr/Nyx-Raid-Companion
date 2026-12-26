@@ -1355,6 +1355,37 @@ const fr: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Désépingler le succès",
   "achievements.showAllCriteria": "Afficher les {count} critères",
   "settings.seasonalEventsSummary": "Quêtes saisonnières et d'événement ({count})",
+  "story.tabIntel": "Renseignements & Lore",
+  "story.tierRequiredBadge": "Requis pour Savior",
+  "story.majorEvidenceExplainer":
+    "Récupérées dans les chapitres 04–10 et remises à M. Kerman dans The Ticket (8 sur 9 requises).",
+  "story.tierOptionalLoreBadge": "Lore optionnel",
+  "story.optionalLoreHeading": "Cassettes audio & indices mineurs",
+  "story.activeWarningsCount": "{count} alertes actives",
+  "story.showWarnings": "Consulter",
+  "story.hideWarnings": "Masquer",
+  "story.readEpilogue": "Lire l'épilogue",
+  "story.impactKindStoryRisk": "Risque narratif",
+  "detail.unlockWait": "Délai de déblocage : {duration}",
+  "detail.unlockWaitTooltip":
+    "Attente en temps réel de {duration} après le prérequis avant le déblocage de cette quête",
+  "detail.waitShort": "{duration} d'attente",
+  "detail.unlockRequirementsHeading": "Conditions de déblocage ({count})",
+  "detail.gunsmithBuySingle": "Acheter · 1 offre{price}",
+  "detail.gunsmithBuyMultiple": "Acheter · {count} offres{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Ouvrir sur Escape from Tarkov Wiki (remarque : le wiki peut différer légèrement de SPT 5.0 ou des mods)",
+  "pathCost.summaryNoDelay": "{count} restantes · Niv. {level}",
+  "pathCost.totalWaitSuffix": "~{duration} d'attente totale",
+  "trigger.onFinish": "À la fin",
+  "traderOffer.canBuy": "Disponible à l’achat",
+  "items.watch": "Suivre",
+  "items.unwatch": "Ne plus suivre",
+  "recap.sourceHideout": "Planque",
+  "recap.sourceRaid": "Raid",
+  "recap.sourceStash": "Réserve",
+  "recap.sourceTask": "Quête",
 };
 
 export default fr;

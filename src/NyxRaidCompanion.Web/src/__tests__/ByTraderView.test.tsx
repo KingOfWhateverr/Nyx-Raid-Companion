@@ -810,5 +810,30 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     });
     expect(mounted.container.textContent).toContain("No tasks match filters");
     expect(findButtonByText(mounted.container, "Reset Filters")).toBeDefined();
+
+    // Trader rail shows current trader Rep beside LLN for unlocked traders
+    const traderStatusWithRep = new Map([
+      [
+        TEST_TRADER_IDS.THERAPIST,
+        makeTraderStatus(TEST_TRADER_IDS.THERAPIST, {
+          unlocked: true,
+          loyaltyLevel: 3,
+          standing: 0.65,
+        }),
+      ],
+    ]);
+    mounted.rerender(
+      <ByTraderView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={traderStatusWithRep}
+        selectedTraderId={TEST_TRADER_IDS.THERAPIST}
+      />
+    );
+    const therapistItem = Array.from(
+      mounted.container.querySelectorAll(".nrc-trader-rail button")
+    ).find((el) => el.textContent?.includes("Therapist"));
+    expect(therapistItem?.textContent).toContain("LL3");
+    expect(therapistItem?.textContent).toContain("Rep 0.65");
   });
 });

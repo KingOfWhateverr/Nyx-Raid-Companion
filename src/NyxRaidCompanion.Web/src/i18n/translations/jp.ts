@@ -1343,6 +1343,37 @@ const jp: TranslationDictionary = {
   "pin.unpinAchievementTitle": "実績のピン留めを解除",
   "achievements.showAllCriteria": "{count} 件の条件をすべて表示",
   "settings.seasonalEventsSummary": "季節・イベントタスク ({count})",
+  "story.tabIntel": "情報・ロア",
+  "story.tierRequiredBadge": "Savior 必須",
+  "story.majorEvidenceExplainer":
+    "チャプター04〜10で収集し、The Ticket で Mr. カーマンに引き渡します（9個中8個が必要）。",
+  "story.tierOptionalLoreBadge": "任意ロア",
+  "story.optionalLoreHeading": "音声テープと小規模な手がかり",
+  "story.activeWarningsCount": "有効な警告 {count} 件",
+  "story.showWarnings": "確認",
+  "story.hideWarnings": "非表示",
+  "story.readEpilogue": "エピローグを読む",
+  "story.impactKindStoryRisk": "ストーリーリスク",
+  "detail.unlockWait": "解放待機 {duration}",
+  "detail.unlockWaitTooltip":
+    "前提タスク完了後、このタスクが解放されるまで実時間で {duration} の待機が必要です",
+  "detail.waitShort": "{duration} 待機",
+  "detail.unlockRequirementsHeading": "解放条件 ({count})",
+  "detail.gunsmithBuySingle": "購入 · 1件の販売{price}",
+  "detail.gunsmithBuyMultiple": "購入 · {count}件の販売{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Escape from Tarkov Wiki で開く（注：ライブ版 Wiki は SPT 5.0 や Mod の変更と一部異なる場合があります）",
+  "pathCost.summaryNoDelay": "残り {count} 件 · Lv {level}",
+  "pathCost.totalWaitSuffix": "合計約 {duration} 待機",
+  "trigger.onFinish": "終了時",
+  "traderOffer.canBuy": "購入可能",
+  "items.watch": "監視",
+  "items.unwatch": "監視解除",
+  "recap.sourceHideout": "ハイドアウト",
+  "recap.sourceRaid": "レイド",
+  "recap.sourceStash": "スタッシュ",
+  "recap.sourceTask": "タスク",
 };
 
 export default jp;

@@ -1346,6 +1346,37 @@ const ru: TranslationDictionary = {
   "pin.unpinAchievementTitle": "Открепить достижение",
   "achievements.showAllCriteria": "Показать все условия ({count})",
   "settings.seasonalEventsSummary": "Сезонные и событийные задания ({count})",
+  "story.tabIntel": "Разведданные и лор",
+  "story.tierRequiredBadge": "Нужно для Savior",
+  "story.majorEvidenceExplainer":
+    "Собираются в главах 04–10 и передаются мистеру Керману в The Ticket (нужно 8 из 9).",
+  "story.tierOptionalLoreBadge": "Необязательный лор",
+  "story.optionalLoreHeading": "Аудиокассеты и второстепенные зацепки",
+  "story.activeWarningsCount": "Активных предупреждений: {count}",
+  "story.showWarnings": "Проверить",
+  "story.hideWarnings": "Скрыть",
+  "story.readEpilogue": "Читать эпилог",
+  "story.impactKindStoryRisk": "Сюжетный риск",
+  "detail.unlockWait": "Ожидание открытия: {duration}",
+  "detail.unlockWaitTooltip":
+    "Ожидание в реальном времени ({duration}) после выполнения условия до открытия этого задания",
+  "detail.waitShort": "ожидание {duration}",
+  "detail.unlockRequirementsHeading": "Условия открытия ({count})",
+  "detail.gunsmithBuySingle": "Купить · 1 предложение{price}",
+  "detail.gunsmithBuyMultiple": "Купить · {count} предл.{price}",
+  "detail.wikiLink": "Wiki ↗",
+  "detail.wikiTooltip":
+    "Открыть в Escape from Tarkov Wiki (живая вики может немного отличаться от SPT 5.0 или правок модов)",
+  "pathCost.summaryNoDelay": "Осталось {count} · Ур. {level}",
+  "pathCost.totalWaitSuffix": "~{duration} всего ожидания",
+  "trigger.onFinish": "По окончании",
+  "traderOffer.canBuy": "Можно купить",
+  "items.watch": "Отслеживать",
+  "items.unwatch": "Не отслеживать",
+  "recap.sourceHideout": "Убежище",
+  "recap.sourceRaid": "Рейд",
+  "recap.sourceStash": "Схрон",
+  "recap.sourceTask": "Задание",
 };
 
 export default ru;

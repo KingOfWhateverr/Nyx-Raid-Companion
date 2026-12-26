@@ -8,6 +8,7 @@ import {
   extractMapIdsFromRef,
   formatMapRefLabel,
   isNonRaidMapId,
+  normalizeMapBucketId,
 } from "../../domain/taskIndex";
 import { formatNumber, type Translator, translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -25,6 +26,7 @@ import { TaskStatus as TaskStatusEnum } from "../../types/api";
 import {
   findEndingForTicketRoute,
   findTicketRouteForStepId,
+  getAdvisoryCategoryLabel,
   getDisplayStoryTraderName,
   getEndingStateCssClass,
   getEndingStateLabel,
@@ -80,6 +82,7 @@ interface StoryChaptersTabProps {
   taskIndex: BuiltTaskIndex;
   selectedChapterId: string | null;
   spoilerMode: StorySpoilerMode;
+  initialWarningsOpen?: boolean;
 }
 
 export function StoryChaptersTab({
@@ -88,10 +91,20 @@ export function StoryChaptersTab({
   taskIndex,
   selectedChapterId,
   spoilerMode,
+  initialWarningsOpen = false,
 }: StoryChaptersTabProps): JSX.Element {
   const { locale, t } = useTranslation();
   const { focusedStoryStepId, pinnedEndingId } = useAppStore();
   const focusedStepLower = focusedStoryStepId?.trim().toLowerCase() || null;
+  const detailScrollRef = useRef<HTMLElement | null>(null);
+  const prevChapterIdRef = useRef<string | null>(null);
+  const [warningsOpen, setWarningsOpen] = useState(initialWarningsOpen);
+
+  useEffect(() => {
+    if (initialWarningsOpen) {
+      setWarningsOpen(true);
+    }
+  }, [initialWarningsOpen]);
 
   const orderedChapters = useMemo(
     () => [...storyIndex.chapters].sort((a, b) => a.order - b.order),
@@ -316,7 +329,9 @@ export function StoryChaptersTab({
   }, [focusedStepLower, orderedSteps]);
 
   const currentActiveStepId = useMemo(() => {
-    for (const step of orderedSteps) {
+    // Pick the latest in-progress step so switching to an active chapter lands on current work.
+    for (let i = orderedSteps.length - 1; i >= 0; i--) {
+      const step = orderedSteps[i];
       const live =
         storyStatus?.stepStatuses[step.stepId] ??
         stepStatusByLowerId.get(step.stepId.trim().toLowerCase());
@@ -327,6 +342,39 @@ export function StoryChaptersTab({
     }
     return null;
   }, [orderedSteps, storyStatus?.stepStatuses, stepStatusByLowerId]);
+
+  useEffect(() => {
+    const nextChapterId = activeChapter?.chapterId ?? null;
+    if (prevChapterIdRef.current === nextChapterId) return;
+    const isInitialMount = prevChapterIdRef.current === null;
+    prevChapterIdRef.current = nextChapterId;
+    if (isInitialMount || focusedStepLower) return;
+
+    const raf = window.requestAnimationFrame(() => {
+      if (currentActiveStepId) {
+        const target = stepRefs.current.get(currentActiveStepId);
+        if (target?.scrollIntoView) {
+          target.scrollIntoView({ behavior: "auto", block: "center" });
+          return;
+        }
+      }
+      const scrollHost = detailScrollRef.current?.closest(".nrc-story-view");
+      if (scrollHost) {
+        scrollHost.scrollTop = 0;
+      }
+      if (detailScrollRef.current) {
+        detailScrollRef.current.scrollTop = 0;
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeChapter?.chapterId, currentActiveStepId, focusedStepLower]);
+
+  const sortedActiveHazards = useMemo(() => {
+    const order: Record<string, number> = { Critical: 0, Warning: 1, Tip: 2 };
+    return [...(storyStatus?.activeHazards ?? [])].sort(
+      (a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)
+    );
+  }, [storyStatus?.activeHazards]);
 
   const toggleCompletedStep = (stepId: string) => {
     setExpandedCompletedSteps((prev) => {
@@ -424,11 +472,13 @@ export function StoryChaptersTab({
     }
 
     // Curated advisories already explain step-specific hazards in plain language; suppress
-    // auto-generated EvidenceLoss triggers when a Warning/Critical advisory covers the step.
+    // auto-generated EvidenceLoss triggers when a Warning/Critical advisory covers the step,
+    // and suppress repetitive boilerplate BranchCanceled boxes on The Ticket (whose routes are
+    // already partitioned cleanly into dedicated route tabs).
     const hasCuratedWarningOrCritical = stepAdvisories.some(
       (adv) => adv.severity === "Critical" || adv.severity === "Warning"
     );
-    const visibleFailTriggers =
+    const rawTriggers =
       stepAdvisories.length > 0
         ? step.failTriggers.filter(
             (trigger) =>
@@ -436,6 +486,12 @@ export function StoryChaptersTab({
               (!hasCuratedWarningOrCritical || /\bevidence\b/i.test(trigger.summary))
           )
         : step.failTriggers;
+    const visibleFailTriggers = rawTriggers.filter((trigger) => {
+      if (ticketPartition.isTicketLayout && trigger.severity === "BranchCancel") {
+        return false;
+      }
+      return true;
+    });
 
     const visibleObjectives = step.objectives.filter((obj) => {
       const isActiveStep =
@@ -553,7 +609,7 @@ export function StoryChaptersTab({
         {visibleFailTriggers.map((trigger) => {
           const isSevere =
             trigger.severity === "EndingLockout" || trigger.severity === "EvidenceLoss";
-          const endingNames = trigger.affectedEndingIds
+          const endingNames = (trigger.affectedEndingIds ?? [])
             .map((id) => endingTitleById.get(id.toLowerCase()) ?? id)
             .filter(Boolean);
           return (
@@ -829,7 +885,94 @@ export function StoryChaptersTab({
         </div>
       </aside>
 
-      <section class="nrc-story-chapter-detail">
+      <section class="nrc-story-chapter-detail" ref={detailScrollRef}>
+        {sortedActiveHazards.length > 0 && (
+          <details
+            class={`nrc-story-warnings-bar ${sortedActiveHazards.some((h) => h.severity === "Critical") ? "is-critical" : ""}`}
+            open={warningsOpen}
+            onToggle={(e) => setWarningsOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary class="nrc-story-warnings-summary">
+              <span class="nrc-story-warning-head">
+                <IconAlert size={14} />
+                <strong>
+                  {tr(t, "story.activeWarningsCount", "{count} active warnings", {
+                    count: formatNumber(sortedActiveHazards.length, locale),
+                  })}
+                </strong>
+              </span>
+              <span class="nrc-text-xs nrc-text-muted">
+                {warningsOpen
+                  ? tr(t, "story.hideWarnings", "Hide")
+                  : tr(t, "story.showWarnings", "Review")}
+              </span>
+            </summary>
+            <div class="nrc-story-warnings-bar-list">
+              {sortedActiveHazards.map((hazard) => {
+                const normalizedMapId = normalizeMapBucketId(hazard.mapId);
+                const mapName = normalizedMapId
+                  ? (taskIndex.mapById.get(normalizedMapId)?.name ?? normalizedMapId)
+                  : null;
+                const canOpenMap = Boolean(normalizedMapId && !isNonRaidMapId(normalizedMapId));
+                const chapterId = hazard.chapterId;
+                const canOpenChapter = Boolean(chapterId && chapterId.toLowerCase() !== "general");
+                const canOpenSideTask = Boolean(
+                  hazard.relatedSideTaskId && taskIndex.taskById.has(hazard.relatedSideTaskId)
+                );
+                return (
+                  <article
+                    key={hazard.hazardId}
+                    class={`nrc-story-hazard-card ${getSeverityCssClass(hazard.severity)}`}
+                    data-hazard-id={hazard.hazardId}
+                  >
+                    <div class="nrc-story-hazard-head">
+                      <div class="nrc-story-warning-head">
+                        <IconAlert size={14} />
+                        <strong>{hazard.title}</strong>
+                        <span
+                          class={`nrc-story-severity-pill ${getSeverityCssClass(hazard.severity)}`}
+                        >
+                          {getSeverityLabel(hazard.severity, t)}
+                        </span>
+                        <span class="nrc-tag">{getAdvisoryCategoryLabel(hazard.category, t)}</span>
+                      </div>
+                      <div class="nrc-tag-row">
+                        {canOpenChapter && chapterId && (
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs"
+                            onClick={() => appStore.openStoryChapter(chapterId, "chapters")}
+                          >
+                            {hazard.chapterName || t("story.jumpToChapter")}
+                          </button>
+                        )}
+                        {canOpenMap && normalizedMapId && (
+                          <button
+                            type="button"
+                            class="nrc-map-chip"
+                            onClick={() => appStore.openRaidPrepForMap(normalizedMapId)}
+                          >
+                            {mapName}
+                          </button>
+                        )}
+                        {canOpenSideTask && hazard.relatedSideTaskId && (
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs nrc-btn-primary"
+                            onClick={() => appStore.openTaskDrawer(hazard.relatedSideTaskId ?? "")}
+                          >
+                            {t("story.watchlistOpenTask")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p class="nrc-story-warning-body">{hazard.message}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </details>
+        )}
         {activeChapter && (
           <>
             <header class="nrc-story-chapter-hero">

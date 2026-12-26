@@ -181,6 +181,7 @@ export interface TaskRaidConstraintsDto {
   daytimeTo?: number | null;
   weaponTpls?: string[] | null;
   weaponLabels?: string[] | null;
+  weaponCategoryLabel?: string | null;
   weaponModGroups?: string[][] | null;
   weaponModGroupLabels?: string[][] | null;
   weaponModExclusiveGroups?: string[][] | null;
@@ -381,6 +382,8 @@ export interface TraderItemOfferDto {
   isBarter: boolean;
   costs: TraderOfferCostItemDto[];
   requiredTaskId?: string | null;
+  requiredTaskTitle?: string | null;
+  requiredTaskIsEvent?: boolean;
   requiredTaskStage?: string | null;
   buyRestrictionMax?: number | null;
   roubleEquivalent?: number | null;

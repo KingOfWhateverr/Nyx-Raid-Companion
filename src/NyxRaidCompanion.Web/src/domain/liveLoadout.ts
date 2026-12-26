@@ -1598,11 +1598,13 @@ function evaluateObjectiveWeaponConstraints(
   const weaponDisplayList = dedupePreserveCase(
     rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? weaponTpls)
   );
-  const weaponLabel = summarizeConstraintGroups(
-    weaponDisplayList.map((w) => [w]),
-    2
-  );
-  const weaponAlternatives = weaponDisplayList.length > 2 ? weaponDisplayList : undefined;
+  const weaponLabel =
+    (weaponDisplayList.length >= 2 && rc.weaponCategoryLabel?.trim()) ||
+    summarizeConstraintGroups(
+      weaponDisplayList.map((w) => [w]),
+      2
+    );
+  const weaponAlternatives = weaponDisplayList.length > 1 ? weaponDisplayList : undefined;
 
   if (matchingWeapons.length === 0) {
     const weaponInStash = weaponTpls.some((tpl) => (ownedCountByTpl.get(tpl) ?? 0) > 0);

@@ -837,7 +837,7 @@ export function buildChoiceForkMap(
 
     if (forkMemberSet.size < 2) continue;
 
-    const forkTasks = Array.from(forkMemberSet)
+    const rawForkTasks = Array.from(forkMemberSet)
       .map((id) => taskIndex.taskById.get(id))
       .filter((q): q is TaskBranchDto => q !== undefined)
       .sort((a, b) => {
@@ -846,6 +846,20 @@ export function buildChoiceForkMap(
         if (ordA !== ordB) return ordA - ordB;
         return getTaskDisplayTitle(a).localeCompare(getTaskDisplayTitle(b));
       });
+
+    // Collapse duplicate BTR family variants (e.g. two internal "The Price of Independence" IDs)
+    // so choice comparisons show one representative card per logical option.
+    const seenFamilyOrKey = new Set<string>();
+    const forkTasks: TaskBranchDto[] = [];
+    for (const q of rawForkTasks) {
+      const fam = taskIndex.btrFamilyByTaskId.get(q.taskId);
+      const dedupeKey = fam
+        ? `btr::${fam.familyKey}`
+        : `title::${q.traderId.toLowerCase()}::${getTaskDisplayTitle(q).trim().toLowerCase()}`;
+      if (seenFamilyOrKey.has(dedupeKey)) continue;
+      seenFamilyOrKey.add(dedupeKey);
+      forkTasks.push(q);
+    }
 
     if (forkTasks.length < 2) continue;
 

@@ -234,6 +234,50 @@ export function formatHourPad(hour: number): string {
   return `${String(mod).padStart(2, "0")}:00`;
 }
 
+function ConstraintListPopoverPill({
+  kind,
+  label,
+  items,
+}: {
+  kind: string;
+  label: string;
+  items: readonly string[];
+}): JSX.Element {
+  const [pinned, setPinned] = useState(false);
+
+  return (
+    <span class={`nrc-constraint-popover-wrap ${pinned ? "is-pinned" : ""}`}>
+      <button
+        type="button"
+        class={`nrc-tag nrc-tag-constraint nrc-constraint-popover-trigger is-${kind}`}
+        aria-expanded={pinned}
+        onClick={(e) => {
+          e.stopPropagation();
+          setPinned((prev) => !prev);
+        }}
+        onBlur={(e) => {
+          const nextTarget = e.relatedTarget as Node | null;
+          if (!nextTarget || !e.currentTarget.parentElement?.contains(nextTarget)) {
+            setPinned(false);
+          }
+        }}
+      >
+        {label}
+      </button>
+      <div class="nrc-weapon-mods-popover" role="region" aria-label={label}>
+        <div class="nrc-weapon-mods-head">
+          <span>{label}</span>
+        </div>
+        <ul class="nrc-weapon-mods-list">
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    </span>
+  );
+}
+
 export function RaidConstraintsPills({
   constraints,
   daytimeFrom,
@@ -244,7 +288,13 @@ export function RaidConstraintsPills({
   daytimeTo?: number | null;
 }): JSX.Element | null {
   const { t: tr } = useTranslation();
-  const pills: Array<{ key: string; label: string; kind: string; title?: string }> = [];
+  const pills: Array<{
+    key: string;
+    label: string;
+    kind: string;
+    title?: string;
+    popoverItems?: string[];
+  }> = [];
 
   const formatTooltipList = (items: readonly string[]): string | undefined => {
     const unique = Array.from(new Set(items.map((i) => i.trim()).filter(Boolean)));
@@ -279,17 +329,20 @@ export function RaidConstraintsPills({
       constraints.weaponLabels && constraints.weaponLabels.length > 0
         ? constraints.weaponLabels
         : (constraints.weaponTpls ?? []);
-    const cleanWeapons = weapons.map((w) => w.trim()).filter(Boolean);
+    const cleanWeapons = Array.from(new Set(weapons.map((w) => w.trim()).filter(Boolean)));
     if (cleanWeapons.length > 0) {
-      const weaponSummary = summarizeConstraintGroups(
-        cleanWeapons.map((w) => [w]),
-        2
-      );
+      const weaponSummary =
+        (cleanWeapons.length >= 2 && constraints.weaponCategoryLabel?.trim()) ||
+        summarizeConstraintGroups(
+          cleanWeapons.map((w) => [w]),
+          2
+        );
       pills.push({
         key: "weapon",
         kind: "weapon",
         label: tr("constraint.weapon", { value: weaponSummary }),
-        title: formatTooltipList(cleanWeapons),
+        title: cleanWeapons.length >= 2 ? undefined : formatTooltipList(cleanWeapons),
+        popoverItems: cleanWeapons.length >= 2 ? cleanWeapons : undefined,
       });
     }
 
@@ -367,15 +420,24 @@ export function RaidConstraintsPills({
 
   return (
     <>
-      {pills.map((pill) => (
-        <span
-          key={pill.key}
-          class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}
-          title={pill.title}
-        >
-          {pill.label}
-        </span>
-      ))}
+      {pills.map((pill) =>
+        pill.popoverItems && pill.popoverItems.length > 0 ? (
+          <ConstraintListPopoverPill
+            key={pill.key}
+            kind={pill.kind}
+            label={pill.label}
+            items={pill.popoverItems}
+          />
+        ) : (
+          <span
+            key={pill.key}
+            class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}
+            title={pill.title}
+          >
+            {pill.label}
+          </span>
+        )
+      )}
     </>
   );
 }

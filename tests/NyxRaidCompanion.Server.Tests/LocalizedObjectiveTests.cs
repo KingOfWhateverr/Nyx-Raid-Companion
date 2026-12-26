@@ -87,6 +87,43 @@ public sealed class LocalizedObjectiveTests
             Assert.Contains($"Customs_{code}", cond.Text, StringComparison.Ordinal);
         }
     });
+
+    [Fact]
+    public void WeaponCategorySummaryOrNullGroupsMultiWeaponClassesAndSkipsSingleWeapon()
+    {
+        const string shotgunParent = "5447b6094bdc2dc3278b4567";
+        const string carbineParent = "5447b5fc4bdc2d87278b4567";
+        const string smgParent = "5447b5e04bdc2d62278b4567";
+        const string mp133 = "54491c4f4bdc2db1078b4568";
+        const string mp153 = "56dee2bdd2720bc8328b4567";
+        const string sks = "574d967124597745970e7c94";
+        const string mp5 = "5926bb2186f7744b1c6c6e60";
+
+        var templates = CreateEmptyTemplateTable();
+        templates.Items[new MongoId(mp133)] = new TemplateItem { Id = new MongoId(mp133), Parent = new MongoId(shotgunParent), Properties = new TemplateItemProperties() };
+        templates.Items[new MongoId(mp153)] = new TemplateItem { Id = new MongoId(mp153), Parent = new MongoId(shotgunParent), Properties = new TemplateItemProperties() };
+        templates.Items[new MongoId(sks)] = new TemplateItem { Id = new MongoId(sks), Parent = new MongoId(carbineParent), Properties = new TemplateItemProperties() };
+        templates.Items[new MongoId(mp5)] = new TemplateItem { Id = new MongoId(mp5), Parent = new MongoId(smgParent), Properties = new TemplateItemProperties() };
+
+        var (localeCatalog, _) = CreateLocalizationStack(
+            new TradersTable(),
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{shotgunParent} Name"] = "Shotgun",
+                    [$"{carbineParent} Name"] = "Assault carbine",
+                    [$"{smgParent} Name"] = "SMG",
+                },
+            });
+
+        var resolver = new ItemDisplayNameResolver(localeCatalog, new SptItemTemplateCatalog(templates));
+
+        Assert.Null(resolver.WeaponCategorySummaryOrNull([mp133]));
+        Assert.Equal("Shotgun (2)", resolver.WeaponCategorySummaryOrNull([mp133, mp153]));
+        Assert.Equal("Shotgun / Assault carbine (3)", resolver.WeaponCategorySummaryOrNull([mp133, mp153, sks]));
+        Assert.Equal("Shotgun / Assault carbine +1 (4)", resolver.WeaponCategorySummaryOrNull([mp133, mp153, sks, mp5]));
+    }
     private static void ForEachLocale(Action<string, TaskIndexBuilder, ProfileTaskStatusSnapshotProvider, SptAchievementCatalog> verify)
     {
         var tempDir = Directory.CreateTempSubdirectory("nrc-phrases-");
