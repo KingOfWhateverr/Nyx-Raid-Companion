@@ -1,3 +1,4 @@
+import { getBcp47LocaleTag } from "../i18n";
 import type {
   HideoutCraftRecipeDto,
   HideoutProgressResponseDto,
@@ -406,15 +407,17 @@ export function formatItemGroupTitle(
 ): string {
   if (group.targetItemTpls.length <= 1) return group.title;
   const isEnglish = locale.toLowerCase().startsWith("en");
+  if (!isEnglish) return group.title;
+  const bcp47 = getBcp47LocaleTag(locale);
   let wordIndex = 0;
   return group.title.replace(
     /(^|[\s/-])(\p{L}[\p{L}\p{N}'"-]*)/gu,
     (_, separator, word: string) => {
       const idx = wordIndex++;
-      if (isEnglish && idx > 0 && TITLE_CASE_MINOR_WORDS.has(word.toLowerCase())) {
+      if (idx > 0 && TITLE_CASE_MINOR_WORDS.has(word.toLowerCase())) {
         return separator + word.toLowerCase();
       }
-      return separator + word[0].toLocaleUpperCase(locale) + word.slice(1);
+      return separator + word[0].toLocaleUpperCase(bcp47) + word.slice(1);
     }
   );
 }

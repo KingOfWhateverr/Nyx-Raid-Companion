@@ -583,8 +583,8 @@ export function TradersKappaTab({
             <input
               type="search"
               class="nrc-input nrc-kappa-search-input"
-              aria-label="Search Kappa tasks"
-              placeholder="Search Kappa tasks"
+              aria-label={tr(t, "kappa.searchTasks", "Search Kappa tasks")}
+              placeholder={tr(t, "kappa.searchTasks", "Search Kappa tasks")}
               value={search}
               onInput={(e) => setSearch(e.currentTarget.value)}
             />
@@ -594,10 +594,11 @@ export function TradersKappaTab({
                 class="nrc-link-chip"
                 onClick={() => setSelectedTraderFilter(null)}
               >
-                Showing:{" "}
-                {lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
-                  selectedTraderFilter}{" "}
-                ×
+                {tr(t, "kappa.showingTrader", "Showing: {trader} ×", {
+                  trader:
+                    lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
+                    selectedTraderFilter,
+                })}
               </button>
             )}
             <div class="nrc-segmented" role="group" aria-label={t("dashboard.kappaChain")}>
@@ -624,7 +625,7 @@ export function TradersKappaTab({
           <div class="nrc-empty-state">
             <strong>
               {query || selectedTraderFilter
-                ? "No matching Kappa tasks"
+                ? tr(t, "kappa.noMatchingTasks", "No matching Kappa tasks")
                 : t("dashboard.allKappaDone")}
             </strong>
           </div>
@@ -648,8 +649,10 @@ export function TradersKappaTab({
                   aria-expanded={effectiveShowLocked}
                   onClick={() => setShowLocked(!effectiveShowLocked)}
                 >
-                  {effectiveShowLocked ? "Hide Locked / Upcoming" : "Show Locked Tasks"} (
-                  {lockedKappaTasks.length})
+                  {effectiveShowLocked
+                    ? tr(t, "kappa.hideLocked", "Hide Locked / Upcoming")
+                    : tr(t, "kappa.showLocked", "Show Locked Tasks")}{" "}
+                  ({lockedKappaTasks.length})
                 </button>
                 {effectiveShowLocked && (
                   <div class="nrc-kappa-grid">
@@ -660,7 +663,11 @@ export function TradersKappaTab({
             )}
             {completed.length > 0 && (
               <div class="nrc-kappa-group">
-                <h4 class="nrc-kappa-group-head">Completed ({completed.length})</h4>
+                <h4 class="nrc-kappa-group-head">
+                  {tr(t, "kappa.completedCount", "Completed ({count})", {
+                    count: completed.length,
+                  })}
+                </h4>
                 <div class="nrc-kappa-grid">
                   {completed.map((task) => renderKappaCard(task, false))}
                 </div>

@@ -115,21 +115,29 @@ function ReadinessBadge({
 function GunsmithOffersBlock({
   offers,
   locale,
+  t,
 }: {
   offers: readonly EvaluatedTraderOffer[];
   locale: string;
+  t: Translator;
 }): JSX.Element | null {
   if (offers.length === 0) return null;
   const bundleOffers = offers.filter((o) => Boolean(o.offer.bundleItemLabel?.trim()));
   const firstOffer = offers[0];
   const summaryPrice = firstOffer?.primaryCostText ? ` · ${firstOffer.primaryCostText}` : "";
+  const summaryText =
+    offers.length === 1
+      ? translateWithFallback(t, "detail.gunsmithBuySingle", "Buy · 1 offer{price}", {
+          price: summaryPrice,
+        })
+      : translateWithFallback(t, "detail.gunsmithBuyMultiple", "Buy · {count} offers{price}", {
+          count: formatNumber(offers.length, locale),
+          price: summaryPrice,
+        });
   return (
     <details class="nrc-gunsmith-offers-details">
       <summary class="nrc-gunsmith-offers-summary nrc-mono">
-        <span>
-          Buy · {formatNumber(offers.length, locale)} {offers.length === 1 ? "offer" : "offers"}
-          {summaryPrice}
-        </span>
+        <span>{summaryText}</span>
       </summary>
       <div class="nrc-gunsmith-check-offers">
         {bundleOffers.length > 0 && (
@@ -830,6 +838,7 @@ export function GunsmithTab({
                                           <GunsmithOffersBlock
                                             offers={traderOffers}
                                             locale={locale}
+                                            t={t}
                                           />
                                         )}
                                       </div>
@@ -927,6 +936,7 @@ export function GunsmithTab({
                                         <GunsmithOffersBlock
                                           offers={traderOffers}
                                           locale={locale}
+                                          t={t}
                                         />
                                       )}
                                     </div>

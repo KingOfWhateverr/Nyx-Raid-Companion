@@ -17,23 +17,20 @@ const po: TranslationDictionary = {
   "common.or": "ou",
   "common.moreCount": "+{count} mais…",
   "common.path": "Caminho",
-
   "status.locked": "Bloqueada",
   "status.available": "Disponível",
-  "status.timeGated": "Espera pelo desbloqueio",
+  "status.timeGated": "Aguardando",
   "status.inProgress": "Em andamento",
-  "status.readyToTurnIn": "Pronta para entregar",
+  "status.readyToTurnIn": "P/ entregar",
   "status.completed": "Concluída",
   "status.failed": "Falhada",
   "status.failedRetry": "Falhada (Tentar novamente)",
   "status.active": "Ativas",
-
   "event.christmas": "Natal",
   "event.halloween": "Halloween",
   "event.mortarStrikes": "Ataques de morteiro",
   "event.event": "Evento",
   "event.special": "Especial",
-
   "reward.experience": "EXP",
   "reward.item": "Item",
   "reward.assortmentUnlock": "Compra desbloqueada",
@@ -52,7 +49,6 @@ const po: TranslationDictionary = {
   "reward.notificationPopup": "Notificação",
   "reward.onAccept": "Ao aceitar",
   "reward.fallbackLabel": "Recompensa",
-
   "objectiveType.weaponAssembly": "Armeiro",
   "objectiveType.exploration": "Explorar",
   "objectiveType.completion": "Objetivo",
@@ -74,14 +70,12 @@ const po: TranslationDictionary = {
   "objectiveType.repair": "Reparar",
   "objectiveType.shots": "Combate",
   "objectiveType.hideout": "Esconderijo",
-
   "trigger.onComplete": "Ao concluir",
   "trigger.onAccept": "Ao aceitar",
   "trigger.onFail": "Ao falhar",
   "trigger.onAcceptOrComplete": "Ao aceitar / concluir",
   "trigger.onCompleteOrFail": "Ao concluir / falhar",
   "trigger.prerequisite": "Pré-requisito",
-
   "topbar.brandName": "Raid Companion",
   "topbar.brandTitle": "Nyx Raid Companion",
   "topbar.navLabel": "Vistas principais",
@@ -93,16 +87,15 @@ const po: TranslationDictionary = {
   "topbar.noProfile": "Sem perfil",
   "topbar.noProfileBannerTitle": "Aguardando perfil PMC",
   "topbar.noProfileBannerBody":
-    "Conectado ao SPT. Crie ou carregue um personagem PMC no SPT Launcher e no Escape from Tarkov — o Raid Board sincronizará automaticamente.",
+    "Conectado ao SPT. Crie ou carregue um PMC no jogo para sincronizar o progresso ao vivo.",
   "topbar.languageAria": "Idioma de exibição",
   "topbar.syncLive": "Ao vivo",
   "topbar.syncSyncing": "Sincronizando",
   "topbar.syncPaused": "Pausado",
-  "topbar.syncRetrying": "Tentando novamente",
+  "topbar.syncRetrying": "Repetindo",
   "topbar.syncRebuilding": "Reconstruindo",
   "topbar.syncTooltipWithTime": "Última sincronização {time} · Clique para atualizar",
   "topbar.syncTooltipDefault": "Clique para atualizar o estado",
-
   "boot.title": "Nyx Raid Companion",
   "boot.subtitleWarming": "O banco de dados SPT está iniciando",
   "boot.subtitleError": "Conexão interrompida",
@@ -114,12 +107,11 @@ const po: TranslationDictionary = {
   "boot.indexState": "Estado do índice: {state}",
   "boot.startedAt": " · Iniciado {time}",
   "boot.retryNow": "Tentar agora",
-  "boot.msgConnecting": "Conectando ao servidor SPT e carregando metadados…",
+  "boot.msgConnecting": "Conectando ao SPT…",
   "boot.msgWarming": "Construindo índice de tarefas SPT…",
   "boot.msgLoadingIndex": "Carregando catálogo de tarefas ({version})…",
-  "boot.msgLoadingLive": "Sincronizando perfil, inventário, esconderijo e habilidades…",
+  "boot.msgLoadingLive": "Sincronizando perfil e inventário…",
   "boot.msgError": "Falha ao inicializar Nyx Raid Companion",
-
   "search.dialogAria": "Buscar tarefas",
   "search.placeholder": "Buscar por título, mercador, mapa, item ou ID…",
   "search.noMatches": 'Nenhuma tarefa corresponde a "{query}".',
@@ -127,7 +119,6 @@ const po: TranslationDictionary = {
   "search.footerOpen": "Abrir detalhes",
   "search.footerFocus": "Focar caminho na árvore",
   "search.footerNav": "Navegar",
-
   "detail.dialogAria": "Detalhes da tarefa",
   "detail.kicker": "Detalhes da tarefa",
   "detail.closeAria": "Fechar painel",
@@ -145,9 +136,9 @@ const po: TranslationDictionary = {
   "detail.openInMapTitle": "Abrir na vista Por mapa",
   "detail.failRulesHeading": "Regras de falha",
   "detail.prerequisitesHeading": "Pré-requisitos ({count})",
-  "detail.noPrerequisites": "Tarefa inicial (sem pré-requisitos)",
+  "detail.noPrerequisites": "Sem pré-requisitos",
   "detail.unlocksHeading": "Desbloqueia / Seguintes ({count})",
-  "detail.noUnlocks": "Não desbloqueia tarefas seguintes",
+  "detail.noUnlocks": "Fim da cadeia",
   "detail.startingEquipment": "Equipamento inicial",
   "detail.rewards": "Recompensas",
   "detail.compAtLeast": "Pelo menos",
@@ -191,7 +182,6 @@ const po: TranslationDictionary = {
   "detail.failShotsText": "Falha se disparos proibidos forem feitos",
   "detail.failDefaultText": "Condição de falha ativa",
   "detail.failConditionFallback": "Condição de falha",
-
   "tree.tablistAria": "Árvores de tarefas dos mercadores",
   "tree.activeQuestsTitle": "Tarefas ativas",
   "tree.modeAria": "Modo de layout da árvore",
@@ -222,7 +212,7 @@ const po: TranslationDictionary = {
   "tree.emptyTrader": "Nenhuma tarefa corresponde ao mercador e filtros de visibilidade.",
   "tree.availableAfter": "Disponível após {duration}",
   "tree.legendAria": "Legenda de ligações",
-  "tree.legendTimegate": "Espera pelo desbloqueio",
+  "tree.legendTimegate": "Aguardando",
   "tree.prereqPortalTitle":
     "Pré-requisito de {trader}: {title} (Clique: ir, Shift+Clique: focar caminho)",
   "tree.unlockPortalTitle": "Desbloqueia {trader}: {title} (Clique: ir)",
@@ -233,7 +223,6 @@ const po: TranslationDictionary = {
   "tree.focusCapNotice":
     "Mostrando {shown} tarefas mais próximas de {total} requisitos (limite: {cap}). Mude para Restantes.",
   "tree.focusNotFound": "Tarefa focada não encontrada no índice ativo.",
-
   "traders.railAria": "Mercadores",
   "traders.railTitle": "Mercadores",
   "traders.listAria": "Tarefas do mercador",
@@ -248,7 +237,6 @@ const po: TranslationDictionary = {
   "traders.emptyHint": "Tente limpar os filtros de estado ou busca.",
   "traders.selectTitle": "Selecione uma tarefa",
   "traders.selectHint": "Escolha uma tarefa da lista para inspecionar objetivos e requisitos.",
-
   "maps.title": "Por mapa",
   "maps.showNonRaid": "Mostrar categorias fora de incursão",
   "maps.raidLocations": "Locais de incursão",
@@ -272,7 +260,6 @@ const po: TranslationDictionary = {
   "maps.uncompletedQuestsOnMap": "Tarefas pendentes em {map} ({count})",
   "maps.questsOnMap": "Tarefas em {map} ({count})",
   "maps.hideCompleted": "Ocultar concluídas",
-
   "catalog.statusAria": "Filtrar por estado",
   "catalog.traderAria": "Filtrar por mercador",
   "catalog.allTraders": "Todos os mercadores",
@@ -281,13 +268,12 @@ const po: TranslationDictionary = {
   "catalog.colStatus": "Estado",
   "catalog.colTree": "Árvore",
   "catalog.pathTitle": "Focar caminho na árvore de tarefas",
-
   "dashboard.tabItems": "Itens necessários",
   "dashboard.tabGunsmith": "Armeiro",
   "dashboard.tabHideout": "Esconderijo",
   "dashboard.tabSkills": "Habilidades",
   "dashboard.overallCompletion": "Conclusão geral de tarefas",
-  "dashboard.kappaChain": "Cadeia Kappa (Colecionador)",
+  "dashboard.kappaChain": "Progresso do Kappa",
   "dashboard.activeAndAvailable": "Ativas e Disponíveis",
   "dashboard.activeSummary": "{count} Ativas",
   "dashboard.availableSummary": "{count} Disponíveis",
@@ -320,8 +306,7 @@ const po: TranslationDictionary = {
   "dashboard.inStashFirTotal": "No inventário (FIR / Total)",
   "dashboard.allocated": "Alocado",
   "dashboard.shortage": "Em falta",
-  "dashboard.allocationBreakdown":
-    "Alocação (Prioridade: Ativas → Disponíveis → Bloqueadas → Esconderijo)",
+  "dashboard.allocationBreakdown": "Onde é necessário",
   "dashboard.colPriority": "Prioridade",
   "dashboard.colRequirement": "Requisito",
   "dashboard.colSource": "Origem",
@@ -358,10 +343,8 @@ const po: TranslationDictionary = {
   "dashboard.nextLevelXp": "EXP próximo nível",
   "dashboard.colRequiredLevel": "Nível necessário",
   "dashboard.colXpProgress": "Progresso EXP",
-
   "settings.profileTitle": "Perfil PMC ativo",
-  "settings.profileDesc":
-    "Selecione o perfil SPT acompanhado para estado, inventário, esconderijo e habilidades.",
+  "settings.profileDesc": "Escolha qual perfil de PMC acompanhar.",
   "settings.profileLabel": "Perfil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtros de visibilidade",
@@ -387,7 +370,7 @@ const po: TranslationDictionary = {
   "settings.catalogStatsValue": "{quests} tarefas · {objectives} objetivos ({ms} ms)",
   "settings.copyDiagnostics": "Copiar diagnóstico",
   "settings.diagnosticsCopied": "Diagnóstico copiado para a área de transferência.",
-  "settings.indexTitle": "Gerenciamento do índice",
+  "settings.indexTitle": "Índice de tarefas",
   "settings.buildState": "Estado da compilação",
   "settings.stateNotStarted": "Não iniciado",
   "settings.stateBuilding": "Construindo",
@@ -399,7 +382,6 @@ const po: TranslationDictionary = {
   "settings.rebuildIndex": "Reconstruir índice",
   "settings.rebuilding": "Reconstruindo…",
   "settings.refreshStatus": "Atualizar estado",
-
   "pin.pinQuest": "Fixar tarefa",
   "pin.pinned": "Fixada",
   "pin.pinTitle": "Fixar tarefa para acompanhamento em incursão",
@@ -407,7 +389,6 @@ const po: TranslationDictionary = {
   "pin.pinnedOnly": "Apenas fixadas",
   "pin.clearPins": "Limpar fixadas ({count})",
   "pin.countBadge": "{count} fixadas",
-
   "repeatable.heading": "Tarefas operacionais ({count})",
   "repeatable.daily": "Diária",
   "repeatable.weekly": "Semanal",
@@ -417,7 +398,6 @@ const po: TranslationDictionary = {
   "repeatable.expired": "Expirada",
   "repeatable.xpReward": "+{xp} EXP",
   "repeatable.countBadge": "{count} op",
-
   "timegate.unlocksIn": "Libera em {duration}",
   "timegate.readyToUnlock": "Pronta para liberar",
   "constraint.timeWindow": "Horário: {from}–{to}",
@@ -425,7 +405,6 @@ const po: TranslationDictionary = {
   "constraint.mods": "Modificações: {value}",
   "constraint.gear": "Equipamento: {value}",
   "constraint.distance": "Distância: {op} {value}m",
-
   "derank.badge": "Risco queda LL",
   "derank.panelTitle": "Risco de queda de lealdade do vendedor",
   "derank.sourceReward": "Ao concluir",
@@ -444,7 +423,6 @@ const po: TranslationDictionary = {
   "pathCost.timeGate": "~{duration} espera",
   "pathCost.unmetTraderLl": "{trader} LL {current}/{required}",
   "pathCost.unmetTraderRep": "{trader} Rep {current}/{required}",
-
   "maps.recObjectives": "{count} obj.",
   "maps.recSynergies": "{count} sinergias",
   "maps.requiredGear": "Armas e equipamentos necessários ({count})",
@@ -452,12 +430,11 @@ const po: TranslationDictionary = {
   "maps.lootInRaid": "Saque / obter na incursão ({count})",
   "maps.firLootTag": "Saque FIR",
   "maps.questItemTag": "Item de tarefa",
-  "maps.synergiesTitle": "Sinergias duplas e conflitos de equipamento",
+  "maps.synergiesTitle": "Sobreposições e conflitos",
   "maps.synergyBadge": "Mesma área",
   "maps.conflictBadge": "Conflito",
   "maps.timeWindowBanner": "Janela de horário: {windows}",
   "maps.timeWindowConflictBanner": "Janelas de horário conflitantes entre tarefas ativas",
-
   "tree.presetKappa": "Kappa",
   "tree.presetLightkeeper": "Lightkeeper",
   "tree.presetGunsmith": "Armeiro",
@@ -466,7 +443,6 @@ const po: TranslationDictionary = {
   "tree.presetPinned": "Fixadas ({count})",
   "tree.presetLabel": "Predefinição: {name}",
   "tree.clearPreset": "Limpar predefinição",
-
   "catalog.unlockSearchPlaceholder": "Buscar itens, munições, criações, roupas ou serviços…",
   "catalog.allRewardTypes": "Todos os tipos",
   "catalog.unlocksCountReadout": "Mostrando {shown} de {total} desbloqueios",
@@ -476,7 +452,6 @@ const po: TranslationDictionary = {
   "catalog.colPin": "Fixar",
   "catalog.emptyUnlocks": "Nenhum desbloqueio corresponde à busca.",
   "search.unlocksHeading": "Desbloqueios de tarefas",
-
   "dashboard.xpForecastTitle": "Previsão de EXP e marcos",
   "dashboard.xpToNext": "{xp} EXP para Nv {level}",
   "dashboard.xpMaxLevel": "Nível máximo rastreado",
@@ -491,8 +466,7 @@ const po: TranslationDictionary = {
   "dashboard.priorityHideoutFirst": "Esconderijo primeiro",
   "dashboard.includeRepeatables": "Incluir diárias/semanais",
   "dashboard.contendedSplit": "Tarefa: {quest} · Esconderijo: {hideout} · Estoque: {stash} FIR",
-  "dashboard.allocationBreakdownHideout":
-    "Alocação (Prioridade: Esconderijo → Ativa → Disponível → Bloqueada)",
+  "dashboard.allocationBreakdownHideout": "Onde é necessário (Esconderijo primeiro)",
   "dashboard.gunsmithAll": "Todas ({count})",
   "dashboard.gunsmithMissingParts": "Faltando ({count})",
   "dashboard.gunsmithHideCompleted": "Ocultar concluídas",
@@ -500,10 +474,8 @@ const po: TranslationDictionary = {
   "dashboard.readinessMissing": "Faltando ({owned}/{total})",
   "dashboard.inStashTag": "No estoque",
   "dashboard.missingTag": "Faltando",
-
   "constraint.noMods": "Sem mods: {value}",
   "constraint.noGear": "Sem equipamento: {value}",
-
   "alert.questPouchTitle":
     "Bolsa de tarefa em incursão em risco ({count}) — mova ou entregue antes de iniciar",
   "alert.actionTurnIn": "Entregar agora",
@@ -512,7 +484,6 @@ const po: TranslationDictionary = {
   "alert.actionMoveStash": "Mover para estoque de tarefa",
   "alert.actionSafe": "Guardado com segurança",
   "alert.dismiss": "Dispensar",
-
   "recap.triggerLabel": "Atividade",
   "recap.triggerTitle": "Atividade recente",
   "recap.title": "Atividade recente",
@@ -536,8 +507,7 @@ const po: TranslationDictionary = {
   "recap.kindFirDelta": "+{delta} FIR",
   "recap.kindFir": "Encontrado em incursão",
   "recap.kindQuestItem": "Item de tarefa",
-
-  "loadout.title": "Verificador de equipamento pré-incursão",
+  "loadout.title": "Conferência de equipamento",
   "loadout.overallReady": "Equipamento pronto",
   "loadout.overallPack": "Pegar do estoque",
   "loadout.overallMissing": "Equipamento faltando",
@@ -560,25 +530,21 @@ const po: TranslationDictionary = {
   "loadout.matchedLabel": "Atendido: {items}",
   "loadout.missingLabel": "Faltando: {items}",
   "loadout.unequipLabel": "Desequipar: {items}",
-
   "handIn.badge": "Entregar",
   "handIn.readyLabel": "Pronto para entrega",
   "handIn.traderReadyCount": "Prontos: {count}",
   "handIn.readyInStash": "Pronto para entrega no estoque",
-
   "overview.handInReadyTitle": "Prontos para entrega no estoque ({count})",
   "overview.questStorageTitle": "Armazenamento de itens de tarefa",
   "overview.inRaidPouchHeading": "Bolsa em incursão (Em risco)",
   "overview.offRaidStashHeading": "Estoque de tarefa fora de incursão (Seguro)",
   "overview.recentRecapTitle": "Atividade recente ({count})",
-  "overview.hideoutReadyTitle": "Melhorias e produções prontas ({count})",
+  "overview.hideoutReadyTitle": "Melhorias e fabricações prontas ({count})",
   "overview.openHideout": "Abrir Esconderijo",
   "overview.pinnedHideoutHeader": "Estágios do Esconderijo fixados ({count})",
-
   "recap.kindHideoutUpgraded": "Esconderijo melhorado",
   "recap.kindHideoutReady": "Melhoria pronta",
-  "recap.kindCraftReady": "Produção pronta",
-
+  "recap.kindCraftReady": "Fabricação pronta",
   "craft.craftNow": "Produzir agora ✓",
   "craft.craftable": "Produzível",
   "craft.stationLevel": "{area} Nv.{level}",
@@ -588,7 +554,6 @@ const po: TranslationDictionary = {
   "craft.toolTag": "Ferramenta",
   "craft.recipeCount": "×{count}",
   "craft.toggleAria": "Alternar receitas do Esconderijo",
-
   "globalLoot.title": "Loot fixado",
   "globalLoot.hideoutPinsCount": "{count} Esconderijo",
   "globalLoot.itemsCount": "{count} itens",
@@ -602,17 +567,16 @@ const po: TranslationDictionary = {
   "globalLoot.colSources": "Fontes",
   "globalLoot.shortageDone": "Pronto ✓",
   "globalLoot.emptyForPinned": "Os estágios fixados do Esconderijo não têm itens faltando.",
-
-  "hideout.firPolicyNonFir": "Regra FIR do Esconderijo: Desativada (não-FIR conta)",
-  "hideout.firPolicyMixed": "Regra FIR do Esconderijo: Mista (verifica por item)",
+  "hideout.firPolicyNonFir": "FIR Esconderijo: Desativado",
+  "hideout.firPolicyMixed": "FIR Esconderijo: Por item",
   "hideout.firPolicyAllFir": "Regra FIR do Esconderijo: FIR obrigatório",
-  "hideout.activeCraftsTitle": "Produções ativas ({count})",
+  "hideout.activeCraftsTitle": "Fabricações ativas ({count})",
   "hideout.readyToCollect": "Pronto para coletar",
   "hideout.scavCase": "Caixa Scav",
   "hideout.cultistCircle": "Círculo Cultista",
   "hideout.continuous": "Contínuo",
   "hideout.filterAll": "Todos ({count})",
-  "hideout.filterReady": "Pronto para construir ({count})",
+  "hideout.filterReady": "Prontos ({count})",
   "hideout.filterConstructing": "Em construção ({count})",
   "hideout.filterInProgress": "Em andamento ({count})",
   "hideout.filterMaxed": "Máx. ({count})",
@@ -631,10 +595,8 @@ const po: TranslationDictionary = {
   "hideout.chainGateRequirements": "Requisitos de comerciantes e habilidades",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Construído ✓",
-
   "dashboard.sourceAll": "Tudo",
   "dashboard.nonFirHideoutPill": "Mod Esconderijo sem FIR ativo",
-
   "verdict.heading": "Vender ou guardar?",
   "verdict.keepAll": "Guardar tudo — necessário para tarefas/Esconderijo",
   "verdict.surplusCount": "Excedente: {count} seguro para vender",
@@ -646,11 +608,8 @@ const po: TranslationDictionary = {
   "verdict.chipKeep": "Guardar",
   "verdict.chipSurplus": "Sobra ×{count}",
   "verdict.chipSell": "Vender",
-
   "search.itemsHeading": "Itens",
-
   "topbar.navTasks": "Tarefas",
-
   "dashboard.tabOverview": "Visão Geral",
   "dashboard.tabAchievements": "Conquistas",
   "dashboard.tabTradersKappa": "Mercadores e Kappa",
@@ -665,22 +624,18 @@ const po: TranslationDictionary = {
   "dashboard.achievementsSummaryLabel": "Conquistas",
   "dashboard.openAchievements": "Abrir conquistas",
   "dashboard.openTradersKappa": "Mercadores e Kappa",
-
   "tasks.tabsAria": "Vistas de tarefas",
   "tasks.modeByTrader": "Por mercador",
   "tasks.modeByMap": "Por mapa",
   "tasks.modeUnlocks": "Desbloqueios",
-
   "maps.hideLocked": "Ocultar bloqueadas",
   "maps.prepRaidBtn": "Preparar incursão em {map}",
   "maps.lockedHiddenHint": "{count} bloqueadas ocultas",
   "maps.emptyFiltered": "Nenhuma tarefa em {map} corresponde aos filtros atuais.",
-
   "traders.hideLocked": "Ocultar bloqueadas",
   "traders.lockedBannerTitle": "{trader} está atualmente bloqueado",
   "traders.unlockedByQuest": "Desbloqueado por: {quest}",
   "unlocks.sourceAchievement": "Conquista",
-
   "achievements.unlockedCount": "{unlocked} / {total}",
   "achievements.rarityAll": "Todas as raridades",
   "achievements.rarityCommon": "Comum",
@@ -704,7 +659,6 @@ const po: TranslationDictionary = {
   "achievements.emptyFiltered": "Nenhuma conquista corresponde aos filtros atuais.",
   "achievements.rewardsHeading": "Recompensas",
   "recap.kindAchievementUnlocked": "Conquista",
-
   "raidPrep.requiredExfilsTitle": "Extrações e trânsitos obrigatórios ({count})",
   "raidPrep.badgePaidVex": "V-Ex pago",
   "raidPrep.badgePaidVexWithFee": "V-Ex pago · {fee}",
@@ -719,7 +673,6 @@ const po: TranslationDictionary = {
   "raidPrep.badgeWorldEvent": "Energia / Interruptor",
   "raidPrep.vexFeeTag": "Taxa V-Ex",
   "raidPrep.vexFeeWithNames": "Taxa V-Ex · {exfils}",
-
   "craft.pinCraft": "Fixar fabricação",
   "craft.pinned": "Fixada",
   "globalLoot.craftPinsCount": "{count} fabricações",
@@ -729,7 +682,6 @@ const po: TranslationDictionary = {
   "globalLoot.craftLocked": "Bloqueado",
   "globalLoot.craftSourceLabel": "Fabricação: {area} -> {title}",
   "globalLoot.craftSourceSimple": "Fabricação: {title}",
-
   "overview.craftingAvailabilityTitle": "Disponibilidade de fabricação",
   "overview.craftKpiReadyToCollect": "Pronto para coletar",
   "overview.craftKpiInProgress": "Em andamento",
@@ -747,7 +699,6 @@ const po: TranslationDictionary = {
   "overview.craftUnpin": "Desafixar",
   "overview.craftNeededFor": "Para {targets}",
   "overview.craftEmptyHint": "Nenhuma fabricação ativa, fixada ou falta fabricável no momento.",
-
   "dashboard.scopeNow": "Nível atual",
   "dashboard.scopeAll": "Todo o restante",
   "dashboard.scopePinned": "Somente fixados",
@@ -762,7 +713,6 @@ const po: TranslationDictionary = {
   "dashboard.acceptedShowAll": "Mostrar todos os {count} itens aceitos",
   "dashboard.acceptedShowFewer": "Mostrar menos",
   "dashboard.acceptedSearchPlaceholder": "Filtrar itens aceitos…",
-
   "hideout.hideCompleted": "Ocultar concluídos",
   "hideout.showCompleted": "Mostrar concluídos",
   "hideout.maxedHiddenHint": "{count} no máximo ocultos",
@@ -774,7 +724,6 @@ const po: TranslationDictionary = {
   "hideout.noMatchingCrafts": "Nenhuma fabricação corresponde aos filtros atuais.",
   "hideout.craftLevelTag": "Nv.{level}",
   "hideout.craftRequiresLevel": "Requer Nv.{level}",
-
   "dashboard.gunsmithHideLocked": "Ocultar bloqueadas",
   "dashboard.gunsmithTurnInTip":
     "Dica: Antes de entregar, esvazie o carregador e a câmara, dobre a coronha se possível e confira se os espaços táticos estão vazios.",
@@ -785,7 +734,7 @@ const po: TranslationDictionary = {
     "Mostrando a próxima parte bloqueada; {count} partes posteriores ocultas",
   "dashboard.gunsmithLockedHiddenNote": "{count} partes bloqueadas ocultas",
   "dashboard.gunsmithStatsNotice":
-    "O rastreamento de peças verifica a arma base, acessórios exigidos e categorias. Ergonomia, recuo total, durabilidade, peso e tamanho ainda devem ser verificados no jogo ao montar a predefinição.",
+    "Rastreia apenas as peças obrigatórias — verifique ergonomia, recuo, peso e tamanho no jogo.",
   "dashboard.gunsmithHardwareHeading": "Peças necessárias",
   "dashboard.gunsmithSpecsHeading": "Status alvo",
   "dashboard.gunsmithBaseWeapon": "Arma base",
@@ -798,10 +747,9 @@ const po: TranslationDictionary = {
   "dashboard.gunsmithOpenQuest": "Abrir tarefa",
   "dashboard.gunsmithBaseAccuracy": "Precisão base",
   "dashboard.gunsmithEffectiveDistance": "Alcance efetivo",
-  "dashboard.gunsmithNoSpecs": "Sem restrições numéricas de atributos da arma.",
+  "dashboard.gunsmithNoSpecs": "Sem requisitos de atributos.",
   "dashboard.gunsmithEmptyFiltered": "Nenhuma montagem de Armeiro corresponde aos filtros.",
   "dashboard.readinessOwned": "Peças {owned}/{total}",
-
   "traders.tasksLevelBadge": "Tarefas Nv {level}+",
   "traders.tasksLockedBadge": "Tarefas bloqueadas",
   "traders.unlockViaQuest": "Desbloqueia via {quest}",
@@ -816,7 +764,6 @@ const po: TranslationDictionary = {
   "dashboard.skillsActiveAvailableOnly": "Somente ativas / disponíveis",
   "dashboard.skillsEmptyFiltered": "Nenhum requisito de habilidade corresponde aos filtros.",
   "dashboard.skillsResetFilters": "Redefinir filtros",
-
   "dashboard.surplusOnly": "Sobra / Seguro para vender",
   "dashboard.surplusEmptyHint":
     "Nenhum item sobrando ou seguro para vender encontrado no inventário para os filtros ativos.",
@@ -843,7 +790,7 @@ const po: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Dinheiro",
   "traderOffer.barterTag": "Troca",
-  "traderOffer.buyNow": "Disponível para compra",
+  "traderOffer.buyNow": "Comprável",
   "traderOffer.barterReady": "Troca pronta",
   "traderOffer.needsMats": "Faltam materiais",
   "traderOffer.needsLl": "Requer LL{level}",
@@ -853,14 +800,12 @@ const po: TranslationDictionary = {
   "traderOffer.showMore": "Mostrar mais ({count})",
   "traderOffer.showFewer": "Mostrar menos",
   "traderOffer.nonFirWarning":
-    "Itens comprados ou trocados não são Encontrado em incursão — servem para Armeiro, Esconderijo e trocas, não para entregas FIR",
+    "Itens comprados/trocados não são FIR — servem para Armeiro e trocas, não para entregas FIR.",
   "fork.choiceForkFails": "Escolha · Falha {count}",
   "fork.failsTooltip": "Concluir esta tarefa faz falhar: {quests}",
-
   "item.equippedOnPmc": "{count} no PMC",
   "verdict.equippedProtectedNote": "{count} equipado no PMC — protegido de sugestões de venda",
   "dashboard.gunsmithEquippedPill": "no PMC ({count} equipado)",
-
   "shortcuts.triggerAria": "Atalhos de teclado",
   "shortcuts.triggerTitle": "Atalhos de teclado (?)",
   "shortcuts.dialogAria": "Atalhos de teclado",
@@ -882,12 +827,10 @@ const po: TranslationDictionary = {
   "shortcuts.dragKey": "Arrastar",
   "shortcuts.scrollKey": "Roda",
   "shortcuts.openModalBtn": "Abrir janela de atalhos",
-
-  "settings.backupTitle": "Backup e gerenciamento de fixados",
-  "settings.backupDesc":
-    "Exporte ou restaure os itens fixados do perfil, notas pessoais de tarefas, preferências de alocação e visibilidade de tarefas como JSON portátil.",
+  "settings.backupTitle": "Backup e fixados",
+  "settings.backupDesc": "Exporte ou restaure seus fixados, notas e configurações como JSON.",
   "settings.pinCounts":
-    "{quests} Tarefas · {hideout} Esconderijo · {crafts} Produções · {items} Itens",
+    "{quests} Tarefas · {hideout} Esconderijo · {crafts} Fabricações · {items} Itens",
   "settings.exportBackup": "Exportar backup (.json)",
   "settings.importBackup": "Importar backup (.json)",
   "settings.clearAllPins": "Limpar todos os fixados do perfil",
@@ -895,7 +838,7 @@ const po: TranslationDictionary = {
   "settings.cancelClearPins": "Cancelar",
   "settings.exportSuccess": "Backup exportado para {profile}.",
   "settings.importSuccess":
-    "Importadas {quests} tarefas fixadas, {hideout} fixados do Esconderijo, {crafts} produções fixadas e preferências.",
+    "Importadas {quests} tarefas fixadas, {hideout} fixados do Esconderijo, {crafts} fabricações fixadas e preferências.",
   "settings.importErrorInvalidJson": "Não foi possível ler o arquivo de backup — JSON inválido.",
   "settings.importErrorUnsupportedSchema": "Formato de arquivo de backup não suportado.",
   "settings.importErrorUnsupportedVersion": "Versão de backup não suportada.",
@@ -905,14 +848,12 @@ const po: TranslationDictionary = {
   "settings.pinsCleared": "Todos os itens fixados do perfil foram limpos.",
   "settings.shortcutsTitle": "Atalhos de teclado",
   "settings.shortcutsDesc": "Controles rápidos de teclado em todo o painel de incursões.",
-
   "ops.cardTitle": "Tarefas operacionais (Diárias e Semanais) ({count})",
   "ops.instantTurnIn": "Entrega imediata",
   "ops.mapSynergy": "Sinergia de mapa (+{count})",
   "ops.mapSynergyTitle": "Abrir Preparação para {map}",
   "ops.expiringSoon": "Expira em breve · {duration}",
   "ops.objectivesProgress": "{ready}/{total} prontos",
-
   "keys.title": "Chaves para levar ({count})",
   "keys.detailHeading": "Chaves necessárias ({count})",
   "keys.statusInPouch": "Na bolsa",
@@ -933,9 +874,8 @@ const po: TranslationDictionary = {
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Nota",
   "notes.hasNoteFilter": "Com nota",
-
-  "topbar.navRaidPrep": "Preparação",
-  "topbar.navStashHideout": "Inventário e Esconderijo",
+  "topbar.navRaidPrep": "Prep. Raid",
+  "topbar.navStashHideout": "Inv. e Esconderijo",
   "topbar.navDossier": "Perfil",
   "dossier.tabsAria": "Secções do perfil",
   "stash.tabsAria": "Secções do Inventário e Esconderijo",
@@ -961,42 +901,36 @@ const po: TranslationDictionary = {
   "achievements.unobtainableBadge": "Evento arquivado",
   "tree.fitWholeTree": "Ajustar toda a árvore",
   "search.operationalHeading": "Tarefas operacionais",
-  "search.hideoutHeading": "Estações do esconderijo e produção",
-
-  "topbar.searchEverything": "Buscar tarefas, itens, produções…",
+  "search.hideoutHeading": "Estações do esconderijo e fabricação",
+  "topbar.searchEverything": "Buscar tarefas, itens, fabricações…",
   "topbar.previewModeBadge": "Modo de prévia",
   "topbar.noProfilePreviewBody":
-    "Navegando no catálogo de tarefas no Modo de prévia — fixados, notas pessoais e rastreamento ao vivo do estoque são desbloqueados automaticamente assim que um PMC for criado no jogo.",
+    "Modo de prévia — crie um PMC no jogo para desbloquear inventário ao vivo, fixados e notas.",
   "topbar.discoveredProfileSynced": "PMC sincronizado: {nickname}",
   "topbar.discoveredProfileDetail":
     "Progresso ao vivo das tarefas, fixados e notas pessoais agora estão ativos.",
-
   "settings.importSuccessWithNotes":
-    "Importados {quests} fixados de tarefas, {hideout} fixados do esconderijo, {crafts} fixados de produção, {notes} notas e preferências.",
+    "Importados {quests} fixados de tarefas, {hideout} fixados do esconderijo, {crafts} fixados de fabricação, {notes} notas e preferências.",
   "settings.importCrossProfileWarning":
     "O backup exportado de {source} substituirá os fixados e preferências no PMC ativo {target}.",
   "settings.importCrossProfileWarningWithNotes":
     "O backup exportado de {source} substituirá os fixados, notas e preferências no PMC ativo {target}.",
-
   "verdict.hideoutPending": "Esconderijo pendente",
   "verdict.equippedProtectedOnly":
     "Equipado / Protegido — Todas as cópias obtidas estão equipadas no seu PMC",
-  "verdict.zeroDemandSafeToSell": "0 necessidades de Tarefa / Esconderijo — Seguro para vender",
+  "verdict.zeroDemandSafeToSell": "Seguro vender — não necessário",
   "items.handbookValueLabel": "Valor do manual",
   "items.sellableValueLabel": "Valor est. de venda",
-  "items.operationalDemandHiddenHint":
-    "Este item é necessário atualmente apenas para Tarefas operacionais ativas (Diárias/Semanais).",
+  "items.operationalDemandHiddenHint": "Necessário apenas para uma Diária/Semanal ativa.",
   "items.enableRepeatablesAction": "Ative Diárias/Semanais para incluir a demanda operacional",
   "search.noResultsAll": 'Nenhuma tarefa, item ou estação corresponde a "{query}".',
-
   "keys.statusExhausted": "Esgotada (0/{maxUses})",
   "keys.statusExhaustedSimple": "Esgotada (0 usos)",
-  "craft.busyToolBlocked": "Ferramenta em produção ativa",
+  "craft.busyToolBlocked": "Ferramenta em fabricação ativa",
   "traderOffer.insufficientCash": "Dinheiro insuficiente",
   "globalLoot.expandRail": "Expandir",
   "globalLoot.collapseRail": "Recolher",
   "dashboard.milestoneNeedsRep": "Precisa de Rep.",
-
   "dashboard.milestoneNeedsRepOrSpend": "Precisa de Rep./Gasto",
   "dashboard.gunsmithAlternativeSatisfied": "Alternativa atendida",
   "maps.operationalQuestsOnMap": "Tarefas operacionais em {map} ({count})",
@@ -1005,7 +939,6 @@ const po: TranslationDictionary = {
     "Mostrando {shown} tarefas restantes mais próximas de {total} pré-requisitos no total (limite: {cap}).",
   "tree.viewportAria": "Tela do gráfico da árvore de tarefas",
   "trigger.onAcceptCompleteOrFail": "Ao aceitar / concluir / falhar",
-
   "recap.titleLevelUp": "Alcançou o nível {level}",
   "recap.detailLevelUp": "Nível do PMC {prev} → {next}",
   "recap.detailXpGained": "{prev} → {next} XP",
@@ -1021,7 +954,6 @@ const po: TranslationDictionary = {
   "recap.detailCraftReadyWithArea": "{area} · Pronto para coletar",
   "recap.detailAchievementWithRarity": "Conquista desbloqueada · {rarity}",
   "recap.detailAchievement": "Conquista desbloqueada",
-
   "loadout.overallMissingKeys": "Chaves faltando ({count})",
   "loadout.overallExfilBlocked": "Extração bloqueada ({count})",
   "loadout.alertMissingKeys": "Chaves obrigatórias faltando: {count}",
@@ -1063,7 +995,6 @@ const po: TranslationDictionary = {
   "loadout.guidanceEquipmentPartialStash": "Parcialmente no estoque; faltando {missing}",
   "loadout.guidanceEquipmentMissing": "Equipamento necessário faltando: {missing}",
   "loadout.guidanceForbiddenGearRemove": "Remova o(s) item(ns) proibido(s) equipado(s): {items}",
-
   "raidPrep.exfilGuidanceCarrying": "Carregando {carried} / {required} {item}",
   "raidPrep.exfilGuidancePackFromStash": "Guarde {toPack} {item} do estoque ({stash} no estoque)",
   "raidPrep.exfilGuidanceInStashUnknown": "{required} {item} no estoque (equipamento desconhecido)",
@@ -1076,7 +1007,6 @@ const po: TranslationDictionary = {
   "raidPrep.exfilGuidanceSlotEmptyUnknown": "{slot} deve estar vazio (equipamento desconhecido)",
   "raidPrep.exfilGuidanceSlotBlocked": "Bloqueado por {item} em {slot}",
   "raidPrep.exfilGuidanceSlotEmptyReady": "O espaço {slot} está vazio",
-
   "reward.locationUnlock": "Desbloqueio de local",
   "reward.traderDialogueUnlock": "Desbloqueio de diálogo",
   "objectiveType.completableItem": "Condição de item",
@@ -1141,10 +1071,10 @@ const po: TranslationDictionary = {
   "story.evidenceMarginZero": "0 de margem — nenhuma perda adicional permitida",
   "story.evidenceMarginSpare": "{count} de margem restante",
   "story.evidenceMarginDeficit": "Bloqueado (faltam {count})",
-  "story.reasonsHeading": "Fatores da rota atual",
+  "story.reasonsHeading": "Status da rota",
   "story.rewardsHeading": "Recompensas do final",
   "story.consequencesHeading": "Consequências",
-  "story.spoilerReveal": "Spoiler oculto — clique para revelar",
+  "story.spoilerReveal": "Mostrar spoiler",
   "story.spoilerHide": "Ocultar spoiler",
   "story.legendTaken": "Seu caminho",
   "story.legendActive": "Decisão atual",
@@ -1158,7 +1088,7 @@ const po: TranslationDictionary = {
   "story.stepOptional": "Opcional",
   "story.stepFinisher": "Final do capítulo",
   "story.stepHidden": "Etapa oculta",
-  "story.failBannerTitle": "Aviso de ponto de falha",
+  "story.failBannerTitle": "Cuidado",
   "story.completableInInventory": "Saqueado — ouvir/ler no estoque",
   "story.completableCompleted": "Concluído",
   "story.completableMissing": "Não saqueado",
@@ -1244,7 +1174,7 @@ const po: TranslationDictionary = {
   "story.evidenceTierMajor": "Principais ({count})",
   "story.evidenceTierMinor": "Secundárias ({count})",
   "story.evidenceTierAll": "Todas ({count})",
-  "story.endingSpoilerCurtain": "Recompensas e consequências ocultas no modo seguro progressivo",
+  "story.endingSpoilerCurtain": "Oculto no modo sem spoilers",
   "story.evidenceMissableStep": "Conclua antes que o ramo feche: {step}",
   "story.armoredCaseKept": "Maleta blindada: Mantida",
   "story.armoredCasePrapor": "Maleta blindada: Prapor",
@@ -1259,7 +1189,7 @@ const po: TranslationDictionary = {
   "settings.backupProfileFallback": "Perfil de backup",
   "settings.activePmcFallback": "PMC ativo",
   "settings.advancedDiagnosticsTitle": "Avançado e diagnóstico",
-  "settings.autoInRaidHud": "Alternar para visão Em Raid ao iniciar incursão",
+  "settings.autoInRaidHud": "Alternar para visão Em Raid ao iniciar uma raid",
   "inRaid.modeTitle": "Em Raid",
   "inRaid.pmcBadge": "PMC",
   "inRaid.scavBadge": "Scav",
@@ -1279,8 +1209,8 @@ const po: TranslationDictionary = {
   "raidPrep.unlockedHideoutLootHint":
     "Itens necessários para as próximas melhorias desbloqueadas do esconderijo",
   "hideout.tabUpgrades": "Melhorias ({count})",
-  "hideout.tabCrafts": "Produções ({count})",
-  "hideout.activeCraftsSummary": "Produções: {ready} prontas · {running} em andamento",
+  "hideout.tabCrafts": "Fabricações ({count})",
+  "hideout.activeCraftsSummary": "Fabricações: {ready} prontas · {running} em andamento",
   "story.jumpToCurrentStep": "Etapa atual",
   "story.expandStep": "Mostrar",
   "story.collapseStep": "Ocultar",
@@ -1334,20 +1264,20 @@ const po: TranslationDictionary = {
   "story.ticketBranchPraporCase": "Maleta blindada → Prapor",
   "catalog.unlocksTotalReadout": "{total} desbloqueios",
   "items.scopeNowTooltip":
-    "Missões ativas, disponíveis e do nível atual de lealdade mais próximas melhorias do esconderijo",
+    "Tarefas ativas, disponíveis e do nível atual de lealdade mais próximas melhorias do esconderijo",
   "verdict.currencyHeading": "Reserva de dinheiro",
-  "verdict.keepCurrency": "Guardar — necessário para missões e esconderijo",
+  "verdict.keepCurrency": "Guardar — necessário para tarefas e esconderijo",
   "verdict.surplusCurrency": "O saldo cobre todos os requisitos rastreados",
   "verdict.surplusVariants": "Itens excedentes: {items}",
   "verdict.variantSpecificDemandNote":
-    "+{count} necessários em variantes específicas de outras missões ou níveis do esconderijo",
+    "+{count} necessários em variantes específicas de outras tarefas ou níveis do esconderijo",
   "dashboard.gunsmithAnyOne": "qualquer 1",
   "pin.pinItemTitle": "Fixar item na lista de observação",
   "pin.unpinItemTitle": "Desafixar item",
   "pin.pinAchievementTitle": "Fixar conquista",
   "pin.unpinAchievementTitle": "Desafixar conquista",
   "achievements.showAllCriteria": "Mostrar todos os {count} critérios",
-  "settings.seasonalEventsSummary": "Missões sazonais e de evento ({count})",
+  "settings.seasonalEventsSummary": "Tarefas sazonais e de evento ({count})",
   "story.tabIntel": "Informações e Lore",
   "story.tierRequiredBadge": "Obrigatório para Savior",
   "story.majorEvidenceExplainer":
@@ -1372,7 +1302,7 @@ const po: TranslationDictionary = {
   "pathCost.summaryNoDelay": "{count} restantes · Nv {level}",
   "pathCost.totalWaitSuffix": "~{duration} de espera total",
   "trigger.onFinish": "Ao finalizar",
-  "traderOffer.canBuy": "Disponível para compra",
+  "traderOffer.canBuy": "Comprável",
   "items.watch": "Observar",
   "items.unwatch": "Deixar de observar",
   "recap.sourceHideout": "Esconderijo",
@@ -1386,26 +1316,26 @@ const po: TranslationDictionary = {
   "story.ticketArmoredCaseTooltip":
     "Depende da sua decisão sobre a maleta blindada em Falling Skies",
   "crafting.allStations": "Todas as estações",
-  "crafting.currentCraftsHeading": "Produções atuais ({count})",
-  "crafting.filterAria": "Filtrar produções",
+  "crafting.currentCraftsHeading": "Fabricações atuais ({count})",
+  "crafting.filterAria": "Filtrar fabricações",
   "crafting.filterLocked": "Bloqueadas",
   "crafting.filterPinned": "Fixadas",
   "crafting.filterUnlocked": "Desbloqueadas",
   "crafting.fuelSlots": "Combustível: {filled}/{total} galões",
   "crafting.generatorEmptyHint":
-    "Construa o Gerador Nv. 1 no Esconderijo para alimentar produções cronometradas.",
+    "Construa o Gerador Nv. 1 no Esconderijo para alimentar fabricações cronometradas.",
   "crafting.generatorHeading": "Gerador",
   "crafting.generatorNotBuilt": "Não construído",
   "crafting.generatorOff": "Desligado",
   "crafting.generatorOn": "Ligado",
   "crafting.moveToCraftPin": "Fixar ingredientes",
-  "crafting.noActiveCrafts": "Nenhuma produção ativa no seu Esconderijo.",
+  "crafting.noActiveCrafts": "Nenhuma fabricação ativa no seu Esconderijo.",
   "crafting.nowUnlocked": "Desbloqueado",
   "crafting.openStation": "Abrir estação",
   "crafting.pausedCount": "{count} pausadas (sem energia)",
-  "crafting.pinCraftTooltip": "Fixar ingredientes da produção na sua lista de loot",
+  "crafting.pinCraftTooltip": "Fixar ingredientes da fabricação na sua lista de loot",
   "crafting.pinMats": "Fixar mats.",
-  "crafting.pinnedUnlocksHeading": "Desbloqueios de produção fixados ({count})",
+  "crafting.pinnedUnlocksHeading": "Desbloqueios de fabricação fixados ({count})",
   "crafting.pinnedUnlocksHint":
     "Acompanhe melhorias das estações e requisitos de tarefas para desbloquear estas receitas.",
   "crafting.pinStationUpgrades": "Fixar melhorias da estação",
@@ -1426,7 +1356,7 @@ const po: TranslationDictionary = {
   "story.terminalRiskRebuyable": "Recomprável",
   "story.terminalRiskKeyItem": "Item-chave",
   "story.terminalItemPacked": "Guardado no PMC",
-  "story.terminalItemStash": "No estoque — Guardar",
+  "story.terminalItemStash": "No inventário — Guardar",
   "story.terminalItemMissing": "Faltando",
   "tree.tierCenterAria": "Centralizar visualização no nível de lealdade",
   "settings.autoUnpinCompleted": "Desafixar automaticamente objetivos concluídos",
@@ -1437,16 +1367,150 @@ const po: TranslationDictionary = {
   "tasks.hideLocked": "Ocultar bloqueadas",
   "items.lookaheadLabel": "Antecipação",
   "items.lookaheadAria": "Profundidade de antecipação de melhorias",
-  "items.lookaheadStep1": "Próx. nível",
+  "items.lookaheadStep1": "Próximo",
   "items.lookaheadStep2": "+2 etapas",
   "items.lookaheadStep3": "+3 etapas",
-  "items.lookaheadStepMax": "Melhoria máx.",
+  "items.lookaheadStepMax": "Máx.",
   "items.lookaheadHint1": "Próximos estágios construíveis · Tarefas ativas e próx. onda",
   "items.lookaheadHint2": "Até 2 etapas · Todas as tarefas do LL atual",
   "items.lookaheadHint3": "Até 3 etapas · Tarefas do próximo LL do comerciante",
   "items.lookaheadHintMax": "Todos os estágios do Esconderijo e tarefas restantes",
-  "items.lookaheadHintPinned": "Somente tarefas, estágios do Esconderijo e produções fixadas",
+  "items.lookaheadHintPinned": "Somente tarefas, estágios do Esconderijo e fabricações fixadas",
   "story.majorEvidenceNote": "Capítulos 04–10 · Entregue ao Sr. Kerman em The Ticket",
+  "hideout.pinNext": "Fixar próx. (Nv {level})",
+  "hideout.unpinNext": "Desafixar próx. (Nv {level})",
+  "hideout.pinAllStages": "Fixar todos ({count})",
+  "hideout.unpinAll": "Desafixar tudo",
+  "crafting.openCraftingTab": "Abrir Fabricação →",
+  "overview.tasksCompleted": "Tarefas concluídas",
+  "overview.kappaProgress": "Progresso do Kappa",
+  "overview.prestigeProgress": "Progresso de Prestígio",
+  "overview.skillRequirements": "Requisitos de habilidade",
+  "items.watched": "Itens observados",
+  "items.addWatch": "+ Observar item",
+  "traderOffer.firRequirementWarning":
+    "Compras e trocas com mercadores não contam como encontrado em raid para estes requisitos.",
+  "story.stepSkipped": "Ignorado",
+  "scav.haveNeed": "Tenho / Preciso",
+  "scav.noMatches": "Sem resultados",
+  "scav.nothingNeeded": "Nada necessário",
+  "scav.spawnAlertBadge": "Alerta de spawn Scav",
+  "scav.spawnAlertSingle": "Seu Scav surgiu com {items} — extraia para ficar com ele!",
+  "scav.spawnAlertPlural": "Seu Scav surgiu com {items} — extraia para ficar com eles!",
+  "scav.searchLoot": "Buscar loot",
+  "scav.byItem": "Por item",
+  "scav.byUpgrade": "Por melhoria",
+  "scav.includeUpcomingTasks": "Incluir tarefas futuras",
+  "scav.includeLockedHideout": "Incluir módulos bloqueados do Esconderijo",
+  "scav.watchItemAria": "Observar item",
+  "scav.addWatchShort": "+ Observar",
+  "scav.inStashCount": "{count} no inventário",
+  "scav.unpin": "Desafixar",
+  "scav.firTaskLoot": "Loot FIR de tarefa",
+  "scav.hideoutLoot": "Loot do Esconderijo",
+  "clock.title": "Hora de Tarkov · Esq. / Dir.",
+  "clock.slotLeft": "Esquerda",
+  "clock.slotRight": "Direita",
+  "clock.nightWindowActive": "Janela noturna ativa no slot {slot}",
+  "clock.dayWindowActive": "Janela diurna ativa no slot {slot}",
+  "clock.outsideTaskWindows": "Fora dos horários de tarefa",
+  "raidPrep.readyToDeploy": "Pronto para entrar",
+  "raidPrep.mapBosses": "Chefes do mapa",
+  "raidPrep.noBossesListed": "Nenhum chefe listado",
+  "raidPrep.nightTag": " (noite)",
+  "raidPrep.worldEventFull": "Interruptor de energia / Evento do mapa",
+  "raidPrep.mapExtracts": "Extrações do mapa",
+  "raidPrep.noExtractsListed": "Nenhuma extração listada",
+  "raidPrep.mapInfo": "Info do mapa",
+  "raidPrep.showAvailableTaskSingle": "Mostrar {count} tarefa disponível",
+  "raidPrep.showAvailableTaskPlural": "Mostrar {count} tarefas disponíveis",
+  "raidPrep.noPinnedTasksOnMap": "Nenhuma tarefa fixada em {map}",
+  "raidPrep.noActiveTasksOnMap": "Nenhuma tarefa ativa em {map}",
+  "raidPrep.noActiveOrAvailableTasksOnMap": "Nenhuma tarefa ativa ou disponível em {map}",
+  "raidPrep.statusPacked": "Guardado",
+  "raidPrep.statusEquipped": "Equipado",
+  "raidPrep.equippedPmcGear": "Equipamento equipado no PMC",
+  "raidPrep.loadoutChecksCount": "Checagens de equipamento ({count})",
+  "raidPrep.grabInRaid": "Pegar na raid ({count})",
+  "raidPrep.packBeforeRaid": "Guardar antes da raid ({count})",
+  "kappa.searchTasks": "Buscar tarefas do Kappa",
+  "kappa.showingTrader": "Exibindo: {trader} ×",
+  "kappa.noMatchingTasks": "Nenhuma tarefa do Kappa encontrada",
+  "kappa.hideLocked": "Ocultar bloqueadas / futuras",
+  "kappa.showLocked": "Mostrar tarefas bloqueadas",
+  "kappa.completedCount": "Concluídas ({count})",
+  "story.advisory.arrs.title": "Pare antes de pegar o pen drive da ARRS",
+  "story.advisory.arrs.message":
+    "Reproduza a fita de áudio misteriosa e use o interruptor de backup da ARRS primeiro. Pegar o pen drive antes da hora pode custar as especificações do sistema ARRS, uma prova principal.",
+  "story.advisory.batya.title": "Colete primeiro as pistas de Bogatyr",
+  "story.advisory.batya.message":
+    "Conclua as duas etapas opcionais de pistas e reproduza a fita de áudio dos pensamentos de Voevoda antes de ler o relatório de implantação da rede de agentes. Lê-lo encerra o capítulo.",
+  "story.advisory.streak.title": "Fique vivo por Voevoda",
+  "story.advisory.streak.message":
+    "Morrer quebra sua sequência de combate. Extraia com segurança entre os combates.",
+  "story.advisory.loot.title": "Aguarde o objetivo de coleta",
+  "story.advisory.loot.message":
+    "Deixe os pertences do alvo no lugar até que o objetivo de combate seja registrado.",
+  "story.advisory.skier.title": "Segure Choose Your Friends Wisely",
+  "story.advisory.skier.message":
+    "Concluir a tarefa do Skier corta a rota do motorista do BTR e do Fence para Savior.",
+  "story.advisory.interchange.title": "Poupe todos os Scavs em Interchange",
+  "story.advisory.interchange.message":
+    "Elimine cinco PMCs em uma raid. Matar qualquer Scav falha imediatamente a tarefa do Fence.",
+  "story.advisory.shoreline.title": "Poupe todos os Scavs em Shoreline",
+  "story.advisory.shoreline.message":
+    "Elimine cinco PMCs em uma raid. Matar qualquer Scav falha imediatamente a tarefa do Fence.",
+  "story.advisory.rfid.title": "Recupere o dispositivo RFID",
+  "story.advisory.rfid.message":
+    "Sair de The Lab duas vezes sem o dispositivo ativa a penalidade do Mechanic de 40 Bitcoins físicos.",
+  "story.advisory.trust.title": "Proteja a confiança do Lightkeeper",
+  "story.advisory.trust.message":
+    "Falhar Make Amends pode fechar as opções do Lightkeeper em The Ticket e Batya.",
+  "story.advisory.batya-trust.title": "Mantenha a confiança do Lightkeeper",
+  "story.advisory.batya-trust.message":
+    "Resolva Make Amends antes de continuar. Perder a confiança pode cortar pistas de Batya.",
+  "story.advisory.terminal.title": "Sobreviva a Terminal",
+  "story.advisory.terminal.message":
+    "Morte, MIA, saída antecipada ou run-through reinicia esta tentativa.",
+  "story.advisory.case.title": "Decida quem fica com a maleta blindada",
+  "story.advisory.case.message":
+    "Entregar a maleta ao Prapor define o preço de Survivor em 300 milhões de rublos. Mantê-la define em 500 milhões. Essa escolha permanente também muda suas opções em Boreas.",
+  "story.advisory.labyrinth.title": "Abra espaço para o AXMC",
+  "story.advisory.labyrinth.message":
+    "Antes de concluir a sala do cientista, deixe um espaço horizontal 2x6 e pelo menos 20 espaços livres no inventário. Uma falha na recompensa do AXMC pode reverter o progresso.",
+  "story.advisory.hangover.title": "Adie Hangover",
+  "story.advisory.hangover.message":
+    "Concluir Hangover falha esta etapa de Boreas. Conclua-a primeiro.",
+  "story.advisory.reserve.title": "Use primeiro os atalhos do Prapor",
+  "story.advisory.reserve.message":
+    "Concluir a tarefa de combate em Reserve cancela ambas as entregas de itens para o Prapor.",
+  "story.advisory.blue.title": "Decida o que fazer com o Item #1156",
+  "story.advisory.blue.message":
+    "Entregar o fragmento ao Mechanic impede ficar com ele. Planeje para o dispositivo de invasão de rede local compartilhado com Boreas.",
+  "story.advisory.read.title": "Reproduza fitas e leia documentos",
+  "story.advisory.read.message":
+    "Abra gravações e documentos de lore no inventário ou manual para registrar a conclusão.",
+  "items.filtersBtn": "Filtros",
+  "items.filtersBtnCount": "Filtros ({count})",
+  "story.terminalItem.alpha-1-case.note":
+    "Não perca — confiscado ao entrar no Terminal e deve ser recuperado no arsenal antes de extrair.",
+  "story.terminalItem.kerman-rfid.note":
+    "Necessário para o interfone de Shoreline. Pode ser refabricado no Centro de Inteligência se perdido.",
+  "story.terminalItem.prapor-rfid.note":
+    "Necessário para o interfone de Shoreline. Pode ser regravado em outro cartão RFID em branco se perdido.",
+  "story.terminalItem.lightkeeper-rfid.note":
+    "Leve o cartão RFID do Lightkeeper ao interfone do Terminal em Shoreline.",
+  "story.terminalItem.prapor-letter.note":
+    "Necessário para o interfone do posto de controle em Shoreline. Pode ser comprado novamente do Prapor se perdido.",
+  "story.failTrigger.killScav": "Matar um Scav falha esta etapa.",
+  "story.failTrigger.raidPenalty": "Duas tentativas malsucedidas ativam uma penalidade.",
+  "story.failTrigger.raidReset": "Uma raid malsucedida reinicia esta tentativa.",
+  "story.failTrigger.variableChoice": "Escolher a opção alternativa fecha esta ramificação.",
+  "story.failTrigger.lightkeeperTrust":
+    "Perder a confiança do Lightkeeper fecha esta etapa em {chapter}.",
+  "story.failTrigger.other": "Esta condição pode fechar a ramificação.",
+  "story.failTrigger.questFailed": "Falhar {task} fecha esta etapa em {chapter}.",
+  "story.failTrigger.questCompleted": "Concluir {task} fecha esta etapa em {chapter}.",
 };
 
 export default po;

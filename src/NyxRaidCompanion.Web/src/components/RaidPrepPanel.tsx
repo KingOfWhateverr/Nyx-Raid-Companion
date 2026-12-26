@@ -1225,7 +1225,7 @@ export function RaidPrepPanel({
 
     switch (effectiveStatus) {
       case "ready":
-        return { label: "Ready to Deploy", cssClass: "is-ready" };
+        return { label: tr(t, "raidPrep.readyToDeploy", "Ready to Deploy"), cssClass: "is-ready" };
       case "attention":
         return { label: t("loadout.overallPack"), cssClass: "is-pack" };
       case "missing":
@@ -1266,7 +1266,7 @@ export function RaidPrepPanel({
   const checkStatusBadge = (status: LoadoutCheckStatus) => {
     switch (status) {
       case "ready":
-        return { label: "Ready", cssClass: "is-ready" };
+        return { label: t("dashboard.ready"), cssClass: "is-ready" };
       case "pack_from_stash":
         return { label: t("loadout.statusPackFromStash"), cssClass: "is-pack" };
       case "partial":
@@ -1326,7 +1326,7 @@ export function RaidPrepPanel({
     switch (entry.status) {
       case "ready":
         return {
-          label: "Ready",
+          label: t("dashboard.ready"),
           cssClass: "is-ready is-pouch",
         };
       case "in_stash":
@@ -1354,11 +1354,11 @@ export function RaidPrepPanel({
   const bosses = state.meta?.mapBossSpawns?.[normalizedSelected] ?? [];
   const bossStrip = (
     <div class="nrc-boss-strip nrc-tag-row nrc-prep-card-wide">
-      <strong class="nrc-text-xs">Map Bosses</strong>
-      {!bosses.length && <span>No bosses listed</span>}
+      <strong class="nrc-text-xs">{tr(t, "raidPrep.mapBosses", "Map Bosses")}</strong>
+      {!bosses.length && <span>{tr(t, "raidPrep.noBossesListed", "No bosses listed")}</span>}
       {bosses.map((b) => (
         <span key={b.bossId} class="nrc-tag" style={{ opacity: b.spawnChance === 0 ? 0.5 : 1 }}>
-          {b.displayName} {b.spawnChance}%{b.isNightOnly && " (night)"}
+          {b.displayName} {b.spawnChance}%{b.isNightOnly && tr(t, "raidPrep.nightTag", " (night)")}
         </span>
       ))}
     </div>
@@ -1397,7 +1397,7 @@ export function RaidPrepPanel({
     const key = exitKey(exit.exitName || exit.displayName);
     if (exit.eligibleForPmc !== false && !exits.has(key)) exits.set(key, exit);
   }
-  const worldEvent = "Power Switch / World Event";
+  const worldEvent = tr(t, "raidPrep.worldEventFull", "Power Switch / World Event");
   const cleanTip = (text: string) => text.replace(/WorldEvent(?:\s*:\s*WorldEvent)?/gi, worldEvent);
   function checkText(check: RaidPrepExfilReadinessCheck) {
     if (check.passageRequirement.trim().toLowerCase() === "worldevent") return worldEvent;
@@ -1453,8 +1453,8 @@ export function RaidPrepPanel({
   }
   const extracts = (
     <div class="nrc-prep-card nrc-exfil-readiness-card">
-      <h3 class="nrc-prep-card-title">Map Extracts</h3>
-      {!displayedExits.size && <p>No extracts listed</p>}
+      <h3 class="nrc-prep-card-title">{tr(t, "raidPrep.mapExtracts", "Map Extracts")}</h3>
+      {!displayedExits.size && <p>{tr(t, "raidPrep.noExtractsListed", "No extracts listed")}</p>}
       <ul class="nrc-prep-list">
         {Array.from(
           displayedExits,
@@ -1682,7 +1682,7 @@ export function RaidPrepPanel({
                 aria-pressed={mode === value}
                 onClick={() => appStore.setRaidPrepMode(value)}
               >
-                {value === "pmc" ? "PMC" : "Scav"}
+                {value === "pmc" ? t("inRaid.pmcBadge") : t("inRaid.scavBadge")}
               </button>
             ))}
           </div>
@@ -1731,7 +1731,7 @@ export function RaidPrepPanel({
       </div>
 
       <details key={normalizedSelected} class="nrc-map-info-dropdown">
-        <summary>Map Info</summary>
+        <summary>{tr(t, "raidPrep.mapInfo", "Map Info")}</summary>
         <div class="nrc-prep-card">
           {(bosses.length > 3 || bosses.some((b) => b.spawnChance <= 0)) && bossStrip}
           {extracts}
@@ -2031,7 +2031,13 @@ export function RaidPrepPanel({
                     class="nrc-btn nrc-btn-xs"
                     onClick={() => onIncludeAvailableChange(true)}
                   >
-                    Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                    {availableCount === 1
+                      ? tr(t, "raidPrep.showAvailableTaskSingle", "Show {count} Available Task", {
+                          count: availableCount,
+                        })
+                      : tr(t, "raidPrep.showAvailableTaskPlural", "Show {count} Available Tasks", {
+                          count: availableCount,
+                        })}
                   </button>
                 </div>
               ) : null
@@ -2039,11 +2045,19 @@ export function RaidPrepPanel({
               <div class="nrc-prep-card">
                 <p class="nrc-text-muted">
                   {pinnedOnly
-                    ? "No pinned tasks"
+                    ? tr(t, "raidPrep.noPinnedTasksOnMap", "No pinned tasks on {map}", {
+                        map: activeMapName,
+                      })
                     : availableCount
-                      ? "No active tasks"
-                      : "No active or available tasks"}{" "}
-                  on {activeMapName}
+                      ? tr(t, "raidPrep.noActiveTasksOnMap", "No active tasks on {map}", {
+                          map: activeMapName,
+                        })
+                      : tr(
+                          t,
+                          "raidPrep.noActiveOrAvailableTasksOnMap",
+                          "No active or available tasks on {map}",
+                          { map: activeMapName }
+                        )}
                 </p>
                 {availableCount > 0 && (
                   <button
@@ -2051,7 +2065,13 @@ export function RaidPrepPanel({
                     class="nrc-btn nrc-btn-xs"
                     onClick={() => onIncludeAvailableChange(true)}
                   >
-                    Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
+                    {availableCount === 1
+                      ? tr(t, "raidPrep.showAvailableTaskSingle", "Show {count} Available Task", {
+                          count: availableCount,
+                        })
+                      : tr(t, "raidPrep.showAvailableTaskPlural", "Show {count} Available Tasks", {
+                          count: availableCount,
+                        })}
                   </button>
                 )}
               </div>
@@ -2157,8 +2177,8 @@ export function RaidPrepPanel({
                           <div key={check.id} class="nrc-loadout-check-row is-ready">
                             <span class="nrc-loadout-status-badge is-ready">
                               {check.kind === "bring_item" || check.kind === "task_item"
-                                ? "Packed"
-                                : "Equipped"}
+                                ? tr(t, "raidPrep.statusPacked", "Packed")
+                                : tr(t, "raidPrep.statusEquipped", "Equipped")}
                             </span>
                             <div class="nrc-loadout-check-body">
                               <div class="nrc-loadout-check-top">
@@ -2270,7 +2290,7 @@ export function RaidPrepPanel({
                         <>
                           <details>
                             <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
-                              Equipped PMC gear
+                              {tr(t, "raidPrep.equippedPmcGear", "Equipped PMC gear")}
                             </summary>
                             <div class="nrc-loadout-equipped-strip">
                               <span class="nrc-loadout-strip-label">
@@ -2307,7 +2327,9 @@ export function RaidPrepPanel({
                           {sortedLoadoutChecks.length > 0 && (
                             <details open={sortedLoadoutChecks.some((c) => c.status !== "ready")}>
                               <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
-                                Loadout checks ({sortedLoadoutChecks.length})
+                                {tr(t, "raidPrep.loadoutChecksCount", "Loadout checks ({count})", {
+                                  count: sortedLoadoutChecks.length,
+                                })}
                               </summary>
                               <div class="nrc-loadout-checks">
                                 {sortedLoadoutChecks.map((check) => {
@@ -2491,7 +2513,10 @@ export function RaidPrepPanel({
                   {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
                   <div class="nrc-prep-card">
                     <h3 class="nrc-prep-card-title">
-                      Tasks on {activeMapName} ({raidPrep.actionChecklist.length})
+                      {t("maps.questsOnMap", {
+                        map: activeMapName,
+                        count: raidPrep.actionChecklist.length,
+                      })}
                     </h3>
                     {raidPrep.actionChecklist.length === 0 ? (
                       <p class="nrc-text-muted nrc-text-sm">{t("maps.noActionObjs")}</p>
@@ -2624,7 +2649,11 @@ export function RaidPrepPanel({
                   {/* Loot / Acquire In Raid */}
                   {totalLootCount > 0 && (
                     <div class="nrc-prep-card">
-                      <h3 class="nrc-prep-card-title">Grab In Raid ({totalLootCount}) </h3>
+                      <h3 class="nrc-prep-card-title">
+                        {tr(t, "raidPrep.grabInRaid", "Grab In Raid ({count})", {
+                          count: totalLootCount,
+                        })}
+                      </h3>
                       <ul class="nrc-prep-list">
                         {raidPrep.taskItemsToExtract.map((item) => (
                           <li key={`qi-${item.key}`} class="nrc-prep-item">
@@ -2802,7 +2831,11 @@ export function RaidPrepPanel({
                     {/* Bring Into Raid */}
                     {packItems.length > 0 && (
                       <div class="nrc-prep-card">
-                        <h3 class="nrc-prep-card-title">Pack Before Raid ({packItems.length})</h3>
+                        <h3 class="nrc-prep-card-title">
+                          {tr(t, "raidPrep.packBeforeRaid", "Pack Before Raid ({count})", {
+                            count: packItems.length,
+                          })}
+                        </h3>
                         <ul class="nrc-prep-list">
                           {packItems.map((item) => {
                             const itemIconUrl = getHandbookIconUrl(handbookByLowerTpl, item.tpl);

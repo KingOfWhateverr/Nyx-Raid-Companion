@@ -1,5 +1,5 @@
 import { PLAYER_SELF_TRADER_ID } from "../../domain/eftIds";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../../i18n";
 import type {
   StoryAdvisoryCategory,
   StoryAdvisorySeverity,
@@ -748,4 +748,72 @@ export function getActiveTerminalEntryChecklist(
     }
   }
   return out;
+}
+
+export function getLocalizedStoryAdvisory(
+  advisoryId: string | null | undefined,
+  fallbackTitle: string,
+  fallbackMessage: string,
+  t: Translator
+): { title: string; message: string } {
+  const id = advisoryId?.trim().toLowerCase();
+  if (!id) return { title: fallbackTitle, message: fallbackMessage };
+  return {
+    title: tr(t, `story.advisory.${id}.title`, fallbackTitle),
+    message: tr(t, `story.advisory.${id}.message`, fallbackMessage),
+  };
+}
+
+export function getLocalizedTerminalItemNote(
+  itemId: string,
+  fallbackNote: string,
+  t: Translator
+): string {
+  return tr(t, `story.terminalItem.${itemId}.note`, fallbackNote);
+}
+
+export function getLocalizedFailTriggerSummary(
+  trigger: {
+    targetLabel?: string | null;
+    summary: string;
+  },
+  chapterName: string,
+  t: Translator
+): string {
+  const raw = trigger.summary;
+  if (raw === "Killing a Scav fails this step.") {
+    return tr(t, "story.failTrigger.killScav", raw);
+  }
+  if (raw === "Two unsuccessful runs trigger a penalty.") {
+    return tr(t, "story.failTrigger.raidPenalty", raw);
+  }
+  if (raw === "An unsuccessful raid resets this attempt.") {
+    return tr(t, "story.failTrigger.raidReset", raw);
+  }
+  if (raw === "Choosing the alternate option closes this branch.") {
+    return tr(t, "story.failTrigger.variableChoice", raw);
+  }
+  if (raw === "This condition can close the branch.") {
+    return tr(t, "story.failTrigger.other", raw);
+  }
+  if (raw.startsWith("Losing Lightkeeper's trust closes this step in ")) {
+    return tr(t, "story.failTrigger.lightkeeperTrust", raw, { chapter: chapterName });
+  }
+  if (trigger.targetLabel && raw.startsWith("Failing ") && raw.includes(" closes this step in ")) {
+    return tr(t, "story.failTrigger.questFailed", raw, {
+      task: trigger.targetLabel,
+      chapter: chapterName,
+    });
+  }
+  if (
+    trigger.targetLabel &&
+    raw.startsWith("Completing ") &&
+    raw.includes(" closes this step in ")
+  ) {
+    return tr(t, "story.failTrigger.questCompleted", raw, {
+      task: trigger.targetLabel,
+      chapter: chapterName,
+    });
+  }
+  return raw;
 }

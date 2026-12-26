@@ -32,6 +32,9 @@ import {
   getEndingStateCssClass,
   getEndingStateLabel,
   getFailTriggerSeverityLabel,
+  getLocalizedFailTriggerSummary,
+  getLocalizedStoryAdvisory,
+  getLocalizedTerminalItemNote,
   getSeverityCssClass,
   getSeverityLabel,
   isLightkeeperRecoveryStep,
@@ -837,7 +840,9 @@ export function StoryChaptersTab({
                           </span>
                         </span>
                       </div>
-                      <p class="nrc-text-xs nrc-text-secondary">{item.note}</p>
+                      <p class="nrc-text-xs nrc-text-secondary">
+                        {getLocalizedTerminalItemNote(item.id, item.note, t)}
+                      </p>
                     </li>
                   );
                 })}
@@ -872,24 +877,29 @@ export function StoryChaptersTab({
                   </span>
                 )}
               </div>
-              <p class="nrc-story-warning-body">{trigger.summary}</p>
+              <p class="nrc-story-warning-body">
+                {getLocalizedFailTriggerSummary(trigger, activeChapter?.name ?? "", t)}
+              </p>
             </div>
           );
         })}
 
-        {visibleStepAdvisories.map((adv) => (
-          <div
-            key={adv.advisoryId}
-            class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
-            role={adv.severity === "Critical" ? "alert" : "note"}
-          >
-            <div class="nrc-story-warning-head">
-              {renderSeverityIcon(adv.severity, getSeverityLabel(adv.severity, t))}
-              <strong>{adv.title}</strong>
+        {visibleStepAdvisories.map((adv) => {
+          const localizedAdv = getLocalizedStoryAdvisory(adv.advisoryId, adv.title, adv.message, t);
+          return (
+            <div
+              key={adv.advisoryId}
+              class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
+              role={adv.severity === "Critical" ? "alert" : "note"}
+            >
+              <div class="nrc-story-warning-head">
+                {renderSeverityIcon(adv.severity, getSeverityLabel(adv.severity, t))}
+                <strong>{localizedAdv.title}</strong>
+              </div>
+              <p class="nrc-story-warning-body">{localizedAdv.message}</p>
             </div>
-            <p class="nrc-story-warning-body">{adv.message}</p>
-          </div>
-        ))}
+          );
+        })}
 
         {areObjectivesCollapsed ? (
           <div class="nrc-story-obj-collapse-bar">
@@ -1214,6 +1224,12 @@ export function StoryChaptersTab({
                 const canOpenSideTask = Boolean(
                   hazard.relatedSideTaskId && taskIndex.taskById.has(hazard.relatedSideTaskId)
                 );
+                const localizedHazard = getLocalizedStoryAdvisory(
+                  hazard.hazardId,
+                  hazard.title,
+                  hazard.message,
+                  t
+                );
                 return (
                   <article
                     key={hazard.hazardId}
@@ -1223,7 +1239,7 @@ export function StoryChaptersTab({
                     <div class="nrc-story-hazard-head">
                       <div class="nrc-story-warning-head">
                         {renderSeverityIcon(hazard.severity, getSeverityLabel(hazard.severity, t))}
-                        <strong>{hazard.title}</strong>
+                        <strong>{localizedHazard.title}</strong>
                         <span class="nrc-tag">{getAdvisoryCategoryLabel(hazard.category, t)}</span>
                       </div>
                       <div class="nrc-tag-row">
@@ -1256,7 +1272,7 @@ export function StoryChaptersTab({
                         )}
                       </div>
                     </div>
-                    <p class="nrc-story-warning-body">{hazard.message}</p>
+                    <p class="nrc-story-warning-body">{localizedHazard.message}</p>
                   </article>
                 );
               })}
@@ -1448,16 +1464,17 @@ export function StoryChaptersTab({
                           Boolean(cur.decisionForkId && next.decisionForkId) &&
                           cur.decisionForkId === next.decisionForkId;
                         if ((sharedPointOfNoReturn.length > 0 && bothAlt) || sameFork) {
-                          const sA = getStepStatus(cur);
-                          const sB = getStepStatus(next);
+                          const statusA = getStepStatus(cur);
+                          const statusB = getStepStatus(next);
                           const forkDone =
-                            sA === TaskStatusEnum.Success || sB === TaskStatusEnum.Success;
+                            statusA === TaskStatusEnum.Success ||
+                            statusB === TaskStatusEnum.Success;
                           const forkActive =
                             !forkDone &&
-                            (sA === TaskStatusEnum.Started ||
-                              sA === TaskStatusEnum.AvailableForFinish ||
-                              sB === TaskStatusEnum.Started ||
-                              sB === TaskStatusEnum.AvailableForFinish);
+                            (statusA === TaskStatusEnum.Started ||
+                              statusA === TaskStatusEnum.AvailableForFinish ||
+                              statusB === TaskStatusEnum.Started ||
+                              statusB === TaskStatusEnum.AvailableForFinish);
                           mainTicks.push({
                             key: `fork-${cur.stepId}-${next.stepId}`,
                             scrollKey: `fork-${cur.stepId}-${next.stepId}`,
@@ -1997,22 +2014,30 @@ export function StoryChaptersTab({
                                 )}
                               </div>
                               {!isForkResolved &&
-                                entry.sharedAdvisories.map((adv) => (
-                                  <div
-                                    key={adv.advisoryId}
-                                    class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
-                                    role={adv.severity === "Critical" ? "alert" : "note"}
-                                  >
-                                    <div class="nrc-story-warning-head">
-                                      {renderSeverityIcon(
-                                        adv.severity,
-                                        getSeverityLabel(adv.severity, t)
-                                      )}
-                                      <strong>{adv.title}</strong>
+                                entry.sharedAdvisories.map((adv) => {
+                                  const localizedAdv = getLocalizedStoryAdvisory(
+                                    adv.advisoryId,
+                                    adv.title,
+                                    adv.message,
+                                    t
+                                  );
+                                  return (
+                                    <div
+                                      key={adv.advisoryId}
+                                      class={`nrc-story-warning-banner ${getSeverityCssClass(adv.severity)}`}
+                                      role={adv.severity === "Critical" ? "alert" : "note"}
+                                    >
+                                      <div class="nrc-story-warning-head">
+                                        {renderSeverityIcon(
+                                          adv.severity,
+                                          getSeverityLabel(adv.severity, t)
+                                        )}
+                                        <strong>{localizedAdv.title}</strong>
+                                      </div>
+                                      <p class="nrc-story-warning-body">{localizedAdv.message}</p>
                                     </div>
-                                    <p class="nrc-story-warning-body">{adv.message}</p>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               <div class="nrc-story-fork-options">
                                 {entry.steps.map((forkStep, fIdx) => (
                                   <div key={forkStep.stepId} class="nrc-story-fork-option-col">

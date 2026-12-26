@@ -17,7 +17,6 @@ const tu: TranslationDictionary = {
   "common.or": "veya",
   "common.moreCount": "+{count} daha…",
   "common.path": "Yol",
-
   "status.locked": "Kilitli",
   "status.available": "Mevcut",
   "status.timeGated": "Açılma Bekleme Süresi",
@@ -27,13 +26,11 @@ const tu: TranslationDictionary = {
   "status.failed": "Başarısız",
   "status.failedRetry": "Başarısız (Tekrar)",
   "status.active": "Aktif",
-
   "event.christmas": "Yılbaşı",
   "event.halloween": "Cadılar Bayramı",
   "event.mortarStrikes": "Havan Saldırıları",
   "event.event": "Etkinlik",
   "event.special": "Özel",
-
   "reward.experience": "TP",
   "reward.item": "Eşya",
   "reward.assortmentUnlock": "Satın Alma Açılışı",
@@ -52,7 +49,6 @@ const tu: TranslationDictionary = {
   "reward.notificationPopup": "Bildirim",
   "reward.onAccept": "Kabulde",
   "reward.fallbackLabel": "Ödül",
-
   "objectiveType.weaponAssembly": "Silah Yapımı",
   "objectiveType.exploration": "Keşif",
   "objectiveType.completion": "Hedef",
@@ -74,14 +70,12 @@ const tu: TranslationDictionary = {
   "objectiveType.repair": "Onar",
   "objectiveType.shots": "Çatışma",
   "objectiveType.hideout": "Sığınak",
-
   "trigger.onComplete": "Tamamlanınca",
   "trigger.onAccept": "Kabulde",
   "trigger.onFail": "Başarısızlıkta",
   "trigger.onAcceptOrComplete": "Kabul / Tamamlama",
   "trigger.onCompleteOrFail": "Tamamlama / Başarısızlık",
   "trigger.prerequisite": "Önkoşul",
-
   "topbar.brandName": "Raid Companion",
   "topbar.brandTitle": "Nyx Raid Companion",
   "topbar.navLabel": "Ana görünümler",
@@ -93,16 +87,15 @@ const tu: TranslationDictionary = {
   "topbar.noProfile": "Profil yok",
   "topbar.noProfileBannerTitle": "PMC Profili Bekleniyor",
   "topbar.noProfileBannerBody":
-    "SPT'ye bağlanıldı. SPT Launcher ve Escape from Tarkov içinde bir PMC karakteri oluşturun veya yükleyin — Raid Board otomatik olarak eşitlenecektir.",
+    "SPT'ye bağlanıldı. Canlı ilerlemeyi eşitlemek için oyun içinde bir PMC oluşturun veya yükleyin.",
   "topbar.languageAria": "Görüntüleme dili",
   "topbar.syncLive": "Canlı",
   "topbar.syncSyncing": "Eşitleniyor",
   "topbar.syncPaused": "Duraklatıldı",
-  "topbar.syncRetrying": "Yeniden deneniyor",
-  "topbar.syncRebuilding": "Yeniden kuruluyor",
+  "topbar.syncRetrying": "Tekrar",
+  "topbar.syncRebuilding": "Yenileniyor",
   "topbar.syncTooltipWithTime": "Son eşitleme {time} · Yenilemek için tıkla",
   "topbar.syncTooltipDefault": "Canlı durumu yenilemek için tıkla",
-
   "boot.title": "Nyx Raid Companion",
   "boot.subtitleWarming": "SPT sunucu veritabanı hazırlanıyor",
   "boot.subtitleError": "Bağlantı kesildi",
@@ -114,12 +107,11 @@ const tu: TranslationDictionary = {
   "boot.indexState": "İndeks Durumu: {state}",
   "boot.startedAt": " · Başlangıç {time}",
   "boot.retryNow": "Şimdi Yeniden Dene",
-  "boot.msgConnecting": "SPT sunucusuna bağlanılıyor ve meta veriler yükleniyor…",
+  "boot.msgConnecting": "SPT'ye bağlanılıyor…",
   "boot.msgWarming": "SPT görev indeksi oluşturuluyor…",
   "boot.msgLoadingIndex": "Görev kataloğu yükleniyor ({version})…",
-  "boot.msgLoadingLive": "Canlı profil, zuladan, sığınaktan ve becerilerden veriler eşitleniyor…",
+  "boot.msgLoadingLive": "Profil ve zula eşitleniyor…",
   "boot.msgError": "Nyx Raid Companion başlatılamadı",
-
   "search.dialogAria": "Görev ara",
   "search.placeholder": "Görev adı, tüccar, harita, eşya veya ID ara…",
   "search.noMatches": "“{query}” ile eşleşen görev yok.",
@@ -127,7 +119,6 @@ const tu: TranslationDictionary = {
   "search.footerOpen": "Detayları Aç",
   "search.footerFocus": "Ağaçta Yola Odaklan",
   "search.footerNav": "Gezin",
-
   "detail.dialogAria": "Görev detayları",
   "detail.kicker": "Görev Ayrıntıları",
   "detail.closeAria": "Görev çekmecesini kapat",
@@ -137,7 +128,7 @@ const tu: TranslationDictionary = {
   "detail.focusPath": "Yola Odaklan",
   "detail.startRequirements": "Başlangıç Gereksinimleri",
   "detail.playerLevelReq": "Oyuncu Seviyesi {op} {value}",
-  "detail.traderLlReq": "{trader} Sv {op} {value}",
+  "detail.traderLlReq": "{trader} LL {op} {value}",
   "detail.traderRepReq": "{trader} İtibar {op} {value}",
   "detail.objectivesHeading": "Hedefler ({count})",
   "detail.noObjectives": "Hedef detayı mevcut değil.",
@@ -145,9 +136,9 @@ const tu: TranslationDictionary = {
   "detail.openInMapTitle": "Haritaya Göre görünümünde aç",
   "detail.failRulesHeading": "Başarısızlık Kuralları",
   "detail.prerequisitesHeading": "Önkoşullar ({count})",
-  "detail.noPrerequisites": "Başlangıç görevi (önkoşul yok)",
+  "detail.noPrerequisites": "Önkoşul yok",
   "detail.unlocksHeading": "Açtığı Görevler ({count})",
-  "detail.noUnlocks": "Açılan sonraki görev yok",
+  "detail.noUnlocks": "Zincir sonu",
   "detail.startingEquipment": "Başlangıç Ekipmanı",
   "detail.rewards": "Ödüller",
   "detail.compAtLeast": "En az",
@@ -191,7 +182,6 @@ const tu: TranslationDictionary = {
   "detail.failShotsText": "Yasaklı atış yapılırsa başarısız olur",
   "detail.failDefaultText": "Başarısızlık koşulu aktif",
   "detail.failConditionFallback": "Başarısızlık koşulu",
-
   "tree.tablistAria": "Tüccar Görev Ağaçları",
   "tree.activeQuestsTitle": "Aktif görevler",
   "tree.modeAria": "Ağaç düzen modu",
@@ -232,7 +222,6 @@ const tu: TranslationDictionary = {
   "tree.focusCapNotice":
     "Toplam {total} önkoşuldan en yakın {shown} görev gösteriliyor (sınır: {cap}). Kalanlara geçin.",
   "tree.focusNotFound": "Odaklanılan görev aktif indekste bulunamadı.",
-
   "traders.railAria": "Tüccarlar",
   "traders.railTitle": "Tüccarlar",
   "traders.listAria": "Tüccar görevleri",
@@ -247,7 +236,6 @@ const tu: TranslationDictionary = {
   "traders.emptyHint": "Durum filtrelerini veya arama metnini temizlemeyi deneyin.",
   "traders.selectTitle": "Bir görev seçin",
   "traders.selectHint": "Hedefleri ve gereksinimleri görmek için listeden bir görev seçin.",
-
   "maps.title": "Haritaya Göre",
   "maps.showNonRaid": "Baskın Dışı Kategorileri Göster",
   "maps.raidLocations": "Baskın Haritaları",
@@ -271,7 +259,6 @@ const tu: TranslationDictionary = {
   "maps.uncompletedQuestsOnMap": "{map} Üzerindeki Tamamlanmamış Görevler ({count})",
   "maps.questsOnMap": "{map} Üzerindeki Görevler ({count})",
   "maps.hideCompleted": "Tamamlananı Gizle",
-
   "catalog.statusAria": "Duruma göre filtrele",
   "catalog.traderAria": "Tüccara göre filtrele",
   "catalog.allTraders": "Tüm Tüccarlar",
@@ -280,13 +267,12 @@ const tu: TranslationDictionary = {
   "catalog.colStatus": "Durum",
   "catalog.colTree": "Ağaç",
   "catalog.pathTitle": "Görev Ağacında bağımlılık yoluna odaklan",
-
   "dashboard.tabItems": "Gerekli Eşyalar",
   "dashboard.tabGunsmith": "Silah Ustası",
   "dashboard.tabHideout": "Sığınak",
   "dashboard.tabSkills": "Beceriler",
   "dashboard.overallCompletion": "Genel Görev Tamamlama",
-  "dashboard.kappaChain": "Kappa (Koleksiyoncu) Önkoşul Zinciri",
+  "dashboard.kappaChain": "Kappa İlerlemesi",
   "dashboard.activeAndAvailable": "Aktif & Mevcut",
   "dashboard.activeSummary": "{count} Aktif",
   "dashboard.availableSummary": "{count} Mevcut",
@@ -319,7 +305,7 @@ const tu: TranslationDictionary = {
   "dashboard.inStashFirTotal": "Zulada (FIR / Toplam)",
   "dashboard.allocated": "Ayrılan",
   "dashboard.shortage": "Eksik",
-  "dashboard.allocationBreakdown": "Dağılım (Öncelik: Aktif → Mevcut → Kilitli → Sığınak)",
+  "dashboard.allocationBreakdown": "Nerede Gerekiyor",
   "dashboard.colPriority": "Öncelik",
   "dashboard.colRequirement": "Gereksinim",
   "dashboard.colSource": "Kaynak",
@@ -356,10 +342,8 @@ const tu: TranslationDictionary = {
   "dashboard.nextLevelXp": "Sonraki Seviye TP",
   "dashboard.colRequiredLevel": "Gerekli Seviye",
   "dashboard.colXpProgress": "TP İlerlemesi",
-
   "settings.profileTitle": "Aktif PMC Profili",
-  "settings.profileDesc":
-    "Canlı durum, zula dağılımı, sığınak ve beceriler için izlenecek SPT profilini seçin.",
+  "settings.profileDesc": "İzlenecek PMC profilini seçin.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Görünürlük Filtreleri",
@@ -385,7 +369,7 @@ const tu: TranslationDictionary = {
   "settings.catalogStatsValue": "{quests} görev · {objectives} hedef ({ms} ms)",
   "settings.copyDiagnostics": "Tanılamayı Kopyala",
   "settings.diagnosticsCopied": "Tanılama panoya kopyalandı.",
-  "settings.indexTitle": "Görev İndeksi Yönetimi",
+  "settings.indexTitle": "Görev İndeksi",
   "settings.buildState": "Oluşturma Durumu",
   "settings.stateNotStarted": "Başlatılmadı",
   "settings.stateBuilding": "Oluşturuluyor",
@@ -397,7 +381,6 @@ const tu: TranslationDictionary = {
   "settings.rebuildIndex": "İndeksi Yeniden Oluştur",
   "settings.rebuilding": "Yeniden Oluşturuluyor…",
   "settings.refreshStatus": "Durumu Yenile",
-
   "pin.pinQuest": "Görevi Sabitle",
   "pin.pinned": "Sabitlendi",
   "pin.pinTitle": "Baskın takibi için görevi sabitle",
@@ -405,7 +388,6 @@ const tu: TranslationDictionary = {
   "pin.pinnedOnly": "Yalnızca Sabitlenenler",
   "pin.clearPins": "Sabitleri Temizle ({count})",
   "pin.countBadge": "{count} sabit",
-
   "repeatable.heading": "Operasyonel Görevler ({count})",
   "repeatable.daily": "Günlük",
   "repeatable.weekly": "Haftalık",
@@ -415,7 +397,6 @@ const tu: TranslationDictionary = {
   "repeatable.expired": "Süresi Doldu",
   "repeatable.xpReward": "+{xp} DP",
   "repeatable.countBadge": "{count} op",
-
   "timegate.unlocksIn": "{duration} sonra açılır",
   "timegate.readyToUnlock": "Açılmaya Hazır",
   "constraint.timeWindow": "Saat: {from}–{to}",
@@ -423,7 +404,6 @@ const tu: TranslationDictionary = {
   "constraint.mods": "Parçalar: {value}",
   "constraint.gear": "Teçhizat: {value}",
   "constraint.distance": "Mesafe: {op} {value}m",
-
   "derank.badge": "LL Düşüş Riski",
   "derank.panelTitle": "Tüccar Sadakat Seviyesi Düşüş Riski",
   "derank.sourceReward": "Tamamlandığında",
@@ -442,7 +422,6 @@ const tu: TranslationDictionary = {
   "pathCost.timeGate": "~{duration} bekleme",
   "pathCost.unmetTraderLl": "{trader} LL {current}/{required}",
   "pathCost.unmetTraderRep": "{trader} İtibar {current}/{required}",
-
   "maps.recObjectives": "{count} hedef",
   "maps.recSynergies": "{count} sinerji",
   "maps.requiredGear": "Gerekli Silah ve Teçhizat ({count})",
@@ -450,12 +429,11 @@ const tu: TranslationDictionary = {
   "maps.lootInRaid": "Baskında Yağmala / Topla ({count})",
   "maps.firLootTag": "FIR Ganimeti",
   "maps.questItemTag": "Görev Eşyası",
-  "maps.synergiesTitle": "Çift Sinerjiler ve Teçhizat Çakışmaları",
+  "maps.synergiesTitle": "Çakışma ve Çelişkiler",
   "maps.synergyBadge": "Aynı Bölge",
   "maps.conflictBadge": "Çakışma",
   "maps.timeWindowBanner": "Saat Aralığı: {windows}",
   "maps.timeWindowConflictBanner": "Aktif görevler arasında çakışan saat aralıkları tespit edildi",
-
   "tree.presetKappa": "Kappa",
   "tree.presetLightkeeper": "Lightkeeper",
   "tree.presetGunsmith": "Silahçı",
@@ -464,7 +442,6 @@ const tu: TranslationDictionary = {
   "tree.presetPinned": "Sabitlenenler ({count})",
   "tree.presetLabel": "Ön Ayar: {name}",
   "tree.clearPreset": "Ön Ayarı Temizle",
-
   "catalog.unlockSearchPlaceholder": "Açılan eşya, mühimmat, üretim, kıyafet veya hizmet ara…",
   "catalog.allRewardTypes": "Tüm Ödül Türleri",
   "catalog.unlocksCountReadout": "{total} açılımdan {shown} tanesi gösteriliyor",
@@ -474,7 +451,6 @@ const tu: TranslationDictionary = {
   "catalog.colPin": "Sabitle",
   "catalog.emptyUnlocks": "Mevcut aramayla eşleşen görev açılımı yok.",
   "search.unlocksHeading": "Görev Açılımları",
-
   "dashboard.xpForecastTitle": "DP ve Dönüm Noktası Tahmini",
   "dashboard.xpToNext": "Sv {level} için {xp} DP",
   "dashboard.xpMaxLevel": "Takip edilen azami seviye",
@@ -489,8 +465,7 @@ const tu: TranslationDictionary = {
   "dashboard.priorityHideoutFirst": "Önce Sığınak",
   "dashboard.includeRepeatables": "Günlük/Haftalıkları Dahil Et",
   "dashboard.contendedSplit": "Görev: {quest} · Sığınak: {hideout} · Zula: {stash} FIR",
-  "dashboard.allocationBreakdownHideout":
-    "Tahsis Dağılımı (Öncelik: Sığınak → Aktif → Mevcut → Kilitli)",
+  "dashboard.allocationBreakdownHideout": "Nerede Gerekiyor (Önce Sığınak)",
   "dashboard.gunsmithAll": "Tümü ({count})",
   "dashboard.gunsmithMissingParts": "Eksik ({count})",
   "dashboard.gunsmithHideCompleted": "Tamamlananları Gizle",
@@ -498,10 +473,8 @@ const tu: TranslationDictionary = {
   "dashboard.readinessMissing": "Eksik ({owned}/{total})",
   "dashboard.inStashTag": "Zulada",
   "dashboard.missingTag": "Eksik",
-
   "constraint.noMods": "Yasak eklenti: {value}",
   "constraint.noGear": "Yasak teçhizat: {value}",
-
   "alert.questPouchTitle":
     "Baskın görev çantası risk altında ({count}) — çıkmadan önce taşı veya teslim et",
   "alert.actionTurnIn": "Şimdi Teslim Et",
@@ -510,7 +483,6 @@ const tu: TranslationDictionary = {
   "alert.actionMoveStash": "Görev zulasına taşı",
   "alert.actionSafe": "Güvenle saklandı",
   "alert.dismiss": "Kapat",
-
   "recap.triggerLabel": "Etkinlik",
   "recap.triggerTitle": "Son Etkinlikler",
   "recap.title": "Son Etkinlikler",
@@ -534,8 +506,7 @@ const tu: TranslationDictionary = {
   "recap.kindFirDelta": "+{delta} FIR",
   "recap.kindFir": "Baskında Bulundu",
   "recap.kindQuestItem": "Görev Eşyası",
-
-  "loadout.title": "Baskın Öncesi Teçhizat Kontrolü",
+  "loadout.title": "Teçhizat Kontrolü",
   "loadout.overallReady": "Teçhizat Hazır",
   "loadout.overallPack": "Zuladan Al",
   "loadout.overallMissing": "Eksik Teçhizat",
@@ -558,12 +529,10 @@ const tu: TranslationDictionary = {
   "loadout.matchedLabel": "Eşleşen: {items}",
   "loadout.missingLabel": "Eksik: {items}",
   "loadout.unequipLabel": "Çıkar: {items}",
-
   "handIn.badge": "Teslim Et",
   "handIn.readyLabel": "Teslime Hazır",
   "handIn.traderReadyCount": "Hazır: {count}",
   "handIn.readyInStash": "Zulada Teslime Hazır",
-
   "overview.handInReadyTitle": "Zulada Teslime Hazır ({count})",
   "overview.questStorageTitle": "Görev Eşyası Depolama",
   "overview.inRaidPouchHeading": "Baskın Çantası (Risk Altında)",
@@ -572,11 +541,9 @@ const tu: TranslationDictionary = {
   "overview.hideoutReadyTitle": "Sığınak Yükseltmeleri ve Üretimler Hazır ({count})",
   "overview.openHideout": "Sığınağı Aç",
   "overview.pinnedHideoutHeader": "Sabitlenen Sığınak Aşamaları ({count})",
-
   "recap.kindHideoutUpgraded": "Sığınak Kuruldu",
   "recap.kindHideoutReady": "Yükseltme Hazır",
   "recap.kindCraftReady": "Üretim Hazır",
-
   "craft.craftNow": "Şimdi Üret ✓",
   "craft.craftable": "Üretilebilir",
   "craft.stationLevel": "{area} Sv.{level}",
@@ -586,7 +553,6 @@ const tu: TranslationDictionary = {
   "craft.toolTag": "Alet",
   "craft.recipeCount": "×{count}",
   "craft.toggleAria": "Sığınak üretim tariflerini aç/kapat",
-
   "globalLoot.title": "Sabitli Ganimet",
   "globalLoot.hideoutPinsCount": "{count} Sığınak",
   "globalLoot.itemsCount": "{count} eşya",
@@ -600,9 +566,8 @@ const tu: TranslationDictionary = {
   "globalLoot.colSources": "Kaynaklar",
   "globalLoot.shortageDone": "Hazır ✓",
   "globalLoot.emptyForPinned": "Sabitlenen Sığınak aşamaları için eksik eşya yok.",
-
-  "hideout.firPolicyNonFir": "Sığınak FIR Kuralı: Kapalı (FIR olmayanlar da sayılır)",
-  "hideout.firPolicyMixed": "Sığınak FIR Kuralı: Karma (eşya bazında)",
+  "hideout.firPolicyNonFir": "Sığınak FIR: Kapalı",
+  "hideout.firPolicyMixed": "Sığınak FIR: Eşya bazında",
   "hideout.firPolicyAllFir": "Sığınak FIR Kuralı: FIR Gerekli",
   "hideout.activeCraftsTitle": "Aktif Üretimler ({count})",
   "hideout.readyToCollect": "Toplanmaya Hazır",
@@ -610,7 +575,7 @@ const tu: TranslationDictionary = {
   "hideout.cultistCircle": "Tarikat Çemberi",
   "hideout.continuous": "Sürekli",
   "hideout.filterAll": "Tümü ({count})",
-  "hideout.filterReady": "Kuruluma Hazır ({count})",
+  "hideout.filterReady": "Hazır ({count})",
   "hideout.filterConstructing": "İnşa Ediliyor ({count})",
   "hideout.filterInProgress": "Devam Eden ({count})",
   "hideout.filterMaxed": "Maks ({count})",
@@ -629,10 +594,8 @@ const tu: TranslationDictionary = {
   "hideout.chainGateRequirements": "Tüccar ve Beceri Gereksinimleri",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Kuruldu ✓",
-
   "dashboard.sourceAll": "Tümü",
   "dashboard.nonFirHideoutPill": "FIR'sız Sığınak Modu Aktif",
-
   "verdict.heading": "Satılabilir mi / Tutulmalı mı?",
   "verdict.keepAll": "Hepsini tut — görevler/Sığınak için gerekli",
   "verdict.surplusCount": "Fazlalık: {count} adet satılabilir",
@@ -644,11 +607,8 @@ const tu: TranslationDictionary = {
   "verdict.chipKeep": "Tut",
   "verdict.chipSurplus": "Fazla ×{count}",
   "verdict.chipSell": "Sat",
-
   "search.itemsHeading": "Eşyalar",
-
   "topbar.navTasks": "Görevler",
-
   "dashboard.tabOverview": "Genel Bakış",
   "dashboard.tabAchievements": "Başarımlar",
   "dashboard.tabTradersKappa": "Tüccarlar & Kappa",
@@ -663,22 +623,18 @@ const tu: TranslationDictionary = {
   "dashboard.achievementsSummaryLabel": "Başarımlar",
   "dashboard.openAchievements": "Başarımları Aç",
   "dashboard.openTradersKappa": "Tüccarlar & Kappa",
-
   "tasks.tabsAria": "Görev görünümleri",
   "tasks.modeByTrader": "Tüccara Göre",
   "tasks.modeByMap": "Haritaya Göre",
   "tasks.modeUnlocks": "Açılanlar",
-
   "maps.hideLocked": "Kilitlileri Gizle",
   "maps.prepRaidBtn": "{map} Baskınını Hazırla",
   "maps.lockedHiddenHint": "{count} kilitli gizlendi",
   "maps.emptyFiltered": "{map} haritasında geçerli filtrelerle eşleşen görev yok.",
-
   "traders.hideLocked": "Kilitlileri Gizle",
   "traders.lockedBannerTitle": "{trader} şu anda kilitli",
   "traders.unlockedByQuest": "Açan görev: {quest}",
   "unlocks.sourceAchievement": "Başarım",
-
   "achievements.unlockedCount": "{unlocked} / {total}",
   "achievements.rarityAll": "Tüm Nadirlikler",
   "achievements.rarityCommon": "Yaygın",
@@ -702,7 +658,6 @@ const tu: TranslationDictionary = {
   "achievements.emptyFiltered": "Geçerli filtrelerle eşleşen başarım yok.",
   "achievements.rewardsHeading": "Ödüller",
   "recap.kindAchievementUnlocked": "Başarım",
-
   "raidPrep.requiredExfilsTitle": "Gerekli Çıkışlar ve Geçişler ({count})",
   "raidPrep.badgePaidVex": "Ücretli V-Ex",
   "raidPrep.badgePaidVexWithFee": "Ücretli V-Ex · {fee}",
@@ -717,7 +672,6 @@ const tu: TranslationDictionary = {
   "raidPrep.badgeWorldEvent": "Güç / Şalter",
   "raidPrep.vexFeeTag": "V-Ex Ücreti",
   "raidPrep.vexFeeWithNames": "V-Ex Ücreti · {exfils}",
-
   "craft.pinCraft": "Üretimi Sabitle",
   "craft.pinned": "Sabitlendi",
   "globalLoot.craftPinsCount": "{count} Üretim",
@@ -727,7 +681,6 @@ const tu: TranslationDictionary = {
   "globalLoot.craftLocked": "Kilitli",
   "globalLoot.craftSourceLabel": "Üretim: {area} -> {title}",
   "globalLoot.craftSourceSimple": "Üretim: {title}",
-
   "overview.craftingAvailabilityTitle": "Üretim Durumu",
   "overview.craftKpiReadyToCollect": "Alınmaya Hazır",
   "overview.craftKpiInProgress": "Devam Ediyor",
@@ -746,10 +699,9 @@ const tu: TranslationDictionary = {
   "overview.craftNeededFor": "Hedef: {targets}",
   "overview.craftEmptyHint":
     "Şu anda aktif üretim, sabit üretim veya eksikleri karşılayan üretilebilir öğe yok.",
-
   "dashboard.scopeNow": "Mevcut Kademe",
   "dashboard.scopeAll": "Kalanların Tümü",
-  "dashboard.scopePinned": "Yalnızca Sabitler",
+  "dashboard.scopePinned": "Sabitler",
   "dashboard.sourceQuestsShort": "Görevler",
   "dashboard.sourceHideoutShort": "Sığınak",
   "dashboard.resetFilters": "Filtreleri Sıfırla",
@@ -761,7 +713,6 @@ const tu: TranslationDictionary = {
   "dashboard.acceptedShowAll": "Kabul edilen {count} eşyanın tümünü göster",
   "dashboard.acceptedShowFewer": "Daha az göster",
   "dashboard.acceptedSearchPlaceholder": "Kabul edilen eşyaları filtrele…",
-
   "hideout.hideCompleted": "Tamamlananları Gizle",
   "hideout.showCompleted": "Tamamlananları Göster",
   "hideout.maxedHiddenHint": "{count} maks. gizlendi",
@@ -773,7 +724,6 @@ const tu: TranslationDictionary = {
   "hideout.noMatchingCrafts": "Mevcut filtrelerle eşleşen üretim yok.",
   "hideout.craftLevelTag": "Sv.{level}",
   "hideout.craftRequiresLevel": "Sv.{level} Gerekli",
-
   "dashboard.gunsmithHideLocked": "Kilitlileri Gizle",
   "dashboard.gunsmithTurnInTip":
     "İpucu: Teslim etmeden önce şarjörü ve fişek yatağını boşaltın, mümkünse dipçiği katlayın ve taktik yuvalarının boş olduğunu kontrol edin.",
@@ -784,7 +734,7 @@ const tu: TranslationDictionary = {
     "Sıradaki kilitli parça gösteriliyor; sonraki {count} parça gizlendi",
   "dashboard.gunsmithLockedHiddenNote": "{count} kilitli parça gizlendi",
   "dashboard.gunsmithStatsNotice":
-    "Parça takibi temel silahı, gerekli eklentileri ve parça kategorilerini kontrol eder. Ergonomi, toplam geri tepme, dayanıklılık, ağırlık ve boyut ön ayar montajında oyun içinde doğrulanmalıdır.",
+    "Yalnızca gerekli parçaları izler — ergonomi, geri tepme, ağırlık ve boyutu oyun içinde kontrol edin.",
   "dashboard.gunsmithHardwareHeading": "Gerekli Parçalar",
   "dashboard.gunsmithSpecsHeading": "Hedef Değerler",
   "dashboard.gunsmithBaseWeapon": "Temel Silah",
@@ -797,10 +747,9 @@ const tu: TranslationDictionary = {
   "dashboard.gunsmithOpenQuest": "Görevi Aç",
   "dashboard.gunsmithBaseAccuracy": "Temel İsabet",
   "dashboard.gunsmithEffectiveDistance": "Nişan Menzili",
-  "dashboard.gunsmithNoSpecs": "Sayısal silah istatistiği kısıtlaması yok.",
+  "dashboard.gunsmithNoSpecs": "İstatistik gereksinimi yok.",
   "dashboard.gunsmithEmptyFiltered": "Mevcut filtrelerle eşleşen Gunsmith kurulumu yok.",
   "dashboard.readinessOwned": "Parça {owned}/{total}",
-
   "traders.tasksLevelBadge": "Görevler Sv {level}+",
   "traders.tasksLockedBadge": "Görevler Kilitli",
   "traders.unlockViaQuest": "{quest} ile açılır",
@@ -815,14 +764,13 @@ const tu: TranslationDictionary = {
   "dashboard.skillsActiveAvailableOnly": "Yalnızca Aktif / Kullanılabilir",
   "dashboard.skillsEmptyFiltered": "Mevcut filtrelerle eşleşen beceri gereksinimi yok.",
   "dashboard.skillsResetFilters": "Filtreleri Sıfırla",
-
   "dashboard.surplusOnly": "Fazla / Satılabilir",
   "dashboard.surplusEmptyHint":
     "Etkin filtreler için zulada fazla veya güvenle satılabilecek eşya bulunamadı.",
   "dashboard.nextLoyaltyLine": "Sonraki LL{level}:",
   "dashboard.nextLoyaltyLv": "Sv {level}",
   "dashboard.nextLoyaltyRep": "İtibar {rep}",
-  "dashboard.nextLoyaltyMax": "LL MAKS",
+  "dashboard.nextLoyaltyMax": "LL4 (Maks)",
   "dashboard.nextLoyaltyTooltip":
     "LL{level} için Sv {reqLevel} (mevcut {curLevel}) · Harcama {reqSales} (mevcut {curSales}) · İtibar {reqRep} (mevcut {curRep}) gerekir",
   "dashboard.kappaPlayableNow": "Şimdi Yapılabilir ({count})",
@@ -852,15 +800,13 @@ const tu: TranslationDictionary = {
   "traderOffer.showMore": "Daha fazla göster ({count})",
   "traderOffer.showFewer": "Daha az göster",
   "traderOffer.nonFirWarning":
-    "Satın alınan/takas edilen eşyalar Baskında Bulundu değildir — Silah Ustası, Sığınak ve takaslar için uygundur, FIR görev teslimleri için değildir",
+    "Satın alınan/takas edilen eşyalar FIR değildir — Silah Ustası ve takaslar için uygundur, FIR teslimleri için değildir.",
   "fork.choiceForkFails": "Seçim Dalı · {count} Başarısız",
   "fork.failsTooltip": "Bu görevi tamamlamak şunları başarısız kılar: {quests}",
-
   "item.equippedOnPmc": "PMC'de {count}",
   "verdict.equippedProtectedNote":
     "PMC üzerinde {count} adet kuşanıldı — satış önerilerinden korunuyor",
   "dashboard.gunsmithEquippedPill": "PMC'de ({count} kuşanıldı)",
-
   "shortcuts.triggerAria": "Klavye kısayolları",
   "shortcuts.triggerTitle": "Klavye kısayolları (?)",
   "shortcuts.dialogAria": "Klavye kısayolları",
@@ -882,10 +828,9 @@ const tu: TranslationDictionary = {
   "shortcuts.dragKey": "Sürükle",
   "shortcuts.scrollKey": "Tekerlek",
   "shortcuts.openModalBtn": "Kısayol Penceresini Aç",
-
-  "settings.backupTitle": "Yedekleme ve Sabitleme Yönetimi",
+  "settings.backupTitle": "Yedek ve Sabitlemeler",
   "settings.backupDesc":
-    "Profil sabitlemelerinizi, kişisel görev notlarınızı, dağıtım tercihlerinizi ve görev görünürlüğü ayarlarınızı taşınabilir JSON olarak dışa aktarın veya geri yükleyin.",
+    "Sabitlemelerinizi, notlarınızı ve ayarlarınızı JSON olarak dışa aktarın veya geri yükleyin.",
   "settings.pinCounts": "{quests} Görev · {hideout} Sığınak · {crafts} Üretim · {items} Eşya",
   "settings.exportBackup": "Yedeği Dışa Aktar (.json)",
   "settings.importBackup": "Yedeği İçe Aktar (.json)",
@@ -904,14 +849,12 @@ const tu: TranslationDictionary = {
   "settings.pinsCleared": "Profildeki tüm sabitlemeler temizlendi.",
   "settings.shortcutsTitle": "Klavye Kısayolları",
   "settings.shortcutsDesc": "Baskın panosu genelinde hızlı klavye kontrolleri.",
-
   "ops.cardTitle": "Operasyonel Görevler (Günlük & Haftalık) ({count})",
   "ops.instantTurnIn": "Anında Teslim",
   "ops.mapSynergy": "Harita Sinerjisi (+{count})",
   "ops.mapSynergyTitle": "{map} için Baskın Hazırlığını Aç",
   "ops.expiringSoon": "Yakında Bitiyor · {duration}",
   "ops.objectivesProgress": "{ready}/{total} hazır",
-
   "keys.title": "Götürülecek Anahtarlar ({count})",
   "keys.detailHeading": "Gerekli Anahtarlar ({count})",
   "keys.statusInPouch": "Çantada",
@@ -932,7 +875,6 @@ const tu: TranslationDictionary = {
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Not",
   "notes.hasNoteFilter": "Notlu",
-
   "topbar.navRaidPrep": "Baskın Hazırlığı",
   "topbar.navStashHideout": "Zula ve Sığınak",
   "topbar.navDossier": "Profil",
@@ -960,34 +902,29 @@ const tu: TranslationDictionary = {
   "tree.fitWholeTree": "Tüm Ağacı Sığdır",
   "search.operationalHeading": "Operasyonel Görevler",
   "search.hideoutHeading": "Sığınak İstasyonları ve Üretimler",
-
   "topbar.searchEverything": "Görev, eşya, üretim ara…",
   "topbar.previewModeBadge": "Önizleme Modu",
   "topbar.noProfilePreviewBody":
-    "Görev kataloğuna Önizleme Modu'nda göz atılıyor — oyun içinde bir PMC oluşturulduğunda sabitlemeler, kişisel notlar ve canlı zula takibi otomatik olarak açılır.",
+    "Önizleme modu — canlı zula, sabitlemeler ve notları açmak için oyun içinde bir PMC oluşturun.",
   "topbar.discoveredProfileSynced": "Eşitlenen PMC: {nickname}",
   "topbar.discoveredProfileDetail":
     "Canlı görev ilerlemesi, sabitlemeler ve kişisel notlar artık aktif.",
-
   "settings.importSuccessWithNotes":
     "{quests} görev sabitlemesi, {hideout} sığınak sabitlemesi, {crafts} üretim sabitlemesi, {notes} not ve tercihler içe aktarıldı.",
   "settings.importCrossProfileWarning":
     "{source} kaynağından dışa aktarılan yedek, aktif PMC {target} üzerindeki sabitlemeleri ve tercihleri üzerine yazacak.",
   "settings.importCrossProfileWarningWithNotes":
     "{source} kaynağından dışa aktarılan yedek, aktif PMC {target} üzerindeki sabitlemeleri, notları ve tercihleri üzerine yazacak.",
-
   "verdict.hideoutPending": "Sığınak Beklemede",
   "verdict.equippedProtectedOnly":
     "Kuşanılmış / Korumalı — Sahip olunan tüm kopyalar şu anda PMC'nizde kuşanılmış durumda",
-  "verdict.zeroDemandSafeToSell": "0 Görev / Sığınak İhtiyacı — Satılabilir",
+  "verdict.zeroDemandSafeToSell": "Satılabilir — gerekmiyor",
   "items.handbookValueLabel": "El Kitabı Değeri",
   "items.sellableValueLabel": "Tahmini Satış Değeri",
-  "items.operationalDemandHiddenHint":
-    "Bu eşya şu anda yalnızca aktif Operasyonel Görevler (Günlük/Haftalık) için gerekiyor.",
+  "items.operationalDemandHiddenHint": "Yalnızca aktif bir Günlük/Haftalık görev için gerekiyor.",
   "items.enableRepeatablesAction":
     "Operasyonel talebi dahil etmek için Günlük/Haftalık görevleri etkinleştirin",
   "search.noResultsAll": '"{query}" ile eşleşen görev, eşya veya istasyon yok.',
-
   "keys.statusExhausted": "Tükendi (0/{maxUses})",
   "keys.statusExhaustedSimple": "Tükendi (0 kullanım)",
   "craft.busyToolBlocked": "Alet Aktif Üretimde",
@@ -995,7 +932,6 @@ const tu: TranslationDictionary = {
   "globalLoot.expandRail": "Genişlet",
   "globalLoot.collapseRail": "Daralt",
   "dashboard.milestoneNeedsRep": "İtibar Gerekiyor",
-
   "dashboard.milestoneNeedsRepOrSpend": "İtibar/Harcama Gerekiyor",
   "dashboard.gunsmithAlternativeSatisfied": "Alternatif karşılandı",
   "maps.operationalQuestsOnMap": "{map} Operasyonel Görevleri ({count})",
@@ -1004,7 +940,6 @@ const tu: TranslationDictionary = {
     "Toplam {total} ön koşul arasından en yakın {shown} kalan görev gösteriliyor (sınır: {cap}).",
   "tree.viewportAria": "Görev ağacı grafiği tuvali",
   "trigger.onAcceptCompleteOrFail": "Kabul / Tamamlama / Başarısızlık Anında",
-
   "recap.titleLevelUp": "Seviye {level} Ulaşıldı",
   "recap.detailLevelUp": "PMC seviyesi {prev} → {next}",
   "recap.detailXpGained": "{prev} → {next} XP",
@@ -1020,7 +955,6 @@ const tu: TranslationDictionary = {
   "recap.detailCraftReadyWithArea": "{area} · Teslim Almaya Hazır",
   "recap.detailAchievementWithRarity": "Başarım Açıldı · {rarity}",
   "recap.detailAchievement": "Başarım Açıldı",
-
   "loadout.overallMissingKeys": "Eksik Anahtarlar ({count})",
   "loadout.overallExfilBlocked": "Çıkış Engellendi ({count})",
   "loadout.alertMissingKeys": "Eksik zorunlu anahtarlar: {count}",
@@ -1062,7 +996,6 @@ const tu: TranslationDictionary = {
   "loadout.guidanceEquipmentPartialStash": "Kısmen zulada; {missing} eksik",
   "loadout.guidanceEquipmentMissing": "Gerekli teçhizat eksik: {missing}",
   "loadout.guidanceForbiddenGearRemove": "Yasaklı kuşanılmış eşyaları çıkarın: {items}",
-
   "raidPrep.exfilGuidanceCarrying": "{carried} / {required} {item} taşınıyor",
   "raidPrep.exfilGuidancePackFromStash": "Zuladan {toPack} {item} paketle (zulada {stash})",
   "raidPrep.exfilGuidanceInStashUnknown": "Zulada {required} {item} (teçhizat bilinmiyor)",
@@ -1075,7 +1008,6 @@ const tu: TranslationDictionary = {
   "raidPrep.exfilGuidanceSlotEmptyUnknown": "{slot} boş olmalı (teçhizat bilinmiyor)",
   "raidPrep.exfilGuidanceSlotBlocked": "{slot} yuvasındaki {item} tarafından engellendi",
   "raidPrep.exfilGuidanceSlotEmptyReady": "{slot} yuvası boş",
-
   "reward.locationUnlock": "Harita Kilidi Açma",
   "reward.traderDialogueUnlock": "Diyalog Kilidi Açma",
   "objectiveType.completableItem": "Eşya Koşulu",
@@ -1140,10 +1072,10 @@ const tu: TranslationDictionary = {
   "story.evidenceMarginZero": "0 yedek — başka kayba izin yok",
   "story.evidenceMarginSpare": "{count} yedek kaldı",
   "story.evidenceMarginDeficit": "Kilitlendi ({count} eksik)",
-  "story.reasonsHeading": "Mevcut Rota Faktörleri",
+  "story.reasonsHeading": "Rota Durumu",
   "story.rewardsHeading": "Son Ödülleri",
   "story.consequencesHeading": "Sonuçlar",
-  "story.spoilerReveal": "Spoiler gizli — göstermek için tıkla",
+  "story.spoilerReveal": "Spoilerı göster",
   "story.spoilerHide": "Spoilerı gizle",
   "story.legendTaken": "Senin Yolun",
   "story.legendActive": "Mevcut Karar",
@@ -1157,7 +1089,7 @@ const tu: TranslationDictionary = {
   "story.stepOptional": "İsteğe bağlı",
   "story.stepFinisher": "Bölüm Finali",
   "story.stepHidden": "Gizli Adım",
-  "story.failBannerTitle": "Başarısızlık Noktası Uyarısı",
+  "story.failBannerTitle": "Dikkat",
   "story.completableInInventory": "Alındı — Zuladan dinle/oku",
   "story.completableCompleted": "Tamamlandı",
   "story.completableMissing": "Alınmadı",
@@ -1241,7 +1173,7 @@ const tu: TranslationDictionary = {
   "story.evidenceTierMajor": "Ana ({count})",
   "story.evidenceTierMinor": "Yan ({count})",
   "story.evidenceTierAll": "Tümü ({count})",
-  "story.endingSpoilerCurtain": "Ödüller ve sonuçlar Aşamalı Güvenli Modda gizlidir",
+  "story.endingSpoilerCurtain": "Spoilersız modda gizli",
   "story.evidenceMissableStep": "Dal kapanmadan önce tamamla: {step}",
   "story.armoredCaseKept": "Zırhlı Çanta: Saklandı",
   "story.armoredCasePrapor": "Zırhlı Çanta: Prapor",
@@ -1432,16 +1364,152 @@ const tu: TranslationDictionary = {
   "tasks.hideLocked": "Kilitlileri Gizle",
   "items.lookaheadLabel": "Öngörü",
   "items.lookaheadAria": "Yükseltme öngörü derinliği",
-  "items.lookaheadStep1": "Sonraki Sev.",
+  "items.lookaheadStep1": "Sonraki",
   "items.lookaheadStep2": "+2 Adım",
   "items.lookaheadStep3": "+3 Adım",
-  "items.lookaheadStepMax": "Maks. Yükseltme",
+  "items.lookaheadStepMax": "Maks.",
   "items.lookaheadHint1": "Kurulabilir sonraki aşamalar · Aktif ve sonraki dalga görevler",
   "items.lookaheadHint2": "2 adıma kadar · Mevcut LL tüm görev havuzları",
   "items.lookaheadHint3": "3 adıma kadar · Sonraki tüccar LL görev havuzları",
   "items.lookaheadHintMax": "Kalan tüm Sığınak aşamaları ve görevler",
   "items.lookaheadHintPinned": "Yalnızca sabitlenmiş görevler, Sığınak aşamaları ve üretimler",
   "story.majorEvidenceNote": "04–10. Bölümler · The Ticket görevinde Bay Kerman'a teslim edilir",
+  "hideout.pinNext": "Sonrakini Sabitle (Sv {level})",
+  "hideout.unpinNext": "Sabitini Kaldır (Sv {level})",
+  "hideout.pinAllStages": "Tüm Aşamaları Sabitle ({count})",
+  "hideout.unpinAll": "Tümünü Kaldır",
+  "crafting.openCraftingTab": "Üretime Git →",
+  "overview.tasksCompleted": "Tamamlanan Görevler",
+  "overview.kappaProgress": "Kappa İlerlemesi",
+  "overview.prestigeProgress": "Prestij İlerlemesi",
+  "overview.skillRequirements": "Beceri Gereksinimleri",
+  "items.watched": "Takip Edilen Eşyalar",
+  "items.addWatch": "+ Eşya Takip Et",
+  "traderOffer.firRequirementWarning":
+    "Tüccar satın alımları ve takaslar bu gereksinimler için baskında bulunmuş sayılmaz.",
+  "story.stepSkipped": "Atlandı",
+  "scav.haveNeed": "Mevcut / Gerekli",
+  "scav.noMatches": "Eşleşme yok",
+  "scav.nothingNeeded": "Gerekli bir şey yok",
+  "scav.spawnAlertBadge": "Scav Başlangıç Uyarısı",
+  "scav.spawnAlertSingle": "Scav'ın {items} ile doğdu — saklamak için çıkış yap!",
+  "scav.spawnAlertPlural": "Scav'ın {items} ile doğdu — saklamak için çıkış yap!",
+  "scav.searchLoot": "Ganimet ara",
+  "scav.byItem": "Eşyaya Göre",
+  "scav.byUpgrade": "Yükseltmeye Göre",
+  "scav.includeUpcomingTasks": "Yaklaşan görevleri dahil et",
+  "scav.includeLockedHideout": "Kilitli sığınak modüllerini dahil et",
+  "scav.watchItemAria": "Eşya Takip Et",
+  "scav.addWatchShort": "+ Takip Et",
+  "scav.inStashCount": "Zulada {count}",
+  "scav.unpin": "Kaldır",
+  "scav.firTaskLoot": "FIR Görev Ganimeti",
+  "scav.hideoutLoot": "Sığınak Ganimeti",
+  "clock.title": "Tarkov Saati · Sol / Sağ",
+  "clock.slotLeft": "Sol",
+  "clock.slotRight": "Sağ",
+  "clock.nightWindowActive": "{slot} slotunda gece penceresi aktif",
+  "clock.dayWindowActive": "{slot} slotunda gündüz penceresi aktif",
+  "clock.outsideTaskWindows": "Görev saatleri dışında",
+  "raidPrep.readyToDeploy": "Baskına Hazır",
+  "raidPrep.mapBosses": "Harita Boss'ları",
+  "raidPrep.noBossesListed": "Listelenen boss yok",
+  "raidPrep.nightTag": " (gece)",
+  "raidPrep.worldEventFull": "Güç Şalteri / Harita Etkinliği",
+  "raidPrep.mapExtracts": "Harita Çıkışları",
+  "raidPrep.noExtractsListed": "Listelenen çıkış yok",
+  "raidPrep.mapInfo": "Harita Bilgisi",
+  "raidPrep.showAvailableTaskSingle": "{count} Mevcut Görevi Göster",
+  "raidPrep.showAvailableTaskPlural": "{count} Mevcut Görevi Göster",
+  "raidPrep.noPinnedTasksOnMap": "{map} haritasında sabitlenmiş görev yok",
+  "raidPrep.noActiveTasksOnMap": "{map} haritasında aktif görev yok",
+  "raidPrep.noActiveOrAvailableTasksOnMap": "{map} haritasında aktif veya mevcut görev yok",
+  "raidPrep.statusPacked": "Hazırlandı",
+  "raidPrep.statusEquipped": "Kuşanıldı",
+  "raidPrep.equippedPmcGear": "Kuşanılmış PMC teçhizatı",
+  "raidPrep.loadoutChecksCount": "Teçhizat kontrolleri ({count})",
+  "raidPrep.grabInRaid": "Baskında Al ({count})",
+  "raidPrep.packBeforeRaid": "Baskın Öncesi Al ({count})",
+  "kappa.searchTasks": "Kappa görevlerinde ara",
+  "kappa.showingTrader": "Gösterilen: {trader} ×",
+  "kappa.noMatchingTasks": "Eşleşen Kappa görevi yok",
+  "kappa.hideLocked": "Kilitli / Yaklaşanları Gizle",
+  "kappa.showLocked": "Kilitli Görevleri Göster",
+  "kappa.completedCount": "Tamamlanan ({count})",
+  "story.advisory.arrs.title": "ARRS Flash Belleğini almadan önce dur",
+  "story.advisory.arrs.message":
+    "Önce Gizemli Ses Kasetini oynat ve ARRS Yedek Şalterini kullan. Belleği erken almak, önemli bir kanıt olan ARRS sistem özelliklerini kaybetmene yol açabilir.",
+  "story.advisory.batya.title": "Önce Bogatyr ipuçlarını topla",
+  "story.advisory.batya.message":
+    "Ajan ağı dağıtım raporunu okumadan önce her iki isteğe bağlı ipucu adımını tamamla ve Voevoda'nın düşünceleri ses kasetini oynat. Raporu okumak bölümü kapatır.",
+  "story.advisory.streak.title": "Voevoda için hayatta kal",
+  "story.advisory.streak.message":
+    "Ölmek çatışma serini bozar. Çatışmalar arasında güvenle çıkış yap.",
+  "story.advisory.loot.title": "Toplama hedefini bekle",
+  "story.advisory.loot.message":
+    "Çatışma hedefi kaydedilene kadar hedefin eşyalarını yerinde bırak.",
+  "story.advisory.skier.title": "Choose Your Friends Wisely görevini beklet",
+  "story.advisory.skier.message":
+    "Skier'ın görevini tamamlamak, Savior'a giden BTR Sürücüsü ve Fence rotasını kapatır.",
+  "story.advisory.interchange.title": "Interchange'de hiçbir Scav'ı öldürme",
+  "story.advisory.interchange.message":
+    "Tek baskında beş PMC öldür. Herhangi bir Scav'ı öldürmek Fence'in görevini anında başarısız kılar.",
+  "story.advisory.shoreline.title": "Shoreline'da hiçbir Scav'ı öldürme",
+  "story.advisory.shoreline.message":
+    "Tek baskında beş PMC öldür. Herhangi bir Scav'ı öldürmek Fence'in görevini anında başarısız kılar.",
+  "story.advisory.rfid.title": "RFID cihazını geri al",
+  "story.advisory.rfid.message":
+    "The Lab'dan cihaz olmadan iki kez ayrılmak Mechanic'in 40 Fiziksel Bitcoin cezasını tetikler.",
+  "story.advisory.trust.title": "Lightkeeper'ın güvenini koru",
+  "story.advisory.trust.message":
+    "Make Amends görevinde başarısız olmak The Ticket ve Batya'daki Lightkeeper seçeneklerini kapatabilir.",
+  "story.advisory.batya-trust.title": "Lightkeeper'ın güvenini kaybetme",
+  "story.advisory.batya-trust.message":
+    "Devam etmeden önce Make Amends'i çöz. Güven kaybı Batya ipuçlarını kesebilir.",
+  "story.advisory.terminal.title": "Terminal'de hayatta kal",
+  "story.advisory.terminal.message":
+    "Ölüm, MIA, erken çıkış veya run-through bu denemeyi sıfırlar.",
+  "story.advisory.case.title": "Zırhlı çantanın kimde kalacağına karar ver",
+  "story.advisory.case.message":
+    "Çantayı Prapor'a vermek Survivor fiyatını 300 milyon ruble yapar. Sende tutmak 500 milyon yapar. Bu kalıcı seçim Boreas'taki seçeneklerini de değiştirir.",
+  "story.advisory.labyrinth.title": "AXMC için yer aç",
+  "story.advisory.labyrinth.message":
+    "Bilim insanı odasını tamamlamadan önce yatay 2x6 boşluk ve en az 20 boş envanter yuvası bırak. Başarısız bir AXMC ödülü ilerlemeyi geri alabilir.",
+  "story.advisory.hangover.title": "Hangover'ı ertele",
+  "story.advisory.hangover.message":
+    "Hangover'ı bitirmek bu Boreas adımını başarısız kılar. Önce bunu tamamla.",
+  "story.advisory.reserve.title": "Önce Prapor'un kestirmelerini kullan",
+  "story.advisory.reserve.message":
+    "Reserve çatışma görevini bitirmek Prapor için her iki eşya teslimini de iptal eder.",
+  "story.advisory.blue.title": "Eşya #1156 ile ne yapacağına karar ver",
+  "story.advisory.blue.message":
+    "Parçayı Mechanic'e teslim etmek onu elinde tutmanı engeller. Boreas ile paylaşılan Yerel Ağ Hackleme Cihazı için plan yap.",
+  "story.advisory.read.title": "Kasetleri oynat ve belgeleri oku",
+  "story.advisory.read.message":
+    "Tamamlanmayı kaydetmek için zulandaki veya el kitabındaki kayıtları ve hikâye belgelerini aç.",
+  "items.filtersBtn": "Filtreler",
+  "items.filtersBtnCount": "Filtreler ({count})",
+  "story.terminalItem.alpha-1-case.note":
+    "Kaybetme — Terminal girişinde el konulur ve çıkış yapmadan önce cephanelikten geri alınmalıdır.",
+  "story.terminalItem.kerman-rfid.note":
+    "Shoreline interkomu için gereklidir. Kaybolursa İstihbarat Merkezi'nde yeniden üretilebilir.",
+  "story.terminalItem.prapor-rfid.note":
+    "Shoreline interkomu için gereklidir. Kaybolursa başka bir boş RFID kartına yeniden yazılabilir.",
+  "story.terminalItem.lightkeeper-rfid.note":
+    "Lightkeeper'ın RFID kartını Shoreline Terminal interkomuna götür.",
+  "story.terminalItem.prapor-letter.note":
+    "Shoreline kontrol noktası interkomu için gereklidir. Kaybolursa Prapor'dan yeniden satın alınabilir.",
+  "story.failTrigger.killScav": "Bir Scav öldürmek bu adımı başarısız kılar.",
+  "story.failTrigger.raidPenalty": "İki başarısız baskın ceza tetikler.",
+  "story.failTrigger.raidReset": "Başarısız bir baskın bu denemeyi sıfırlar.",
+  "story.failTrigger.variableChoice": "Alternatif seçeneği seçmek bu dalı kapatır.",
+  "story.failTrigger.lightkeeperTrust":
+    "Lightkeeper'ın güvenini kaybetmek {chapter} içindeki bu adımı kapatır.",
+  "story.failTrigger.other": "Bu koşul bu dalı kapatabilir.",
+  "story.failTrigger.questFailed":
+    "{task} görevinde başarısız olmak {chapter} içindeki bu adımı kapatır.",
+  "story.failTrigger.questCompleted":
+    "{task} görevini tamamlamak {chapter} içindeki bu adımı kapatır.",
 };
 
 export default tu;

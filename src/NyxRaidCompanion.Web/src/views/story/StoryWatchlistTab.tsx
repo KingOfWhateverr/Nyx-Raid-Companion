@@ -6,7 +6,12 @@ import { translateWithFallback as tr } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import type { StoryStatusResponseDto } from "../../types/api";
-import { getAdvisoryCategoryLabel, getSeverityCssClass, getSeverityLabel } from "./storyHelpers";
+import {
+  getAdvisoryCategoryLabel,
+  getLocalizedStoryAdvisory,
+  getSeverityCssClass,
+  getSeverityLabel,
+} from "./storyHelpers";
 
 interface StoryWatchlistTabProps {
   storyStatus: StoryStatusResponseDto | null;
@@ -62,6 +67,13 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
               hazard.relatedSideTaskId && taskIndex.taskById.has(hazard.relatedSideTaskId)
             );
 
+            const localizedHazard = getLocalizedStoryAdvisory(
+              hazard.hazardId,
+              hazard.title,
+              hazard.message,
+              t
+            );
+
             return (
               <article
                 key={hazard.hazardId}
@@ -71,7 +83,7 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                 <div class="nrc-story-hazard-head">
                   <div class="nrc-story-warning-head">
                     <IconAlert size={15} />
-                    <strong>{hazard.title}</strong>
+                    <strong>{localizedHazard.title}</strong>
                     <span class={`nrc-story-severity-pill ${getSeverityCssClass(hazard.severity)}`}>
                       {getSeverityLabel(hazard.severity, t)}
                     </span>
@@ -107,7 +119,7 @@ export function StoryWatchlistTab({ storyStatus, taskIndex }: StoryWatchlistTabP
                     )}
                   </div>
                 </div>
-                <p class="nrc-story-warning-body">{hazard.message}</p>
+                <p class="nrc-story-warning-body">{localizedHazard.message}</p>
               </article>
             );
           })}

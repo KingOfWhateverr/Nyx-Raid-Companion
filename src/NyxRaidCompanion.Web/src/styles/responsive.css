@@ -1,6 +1,6 @@
 /* Responsive Breakpoint Ladder */
 
-/* Progressive TopBar telemetry diet so primary nav stays single-row across desktop widths */
+/* Progressive TopBar status compaction so primary nav stays single-row across desktop widths */
 @media (min-width: 1180px) {
   .nrc-topbar-inner,
   .nrc-topbar-left,
@@ -503,5 +503,145 @@
     overflow-x: auto;
     max-width: 100%;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Multilingual Layout Safeguards (scoped to non-English & CJK locales) */
+.nrc-recap-trigger {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:not(:lang(en)) .nrc-tree-section-title,
+:not(:lang(en)) .nrc-tree-wave-header,
+:not(:lang(en)) .nrc-tier-pill,
+:not(:lang(en)) .nrc-craft-tool-tag,
+:not(:lang(en)) .nrc-items-lookahead-label,
+:not(:lang(en)) .nrc-panel-head-row > span:first-child,
+:not(:lang(en)) .nrc-trader-offers-head,
+:not(:lang(en)) .nrc-trader-offer-type,
+:not(:lang(en)) .nrc-story-section-divider,
+:not(:lang(en)) .nrc-story-severity-pill {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-tree-section-title,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-tree-wave-header,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-tier-pill,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-craft-tool-tag,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-items-lookahead-label,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-panel-head-row > span:first-child,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-trader-offers-head,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-trader-offer-type,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-story-section-divider,
+:is(:lang(zh), :lang(ja), :lang(ko)) .nrc-story-severity-pill {
+  letter-spacing: 0;
+}
+
+:not(:lang(en)) .nrc-items-lookahead-head {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+:not(:lang(en)) .nrc-items-lookahead-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:not(:lang(en)) .nrc-lookahead-tick {
+  white-space: normal;
+  line-height: 1.15;
+  padding: 3px 2px;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+}
+
+:not(:lang(en)) .nrc-hideout-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+:not(:lang(en)) .nrc-hideout-filter-btn {
+  flex: 1 1 calc(50% - 5px);
+}
+
+:not(:lang(en)) .nrc-filter-search-row > .nrc-select {
+  max-width: 172px;
+}
+
+:not(:lang(en))
+  :is(.nrc-items-list-pane, .nrc-items-filters-drawer, .nrc-list-pane)
+  .nrc-segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+:not(:lang(en)) :is(.nrc-items-list-pane, .nrc-items-filters-drawer, .nrc-list-pane) .nrc-seg-btn {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+:not(:lang(en)) .nrc-dag-node-head > .nrc-status-badge {
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:not(:lang(en)) .nrc-story-ponr-inline {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:not(:lang(en)) .nrc-story-ending-card-head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (min-width: 1367px) {
+  :not(:lang(en)) .nrc-items-split {
+    grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1620px) and (min-width: 1180px) {
+  :not(:lang(en)) .nrc-topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  :not(:lang(en)) .nrc-topbar-right {
+    gap: 6px;
+  }
+  :not(:lang(en)) .nrc-topbar-search {
+    max-width: 155px;
+    min-width: 96px;
+  }
+  :not(:lang(en)) .nrc-profile-select {
+    min-width: 96px;
+    flex-shrink: 0;
+  }
+  :not(:lang(en)) .nrc-profile-cash-strip,
+  :not(:lang(en)) .nrc-topbar-cash-divider {
+    display: none;
+  }
+  :not(:lang(en)) .nrc-nav-tab {
+    padding: 5px 7px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+  :not(:lang(en)) .nrc-topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  :not(:lang(en)) .nrc-nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-width: 0;
+  }
+  :not(:lang(en)) .nrc-nav::-webkit-scrollbar {
+    display: none;
   }
 }

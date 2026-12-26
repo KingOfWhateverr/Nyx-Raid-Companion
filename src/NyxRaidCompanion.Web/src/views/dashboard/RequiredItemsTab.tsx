@@ -1131,8 +1131,8 @@ export function RequiredItemsTab({
             onClick={() => setFiltersOpen((v) => !v)}
           >
             {activeSecondaryFilterCount > 0
-              ? `Filters (${activeSecondaryFilterCount}) ${filtersOpen ? "▾" : "▸"}`
-              : `Filters ${filtersOpen ? "▾" : "▸"}`}
+              ? `${t("items.filtersBtnCount", { count: activeSecondaryFilterCount })} ${filtersOpen ? "▾" : "▸"}`
+              : `${t("items.filtersBtn")} ${filtersOpen ? "▾" : "▸"}`}
           </button>
 
           {isNonFirHideoutPolicy && (

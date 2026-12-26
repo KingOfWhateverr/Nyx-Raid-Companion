@@ -23,7 +23,9 @@
 
   /* Typography & warm parchment hierarchy */
   --nrc-font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial,
+    "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Microsoft YaHei",
+    "Malgun Gothic", "Noto Sans CJK SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
   --nrc-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --nrc-text-heading: #f5f0e5;
   --nrc-text-primary: #ece7dc;

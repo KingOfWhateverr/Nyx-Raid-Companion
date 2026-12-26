@@ -415,7 +415,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               {languages.map((lang) => {
                 const displayName =
                   lang.code.toLowerCase() === "po" && lang.name.toLowerCase() === "portugal"
-                    ? "Portuguese"
+                    ? "Português"
                     : lang.name;
                 return (
                   <option key={lang.code} value={lang.code}>

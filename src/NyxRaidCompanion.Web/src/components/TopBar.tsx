@@ -324,9 +324,7 @@ export function TopBar({
               }}
             >
               <IconActivity size={14} />
-              <span class="nrc-recap-trigger-label">
-                {activityLabel === "Recap" ? "Activity" : activityLabel}
-              </span>
+              <span class="nrc-recap-trigger-label">{activityLabel}</span>
               {state.unreadRecapCount > 0 && (
                 <span class="nrc-recap-badge nrc-mono">{state.unreadRecapCount}</span>
               )}

@@ -606,6 +606,9 @@ select {
   color: var(--nrc-status-active-fg);
   font-weight: 700;
   white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nrc-in-raid-badge:hover:not(:disabled),
 .nrc-in-raid-badge.is-active {
@@ -780,6 +783,8 @@ select {
   color: var(--nrc-text-secondary);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition:
     background 120ms ease,
