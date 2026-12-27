@@ -297,13 +297,13 @@ public sealed class SptMapExfilCatalogTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var location = CreateLocationBase("Icebreaker");
-            var table = CreateLocationTable(icebreaker: new Location { Base = location });
+            var location = CreateLocationBase("Lighthouse");
+            var table = CreateLocationTable(lighthouse: new Location { Base = location });
             var file = $"dynamic.{extension}";
             location.Banners = [new Banner { Id = "image", Picture = new Pic { Path = $"banners/{file}" } }];
             var path = System.IO.Path.Combine(root.CreateSubdirectory("images/banners").FullName, file);
             File.WriteAllBytes(path, [1]);
-            Assert.True(RaidBoardUiMetadataHelper.TryResolveMapBannerAsset("icebreaker", out var asset, table, root.FullName));
+            Assert.True(RaidBoardUiMetadataHelper.TryResolveMapBannerAsset("lighthouse", out var asset, table, root.FullName));
             Assert.Equal(path, asset!.FilePath);
             Assert.Equal(mime, asset.ContentType);
         }
@@ -323,9 +323,7 @@ public sealed class SptMapExfilCatalogTests
             new BossLocationSpawn { BossName = "blackDivision", BossChance = 20 },
             new BossLocationSpawn { BossName = "pmcBotBlackDiv", BossChance = 50 }
         ];
-        var variant = CreateLocationBase("factory_event");
-        variant.BossLocationSpawn = [new BossLocationSpawn { BossName = "bossKillaAgro", BossChance = 100 }];
-        var table = CreateLocationTable(lighthouse: new Location { Base = source }, factoryEvent: new Location { Base = variant });
+        var table = CreateLocationTable(lighthouse: new Location { Base = source });
         var bosses = Assert.Single(new SptMapBossCatalog(table).GetBossSpawnsByMap());
         Assert.Equal("lighthouse", bosses.Key);
         Assert.Equal(["Rogues", "Black Division"], bosses.Value.Select(x => x.DisplayName));
@@ -369,7 +367,7 @@ public sealed class SptMapExfilCatalogTests
     private static LocationTable CreateLocationTable(
         Location? sandbox = null,
         Location? sandboxHigh = null,
-        Location? factory4Day = null, Location? icebreaker = null, Location? lighthouse = null, Location? factoryEvent = null)
+        Location? factory4Day = null, Location? lighthouse = null)
         => new()
         {
             Bigmap = new Location(),
@@ -379,7 +377,6 @@ public sealed class SptMapExfilCatalogTests
             Interchange = new Location(),
             Laboratory = new Location(),
             Lighthouse = lighthouse ?? new Location(),
-            Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
             TarkovStreets = new Location(),
@@ -387,9 +384,6 @@ public sealed class SptMapExfilCatalogTests
             Woods = new Location(),
             Sandbox = sandbox ?? new Location(),
             SandboxHigh = sandboxHigh ?? new Location(),
-            SandboxStart = new Location(),
-            Icebreaker = icebreaker ?? new Location(),
-            FactoryEvent = factoryEvent ?? new Location(),
             Base = new LocationsBase { Paths = [] },
         };
 

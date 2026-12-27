@@ -109,15 +109,6 @@ public sealed class SptTraderAssortOfferCatalogTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
         };
         var handbook = new SptTraderAssortOfferCatalog(traders, static id => id, static id => id, templates: templates);
         var normalized = handbook.GetOffersByTemplateIds(new HashSet<string> { TargetItemTpl })[TargetItemTpl];

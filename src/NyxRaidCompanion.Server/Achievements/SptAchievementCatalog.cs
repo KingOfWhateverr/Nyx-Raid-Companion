@@ -229,7 +229,7 @@ public sealed class SptAchievementCatalog
             Index: achievement.Index,
             RawImageUrl: rawImageUrl,
             ShowConditions: achievement.ShowConditions,
-            ShowProgress: achievement.ShowProgress,
+            ShowProgress: achievement.ShowProgress ?? false,
             ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige && !isArchivedEvent,
             Conditions: conditions,
             Rewards: rewards)
@@ -643,22 +643,8 @@ public sealed class SptAchievementCatalog
         return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : string.Empty;
     }
 
-    private string BuildLeagueRankFallbackText(double target)
+    private static string BuildLeagueRankFallbackText(double target)
     {
-        var rankIndex = (int)Math.Round(target) - 1;
-        var ranks = _templates.LeagueRanks;
-        if (ranks is not null && rankIndex >= 0 && rankIndex < ranks.Count)
-        {
-            var rawName = ranks[rankIndex]?.Name?.Trim();
-            if (!string.IsNullOrWhiteSpace(rawName)
-                && (_displayNames.TryGetGlobalLocaleValue($"{rawName} name", out var localized)
-                    || _displayNames.TryGetGlobalLocaleValue(rawName, out localized))
-                && !string.IsNullOrWhiteSpace(localized))
-            {
-                return $"Reach League rank {localized.Trim()}";
-            }
-        }
-
         var countText = target.ToString(target % 1d == 0d ? "0" : "0.##", CultureInfo.InvariantCulture);
         return $"Reach League rank {countText}";
     }

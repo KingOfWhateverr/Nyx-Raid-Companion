@@ -58,9 +58,6 @@ public sealed class SptMapBossAndFenceTests
     {
         var locations = new LocationTable
         {
-            Lighthouse2 = new Location(),
-            SandboxStart = new Location(),
-            Icebreaker = new Location(),
             Bigmap = CreateLocation("BigMap", "bossBully", 35),
             Factory4Day = new Location(),
             Factory4Night = CreateLocation("factory4_night", "sectantPriest", 10),

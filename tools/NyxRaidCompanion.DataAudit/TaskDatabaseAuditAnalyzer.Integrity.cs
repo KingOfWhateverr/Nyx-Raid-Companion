@@ -71,6 +71,12 @@ public static partial class TaskDatabaseAuditAnalyzer
             return ids;
         }
 
+        if (!File.Exists(Path.Combine(db, "templates", "mainQuests.json")))
+        {
+            CheckIds("Prestige tiers", Rows(Template("prestige", "prestige"), "elements"), null);
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
         var chapters = CheckIds("Chapters", Rows(Template("mainQuests", "chapter index"), "chapters"), Spt50Chapters, "ChapterId");
         CheckIds("Endings", Rows(Template("endings", "endings"), "elements"), Spt50Endings);
         CheckIds("Tapes", Rows(Template("tapes", "tapes")), Spt50Tapes);
@@ -120,38 +126,41 @@ public static partial class TaskDatabaseAuditAnalyzer
             issues.Add($"Chapter '{id}' is missing from the task database.");
         if (assets == null) return;
 
-        var advisories = Rows(ReadAuditFile(Path.Combine(assets, "storyline-advisories.json"), "storyline advisories", issues)).ToArray();
-        counts["Advisories"] = advisories.Length;
-        if (advisories.Length == 0) issues.Add("No storyline advisories found.");
-        var steps = 0;
-        foreach (var row in advisories)
+        if (chapters.Count > 0)
         {
-            var name = TryGetString(row, "advisoryId");
-            var severity = TryGetString(row, "severity");
-            var category = TryGetString(row, "category");
-            if (!StoryAdvisoryValues.IsSeverity(severity))
-                issues.Add($"Advisory '{name}' has unknown severity '{severity}'.");
-            if (!StoryAdvisoryValues.IsCategory(category))
-                issues.Add($"Advisory '{name}' has unknown category '{category}'.");
-            var chapter = TryGetString(row, "chapterId");
-            if (chapter is not null and not "general" && !chapters.Contains(chapter))
-                issues.Add($"Advisory '{name}' references unknown chapter '{chapter}'.");
-            var mapId = TryGetString(row, "mapId");
-            if (!string.IsNullOrWhiteSpace(mapId) && !s_concreteRaidMapIds.Contains(mapId, StringComparer.Ordinal))
-                issues.Add($"Advisory '{name}' has unrecognized mapId '{mapId}'.");
-            void CheckStep(string? id)
+            var advisories = Rows(ReadAuditFile(Path.Combine(assets, "storyline-advisories.json"), "storyline advisories", issues)).ToArray();
+            counts["Advisories"] = advisories.Length;
+            if (advisories.Length == 0) issues.Add("No storyline advisories found.");
+            var steps = 0;
+            foreach (var row in advisories)
             {
-                steps++;
-                if (id == null || !tasks.Contains(id))
-                    issues.Add($"Advisory '{name}' references unknown step '{id}'.");
+                var name = TryGetString(row, "advisoryId");
+                var severity = TryGetString(row, "severity");
+                var category = TryGetString(row, "category");
+                if (!StoryAdvisoryValues.IsSeverity(severity))
+                    issues.Add($"Advisory '{name}' has unknown severity '{severity}'.");
+                if (!StoryAdvisoryValues.IsCategory(category))
+                    issues.Add($"Advisory '{name}' has unknown category '{category}'.");
+                var chapter = TryGetString(row, "chapterId");
+                if (chapter is not null and not "general" && !chapters.Contains(chapter))
+                    issues.Add($"Advisory '{name}' references unknown chapter '{chapter}'.");
+                var mapId = TryGetString(row, "mapId");
+                if (!string.IsNullOrWhiteSpace(mapId) && !s_concreteRaidMapIds.Contains(mapId, StringComparer.Ordinal))
+                    issues.Add($"Advisory '{name}' has unrecognized mapId '{mapId}'.");
+                void CheckStep(string? id)
+                {
+                    steps++;
+                    if (id == null || !tasks.Contains(id))
+                        issues.Add($"Advisory '{name}' references unknown step '{id}'.");
+                }
+                if (row.ValueKind != JsonValueKind.Object) continue;
+                if (row.TryGetProperty("stepId", out _)) CheckStep(TryGetString(row, "stepId"));
+                if (row.TryGetProperty("stepIds", out var ids) && ids.ValueKind != JsonValueKind.Array)
+                    issues.Add($"Invalid step list in advisory '{name}'.");
+                foreach (var step in Rows(row, "stepIds")) CheckStep(step.ToString());
             }
-            if (row.ValueKind != JsonValueKind.Object) continue;
-            if (row.TryGetProperty("stepId", out _)) CheckStep(TryGetString(row, "stepId"));
-            if (row.TryGetProperty("stepIds", out var ids) && ids.ValueKind != JsonValueKind.Array)
-                issues.Add($"Invalid step list in advisory '{name}'.");
-            foreach (var step in Rows(row, "stepIds")) CheckStep(step.ToString());
+            counts["Advisory step references"] = steps;
         }
-        counts["Advisory step references"] = steps;
         var catalog = ReadAuditFile(Path.Combine(assets, "task-keys.json"), "key catalog", issues);
         var keys = TryGetObject(catalog, "tasks", out var entries) ? entries.EnumerateObject().ToArray() : [];
         counts["Key catalog tasks"] = keys.Length;
@@ -163,16 +172,22 @@ public static partial class TaskDatabaseAuditAnalyzer
     private static void InspectMaps(string db, bool checkBanners, TaskAuditLocationSignalsDto signals,
         Dictionary<string, int> counts, List<string> issues)
     {
-        var rogues = signals.BossRoleToMaps.TryGetValue("exUsecFree", out var maps) && maps.Contains("lighthouse");
+        var rogues =
+            (signals.BossRoleToMaps.TryGetValue("exUsecFree", out var freeMaps) && freeMaps.Contains("lighthouse"))
+            || (signals.BossRoleToMaps.TryGetValue("exUsec", out var classicMaps) && classicMaps.Contains("lighthouse"));
         counts["Lighthouse Rogues present"] = rogues ? 1 : 0;
-        if (!rogues) issues.Add("Lighthouse has no active exUsecFree spawn.");
+        if (!rogues) issues.Add("Lighthouse has no active Rogue (exUsec/exUsecFree) spawn.");
         if (!checkBanners) return;
 
+        var hasStory = File.Exists(Path.Combine(db, "templates", "mainQuests.json"));
         var banners = Path.Combine(db, "..", "images", "banners");
         var found = 0;
         foreach (var map in s_concreteRaidMapIds)
         {
-            var data = ReadAuditFile(Path.Combine(db, "locations", map, "base.json"), map, issues);
+            if (!hasStory && string.Equals(map, "terminal", StringComparison.OrdinalIgnoreCase)) continue;
+            var basePath = Path.Combine(db, "locations", map, "base.json");
+            if (!File.Exists(basePath)) continue;
+            var data = ReadAuditFile(basePath, map, issues);
             var banner = Rows(data, "Banners").FirstOrDefault();
             TryGetObject(banner, "pic", out var pic);
             var path = TryGetString(pic, "path") ?? "banners/" + TryGetString(pic, "file");

@@ -42,36 +42,29 @@ public sealed class MultiLocaleLocalizationTests
     private const string ItemTpl = "333333333333333333333333";
 
     [Fact]
-    public void QuestTextPrefersActiveLocaleThenEnglishThenGlobalAndRefreshes()
+    public void QuestTextPrefersActiveLocaleThenEnglishAndRefreshes()
     {
         using (var temp = new TempTestDirectory())
         {
             var directory = temp.FullName;
             var stack = CreateLocaleStack(new()
             {
-                ["en"] = new() { ["other description"] = "Global" },
-                ["fr"] = new() { ["objective"] = "Global objective" }
-            }, new() { ["en"] = "English", ["fr"] = "French" }, "fr", directory);
-            var french = new Dictionary<string, string>
-            {
-                [$"{TaskId} name"] = "Titre",
-                [$"{TaskId} description"] = "Description FR",
-                ["objective"] = "Objectif",
-                ["extra"] = " "
-            };
-            stack.Templates.Quests[TaskId] = Activator.CreateInstance<Quest>() with
-            {
-                Localization = new()
+                ["en"] = new()
                 {
-                    ["fr"] = french,
-                    ["en"] = new()
-                    {
-                        [$"{TaskId} description"] = "Description EN",
-                        ["objective"] = "Objective",
-                        ["extra"] = "Extra"
-                    }
+                    ["other description"] = "Global",
+                    [$"{TaskId} name"] = "Title EN",
+                    [$"{TaskId} description"] = "Description EN",
+                    ["objective"] = "Objective",
+                    ["extra"] = "Extra"
+                },
+                ["fr"] = new()
+                {
+                    [$"{TaskId} name"] = "Titre",
+                    [$"{TaskId} description"] = "Description FR",
+                    ["objective"] = "Objectif",
+                    ["extra"] = " "
                 }
-            };
+            }, new() { ["en"] = "English", ["fr"] = "French" }, "fr", directory);
             var resolver = new TaskLocaleTextResolver(stack.LocaleCatalog, stack.Templates);
             Assert.Equal("Titre", resolver.TaskNameOrId(TaskId, null));
             Assert.Equal("Objectif", resolver.ObjectiveTextOrNull(TaskId, "objective"));
@@ -80,10 +73,9 @@ public sealed class MultiLocaleLocalizationTests
             Assert.Equal("Description FR", resolver.TaskDescriptionOrNull(TaskId));
             Assert.Equal("Global", resolver.TaskDescriptionOrNull("other"));
 
-            french[$"{TaskId} description"] = " ";
-            stack.LocaleCatalog.Refresh();
-            Assert.Equal("Description EN", resolver.TaskDescriptionOrNull(TaskId));
             stack.SettingsStore.Save(new("en"));
+            Assert.Equal("Title EN", resolver.TaskNameOrId(TaskId, null));
+            Assert.Equal("Description EN", resolver.TaskDescriptionOrNull(TaskId));
             Assert.Equal("Objective", resolver.ObjectiveTextOrNull(TaskId, "objective"));
         }
     }

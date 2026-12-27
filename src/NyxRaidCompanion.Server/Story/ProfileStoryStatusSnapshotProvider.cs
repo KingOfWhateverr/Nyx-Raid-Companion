@@ -1,14 +1,13 @@
 using System.Globalization;
 using System.Text;
+using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
-using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Status;
 using NyxRaidCompanion.Core.Story;
 using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
-using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Enums;
@@ -23,18 +22,54 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
     internal StoryStatusResponseDto Get(SelectedPmcProfileResult selected)
     {
         var index = provider.Get();
+        if (index.Chapters.Count == 0)
+        {
+            return Empty(selected.ProfileId, index.ApiVersion, index.StoryIndexVersion);
+        }
+
         return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected, provider.GetVariableGroupMembers()), entry => entry.StoryIndexVersion == index.StoryIndexVersion);
     }
 
+    internal static StoryStatusResponseDto Empty(string profileId, string? apiVersion = null, string? storyIndexVersion = null)
+        => new(
+            ApiVersion: string.IsNullOrWhiteSpace(apiVersion) ? RaidBoardVersions.ApiVersion : apiVersion,
+            StoryIndexVersion: storyIndexVersion ?? string.Empty,
+            StoryStatusVersion: string.Empty,
+            ProfileId: profileId,
+            Unchanged: false,
+            Chapters: [],
+            StepStatuses: new Dictionary<string, StoryStepLiveStatusDto>(StringComparer.OrdinalIgnoreCase),
+            Variables: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+            CompletableItems: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            UnlockedNoteIds: [],
+            UnlockedLocations: [],
+            EndingStates: [],
+            EvidenceStates: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            TapeStates: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            ActiveHazards: [],
+            MajorEvidenceDelivered: 0,
+            MajorEvidenceLost: 0,
+            MajorEvidenceRequired: 0,
+            MinorEvidenceDelivered: 0,
+            ArmoredCaseChoice: string.Empty,
+            IntelCenterLevel: 0,
+            FenceStanding: 0d,
+            BtrStanding: 0d);
+
     internal static object Response(StoryStatusResponseDto dto, string? known)
     {
-        if (!string.Equals(dto.StoryStatusVersion, known, StringComparison.OrdinalIgnoreCase)) return dto;
-        return new StoryStatusUnchangedResponseDto(
-            ApiVersion: dto.ApiVersion,
-            StoryIndexVersion: dto.StoryIndexVersion,
-            StoryStatusVersion: dto.StoryStatusVersion,
-            ProfileId: dto.ProfileId,
-            Unchanged: true);
+        if (!string.IsNullOrEmpty(dto.StoryStatusVersion)
+            && string.Equals(dto.StoryStatusVersion, known, StringComparison.OrdinalIgnoreCase))
+        {
+            return new StoryStatusUnchangedResponseDto(
+                ApiVersion: dto.ApiVersion,
+                StoryIndexVersion: dto.StoryIndexVersion,
+                StoryStatusVersion: dto.StoryStatusVersion,
+                ProfileId: dto.ProfileId,
+                Unchanged: true);
+        }
+
+        return dto;
     }
 
     internal static StoryStatusResponseDto Build(
@@ -42,12 +77,16 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         SelectedPmcProfileResult selected,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? variableGroups = null)
     {
+        if (index.Chapters.Count == 0)
+        {
+            return Empty(selected.ProfileId, index.ApiVersion, index.StoryIndexVersion);
+        }
+
         var ids = StringComparer.OrdinalIgnoreCase;
         var pmc = selected.PmcData as PmcData;
         var tasks = (pmc?.Quests ?? []).GroupBy(task => task.QId.ToString(), ids).ToDictionary(group => group.Key, group => group.Last(), ids);
         var status = tasks.ToDictionary(entry => entry.Key, entry => (int)entry.Value.Status, ids);
-        var variables = (pmc?.Variables ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value, ids);
-        // Roll up VariableGroups sums (e.g. EFT 1.0 questVariables.json trader pools) because SPT stores only member variable IDs on pmc.Variables.
+        var variables = new Dictionary<string, int>(ids);
         if (variableGroups is { Count: > 0 })
         {
             foreach (var (groupId, members) in variableGroups)
@@ -64,7 +103,7 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var inventory = selected.GetInventory();
         var owned = inventory.Items.Where(item => inventory.GetGeneralLocation(item) != InventoryLocation.Excluded).Select(item => item.TemplateId).ToHashSet(ids);
         var steps = index.Chapters.SelectMany(chapter => chapter.Steps).DistinctBy(step => step.StepId, ids).ToArray();
-        var complete = (pmc?.CompletableItems ?? []).ToDictionary(entry => entry.Key.ToString(), entry => entry.Value ? "Completed" : "InInventory", ids);
+        var complete = new Dictionary<string, string>(ids);
         var evidence = index.EvidenceCatalog.MajorItems.Concat(index.EvidenceCatalog.MinorItems);
         var tracked = steps.SelectMany(step => step.Objectives)
             .Where(objective => objective.IsCompletableItem)
@@ -85,7 +124,7 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
         var level = pmc?.Hideout?.Areas?.FirstOrDefault(area => area.Type == HideoutAreas.IntelligenceCenter)?.Level ?? 0;
         var profile = new StoryProfileSnapshot(
             StepStatuses: status, SideTaskStatuses: status, Variables: variables, CompletableItems: complete,
-            AchievedEndingIds: (pmc?.Ending?.Achieved ?? []).ToHashSet(ids), InventoryItemTpls: owned,
+            AchievedEndingIds: new HashSet<string>(ids), InventoryItemTpls: owned,
             IntelCenterLevel: level, FenceStanding: Standing(TraderIdentityRegistry.Fence),
             BtrStanding: Standing(TraderIdentityRegistry.BtrDriver));
         var evaluation = StoryEndingViabilityEvaluator.Evaluate(index, profile);
@@ -186,10 +225,6 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
             ActiveSteps: chapter.Steps.Count(step => live[step.StepId].Status is (int)TaskStatus.Started or (int)TaskStatus.AvailableForFinish),
             FailedSteps: chapter.Steps.Count(step => live[step.StepId].Status == (int)TaskStatus.Fail),
             TotalSteps: chapter.Steps.Count)).ToArray();
-        var unlockedLocations = (pmc?.UnlockedLocations ?? [])
-            .Select(loc => RaidBoardUiMetadataHelper.NormalizeMapBucketId(MapIdentityRegistry.TryResolveCanonicalId(loc) ?? loc))
-            .OfType<string>().Distinct(ids).Order(ids)
-            .ToArray();
         var result = new StoryStatusResponseDto(
             ApiVersion: index.ApiVersion,
             StoryIndexVersion: index.StoryIndexVersion,
@@ -200,8 +235,8 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
             StepStatuses: live,
             Variables: variables,
             CompletableItems: complete,
-            UnlockedNoteIds: (pmc?.QuestNotes ?? []).Where(entry => entry.Value).Select(entry => entry.Key.ToString()).Distinct(ids).Order(ids).ToArray(),
-            UnlockedLocations: unlockedLocations,
+            UnlockedNoteIds: [],
+            UnlockedLocations: [],
             EndingStates: evaluation.EndingStates,
             EvidenceStates: evaluation.EvidenceStates,
             TapeStates: evaluation.TapeStates,

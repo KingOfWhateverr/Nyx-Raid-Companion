@@ -314,36 +314,15 @@ public sealed class TaskRewardAndTreeEdgeTests
                 Assort = new TraderAssort { Items = [new Item { Id = assortId, Template = new MongoId(AmmoItemTpl) }] },
             },
         };
-        var alternative = new MongoId("cccccccccccccccccccccccc");
-        var retired = new MongoId("dddddddddddddddddddddddd");
-        var config = new SptTaskConfigProvider(new QuestConfig
-        {
-            WithheldQuests = [taskId],
-            RetiredQuests = [retired],
-            HiddenVariableGates = new() { [taskId] = new HiddenVariableGate { Level = 25 } },
-            SharedAssortUnlocks = new() { [taskId] = [alternative], [alternative] = [taskId] },
-            QuestLocationUnlocks = new() { [taskId] = "Icebreaker" },
-            MailRedeemTimeHours = [],
-            UsecOnlyQuests = [],
-            BearOnlyQuests = [],
-            ProfileBlacklist = [],
-            ProfileWhitelist = [],
-            RepeatableQuestTemplates = null!,
-            ShowNonSeasonalEventQuests = false,
-            EventQuests = [],
-            RepeatableQuests = [],
-            LocationIdMap = []
-        });
+        var config = new SptTaskConfigProvider(CreateEmptyQuestConfig());
         var snapshot = config.GetOrLoad();
-        Assert.Contains(taskId.ToString(), snapshot.WithheldTaskIds);
-        Assert.Contains(retired.ToString(), snapshot.RetiredTaskIds);
-        Assert.False(TaskDefinitionProjector.IsSideTask(false, false, "54cb50c76803fa8b248b4571", "Mall Cop", snapshot.RetiredTaskIds.Contains(retired.ToString())));
-        Assert.Equal(25, snapshot.HiddenVariableGates[taskId.ToString()].Level);
-        Assert.Equal("Icebreaker", snapshot.QuestLocationUnlocks[taskId.ToString()]);
+        Assert.Empty(snapshot.WithheldTaskIds);
+        Assert.Empty(snapshot.RetiredTaskIds);
+        Assert.Empty(snapshot.SharedAssortUnlocks);
+        Assert.Empty(snapshot.QuestLocationUnlocks);
         var unlocks = new TraderTaskAssortUnlockIndex(traders, CreateEmptyTemplateTable(), static _ => "Prapor",
             static id => id, static id => id, config: config);
         var rewards = unlocks.GetRewardsForTask(taskId.ToString());
-        Assert.Equal(rewards, unlocks.GetRewardsForTask(alternative.ToString()));
         var merged = extractor.MergeRewards(rewards, rewards);
         Assert.Equal(["fail", "started", "success"], merged.Select(static reward => reward.Stage).Order(StringComparer.Ordinal));
     }
@@ -368,27 +347,16 @@ public sealed class TaskRewardAndTreeEdgeTests
     }
 
     [Fact]
-    public void HiddenAndExplicitStartRequirementsKeepValuesAndAlternatives()
+    public void ExplicitStartRequirementsPreservePrestigeLevelAndHasItemValues()
     {
-        var rule = new HiddenVariableGate
-        {
-            Level = 25,
-            Trader = new MongoId(PraporId),
-            Standing = 1,
-            AnyOf = [new HiddenVariableGate { Level = 40 }, new HiddenVariableGate { Target = new MongoId(AmmoItemTpl) }]
-        };
-        var requirements = TaskConditionTreeScanner.HiddenRequirements(rule, "bear", id => id, _ => "Prapor").ToList();
-        Assert.Equal(25, requirements[0].Value);
-        Assert.Equal(PraporId, requirements[1].TraderId);
-        Assert.Contains(" or ", requirements[2].Label);
-        Assert.DoesNotContain(AmmoItemTpl, requirements[2].Label);
+        var requirements = new List<TaskStartRequirementDto>();
         using var doc = JsonDocument.Parse("""
             [{"conditionType":"PrestigeLevel","compareMethod":">=","value":2},
              {"conditionType":"HasItem","target":["item"],"value":3}]
             """);
         TaskIndexBuilder.ScanForStartRequirements(doc.RootElement, requirements.Add);
-        Assert.Equal(new TaskStartRequirementDto("PrestigeLevel", ">=", 2), requirements[3]);
-        Assert.Equal(new TaskStartRequirementDto("HasItem", Value: 3, TargetId: "item"), requirements[4]);
+        Assert.Equal(new TaskStartRequirementDto("PrestigeLevel", ">=", 2), requirements[0]);
+        Assert.Equal(new TaskStartRequirementDto("HasItem", Value: 3, TargetId: "item"), requirements[1]);
     }
 
     [Fact]

@@ -13,9 +13,6 @@ internal static class MapFixtures
         Location? laboratory = null)
         => new()
         {
-            Lighthouse2 = new Location(),
-            SandboxStart = new Location(),
-            Icebreaker = new Location(),
             Bigmap = bigmap ?? new Location(),
             Develop = new Location(),
             Factory4Day = new Location(),

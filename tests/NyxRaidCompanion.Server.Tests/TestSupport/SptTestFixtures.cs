@@ -49,22 +49,11 @@ internal static class SptTestFixtures
             Achievements = achievements ?? [],
             CustomAchievements = [],
             LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
         };
 
     internal static QuestConfig CreateEmptyQuestConfig()
         => new()
         {
-            WithheldQuests = [],
-            HiddenVariableGates = [],
             MailRedeemTimeHours = [],
             UsecOnlyQuests = [],
             BearOnlyQuests = [],
@@ -133,7 +122,7 @@ internal static class SptTestFixtures
         return new SelectedPmcProfileResolver(
             new ProfileSelectionService(
                 profileHelper,
-                new ActiveProfileTracker(new ProfileActivityService(new TimeUtil(), saveServer)),
+                new ActiveProfileTracker(new ProfileActivityService(new TimeUtil())),
                 new SelectedProfileStore(logger, selectionPath)));
     }
 }

@@ -21,14 +21,12 @@ internal sealed class TaskDefinitionProjector
     public bool Include(SptQuest task, SptTaskConfigProvider.TaskConfigSnapshot config)
     {
         var id = task.Id.ToString();
-        string? name = null;
-        if (task.NotDisplayedQuest == true)
-        {
-            _owner._displayNameResolver.TryGetEnglishGlobalLocaleValue($"{id} name", out name);
-        }
-
-        return IsSideTask(task.IsStoryQuest == true, task.NotDisplayedQuest == true,
-            task.TraderId.ToString(), name, config.WithheldTaskIds.Contains(id) || config.RetiredTaskIds.Contains(id));
+        return IsSideTask(
+            story: false,
+            hidden: false,
+            task.TraderId.ToString(),
+            englishName: null,
+            withheld: config.WithheldTaskIds.Contains(id) || config.RetiredTaskIds.Contains(id));
     }
 
     public TaskDefinitionBuildModel Project(

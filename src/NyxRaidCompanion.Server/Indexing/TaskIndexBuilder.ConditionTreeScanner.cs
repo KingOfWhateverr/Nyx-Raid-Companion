@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Models;
-using SPTarkov.Server.Core.Models.Spt.Config;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Indexing;
@@ -407,63 +406,6 @@ internal sealed class TaskConditionTreeScanner
             {
                 ScanForPositiveQuestPrerequisites(item, emit);
             }
-        }
-    }
-
-    // Project side-specific unlock rules that are absent from the quest condition tree.
-    internal static IEnumerable<TaskStartRequirementDto> HiddenRequirements(
-        HiddenVariableGate rule, string? side, Func<string, string> taskName, Func<string, string> traderName)
-    {
-        if (rule.Level is { } level)
-            yield return new("Level", ">=", level, Label: $"Level {level}");
-        if (rule.Trader is { } trader)
-        {
-            var id = trader.ToString();
-            var name = traderName(id);
-            if (rule.Loyalty is { } loyalty)
-                yield return new("TraderLoyalty", ">=", loyalty, TraderId: id, Label: $"{name} loyalty level {loyalty}");
-            if (rule.Standing is { } standing)
-                yield return new("TraderStanding", ">=", standing, TraderId: id, Label: $"{name} standing at least {standing}");
-            if (rule.MaxStanding is { } maximum)
-                yield return new("TraderStanding", "<=", maximum, TraderId: id, Label: $"{name} standing at most {maximum}");
-        }
-
-        if (rule.Target.HasValue)
-            yield return new("UnlockRequirement", Label: "Further story progress required");
-        if (rule.NotBuiltArea is { } area)
-            yield return new("UnlockRequirement", Label: $"{TaskIndexBuilder.SplitCamelCaseToken(area.ToString())} must remain unbuilt");
-        if (rule.Delay is > 0 and <= int.MaxValue)
-            yield return new("UnlockRequirement", AvailableAfterSecondsMin: (int)rule.Delay.Value,
-                Label: $"Wait {TimeSpan.FromSeconds(rule.Delay.Value):c}");
-
-        foreach (var id in rule.Quests ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Success], Label: $"Complete {taskName(id.ToString())}");
-        foreach (var id in rule.Started ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Started, (int)TaskStatus.AvailableForFinish], Label: $"Start {taskName(id.ToString())}");
-        foreach (var id in rule.Accepted ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Started, (int)TaskStatus.AvailableForFinish, (int)TaskStatus.Success], Label: $"Accept {taskName(id.ToString())}");
-        foreach (var id in rule.Failed ?? [])
-            yield return new("Task", TaskId: id.ToString(), Statuses: [(int)TaskStatus.Fail], Label: $"Fail {taskName(id.ToString())}");
-        foreach (var id in rule.NotFailed ?? [])
-            yield return new("UnlockRequirement", TaskId: id.ToString(), Label: $"Do not fail {taskName(id.ToString())}");
-        if (rule.AnyQuests is { Count: > 0 } tasks)
-            yield return new("UnlockRequirement",
-                TargetId: string.Join(",", tasks.Select(static id => id.ToString())),
-                Label: "Complete " + string.Join(" or ", tasks.Select(id => taskName(id.ToString()))));
-
-        // Keep alternatives together so the flat list does not imply all branches are required.
-        var choices = rule.AnyOf?.Where(option => string.IsNullOrEmpty(side) || string.IsNullOrEmpty(option.Side)
-            || option.Side.Equals(side, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (choices is { Length: 1 })
-        {
-            foreach (var requirement in HiddenRequirements(choices[0], side, taskName, traderName))
-                yield return requirement;
-        }
-        else if (choices is { Length: > 1 })
-        {
-            var labels = choices.Select(option => string.Join(" and ",
-                HiddenRequirements(option, side, taskName, traderName).Select(requirement => requirement.Label))).Distinct();
-            yield return new("UnlockRequirement", Label: string.Join(" or ", labels));
         }
     }
 

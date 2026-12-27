@@ -29,13 +29,10 @@ public sealed class AchievementLiveStateTests
     [Fact]
     public void LiveStateReadsProfileVariablesStashLeagueAndLocations()
     {
-        const string group = "6916913beb80878779ec9b2b";
         const string first = "691690f0636d76792f8e7e4f";
         const string second = "69169111475c258cb813c465";
         var templates = CreateTemplates();
-        templates.VariableGroups.Add(new() { Id = group, Variables = [first, second] });
-        templates.LeagueRanks.Add(new() { Name = "league_rank_test", Picture = "", Rewards = [] });
-        var (_, names) = CreateNames(templates, new GlobalLocaleDictionary { ["league_rank_test name"] = "Rookie" });
+        var (_, names) = CreateNames(templates, new GlobalLocaleDictionary());
         var profile = new SelectedPmcProfileResult(("id", new
         {
             Info = new { PrestigeLevel = 4 },
@@ -49,14 +46,13 @@ public sealed class AchievementLiveStateTests
         var state = new PmcLiveConditionState(profile, [], new Dictionary<string, TaskStatus>(), templates);
         Assert.True(state.Evaluate("PrestigeLevel", new(null, 4, ">="))?.IsComplete);
         Assert.Equal(2, state.Evaluate("GlobalVariableValue", new(first, 10, ">="))?.Current);
-        Assert.Equal(5, state.Evaluate("GlobalVariableValue", new(group, 10, ">="))?.Current);
         Assert.True(state.Evaluate("CompletableItem", new(first, 1, ">="))?.IsComplete);
         Assert.False(state.Evaluate("CompletableItem", new(second, 1, ">="))?.IsComplete);
         Assert.Equal(7, state.Evaluate("HasItem", new(first, 10, ">="))?.Current);
         var dto = ProfileTaskStatusSnapshotProvider.ReadProgression(profile, templates, names);
         Assert.Equal(1, dto.LeagueRank);
         Assert.Equal(3, dto.LeagueMaxRank);
-        Assert.Equal("Rookie", dto.LeagueRankName);
+        Assert.Null(dto.LeagueRankName);
         Assert.Equal("bigmap", Assert.Single(dto.UnlockedLocations!));
 
         static string Version(TaskStatusProfileDto profile) => ProfileTaskStatusSnapshotProvider.ComputeStatusVersion(

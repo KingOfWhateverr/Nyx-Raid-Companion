@@ -29,7 +29,6 @@ public sealed class MapExtractionRequirementsTests
 
         var globalTable = new GlobalTable
         {
-            InventoryTarcoinMigrationProdAllowedAids = [],
             LocationInfection = [],
             BotPresets = [],
             BotWeaponScatterings = [],
@@ -37,7 +36,6 @@ public sealed class MapExtractionRequirementsTests
             Configuration = Activator.CreateInstance<GlobalConfig>() with
             {
                 Mastering = [],
-                ArenaEftTransferSettings = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
                 RequirementReferences = new RequirementReferences
@@ -158,7 +156,6 @@ public sealed class MapExtractionRequirementsTests
 
         var emptyAlpinistGlobals = new GlobalTable
         {
-            InventoryTarcoinMigrationProdAllowedAids = [],
             LocationInfection = [],
             BotPresets = [],
             BotWeaponScatterings = [],
@@ -166,7 +163,6 @@ public sealed class MapExtractionRequirementsTests
             Configuration = Activator.CreateInstance<GlobalConfig>() with
             {
                 Mastering = [],
-                ArenaEftTransferSettings = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
                 RequirementReferences = new RequirementReferences

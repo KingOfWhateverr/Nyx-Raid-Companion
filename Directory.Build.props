@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
     <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
-    <NyxModVersion>2.0.0</NyxModVersion>
-    <NyxSptVersion>5.0.0</NyxSptVersion>
-    <NyxSptVersionRange>~5.0.0</NyxSptVersionRange>
+    <NyxModVersion>1.0.0</NyxModVersion>
+    <NyxSptVersion>4.1.6</NyxSptVersion>
+    <NyxSptVersionRange>~4.1.0</NyxSptVersionRange>
 
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>

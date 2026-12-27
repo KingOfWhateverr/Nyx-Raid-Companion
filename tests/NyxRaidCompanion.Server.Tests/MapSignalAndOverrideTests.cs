@@ -310,7 +310,6 @@ public sealed class MapSignalAndOverrideTests
             Interchange = new Location(),
             Laboratory = new Location(),
             Lighthouse = new Location(),
-            Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
             TarkovStreets = new Location(),
@@ -318,8 +317,6 @@ public sealed class MapSignalAndOverrideTests
             Woods = new Location(),
             Sandbox = new Location(),
             SandboxHigh = new Location(),
-            SandboxStart = new Location(),
-            Icebreaker = new Location(),
             Base = new LocationsBase { Paths = [] }
         };
 

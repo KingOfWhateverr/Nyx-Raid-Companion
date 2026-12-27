@@ -231,7 +231,6 @@ public sealed class ApiContractSnapshotTests
             Interchange = new Location(),
             Laboratory = new Location(),
             Lighthouse = new Location(),
-            Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
             TarkovStreets = new Location(),
@@ -239,9 +238,6 @@ public sealed class ApiContractSnapshotTests
             Woods = new Location(),
             Sandbox = new Location(),
             SandboxHigh = new Location(),
-            SandboxStart = new Location(),
-            Icebreaker = new Location(),
-            FactoryEvent = new Location(),
             Base = new LocationsBase { Paths = [] },
         };
         services.AddSingleton(new SptMapExfilCatalog(locationTable, localeCatalog, displayNames));

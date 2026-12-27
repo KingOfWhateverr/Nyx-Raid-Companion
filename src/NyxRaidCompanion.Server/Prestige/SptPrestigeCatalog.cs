@@ -87,14 +87,6 @@ public sealed class SptPrestigeCatalog(
         if (!string.IsNullOrWhiteSpace(title) && title != id) return title;
         var key = $"{id} name";
         if (names?.TryGetGlobalLocaleValue(key, out var global) == true && !string.IsNullOrWhiteSpace(global)) return global;
-        if (MongoId.IsValidMongoId(id) && templates.Quests?.TryGetValue(id, out var task) == true && task.Localization is { } locales)
-        {
-            foreach (var locale in new[] { names?.ActiveLocaleCode ?? "en", "en" })
-            {
-                if (locales.TryGetValue(locale, out var entries) && entries.TryGetValue(key, out var text)
-                    && !string.IsNullOrWhiteSpace(text)) return text.Trim();
-            }
-        }
         return names?.TryGetEnglishGlobalLocaleValue(key, out var english) == true && !string.IsNullOrWhiteSpace(english)
             ? english : id;
     }

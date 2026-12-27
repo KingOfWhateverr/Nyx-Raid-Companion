@@ -6,61 +6,20 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Localization;
 
-// Quest-specific text takes precedence over global strings, with English filling missing keys.
-// Rebuild the merged lookup when the locale changes or the catalog reloads.
+// Resolves task and objective text from the global locale catalog.
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskLocaleTextResolver
 {
     private readonly SptLocaleCatalog _catalog;
 
-    private readonly TemplateTable? _templates;
-    private readonly object _gate = new();
-    private long _generation = -1;
-    private string? _locale;
-    private Dictionary<string, string> _questText = new(StringComparer.OrdinalIgnoreCase);
-
     public TaskLocaleTextResolver(SptLocaleCatalog catalog, TemplateTable? templates = null)
     {
         _catalog = catalog;
-        _templates = templates;
+        _ = templates;
     }
 
     private string? Lookup(string key)
-    {
-        if (_templates?.Quests is { } quests)
-        {
-            var locale = _catalog.ActiveLocaleCode;
-            var generation = _catalog.LoadGeneration;
-            lock (_gate)
-            {
-                if (_generation != generation || _locale != locale)
-                {
-                    var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    void AddLocale(string code)
-                    {
-                        foreach (var quest in quests.Values)
-                        {
-                            if (quest?.Localization?.GetValueOrDefault(code) is not { } entries) continue;
-                            foreach (var (id, text) in entries)
-                            {
-                                if (!string.IsNullOrWhiteSpace(text)) merged.TryAdd(id, text);
-                            }
-                        }
-                    }
-
-                    AddLocale(locale);
-                    if (locale != "en") AddLocale("en");
-                    _questText = merged;
-                    _generation = generation;
-                    _locale = locale;
-                }
-
-                if (_questText.TryGetValue(key, out var text)) return text;
-            }
-        }
-
-        return _catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
-    }
+        => _catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
     public string? TaskDescriptionOrNull(string taskId)
         => string.IsNullOrWhiteSpace(taskId) ? null : Lookup($"{taskId} description")?.Trim();

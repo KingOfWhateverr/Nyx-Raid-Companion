@@ -1,8 +1,8 @@
 {
   "info": {
     "name": "nyxraidcompanion",
-    "version": "2.0.0",
-    "spt": "5.0.0"
+    "version": "1.0.0",
+    "spt": "4.1.6"
   },
   "dest": {
     "server": "SPT_Runtime/user/mods/NyxRaidCompanion/",

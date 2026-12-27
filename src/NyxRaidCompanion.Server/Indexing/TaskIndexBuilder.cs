@@ -269,30 +269,6 @@ public sealed partial class TaskIndexBuilder
             var profileEdition = profileFilter.Length > 1 ? profileFilter[1] : null;
             var visibility = _seasonalVisibility.Resolve(_taskVisibility.Get()).Effective;
             var taskConfig = _taskConfig.GetOrLoad();
-            var chains = new Dictionary<string, (string Id, string? Name)>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (chain, members) in _templates?.QuestChains?.Elements ?? [])
-            {
-                var id = chain.ToString();
-                // SPT supplies ordered members, but vanilla chains have no separate title.
-                _displayNameResolver.TryGetGlobalLocaleValue($"{id} name", out var title);
-                if (string.IsNullOrWhiteSpace(title) && members is { Count: > 0 })
-                {
-                    foreach (var member in members)
-                    {
-                        var name = _displayNameResolver.TaskNameOrId(member.ToString(), null);
-                        if (name != member.ToString())
-                        {
-                            title = name.Split(" - ", 2, StringSplitOptions.TrimEntries)[0];
-                            break;
-                        }
-                    }
-                }
-
-                foreach (var member in members ?? [])
-                {
-                    chains.TryAdd(member.ToString(), (id, string.IsNullOrWhiteSpace(title) ? null : title));
-                }
-            }
 
             var totalObjectiveRoots = 0;
             var totalObjectiveLeaves = 0;
@@ -428,21 +404,6 @@ public sealed partial class TaskIndexBuilder
                             StartRequirements = prerequisites.StartRequirements.Concat(poolStartReqs).Distinct().ToArray(),
                         };
                     }
-                    if (taskConfig.HiddenVariableGates.TryGetValue(definition.TaskId, out var hidden))
-                    {
-                        var extra = TaskConditionTreeScanner.HiddenRequirements(hidden, profileSide,
-                            id =>
-                            {
-                                var name = _displayNameResolver.TaskNameOrId(id, null);
-                                return name == id ? "the required task" : name;
-                            },
-                            _traderLocale.GetNickname);
-                        prerequisites = prerequisites with
-                        {
-                            StartRequirements = prerequisites.StartRequirements.Concat(extra).Distinct().ToArray(),
-                        };
-                    }
-                    chains.TryGetValue(definition.TaskId, out var chainInfo);
                     taskConfig.QuestLocationUnlocks.TryGetValue(definition.TaskId, out var unlockedMap);
                     derivedAchievementsByTaskId.TryGetValue(definition.TaskId, out var derivedAchievements);
                     var rewards = AssembleRewards(definition, profileEdition, unlockedMap, derivedAchievements);
@@ -454,8 +415,6 @@ public sealed partial class TaskIndexBuilder
                         _traderLocale.GetNickname(definition.TraderId),
                         eventMetadata) with
                     {
-                        ChainId = chainInfo.Id,
-                        ChainName = chainInfo.Name,
                         Description = _displayNameResolver.TaskDescriptionOrNull(definition.TaskId),
                         QuestPool = questPool,
                     };
@@ -722,114 +681,11 @@ public sealed partial class TaskIndexBuilder
         IReadOnlyList<TaskPreparedDefinitionBuildModel> preparedDefinitions,
         IReadOnlyDictionary<string, IReadOnlyList<string>> unnamedBridgePrereqs)
     {
-        var poolById = new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase);
-        var poolByMember = new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase);
-        if (_templates?.QuestVariables is null)
-        {
-            return new QuestPoolCatalog(poolById, poolByMember);
-        }
-
-        var preparedById = new Dictionary<string, TaskPreparedDefinitionBuildModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var prepared in preparedDefinitions)
-        {
-            if (!unnamedBridgePrereqs.ContainsKey(prepared.Definition.TaskId))
-            {
-                preparedById.TryAdd(prepared.Definition.TaskId, prepared);
-            }
-        }
-
-        JsonElement root;
-        try
-        {
-            root = SerializeToJsonElement(_templates.QuestVariables);
-        }
-        catch
-        {
-            return new QuestPoolCatalog(poolById, poolByMember);
-        }
-
-        if (root.ValueKind != JsonValueKind.Object)
-        {
-            return new QuestPoolCatalog(poolById, poolByMember);
-        }
-
-        foreach (var entry in root.EnumerateObject())
-        {
-            var poolId = entry.Name.Trim();
-            if (string.IsNullOrWhiteSpace(poolId) || entry.Value.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            if (!entry.Value.TryGetProperty("quests", out var questsProp) || questsProp.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var traderCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var questEntry in questsProp.EnumerateObject())
-            {
-                var qid = questEntry.Name.Trim();
-                if (!preparedById.TryGetValue(qid, out var prepared))
-                {
-                    continue;
-                }
-
-                members.Add(qid);
-                var traderId = prepared.Definition.TraderId;
-                if (!string.IsNullOrWhiteSpace(traderId))
-                {
-                    traderCounts[traderId] = traderCounts.GetValueOrDefault(traderId) + 1;
-                }
-            }
-
-            // Skip empty/singleton pools or multi-trader story scratch pools.
-            if (members.Count < 2 || traderCounts.Count != 1)
-            {
-                continue;
-            }
-
-            var ownerTraderId = traderCounts.Keys.First();
-            var loyaltyLevel = 1;
-            foreach (var qid in members)
-            {
-                var startRoots = preparedById[qid].SerializedStartConditions;
-                if (startRoots is null)
-                {
-                    continue;
-                }
-
-                var hasPoolCondition = ReadGlobalVariableStartConditions(startRoots)
-                    .Any(c => string.Equals(c.TargetId, poolId, StringComparison.OrdinalIgnoreCase));
-                if (hasPoolCondition)
-                {
-                    continue;
-                }
-
-                foreach (var rootCond in startRoots)
-                {
-                    TaskConditionTreeScanner.ScanForStartRequirements(rootCond, req =>
-                    {
-                        if (string.Equals(req.Kind, "TraderLoyalty", StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(req.TraderId, ownerTraderId, StringComparison.OrdinalIgnoreCase)
-                            && req.Value is >= 2 and <= 4)
-                        {
-                            loyaltyLevel = Math.Max(loyaltyLevel, (int)Math.Round(req.Value.Value));
-                        }
-                    });
-                }
-            }
-
-            var meta = new QuestPoolMeta(poolId, ownerTraderId, loyaltyLevel, members);
-            poolById[poolId] = meta;
-            foreach (var qid in members)
-            {
-                poolByMember.TryAdd(qid, meta);
-            }
-        }
-
-        return new QuestPoolCatalog(poolById, poolByMember);
+        _ = preparedDefinitions;
+        _ = unnamedBridgePrereqs;
+        return new QuestPoolCatalog(
+            new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, QuestPoolMeta>(StringComparer.OrdinalIgnoreCase));
     }
 
     internal (TaskQuestPoolDto? QuestPool, IReadOnlyList<TaskStartRequirementDto> PoolStartRequirements) ResolveTaskQuestPool(
@@ -1343,6 +1199,11 @@ public sealed partial class TaskIndexBuilder
 
     internal static string? TryGetLegacyQuestName(SptQuest quest)
     {
+        if (!string.IsNullOrWhiteSpace(quest.QuestName))
+        {
+            return quest.QuestName;
+        }
+
         if (quest.ExtensionData is not null
             && quest.ExtensionData.TryGetValue("QuestName", out var raw))
         {

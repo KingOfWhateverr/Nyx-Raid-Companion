@@ -165,30 +165,16 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
     internal static TaskStatusProfileDto ReadProgression(SelectedPmcProfileResult resolved, TemplateTable? templates, SptDisplayNameResolver? names)
     {
+        _ = templates;
+        _ = names;
         var pmc = resolved.PmcData;
         var rank = ProfileValueReader.TryGetInt(pmc, "LeagueRank");
-        string? rankName = null;
-        if (rank is > 0 && templates?.LeagueRanks is { } ranks && rank <= ranks.Count
-            && ranks[rank.Value - 1]?.Name is { Length: > 0 } key)
-        {
-            if (names is not null && (names.TryGetGlobalLocaleValue($"{key} name", out var localized)
-                || names.TryGetGlobalLocaleValue(key, out localized)
-                || names.TryGetEnglishGlobalLocaleValue($"{key} name", out localized)))
-            {
-                rankName = localized;
-            }
-            else if (!key.StartsWith("league_rank_", StringComparison.OrdinalIgnoreCase))
-            {
-                rankName = key;
-            }
-        }
-
         var locations = ProfileValueReader.GetObject(pmc, "UnlockedLocations") as IEnumerable<string>;
         return resolved.Profile with
         {
             LeagueRank = rank,
             LeagueMaxRank = ProfileValueReader.TryGetInt(pmc, "LeagueMaxRank"),
-            LeagueRankName = rankName,
+            LeagueRankName = null,
             UnlockedLocations = locations?.Where(id => !string.IsNullOrWhiteSpace(id))
                 .Select(id => MapIdentityRegistry.TryResolveCanonicalId(id) ?? id.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()
@@ -337,7 +323,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
             if (task.AvailableAfter is > 0)
             {
-                pmcAvailableAfterByTaskId[taskId] = task.AvailableAfter.Value;
+                pmcAvailableAfterByTaskId[taskId] = (long)Math.Floor(task.AvailableAfter.Value);
             }
         }
 
@@ -372,8 +358,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         double ResolveVariable(string targetId)
         {
             if (string.IsNullOrWhiteSpace(targetId)) return 0;
-            var group = _templates?.VariableGroups?.FirstOrDefault(g => string.Equals(g.Id.ToString(), targetId, StringComparison.OrdinalIgnoreCase));
-            return group?.Variables?.Sum(member => rawVariables.GetValueOrDefault(member.ToString())) ?? rawVariables.GetValueOrDefault(targetId);
+            return rawVariables.GetValueOrDefault(targetId);
         }
 
         foreach (var task in taskLookup.Values)
@@ -798,8 +783,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
             return (TaskStatus)(int)rq.SptStatus.Value;
         }
 
-        var rawStatus = (int)rq.Status;
-        if (rawStatus > 0 && Enum.IsDefined(typeof(TaskStatus), rawStatus))
+        if (rq.Status is int rawStatus && rawStatus > 0 && Enum.IsDefined(typeof(TaskStatus), rawStatus))
         {
             return (TaskStatus)rawStatus;
         }
@@ -1385,7 +1369,6 @@ internal sealed class PmcLiveConditionState
     private readonly IReadOnlyDictionary<string, TaskStatus> _tasks;
     private readonly Dictionary<int, int> _hideoutLevels = [];
     private Dictionary<string, double>? _skillLevels;
-    private readonly TemplateTable? _templates;
     private Dictionary<string, double>? _variables;
     private Dictionary<string, double>? _completed;
     private Dictionary<string, double>? _stash;
@@ -1395,7 +1378,7 @@ internal sealed class PmcLiveConditionState
         IReadOnlyList<TaskStatusTraderInfoDto> traders,
         IReadOnlyDictionary<string, TaskStatus> tasks, TemplateTable? templates = null)
     {
-        _templates = templates;
+        _ = templates;
         _profile = profile;
         _tasks = tasks;
         _traders = new Dictionary<string, TaskStatusTraderInfoDto>(StringComparer.OrdinalIgnoreCase);
@@ -1470,8 +1453,7 @@ internal sealed class PmcLiveConditionState
     private double VariableValue(string id)
     {
         _variables ??= ReadValues("Variables");
-        var group = _templates?.VariableGroups?.FirstOrDefault(g => string.Equals(g.Id.ToString(), id, StringComparison.OrdinalIgnoreCase));
-        return group?.Variables?.Sum(member => _variables.GetValueOrDefault(member.ToString())) ?? _variables.GetValueOrDefault(id);
+        return _variables.GetValueOrDefault(id);
     }
 
     private Dictionary<string, double> ReadStash()

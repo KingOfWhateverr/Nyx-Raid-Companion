@@ -23,7 +23,6 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Image;
 using SPTarkov.Server.Core.Utils;
@@ -1617,7 +1616,7 @@ public sealed class ProgressionIntelAndPinsTests
             SuccessMessageText = string.Empty,
             DeclinePlayerMessage = string.Empty,
             CompletePlayerMessage = string.Empty,
-            Status = (QuestStatusEnum)0,
+            Status = (int)QuestStatusEnum.Locked,
             ChangeQuestMessageText = string.Empty,
             Side = "Pmc",
             ProgressSource = "eft",
@@ -1648,55 +1647,23 @@ public sealed class ProgressionIntelAndPinsTests
     private static GlobalTable CreateGlobalTable(params int[] expDeltas)
         => new()
         {
-            Configuration = new GlobalConfig
+            LocationInfection = [],
+            Configuration = Activator.CreateInstance<GlobalConfig>() with
             {
-                MaxMatchingTimeInSeconds = 0,
                 Mastering = [],
-                ArenaEftTransferSettings = null!,
-                Health = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
-                RepairSettings = null!,
-                CoopSettings = null!,
-                PveSettings = null!,
-                ExtensionsSettings = null!,
-                BattlePassUniversalDocument = null!,
-                FinalConsequenceSettings = [],
-                FinalMissionSettings = null!,
-                KolotunSettings = null!,
-                MatchMakerEstimateSettings = null!,
-                PasscodeSettings = null!,
-                SteamStatusSettings = null!,
-                Tutorial = null!,
-                WishlistSettings = null!,
-                GroupQuestSetting = null!,
-                Exp = new ExpGlobals
+                Exp = Activator.CreateInstance<Exp>() with
                 {
-                    ExperienceByGameEditionMultiplier = [],
-                    ExperienceForLevelOneDogtag = 0,
-                    ExperienceForLockedDoorBreach = 0,
-                    ExperienceForLockedDoorOpen = 0,
-                    Heal = null!,
-                    Kill = null!,
-                    LootAttempts = [],
-                    MatchEnd = null!,
-                    TriggerMult = 1d,
-                    Level = new ExperienceLevel
+                    Level = Activator.CreateInstance<Level>() with
                     {
-                        ClanLevel = 0,
-                        Mastering1 = 0,
-                        Mastering2 = 0,
-                        SavageLevel = 0,
-                        TradeLevel = 0,
-                        ExperienceTable = expDeltas.Select(static xp => new ExperienceTable { Experience = xp }).ToArray(),
+                        ExperienceTable = expDeltas.Select(static xp => new ExpTable { Experience = xp }).ToArray(),
                     }
                 }
             },
-            LocationInfection = [],
             BotPresets = [],
             BotWeaponScatterings = [],
             ItemPresets = [],
-            InventoryTarcoinMigrationProdAllowedAids = [],
         };
 
     private sealed class TestInventoryItem

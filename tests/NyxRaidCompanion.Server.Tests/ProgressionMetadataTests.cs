@@ -24,7 +24,6 @@ public sealed class ProgressionMetadataTests
         RaidBoardUiMetadataHelper.InvalidateCache();
         var globals = new GlobalTable
         {
-            InventoryTarcoinMigrationProdAllowedAids = [],
             LocationInfection = [],
             BotPresets = [],
             BotWeaponScatterings = [],
@@ -32,10 +31,9 @@ public sealed class ProgressionMetadataTests
             Configuration = Activator.CreateInstance<GlobalConfig>() with
             {
                 Mastering = [],
-                ArenaEftTransferSettings = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
-                RagFair = Activator.CreateInstance<SPTarkov.Server.Core.Models.Spt.Tables.Globals.RagfairGlobals>() with { MinUserLevel = 25 },
+                RagFair = Activator.CreateInstance<RagFair>() with { MinUserLevel = 25 },
             },
         };
         var traderConfig = new TraderConfig { PurchasesAreFoundInRaid = true, Fence = null! };

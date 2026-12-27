@@ -25,80 +25,11 @@ public sealed class TaskQuestPoolTests
     private const string MechanicId = TraderIdentityRegistry.Mechanic;
 
     [Fact]
-    public void BuildQuestPoolCatalogInfersLoyaltyFromUngatedMembersAndSkipsSingletonsMultiTraderAndBridges()
-    {
-        using var tempDir = new TempTestDirectory();
-        const string questVariablesJson = """
-            {
-              "660000000000000000000001": {
-                "id": "660000000000000000000001",
-                "fillers": [],
-                "notMembers": [],
-                "quests": {
-                  "660000000000000000000011": "660000000000000000000111",
-                  "660000000000000000000012": "660000000000000000000112",
-                  "660000000000000000000013": "660000000000000000000113"
-                }
-              },
-              "660000000000000000000002": {
-                "id": "660000000000000000000002",
-                "fillers": [],
-                "notMembers": [],
-                "quests": {
-                  "660000000000000000000021": "660000000000000000000121"
-                }
-              },
-              "660000000000000000000003": {
-                "id": "660000000000000000000003",
-                "fillers": [],
-                "notMembers": [],
-                "quests": {
-                  "660000000000000000000031": "660000000000000000000131",
-                  "660000000000000000000032": "660000000000000000000132"
-                }
-              }
-            }
-            """;
-
-        var builder = CreateBuilder(tempDir.FullName, questVariablesJson);
-        var prepared = new List<TaskPreparedDefinitionBuildModel>
-        {
-            // Ungated LL2 member -> establishes pool LL = 2
-            MakePrepared("660000000000000000000011", PraporId,
-                """[{"conditionType":"TraderLoyalty","target":"54cb50c76803fa8b248b4571","compareMethod":">=","value":2}]"""),
-            // Wave-gated member with LL4 req -> must NOT inflate pool LL because it has a GlobalVariableValue gate on this pool
-            MakePrepared("660000000000000000000012", PraporId,
-                """[{"conditionType":"GlobalVariableValue","target":"660000000000000000000001","compareMethod":">=","value":1},{"conditionType":"TraderLoyalty","target":"54cb50c76803fa8b248b4571","compareMethod":">=","value":4}]"""),
-            // Unnamed bridge quest in pool -> excluded via unnamedBridgePrereqs
-            MakePrepared("660000000000000000000013", PraporId, "[]"),
-            MakePrepared("660000000000000000000021", PraporId, "[]"),
-            MakePrepared("660000000000000000000031", PraporId, "[]"),
-            MakePrepared("660000000000000000000032", MechanicId, "[]"),
-        };
-
-        var bridges = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["660000000000000000000013"] = ["660000000000000000000011"]
-        };
-
-        var catalog = builder.BuildQuestPoolCatalog(prepared, bridges);
-
-        var pool = Assert.Single(catalog.PoolById).Value;
-        Assert.Equal("660000000000000000000001", pool.PoolId);
-        Assert.Equal(PraporId, pool.TraderId);
-        Assert.Equal(2, pool.LoyaltyLevel);
-        Assert.Equal(2, pool.MemberTaskIds.Count);
-        Assert.Contains("660000000000000000000011", pool.MemberTaskIds);
-        Assert.Contains("660000000000000000000012", pool.MemberTaskIds);
-        Assert.DoesNotContain("660000000000000000000013", pool.MemberTaskIds);
-    }
-
-    [Fact]
     public void ResolveTaskQuestPoolDistinguishesMemberNonMemberAndCrossTraderAndPluralizesLabels()
     {
         using var tempDir = new TempTestDirectory();
         var poolId = "660000000000000000000001";
-        var builder = CreateBuilder(tempDir.FullName, null);
+        var builder = CreateBuilder(tempDir.FullName);
         var meta = new TaskIndexBuilder.QuestPoolMeta(
             poolId,
             PraporId,
@@ -147,16 +78,16 @@ public sealed class TaskQuestPoolTests
     }
 
     [Fact]
-    public void BuildQuestPoolCatalogHandlesNullQuestVariablesGracefully()
+    public void BuildQuestPoolCatalogReturnsEmptyOnSpt41()
     {
         using var tempDir = new TempTestDirectory();
-        var builder = CreateBuilder(tempDir.FullName, null);
+        var builder = CreateBuilder(tempDir.FullName);
         var catalog = builder.BuildQuestPoolCatalog([], new Dictionary<string, IReadOnlyList<string>>());
         Assert.Empty(catalog.PoolById);
         Assert.Empty(catalog.PoolByMemberTaskId);
     }
 
-    private static TaskIndexBuilder CreateBuilder(string tempDir, string? questVariablesJson)
+    private static TaskIndexBuilder CreateBuilder(string tempDir)
     {
         var jsonUtil = CreateJsonUtil();
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -181,11 +112,6 @@ public sealed class TaskQuestPoolTests
                 mapLocale),
             mapLocale);
         var templates = CreateEmptyTemplateTable();
-        if (!string.IsNullOrWhiteSpace(questVariablesJson))
-        {
-            var prop = typeof(TemplateTable).GetProperty(nameof(TemplateTable.QuestVariables))!;
-            prop.SetValue(templates, jsonUtil.Deserialize(questVariablesJson, prop.PropertyType));
-        }
 
         return new TaskIndexBuilder(
             jsonUtil: jsonUtil,
@@ -225,12 +151,6 @@ public sealed class TaskQuestPoolTests
             StartConditions: [],
             FinishConditions: [],
             FailConditions: []);
-
-    private static TaskPreparedDefinitionBuildModel MakePrepared(string taskId, string traderId, string startConditionsJson)
-        => new(
-            Definition: MakeDefinition(taskId, traderId),
-            EventPrerequisiteTaskIds: [],
-            SerializedStartConditions: ParseStartConditions(startConditionsJson));
 
     private static IReadOnlyList<JsonElement> ParseStartConditions(string json)
     {

@@ -285,26 +285,33 @@ Write-CheckPass -Label 'GET /raidboard/api/meta' -Detail "traders=$tradersCount,
 
 # 4b. GET /raidboard/api/story/index
 $storyIndex = Invoke-JsonGet -PathAndQuery '/raidboard/api/story/index'
-Assert-Condition -Condition (@($storyIndex.chapters).Count -eq 10) -Message "/raidboard/api/story/index expected 10 chapters, got $(@($storyIndex.chapters).Count)."
-Assert-Condition -Condition (@($storyIndex.endings).Count -eq 4) -Message "/raidboard/api/story/index expected 4 endings, got $(@($storyIndex.endings).Count)."
-Assert-Condition -Condition (@($storyIndex.decisionForks).Count -eq 4) -Message "/raidboard/api/story/index expected 4 decision forks, got $(@($storyIndex.decisionForks).Count)."
-Assert-Condition -Condition (@($storyIndex.tapes).Count -eq 18) -Message "/raidboard/api/story/index expected 18 tapes, got $(@($storyIndex.tapes).Count)."
-Assert-Condition -Condition (@($storyIndex.evidenceCatalog.majorItems).Count -eq 9) -Message 'Expected 9 Kerman major evidence items.'
-Assert-Condition -Condition (@($storyIndex.evidenceCatalog.minorItems).Count -eq 36) -Message 'Expected 36 Kerman minor evidence items.'
-Assert-Condition -Condition (@($storyIndex.advisories).Count -ge 17) -Message 'Expected >= 17 storyline advisories.'
-$playableRaidMaps = @('bigmap', 'factory4_day', 'woods', 'interchange', 'shoreline', 'rezervbase', 'lighthouse', 'tarkovstreets', 'laboratory', 'sandbox', 'terminal', 'labyrinth', 'icebreaker')
-$invalidStoryMaps = @($storyIndex.chapters | ForEach-Object { @($_.steps) } | Where-Object {
-    $null -ne $_.map -and -not [string]::IsNullOrWhiteSpace([string]$_.map.id) -and ([string]$_.map.id -notin $playableRaidMaps)
-  })
-Assert-Condition -Condition ($invalidStoryMaps.Count -eq 0) -Message "Found unrecognized story step map IDs: $(($invalidStoryMaps | ForEach-Object { $_.map.id }) -join ', ')."
-Write-CheckPass -Label 'GET /raidboard/api/story/index' -Detail '10 chapters, 4 endings, 4 forks, 18 tapes, 9+36 evidence, playable maps'
+$hasStory = (@($storyIndex.chapters).Count -gt 0)
+if ($hasStory) {
+  Assert-Condition -Condition (@($storyIndex.chapters).Count -eq 10) -Message "/raidboard/api/story/index expected 10 chapters, got $(@($storyIndex.chapters).Count)."
+  Assert-Condition -Condition (@($storyIndex.endings).Count -eq 4) -Message "/raidboard/api/story/index expected 4 endings, got $(@($storyIndex.endings).Count)."
+  Assert-Condition -Condition (@($storyIndex.decisionForks).Count -eq 4) -Message "/raidboard/api/story/index expected 4 decision forks, got $(@($storyIndex.decisionForks).Count)."
+  Assert-Condition -Condition (@($storyIndex.tapes).Count -eq 18) -Message "/raidboard/api/story/index expected 18 tapes, got $(@($storyIndex.tapes).Count)."
+  Assert-Condition -Condition (@($storyIndex.evidenceCatalog.majorItems).Count -eq 9) -Message 'Expected 9 Kerman major evidence items.'
+  Assert-Condition -Condition (@($storyIndex.evidenceCatalog.minorItems).Count -eq 36) -Message 'Expected 36 Kerman minor evidence items.'
+  Assert-Condition -Condition (@($storyIndex.advisories).Count -ge 17) -Message 'Expected >= 17 storyline advisories.'
+  $playableRaidMaps = @('bigmap', 'factory4_day', 'woods', 'interchange', 'shoreline', 'rezervbase', 'lighthouse', 'tarkovstreets', 'laboratory', 'sandbox', 'terminal', 'labyrinth', 'icebreaker')
+  $invalidStoryMaps = @($storyIndex.chapters | ForEach-Object { @($_.steps) } | Where-Object {
+      $null -ne $_.map -and -not [string]::IsNullOrWhiteSpace([string]$_.map.id) -and ([string]$_.map.id -notin $playableRaidMaps)
+    })
+  Assert-Condition -Condition ($invalidStoryMaps.Count -eq 0) -Message "Found unrecognized story step map IDs: $(($invalidStoryMaps | ForEach-Object { $_.map.id }) -join ', ')."
+  Write-CheckPass -Label 'GET /raidboard/api/story/index' -Detail '10 chapters, 4 endings, 4 forks, 18 tapes, 9+36 evidence, playable maps'
+}
+else {
+  $playableRaidMaps = @('bigmap', 'factory4_day', 'woods', 'interchange', 'shoreline', 'rezervbase', 'lighthouse', 'tarkovstreets', 'laboratory', 'sandbox', 'labyrinth')
+  Write-CheckPass -Label 'GET /raidboard/api/story/index' -Detail 'SPT 4.1 mode (0 story chapters)'
+}
 
 foreach ($bannerMapId in $playableRaidMaps) {
   $bannerResp = Invoke-WebRequest -Uri "$trimmedBase/raidboard/assets/maps/$bannerMapId" -Method Get `
     -Headers $defaultHeaders -TimeoutSec $TimeoutSec -SkipCertificateCheck -SkipHttpErrorCheck
   Assert-Condition -Condition ([int]$bannerResp.StatusCode -eq 200 -and $bannerResp.RawContentLength -gt 0) -Message "Map banner /raidboard/assets/maps/$bannerMapId returned HTTP $([int]$bannerResp.StatusCode)."
 }
-Write-CheckPass -Label 'GET /raidboard/assets/maps/* (13 playable banners)' -Detail '13/13 HTTP 200'
+Write-CheckPass -Label "GET /raidboard/assets/maps/* ($($playableRaidMaps.Count) playable banners)" -Detail "$($playableRaidMaps.Count)/$($playableRaidMaps.Count) HTTP 200"
 
 # 5. GET /raidboard/api/index
 $index = Invoke-JsonGet -PathAndQuery '/raidboard/api/index'
@@ -381,15 +388,24 @@ Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versions
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.skillsVersion)) -Message 'skillsVersion is missing from /raidboard/api/versions.'
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.achievementsVersion)) -Message 'achievementsVersion is missing from /raidboard/api/versions.'
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.settingsVersion)) -Message 'settingsVersion is missing from /raidboard/api/versions.'
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.storyIndexVersion)) -Message 'storyIndexVersion is missing from /raidboard/api/versions.'
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.storyStatusVersion)) -Message 'storyStatusVersion is missing from /raidboard/api/versions.'
+if ($hasStory) {
+  Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.storyIndexVersion)) -Message 'storyIndexVersion is missing from /raidboard/api/versions.'
+  Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.storyStatusVersion)) -Message 'storyStatusVersion is missing from /raidboard/api/versions.'
+}
 Write-CheckPass -Label 'GET /raidboard/api/versions' -Detail "apiVersion=1.1.0, profileId=$($versionsDto.profileId), settingsVersion=$($versionsDto.settingsVersion)"
 
-$storyStatusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/story/status?knownStoryStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.storyStatusVersion))
-Assert-Condition -Condition ($null -ne $storyStatusCond.PSObject.Properties['unchanged'] -and $storyStatusCond.unchanged -eq $true) -Message '/raidboard/api/story/status did not return unchanged=true.'
-$storyStatusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/story/status'
-Assert-Condition -Condition ($storyStatusFull.apiVersion -eq '1.1.0' -and $storyStatusFull.chapters -is [array] -and $storyStatusFull.chapters.Count -gt 0) -Message '/raidboard/api/story/status expected apiVersion 1.1.0 and non-empty chapters.'
-Write-CheckPass -Label 'GET /raidboard/api/story/status conditional + full' -Detail "unchanged=true, chapters=$($storyStatusFull.chapters.Count)"
+if ($hasStory) {
+  $storyStatusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/story/status?knownStoryStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.storyStatusVersion))
+  Assert-Condition -Condition ($null -ne $storyStatusCond.PSObject.Properties['unchanged'] -and $storyStatusCond.unchanged -eq $true) -Message '/raidboard/api/story/status did not return unchanged=true.'
+  $storyStatusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/story/status'
+  Assert-Condition -Condition ($storyStatusFull.apiVersion -eq '1.1.0' -and $storyStatusFull.chapters -is [array] -and $storyStatusFull.chapters.Count -gt 0) -Message '/raidboard/api/story/status expected apiVersion 1.1.0 and non-empty chapters.'
+  Write-CheckPass -Label 'GET /raidboard/api/story/status conditional + full' -Detail "unchanged=true, chapters=$($storyStatusFull.chapters.Count)"
+}
+else {
+  $storyStatusFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/story/status'
+  Assert-Condition -Condition ($storyStatusFull.apiVersion -eq '1.1.0' -and @($storyStatusFull.chapters).Count -eq 0) -Message '/raidboard/api/story/status expected apiVersion 1.1.0 and 0 chapters in SPT 4.1 mode.'
+  Write-CheckPass -Label 'GET /raidboard/api/story/status' -Detail 'SPT 4.1 mode (0 chapters)'
+}
 
 $statusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.statusVersion))
 Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.1.0'."

@@ -249,7 +249,7 @@ public sealed class AchievementProgressSnapshotTests
                 {
                     Id = new MongoId("eeee11111111111111111111"),
                     Type = RewardType.AssortmentUnlock,
-                    TraderId = new StringOrInt(PraporId),
+                    TraderId = new StringOrInt(PraporId, null),
                     LoyaltyLevel = 2,
                     Items = [new Item { Id = new MongoId("ffff11111111111111111111"), Template = new MongoId(ItemTplA) }],
                 },

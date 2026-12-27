@@ -5,6 +5,28 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-26 (Branch `spt-4.1` / SPT `4.1.6`)
+
+Stable **SPT `4.1.x`** (`~4.1.0`) release bringing all applicable `v2.0.0` features, performance/security upgrades,
+17-language localization polish, and Forge verification support back to the `spt-4.1` branch.
+
+### Backported from `v2.0.0` for SPT 4.1.x
+
+- **Dedicated In-Raid View & Raid Prep Overhaul:** Compact PMC and Scav **In-Raid View** with session scratch
+  checklist, extracts/transits, pouch key checks, sticky Pinned Loot rail, live trader barters, weapon-category badges,
+  and scrollable equipped weapon-mod popovers.
+- **Hideout Crafting Tab & 4-Step Lookahead Slider:** Dedicated **Stash & Hideout -> Crafting** tab (generator status,
+  active crafts, tool-first ingredients with `TOOL` prefix, separate `Pin Craft` vs. `Pin Unlock`) and 4-stop
+  prerequisite-depth lookahead slider across tasks, Hideout stages, and crafts.
+- **Task Tree, Classic Collector & Profile Polish:** Smooth curved Task Tree arrows, vertical wheel scroll + drag-to-pan,
+  Focus DAG presets (**Kappa**, **Lightkeeper**, **Gunsmith**, **The Labyrinth**), classic 4.1 Collector readiness with
+  expandable FiR item list (without 1.0 Fence rep gates), foldable **Prestige 1–4** ladder, pinnable achievements,
+  composable **Hide Locked** toggles, and **Auto-unpin completed objectives**.
+- **Themes, 17-Language Audit & Forge Compatibility:** Steel-gradient Dark and cool slate-blue Light themes, instant
+  startup shell, full 17-locale audit (`1,434` keys per locale with non-English/CJK layout safeguards), compile-time
+  `IModMetadata` version literals for SPT Forge `dll_version_match`, and clean SPT 4.1 omission of 1.0-only Storyline
+  UI and quest-pool bands.
+
 ## [2.0.0] - 2026-12-26 (SPT `5.0.0`)
 
 First stable **SPT `5.0.0`** (`~5.0.0`) release of Nyx Raid Companion, promoting all `2.0.0-beta.1` through

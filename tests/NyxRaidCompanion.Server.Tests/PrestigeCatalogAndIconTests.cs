@@ -90,15 +90,12 @@ public sealed class PrestigeCatalogAndIconTests
                     new QuestCondition { Id = story, DynamicLocale = false, ConditionType = "HideoutArea", AreaType = (SPTarkov.Server.Core.Models.Enums.Hideout.HideoutAreas)11, Value = 1 },
                     new QuestCondition { Id = story, DynamicLocale = false, ConditionType = "Skill", Target = new ListOrT<string>(null!, "Strength"), Value = 2 }
                 ],
-                Rewards = [new Reward { Type = RewardType.Stub }, new Reward { Type = RewardType.Tarcoin, Value = 50 }]
+                Rewards = [new Reward { Type = RewardType.Stub }, new Reward { Type = RewardType.StashRows, Value = 50 }]
             }).ToList()
         });
-        templates.Quests[story] = Activator.CreateInstance<Quest>() with
-        {
-            Localization = new() { ["en"] = new() { [$"{story} name"] = "The Ticket" } }
-        };
         var (locales, names) = CreateNames(templates, new GlobalLocaleDictionary
         {
+            [$"{story} name"] = "The Ticket",
             ["hideout_area_11_name"] = "Local area",
             ["Strength"] = "Local strength"
         });
@@ -114,7 +111,7 @@ public sealed class PrestigeCatalogAndIconTests
             Assert.Equal(level + 1, tier.Level);
             Assert.True(tier.Conditions[0].IsMet);
             Assert.Equal(["The Ticket", "Local area", "Local strength"], tier.Conditions.Select(c => c.Label));
-            Assert.Equal(new PrestigeRewardDto("Tarcoin", "Tarcoin", 50), Assert.Single(tier.Rewards!));
+            Assert.Equal(new PrestigeRewardDto("StashRows", "StashRows", 50), Assert.Single(tier.Rewards!));
             Assert.Equal(tier.Rewards, summary.AllTiers[level].Rewards);
         }
         Assert.Null(catalog.Build(profile, state, 6, names)!.NextTier);

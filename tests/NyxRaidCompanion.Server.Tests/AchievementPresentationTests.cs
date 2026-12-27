@@ -121,8 +121,6 @@ public sealed class AchievementPresentationTests
     {
         const string customization = "64ef3fa81a5f313cb144bf89";
         var templates = CreateTemplates();
-        templates.LeagueRanks.Add(new() { Name = "league_rank_1", Picture = "", Rewards = [] });
-        templates.LeagueRanks.Add(new() { Name = "league_rank_2", Picture = "", Rewards = [] });
         templates.Achievements.Add(CreateAchievement("6512ea68d94f62c7d905a1b0") with
         {
             Conditions = new AchievementQuestConditionTypes
@@ -189,7 +187,7 @@ public sealed class AchievementPresentationTests
         Assert.Contains("Infected Scientist", entry.Conditions[2].Text, StringComparison.Ordinal);
         Assert.Contains("Infected Screamer", entry.Conditions[2].Text, StringComparison.Ordinal);
         Assert.Contains("Cultist Toxin", entry.Conditions[2].Text, StringComparison.Ordinal);
-        Assert.Equal("Reach League rank Survivor", entry.Conditions[3].Text);
+        Assert.Equal("Reach League rank 2", entry.Conditions[3].Text);
         Assert.DoesNotContain(entry.Conditions, c => c.ConditionType == "SelectModifiers");
         var reward = Assert.Single(entry.Rewards);
         Assert.Equal("CustomizationUnlock", reward.Type);

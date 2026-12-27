@@ -199,7 +199,7 @@ public sealed class SptHostIntegrationTests
         out TimeUtil timeUtil)
     {
         timeUtil = new TimeUtil();
-        activity = new ProfileActivityService(timeUtil, null!);
+        activity = new ProfileActivityService(timeUtil);
         return new ActiveProfileTracker(activity);
     }
 }

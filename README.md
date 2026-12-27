@@ -4,9 +4,9 @@
 
 # Nyx Raid Companion
 
-**A live, read-only raid board for Single Player Tarkov that runs in your browser on a second monitor, tablet, or phone.**
+**A live, read-only raid board for SPT 4.1.x (`~4.1.0`) that runs in your browser on a second monitor, tablet, or phone.**
 
-[![SPT 5.0.0](https://img.shields.io/badge/SPT-5.0.0-d4a04a?style=flat-square)](https://sp-tarkov.com/)
+[![SPT 4.1.x](https://img.shields.io/badge/SPT-4.1.x-d4a04a?style=flat-square)](https://sp-tarkov.com/)
 [![Server-Only Mod](https://img.shields.io/badge/Mod_Type-Server_Only-3a506b?style=flat-square)](#install)
 [![17 Languages](https://img.shields.io/badge/Locales-17_SPT_Languages-4f6d7a?style=flat-square)](#whats-inside)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512bd4?style=flat-square)](#building-from-source--maintainer-docs)
@@ -18,8 +18,7 @@
 </div>
 
 Nyx reads your active PMC profile directly from the running SPT server, so your quests, keys, Hideout upgrades, crafts,
-stash keep/sell counts, and EFT 1.0 storyline progress update automatically as you play — no wiki alt-tabbing and no
-manually checking off tasks.
+and stash keep/sell counts update automatically as you play — no wiki alt-tabbing and no manually checking off tasks.
 
 ![Raid Prep on Customs showing active tasks, loadout checks, boss odds, and key status](./docs/images/raid-prep.png)
 
@@ -28,10 +27,9 @@ manually checking off tasks.
 | Area | Highlights |
 | :--- | :--- |
 | **Raid Prep & In-Raid View** | Ranks maps by active task overlap, checks whether mandatory keys are in your pouch, stash, or missing (with trader barters), lists extracts and transits, and validates quest gear before you deploy. Includes a dedicated **Scav Run** loot tab and a compact **In-Raid View** built for a second screen. |
-| **EFT 1.0 Storyline** | Tracks all 10 story chapters, all 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`), Mr. Kerman's evidence board, audio tapes, decision forks, and missable choices or side-task traps. Starts **Spoiler-Free** by default; switch to **All Spoilers** whenever you want the full ending planner and interactive flowchart. |
-| **Tasks & Task Tree** | Browse tasks by trader, map, or unlock rewards, keep personal notes on any quest, and explore an interactive prerequisite tree grouped by loyalty level — or filter straight to **Kappa**, **Lightkeeper**, **Gunsmith**, or **The Labyrinth**. |
-| **Stash, Hideout & Crafting** | Tells you what to keep and what's safe to sell across tasks, Hideout upgrades (with a 4-step lookahead slider), storyline steps, and crafts. Includes a dedicated **Crafting** tab with generator status, active crafts, and separate **Pin Craft** vs. **Pin Unlock** tracking, plus **Gunsmith** build checks. |
-| **Profile, Kappa & Prestige** | Level and XP forecast, trader loyalty and rep progress, a 1-screen EFT 1.0 **Kappa / Collector** checklist, **Prestige 1–6** progression, skills, and pinnable achievements. |
+| **Tasks & Task Tree** | Browse tasks by trader, map, or unlock rewards, keep personal notes on any quest, and explore an interactive prerequisite tree per trader — or filter straight to **Kappa**, **Lightkeeper**, **Gunsmith**, or **The Labyrinth**. |
+| **Stash, Hideout & Crafting** | Tells you what to keep and what's safe to sell across tasks, Hideout upgrades (with a 4-step lookahead slider), and crafts. Includes a dedicated **Crafting** tab with generator status, active crafts, and separate **Pin Craft** vs. **Pin Unlock** tracking, plus **Gunsmith** build checks. |
+| **Profile, Kappa & Prestige** | Level and XP forecast, trader loyalty and rep progress, **Kappa / Collector** checklist with expandable FiR items, **Prestige 1–4** progression, skills, and pinnable achievements. |
 | **Quality of Life** | `Ctrl+K` quick lookup for any item, craft, or quest, **Dark** and **Light** themes, post-raid recap, full support for all **17 SPT languages**, and portable JSON backup/restore under **Settings → Advanced**. |
 
 ## Screenshots
@@ -64,8 +62,8 @@ manually checking off tasks.
 ## Install
 
 > [!NOTE]
-> Requires **SPT 5.0.0** (`5.0.x`). Playing on **SPT 4.1.x**? Use the
-> [`spt-4.1`](https://github.com/KingOfWhateverr/Nyx-Raid-Companion/tree/spt-4.1) branch instead.
+> This `spt-4.1` branch targets **SPT 4.1.x** (`~4.1.0`, compiled against `4.1.6`). Playing on **SPT 5.0.0**? Use the
+> [`main`](https://github.com/KingOfWhateverr/Nyx-Raid-Companion/tree/main) branch (`v2.x`) instead.
 
 1. Download `nyxraidcompanion-<version>.zip` from **Releases** (or SPT Forge).
 2. Extract it into your SPT root folder so the mod lands at `SPT_Runtime/user/mods/NyxRaidCompanion/`.

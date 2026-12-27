@@ -232,9 +232,6 @@ public sealed class EditionProductionUnlockTests
             null!,
             null!,
             null!,
-            null!,
             questConfig,
-            null!,
-            null!,
             null!);
 }

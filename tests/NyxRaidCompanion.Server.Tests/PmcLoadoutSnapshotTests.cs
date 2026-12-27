@@ -102,15 +102,6 @@ public sealed class PmcLoadoutSnapshotTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
-            MainQuestNotes = [],
-            MainQuests = null!,
-            QuestChains = null!,
-            VariableGroups = [],
-            QuestVariables = [],
-            SubtitleTracks = [],
-            Tapes = [],
-            Endings = null!,
-            LeagueRanks = []
         };
         var items = new object[]
         {
