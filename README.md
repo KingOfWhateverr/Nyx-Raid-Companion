@@ -36,6 +36,12 @@ manually checking off tasks.
 
 ## Screenshots
 
+### Project Fika Co-op & Squad Task Progress
+
+| Squad Overlap & Teammate Key Coverage | Squadmates' Tasks & Teammate Keys |
+| :---: | :---: |
+| ![Fika Squad Raid Prep showing shared tasks and teammate pouch key coverage](./docs/images/fika-squad.png) | ![Deduplicated Squadmates' Tasks and Teammate Keys on Customs](./docs/images/fika-squad-tasks.png) |
+
 ### Interactive Task Tree
 
 ![Interactive Therapist Task Tree with loyalty tiers and quest chains](./docs/images/task-tree.png)
