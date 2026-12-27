@@ -137,6 +137,109 @@ public sealed class ItemDisplayNameResolver
         return labels;
     }
 
+    public string? WeaponCategorySummaryOrNull(IReadOnlyList<string> weaponTpls)
+    {
+        if (weaponTpls.Count < 2)
+        {
+            return null;
+        }
+
+        var distinctTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var categoryCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var rawTpl in weaponTpls)
+        {
+            var tpl = rawTpl?.Trim();
+            if (string.IsNullOrEmpty(tpl) || !distinctTpls.Add(tpl))
+            {
+                continue;
+            }
+
+            var categoryName = ResolveWeaponCategoryName(tpl);
+            if (string.IsNullOrWhiteSpace(categoryName))
+            {
+                continue;
+            }
+
+            categoryCounts[categoryName] = categoryCounts.GetValueOrDefault(categoryName) + 1;
+        }
+
+        if (categoryCounts.Count == 0 || distinctTpls.Count < 2)
+        {
+            return null;
+        }
+
+        var ordered = categoryCounts
+            .OrderByDescending(static kv => kv.Value)
+            .ThenBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(static kv => kv.Key)
+            .ToArray();
+
+        var totalCount = distinctTpls.Count;
+        var summary = ordered.Length switch
+        {
+            1 => ordered[0],
+            2 => $"{ordered[0]} / {ordered[1]}",
+            _ => $"{ordered[0]} / {ordered[1]} +{ordered.Length - 2}",
+        };
+
+        return string.Create(CultureInfo.InvariantCulture, $"{summary} ({totalCount})");
+    }
+
+    private string? ResolveWeaponCategoryName(string weaponTpl)
+    {
+        const string machineGunParentId = "5447bed64bdc2d97278b4568";
+        const string stationaryWeaponParentId = "6ae86457db4fb4804a063189";
+        const string genericItemParentId = "54009119af1c881c07000029";
+        const string compoundItemParentId = "566162e44bdc2d3f298b4573";
+
+        if (!_itemTemplateCatalog.TryGetParentId(weaponTpl, out var cur) || string.IsNullOrWhiteSpace(cur))
+        {
+            return null;
+        }
+
+        // Walk up the parent hierarchy so unlocalized 1.0 sub-categories (SAW, LMG, StationaryWeapon)
+        // resolve cleanly to their localized weapon class (e.g. Machinegun) instead of falling back to "Item".
+        string? firstParentId = cur;
+        for (var depth = 0; depth < 6 && !string.IsNullOrWhiteSpace(cur); depth++)
+        {
+            if (string.Equals(cur, stationaryWeaponParentId, StringComparison.OrdinalIgnoreCase)
+                && _localeCatalog.TryGetGlobalLocaleValue($"{machineGunParentId} Name", out var mgName)
+                && !string.IsNullOrWhiteSpace(mgName))
+            {
+                return mgName;
+            }
+
+            if (!string.Equals(cur, genericItemParentId, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(cur, compoundItemParentId, StringComparison.OrdinalIgnoreCase)
+                && _localeCatalog.TryGetGlobalLocaleValue($"{cur} Name", out var localized)
+                && !string.IsNullOrWhiteSpace(localized)
+                && !string.Equals(localized.Trim(), "Item", StringComparison.OrdinalIgnoreCase))
+            {
+                return localized;
+            }
+
+            if (!_itemTemplateCatalog.TryGetParentId(cur, out var next)
+                || string.IsNullOrWhiteSpace(next)
+                || string.Equals(next, cur, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            cur = next;
+        }
+
+        var fallback = ItemNameOrTpl(firstParentId);
+        if (string.IsNullOrWhiteSpace(fallback)
+            || string.Equals(fallback, firstParentId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fallback.Trim(), "Item", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return fallback;
+    }
+
     internal static string? DescribeKnownVariant(string? internalName)
     {
         if (string.IsNullOrWhiteSpace(internalName))

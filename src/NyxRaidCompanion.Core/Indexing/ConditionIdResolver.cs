@@ -37,9 +37,9 @@ public static class ConditionIdResolver
 
     public static Resolved Resolve(JsonElement node, string conditionType)
     {
-        // 1) Preferred: "id". Historically this was a GUID, but newer task content frequently uses
-        //    Mongo-style ObjectIds (24-hex) or other stable strings. Structural relationships such as
-        //    parentId and visibilityConditions.target reference these raw ids, so preserve them verbatim.
+        // 1) Preferred: "id". Task conditions use GUIDs, Mongo-style ObjectIds (24-hex), or other stable
+        //    strings. Structural relationships such as parentId and visibilityConditions.target reference
+        //    these raw IDs, so preserve them verbatim.
         var raw = TryGetScalarString(node, "id");
         if (!string.IsNullOrWhiteSpace(raw))
         {

@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - .NET SDK 10.x
-- Node.js on `PATH` (for building/testing `src/NyxRaidCompanion.Web` and running Markdown linting via `npx`)
+- Node.js on `PATH` (for building/testing `src/NyxRaidCompanion.Web` and running the locked `markdownlint-cli2` devDependency)
 - An SPT server install matching `NyxSptVersion` in `Directory.Build.props`
 
 ## Build and task runner
@@ -22,8 +22,8 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 `scripts/tasks.ps1`:
 
 - `build`: checks version consistency, restores NuGet packages (locked mode when `packages.lock.json` is present),
-  verifies `dotnet format`, lints Markdown (`markdownlint-cli2`), runs Web SPA Biome (`npm run lint`, or
-  `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build` in `src/NyxRaidCompanion.Web`, and runs
+  verifies `dotnet format whitespace`, lints Markdown (`markdownlint-cli2`), runs Web SPA Biome (`npm run lint`, or
+  `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build:bundle` in `src/NyxRaidCompanion.Web`, and runs
   `dotnet build`.
 - `lint`: runs the same checks as `build` plus PowerShell syntax/lint checks across `scripts/` (with `PSScriptAnalyzer`
   when installed), `scripts/check-i18n-consistency.ps1`, and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#,
@@ -31,8 +31,8 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 - `ci`: verify-only Release path that runs version consistency check, restore, formatting check, PowerShell syntax/lint
   checks, `scripts/check-i18n-consistency.ps1`, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`,
   `npm test` (including `happy-dom` mounted UI component tests under `src/NyxRaidCompanion.Web/src/__tests__/`), and
-  `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), `dotnet publish`, and
+  `npm run build:bundle`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), Release `dotnet build`, and
   `scripts/package-mod.ps1` to write a validated mod zip and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
 
@@ -92,10 +92,10 @@ pwsh -File .\scripts\smoke-live-server.ps1
 pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -SkipRebuild
 ```
 
-`scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and immutable `ETag` / `304`
-asset caching, `/raidboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
-`/raidboard/api/index` (`apiVersion: "1.1.0"` and *Burning Rubber* `exitName`), and conditional version checks across
-all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/raidboard/api/settings/pins`
+`scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and `ETag` / `304` asset
+caching, `/raidboard/api/meta`, `/raidboard/api/story/index`, `/raidboard/api/index` (`apiVersion: "1.1.0"` and
+*Burning Rubber* `exitName`), all 13 playable map banners and prestige icons, conditional + full payload checks across
+all six versioned endpoints (`story/status`, `status`, `items`, `hideout`, `skills`, `achievements`), pins and notes
 round-trip with cleanup restore, and an optional `/raidboard/api/admin/rebuild` completion check.
 
 ## Plain JSON in tooling
@@ -133,36 +133,37 @@ into `dist/`. Release packaging validates the generated zip against required ass
 
 ## Branches and releases
 
-- `4.1`: SPT 4.1.x maintenance and release branch
+- `development-5.0`: SPT 5.0 development and beta branch (`v2.x`). See [migration notes](spt-5-0-migration.md).
+- `spt-4.1`: SPT 4.1.x maintenance and release branch (`v1.x`)
 - `main`: stable releases and tagged snapshots
 
 Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` tag triggers
-`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main` or `4.1` and the tag matches the
-mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a GitHub Release.
-Tags containing `-`, such as `v0.2.0-pre.1`, are marked as prereleases.
+`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main`, `development-5.0`, or `spt-4.1`
+and the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a
+GitHub Release. Tags containing `-`, such as `v2.0.0-beta.2`, are marked as prereleases.
 
-## Raid Board operational notes
+## Raid Board runtime behavior notes
 
 - **Equipped-on-PMC surplus protection:** `RequiredItemInventoryStackDto.equippedCount` tracks items worn in PMC
   equipment slots or attached to equipped weapons (excluding backpack/rig pockets and stash cargo) so surplus
   **Safe to Sell** verdicts protect active raid gear.
-- **Daily/Weekly operational triage:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
-  rewards, and objective status across Dashboard and Tasks/Task Tree.
-- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v2 JSON export
-  (and v1 import), and pressing `?` in the SPA opens the keyboard-shortcuts reference.
+- **Daily and weekly repeatable tasks:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
+  rewards, and objective status across Raid Prep, Tasks, and the Task Tree.
+- **Settings backup & shortcuts:** **Settings -> Advanced** supports portable `nyx-raid-companion-backup` v1 JSON
+  export/import, and pressing `?` in the SPA opens the keyboard-shortcuts reference.
 
 ## Runtime data files
 
 At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:
 
-- `data/task-visibility.json` - 3-state event and Arena task visibility settings (schema v2 with v1 auto-migration from
-  legacy `data/quest-visibility.json`)
+- `data/task-visibility.json` - 3-state event and Arena task visibility settings (`schemaVersion: 1`)
 - `data/locale.json` - persisted display locale code
 - `data/profile-selection.json` - persisted selected PMC profile ID
-- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, and craft recipe IDs
+- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, craft recipe IDs, craft unlock IDs, watched
+  item TPLs, pinned achievements, and pinned storyline ending
 - `data/notes.json` - per-profile personal task notes
-- `data/event-tasks.json` - event task gate overrides and category overrides
+- `data/event-tasks.json` - event task visibility and category overrides
 
-## Future Roadmap (Tabled)
+## Out of scope
 
-- FIKA / multiplayer support and third-party task framework integrations are tabled for future milestones.
+- FIKA / multiplayer support and third-party task framework integrations are not currently implemented.

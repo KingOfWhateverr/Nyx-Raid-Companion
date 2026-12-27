@@ -1,9 +1,18 @@
+/**
+ * Settings backup export/import codec (`BACKUP_SCHEMA` / `BACKUP_VERSION`).
+ *
+ * Restores are strictly scoped to user UI state (pins, notes, local preferences,
+ * and task visibility flags) and never mutate SPT profile progress or game data.
+ * All imported arrays and records are schema-validated, deduplicated, and clamped
+ * to `MAX_BACKUP_PINS_PER_LIST` before persisting.
+ */
 import { BACKUP_SCHEMA, BACKUP_VERSION } from "../state/storageVersions";
 import type { TaskVisibilitySettingsDto, UpdateTaskVisibilityRequestDto } from "../types/api";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 
 export { BACKUP_SCHEMA, BACKUP_VERSION };
 export const MAX_BACKUP_PINS_PER_LIST = 500;
+const MAX_BACKUP_PIN_ID_LENGTH = 128;
 
 export interface RaidBoardBackupPayload {
   schema: typeof BACKUP_SCHEMA;
@@ -15,12 +24,19 @@ export interface RaidBoardBackupPayload {
     pinnedTaskIds: string[];
     pinnedHideoutTargets: string[];
     pinnedCraftIds: string[];
+    pinnedCraftUnlockIds?: string[];
     pinnedItemTpls?: string[];
+    pinnedAchievementIds?: string[];
+    pinnedEndingId?: string | null;
   };
   preferences: {
     allocationPriority: "tasks_first" | "hideout_first";
     includeRepeatablesInItems: boolean;
     autoFocusRaidMap?: boolean;
+    autoInRaidHud?: boolean;
+    autoUnpinCompleted?: boolean;
+    showArchivedAchievements?: boolean;
+    storySpoilerMode?: "progressive" | "full";
   };
   taskVisibility?: UpdateTaskVisibilityRequestDto | null;
   notes?: Record<string, string>;
@@ -36,16 +52,29 @@ export type SettingsBackupParseResult =
   | { ok: true; data: RaidBoardBackupPayload }
   | { ok: false; error: SettingsBackupParseError };
 
+export type SettingsBackupImportError = SettingsBackupParseError | "save_failed";
+
+export type SettingsBackupImportResult =
+  | { ok: true; data: RaidBoardBackupPayload }
+  | { ok: false; error: SettingsBackupImportError };
+
 export interface BuildSettingsBackupInput {
   selectedProfileId?: string;
   activeProfile?: { profileId?: string | null; nickname?: string | null } | null;
   pinnedTaskIds: ReadonlySet<string> | readonly string[];
   pinnedHideoutTargets: ReadonlySet<string> | readonly string[];
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
+  pinnedCraftUnlockIds?: ReadonlySet<string> | readonly string[];
   pinnedItemTpls?: ReadonlySet<string> | readonly string[];
+  pinnedAchievementIds?: ReadonlySet<string> | readonly string[];
+  pinnedEndingId?: string | null;
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   autoFocusRaidMap?: boolean;
+  autoInRaidHud?: boolean;
+  autoUnpinCompleted?: boolean;
+  showArchivedAchievements?: boolean;
+  storySpoilerMode?: "progressive" | "full";
   taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
   taskNotes?: Record<string, string>;
   exportedAtUtc?: string;
@@ -80,10 +109,10 @@ function normalizeHideoutTargetArray(values: Iterable<string>): string[] {
   for (const raw of values) {
     const parsed = parseHideoutPinKey(raw);
     if (!parsed) continue;
-    const canonical = makeHideoutPinKey(parsed.areaType, parsed.level);
-    if (seen.has(canonical)) continue;
-    seen.add(canonical);
-    out.push(canonical);
+    const normalizedKey = makeHideoutPinKey(parsed.areaType, parsed.level);
+    if (seen.has(normalizedKey)) continue;
+    seen.add(normalizedKey);
+    out.push(normalizedKey);
     if (out.length >= MAX_BACKUP_PINS_PER_LIST) break;
   }
   return out;
@@ -179,8 +208,20 @@ export function buildSettingsBackupPayload(
       pinnedTaskIds: normalizeStringPinArray(state.pinnedTaskIds),
       pinnedHideoutTargets: normalizeHideoutTargetArray(state.pinnedHideoutTargets),
       pinnedCraftIds: normalizeStringPinArray(state.pinnedCraftIds),
+      ...(state.pinnedCraftUnlockIds && {
+        pinnedCraftUnlockIds: normalizeStringPinArray(state.pinnedCraftUnlockIds),
+      }),
       ...(state.pinnedItemTpls && {
         pinnedItemTpls: normalizeStringPinArray(state.pinnedItemTpls),
+      }),
+      ...(state.pinnedAchievementIds && {
+        pinnedAchievementIds: normalizeStringPinArray(state.pinnedAchievementIds),
+      }),
+      ...(state.pinnedEndingId !== undefined && {
+        pinnedEndingId:
+          typeof state.pinnedEndingId === "string" && state.pinnedEndingId.trim().length > 0
+            ? state.pinnedEndingId.trim()
+            : null,
       }),
     },
     preferences: {
@@ -188,6 +229,16 @@ export function buildSettingsBackupPayload(
         state.allocationPriority === "hideout_first" ? "hideout_first" : "tasks_first",
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
       ...(state.autoFocusRaidMap !== undefined && { autoFocusRaidMap: state.autoFocusRaidMap }),
+      ...(state.autoInRaidHud !== undefined && { autoInRaidHud: state.autoInRaidHud }),
+      ...(state.autoUnpinCompleted !== undefined && {
+        autoUnpinCompleted: state.autoUnpinCompleted,
+      }),
+      ...(state.showArchivedAchievements !== undefined && {
+        showArchivedAchievements: state.showArchivedAchievements,
+      }),
+      ...(state.storySpoilerMode !== undefined && {
+        storySpoilerMode: state.storySpoilerMode === "full" ? "full" : "progressive",
+      }),
     },
     taskVisibility: extractVisibilityDto(state.taskVisibility),
     notes: normalizedNotes,
@@ -241,12 +292,20 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   const rawTaskPins = parsed.pins.pinnedTaskIds;
   const rawHideoutPins = parsed.pins.pinnedHideoutTargets;
   const rawCraftPins = parsed.pins.pinnedCraftIds;
+  const rawCraftUnlockPins = parsed.pins.pinnedCraftUnlockIds;
   const rawItemPins = parsed.pins.pinnedItemTpls;
+  const rawAchievementPins = parsed.pins.pinnedAchievementIds;
+  const rawEndingPin = parsed.pins.pinnedEndingId;
   if (
     !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
     !validateStringArray(rawCraftPins) ||
-    (rawItemPins !== undefined && !validateStringArray(rawItemPins))
+    (rawCraftUnlockPins !== undefined && !validateStringArray(rawCraftUnlockPins)) ||
+    (rawItemPins !== undefined && !validateStringArray(rawItemPins)) ||
+    (rawAchievementPins !== undefined && !validateStringArray(rawAchievementPins)) ||
+    (rawEndingPin !== undefined &&
+      rawEndingPin !== null &&
+      (typeof rawEndingPin !== "string" || rawEndingPin.trim().length > MAX_BACKUP_PIN_ID_LENGTH))
   ) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -265,8 +324,30 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const { autoFocusRaidMap } = parsed.preferences;
+  const {
+    autoFocusRaidMap,
+    autoInRaidHud,
+    autoUnpinCompleted,
+    showArchivedAchievements,
+    storySpoilerMode,
+  } = parsed.preferences;
   if (autoFocusRaidMap !== undefined && typeof autoFocusRaidMap !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (autoInRaidHud !== undefined && typeof autoInRaidHud !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (autoUnpinCompleted !== undefined && typeof autoUnpinCompleted !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (showArchivedAchievements !== undefined && typeof showArchivedAchievements !== "boolean") {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (
+    storySpoilerMode !== undefined &&
+    storySpoilerMode !== "progressive" &&
+    storySpoilerMode !== "full"
+  ) {
     return { ok: false, error: "invalid_payload" };
   }
 
@@ -315,12 +396,28 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         pinnedTaskIds: normalizeStringPinArray(rawTaskPins),
         pinnedHideoutTargets: normalizeHideoutTargetArray(rawHideoutPins),
         pinnedCraftIds: normalizeStringPinArray(rawCraftPins),
+        ...(rawCraftUnlockPins !== undefined && {
+          pinnedCraftUnlockIds: normalizeStringPinArray(rawCraftUnlockPins),
+        }),
         ...(rawItemPins !== undefined && { pinnedItemTpls: normalizeStringPinArray(rawItemPins) }),
+        ...(rawAchievementPins !== undefined && {
+          pinnedAchievementIds: normalizeStringPinArray(rawAchievementPins),
+        }),
+        ...(rawEndingPin !== undefined && {
+          pinnedEndingId:
+            typeof rawEndingPin === "string" && rawEndingPin.trim().length > 0
+              ? rawEndingPin.trim()
+              : null,
+        }),
       },
       preferences: {
         allocationPriority: normalizedPriority,
         includeRepeatablesInItems: rawIncludeRepeatables,
         ...(autoFocusRaidMap !== undefined && { autoFocusRaidMap }),
+        ...(autoInRaidHud !== undefined && { autoInRaidHud }),
+        ...(autoUnpinCompleted !== undefined && { autoUnpinCompleted }),
+        ...(showArchivedAchievements !== undefined && { showArchivedAchievements }),
+        ...(storySpoilerMode !== undefined && { storySpoilerMode }),
       },
       ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),
       ...(parsedNotes !== undefined ? { notes: parsedNotes } : {}),

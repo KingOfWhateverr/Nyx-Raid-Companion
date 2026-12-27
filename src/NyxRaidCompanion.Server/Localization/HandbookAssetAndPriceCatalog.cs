@@ -40,11 +40,16 @@ public sealed partial class HandbookAssetAndPriceCatalog
         _images = new SptImageFiles(imageRoutes, fileUtil, imagesDirectory);
     }
 
+    private long _cacheEpoch;
+    internal bool IsLoaded => Volatile.Read(ref _items) is not null;
+    public long CacheEpoch => System.Threading.Interlocked.Read(ref _cacheEpoch);
+
     public void Invalidate()
     {
         lock (_gate)
         {
             Volatile.Write(ref _items, null);
+            System.Threading.Interlocked.Increment(ref _cacheEpoch);
         }
     }
 
@@ -70,9 +75,20 @@ public sealed partial class HandbookAssetAndPriceCatalog
                 return cached;
             }
 
-            var built = BuildItems(_templates.Handbook);
-            Volatile.Write(ref _items, built);
-            return built;
+            try
+            {
+                var built = BuildItems(_templates.Handbook);
+                if (built.Count > 0)
+                {
+                    Volatile.Write(ref _items, built);
+                }
+                return built;
+            }
+            catch (Exception)
+            {
+                // SPT may still be populating the handbook.
+                return FrozenDictionary<string, HandbookItemMetadata>.Empty;
+            }
         }
     }
 

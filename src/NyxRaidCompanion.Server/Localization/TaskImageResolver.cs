@@ -107,6 +107,8 @@ public sealed class TaskImageResolver
     }
 }
 
+// ImageRouterService supplies registered paths, but task images follow the same rules as
+// local files. Both must resolve to a single filename relative to the asset directory.
 internal sealed class SptImageFiles(ImageRouterService imageRoutes, FileUtil fileUtil, string? imagesDirectory)
 {
     private readonly string _imagesDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(
@@ -164,7 +166,7 @@ internal sealed class SptImageFiles(ImageRouterService imageRoutes, FileUtil fil
                 return null;
             }
 
-            // Refuse symbolic links and junctions within the images tree as well as lexical escapes.
+            // Check every ancestor through the SPT images root. A symlink or junction can bypass lexical containment.
             var current = fullPath;
             while (true)
             {

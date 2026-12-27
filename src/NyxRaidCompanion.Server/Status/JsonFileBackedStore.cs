@@ -74,6 +74,8 @@ internal static class JsonFileBackedStore
         }
     }
 
+    // Refuse to overwrite a newer schemaVersion to preserve fields this version cannot read.
+    // Before replacing corrupt JSON, keep a recovery copy in a .corrupt.<timestamp>.bak file.
     public static void PrepareWrite<T>(string path, JsonStoreLoadResult<T> result) where T : class
     {
         switch (result.Status)

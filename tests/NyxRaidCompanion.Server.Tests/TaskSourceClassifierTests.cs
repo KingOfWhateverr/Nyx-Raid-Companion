@@ -10,7 +10,7 @@ public sealed class TaskSourceClassifierTests
     {
         var vanilla = TaskSourceClassifier.Classify("5967379186f77463860dadd6", "54cb50c76803fa8b248b4571");
         Assert.False(vanilla.IsModded);
-        Assert.Equal("vanilla_heuristic", vanilla.Reason);
+        Assert.Equal("vanilla", vanilla.Reason);
 
         var customTrader = TaskSourceClassifier.Classify("5967379186f77463860dadd6", "custom_mod_trader_01");
         Assert.True(customTrader.IsModded);

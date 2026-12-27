@@ -49,8 +49,8 @@ public sealed class MapLocaleResolver
             return ServerPhraseCatalog.Get(activeLocale, phraseKey);
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(token) ?? token;
-        var localeKey = MapIdentityRegistry.TryGetLocaleKey(canonical) ?? canonical;
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(token) ?? token;
+        var localeKey = MapIdentityRegistry.TryGetLocaleKey(resolvedMapId) ?? resolvedMapId;
 
         if (_locale.TryGet(localeKey, out var localized) && !string.IsNullOrWhiteSpace(localized))
         {
@@ -63,12 +63,12 @@ public sealed class MapLocaleResolver
             return localized;
         }
 
-        // Final fallback: English hardcoded names for canonical ids.
-        if (EnglishFallbacks.TryGetMapName(canonical, out var english))
+        // Final fallback: English hardcoded names for known map IDs.
+        if (EnglishFallbacks.TryGetMapName(resolvedMapId, out var english))
         {
             return english;
         }
 
-        return canonical;
+        return resolvedMapId;
     }
 }

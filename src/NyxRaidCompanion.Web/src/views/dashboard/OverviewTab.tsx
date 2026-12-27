@@ -11,10 +11,10 @@ import { parseHideoutPinKey } from "../../domain/hideoutIntel";
 import { buildItemLabelsByTpl, type PostRaidRecapEvent } from "../../domain/liveLoadout";
 import {
   buildXpMilestoneForecast,
-  computeKappaRemainingTaskIds,
+  computeKappaReadiness,
   formatUnlockCountdown,
 } from "../../domain/progressionIntel";
-import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
+import { evaluateRepeatableTasks } from "../../domain/repeatableTriage";
 import {
   type BuiltTaskIndex,
   formatRewardAmount,
@@ -23,7 +23,7 @@ import {
   isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
@@ -39,29 +39,8 @@ import type {
   TaskStatusProfileDto,
 } from "../../types/api";
 import { TaskStatus } from "../../types/api";
-import { clampPercent } from "./dashboardUtils";
-
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
-  });
-}
+import { clampPercent, filterVisibleAchievements } from "./dashboardUtils";
+import { StorylineSummaryCard } from "./StorylineSummaryCard";
 
 export interface OverviewTabProps {
   skillGroups: readonly SkillProgressGroupDto[];
@@ -109,7 +88,12 @@ export function OverviewTab({
   const effectiveRecapEvents = recapEvents ?? state.recapEvents;
   const prestige = effectiveProfile?.prestige;
   const prestigeLevel = effectiveProfile?.prestigeLevel ?? prestige?.currentLevel ?? 0;
+  const prestigeMaxLevel = prestige?.maxLevel ?? prestige?.allTiers?.length ?? 0;
   const nextTier = prestige?.nextTier;
+  const prestigeAllTiers = useMemo(
+    () => [...(prestige?.allTiers ?? [])].sort((a, b) => a.level - b.level),
+    [prestige?.allTiers]
+  );
   const prestigeBadge = (
     <span class="nrc-tag nrc-gold-text">
       {prestige?.currentIconUrl ? (
@@ -117,9 +101,28 @@ export function OverviewTab({
       ) : (
         "★"
       )}{" "}
-      Prestige {prestigeLevel}
+      {prestigeMaxLevel > 0
+        ? t("overview.prestigeLevelOfMax", { level: prestigeLevel, max: prestigeMaxLevel })
+        : t("overview.prestigeLevel", { level: prestigeLevel })}
     </span>
   );
+  const leagueRankBadge =
+    effectiveProfile?.leagueRank != null ? (
+      <span class="nrc-tag nrc-tag-kappa nrc-mono nrc-league-rank-pill">
+        {effectiveProfile.leagueRankName?.trim()
+          ? effectiveProfile.leagueMaxRank != null
+            ? `${effectiveProfile.leagueRankName.trim()} (${formatNumber(effectiveProfile.leagueRank, locale)}/${formatNumber(effectiveProfile.leagueMaxRank, locale)})`
+            : `${effectiveProfile.leagueRankName.trim()} (#${formatNumber(effectiveProfile.leagueRank, locale)})`
+          : effectiveProfile.leagueMaxRank != null
+            ? t("overview.leagueRankOfMax", {
+                rank: formatNumber(effectiveProfile.leagueRank, locale),
+                max: formatNumber(effectiveProfile.leagueMaxRank, locale),
+              })
+            : t("overview.leagueRank", {
+                rank: formatNumber(effectiveProfile.leagueRank, locale),
+              })}
+      </span>
+    ) : null;
   const skills = useMemo(() => {
     const cards = skillGroups.map((group) => ({
       name: group.skillName,
@@ -160,7 +163,10 @@ export function OverviewTab({
   }, [skillGroups, hideoutProgress, nextTier]);
 
   const hasRepeatableExpiryTimer = useMemo(
-    () => effectiveRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    () =>
+      effectiveRepeatables.some((repeatableTask) =>
+        Boolean(repeatableTask.endTimeUnix && repeatableTask.endTimeUnix > 0)
+      ),
     [effectiveRepeatables]
   );
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
@@ -173,6 +179,24 @@ export function OverviewTab({
     }, 30000);
     return () => window.clearInterval(timer);
   }, [hasRepeatableExpiryTimer]);
+
+  const kappaReadiness = useMemo(
+    () =>
+      computeKappaReadiness(
+        taskIndex,
+        statusMaps,
+        state.traderStatusById,
+        effectiveProfile?.level ?? 1,
+        effectiveInventoryStacks
+      ),
+    [
+      taskIndex,
+      statusMaps,
+      state.traderStatusById,
+      effectiveProfile?.level,
+      effectiveInventoryStacks,
+    ]
+  );
 
   const summary = useMemo(() => {
     let total = 0;
@@ -191,32 +215,22 @@ export function OverviewTab({
       }
     }
 
-    const kappaTotal = taskIndex.kappaRequiredIds.size;
-    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
-    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
-
     return {
       total,
       complete,
       active,
       available,
       overallPct: clampPercent(complete, total),
-      kappaTotal,
-      kappaComplete,
-      kappaPct: clampPercent(kappaComplete, kappaTotal),
+      kappaTotal: kappaReadiness.totalCriteria,
+      kappaComplete: kappaReadiness.totalCriteriaMet,
+      kappaPct: kappaReadiness.progressPercent,
     };
-  }, [taskIndex, statusMaps]);
+  }, [taskIndex, statusMaps, kappaReadiness]);
 
-  const achSummary = achievementsProgress?.summary ?? {
-    total: 0,
-    unlocked: 0,
-    commonTotal: 0,
-    commonUnlocked: 0,
-    rareTotal: 0,
-    rareUnlocked: 0,
-    legendaryTotal: 0,
-    legendaryUnlocked: 0,
-  };
+  const { summary: achSummary, extraRarities: achExtraRarities } = useMemo(
+    () => filterVisibleAchievements(achievementsProgress, state.showArchivedAchievements),
+    [achievementsProgress, state.showArchivedAchievements]
+  );
   const achPct = clampPercent(achSummary.unlocked, achSummary.total);
 
   const xpForecast = useMemo(
@@ -264,15 +278,15 @@ export function OverviewTab({
           isRepeatable: false,
         });
       } else {
-        const rq = effectiveRepeatables.find((r) => r.taskId === tid);
-        if (rq) {
+        const repeatableTask = effectiveRepeatables.find((r) => r.taskId === tid);
+        if (repeatableTask) {
           list.push({
-            taskId: rq.taskId,
-            title: rq.title,
-            traderId: rq.traderId,
-            traderName: rq.traderName,
-            traderColor: taskIndex.traderColorById.get(rq.traderId) ?? "#64748b",
-            status: rq.status,
+            taskId: repeatableTask.taskId,
+            title: repeatableTask.title,
+            traderId: repeatableTask.traderId,
+            traderName: repeatableTask.traderName,
+            traderColor: taskIndex.traderColorById.get(repeatableTask.traderId) ?? "#64748b",
+            status: repeatableTask.status,
             isRepeatable: true,
           });
         }
@@ -352,9 +366,9 @@ export function OverviewTab({
     return list.sort((a, b) => a.title.localeCompare(b.title));
   }, [effectivePinnedCraftIds, hideoutProgress?.craftRecipes]);
 
-  const repeatableTriageItems = useMemo(
+  const evaluatedRepeatables = useMemo(
     () =>
-      evaluateRepeatableTasksTriage(
+      evaluateRepeatableTasks(
         effectiveRepeatables,
         taskIndex,
         statusMaps,
@@ -386,11 +400,27 @@ export function OverviewTab({
     hideoutProgress,
     state.meta,
   ]);
+  const pinnedAchievements = useMemo(() => {
+    if (!state.pinnedAchievementIds.size) return [];
+    const byLowerId = new Map(
+      (achievementsProgress?.achievements ?? []).map((a) => [a.achievementId.toLowerCase(), a])
+    );
+    return Array.from(state.pinnedAchievementIds, (id) => {
+      const entry = byLowerId.get(id.toLowerCase());
+      return {
+        achievementId: entry?.achievementId ?? id,
+        name: entry?.name || id,
+        isUnlocked: Boolean(entry?.isUnlocked),
+        progressPercent: entry?.progressPercent ?? 0,
+      };
+    });
+  }, [state.pinnedAchievementIds, achievementsProgress]);
   const totalPinnedCount =
     effectivePinnedTaskIds.size +
     effectivePinnedHideoutTargets.size +
     effectivePinnedCraftIds.size +
-    watchedItems.length;
+    watchedItems.length +
+    pinnedAchievements.length;
 
   return (
     <div class="nrc-overview-tab">
@@ -410,6 +440,21 @@ export function OverviewTab({
               style={{ width: `${summary.overallPct}%` }}
             />
           </div>
+          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+            <span>
+              {formatNumber(Math.max(0, summary.total - summary.complete), locale)}{" "}
+              {t("dashboard.remaining").toLowerCase()}
+            </span>
+          </div>
+          <div class="nrc-kpi-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.navigate({ view: "tasks", mode: "trader" })}
+            >
+              {t("dashboard.browseTasksBtn")}
+            </button>
+          </div>
         </div>
 
         <div class="nrc-kpi-card">
@@ -423,6 +468,22 @@ export function OverviewTab({
           <div class="nrc-progress-track">
             <div class="nrc-progress-fill is-gold" style={{ width: `${summary.kappaPct}%` }} />
           </div>
+          {kappaReadiness.isModernCollector && (
+            <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+              <span>
+                {t("dashboard.collectorCriteriaSummary", {
+                  tasksDone: kappaReadiness.completedTaskCount,
+                  tasksTotal: kappaReadiness.totalTaskCount,
+                  tradersDone: kappaReadiness.traderRequirements.filter((tr) => tr.isMet).length,
+                  tradersTotal: kappaReadiness.traderRequirements.length,
+                  itemsReady: kappaReadiness.collectorItems.readyOrCompleted,
+                  itemsTotal: kappaReadiness.collectorItems.total,
+                })}
+                {kappaReadiness.levelRequired !== null &&
+                  ` · ${t("common.levelShort", { level: kappaReadiness.playerLevel })}/${kappaReadiness.levelRequired}`}
+              </span>
+            </div>
+          )}
           <div class="nrc-kpi-actions">
             {taskIndex.taskById.has(taskIndex.collectorTaskId) && (
               <button
@@ -482,17 +543,25 @@ export function OverviewTab({
           <div class="nrc-progress-track">
             <div class="nrc-progress-fill is-gold" style={{ width: `${achPct}%` }} />
           </div>
-          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
-            <span>
+          <div class="nrc-kpi-submeta nrc-mono nrc-text-xs">
+            <span class="nrc-rarity-badge is-compact is-common">
               {t("achievements.rarityCommon")}: {achSummary.commonUnlocked}/{achSummary.commonTotal}
             </span>
-            <span>
+            <span class="nrc-rarity-badge is-compact is-rare">
               {t("achievements.rarityRare")}: {achSummary.rareUnlocked}/{achSummary.rareTotal}
             </span>
-            <span>
+            <span class="nrc-rarity-badge is-compact is-legendary">
               {t("achievements.rarityLegendary")}: {achSummary.legendaryUnlocked}/
               {achSummary.legendaryTotal}
             </span>
+            {achExtraRarities.map((r) => (
+              <span
+                key={r.key}
+                class={`nrc-rarity-badge is-compact is-${r.key === "seasonal" ? "seasonal" : "other"}`}
+              >
+                {r.display}: {r.unlocked}/{r.total}
+              </span>
+            ))}
           </div>
           <div class="nrc-kpi-actions">
             <button
@@ -506,115 +575,191 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* 2. XP & Milestone Forecast */}
-      <section class="nrc-forecast-card nrc-forecast-compact">
-        <div class="nrc-forecast-head">
-          <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
-        </div>
-        <div class="nrc-forecast-head nrc-mono">
-          <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
-          {prestigeLevel > 0 && prestigeBadge}
-          <span>
-            {formatNumber(xpForecast.currentExperience, locale)}{" "}
-            {xpForecast.xpToNextLevel > 0
-              ? `/ ${formatNumber(xpForecast.nextLevelXp, locale)} XP`
-              : t("dashboard.xpMaxLevel")}
-          </span>
-        </div>
-        <div class="nrc-progress-track">
-          <div class="nrc-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
-        </div>
-        <div class="nrc-tag-row nrc-forecast-stats">
-          <span class="nrc-tag nrc-tag-handin">
-            {t("dashboard.readyTurnInXp")}: {xpForecast.readyTaskCount}{" "}
-            {xpForecast.readyTaskCount === 1 ? "task" : "tasks"} (+
-            {formatNumber(xpForecast.readyXp, locale)} XP)
-          </span>
-          <span class="nrc-tag nrc-tag-kappa">
-            {t("status.inProgress")}: {xpForecast.inProgressTaskCount}{" "}
-            {xpForecast.inProgressTaskCount === 1 ? "task" : "tasks"} (+
-            {formatNumber(xpForecast.inProgressXp, locale)} XP →{" "}
-            {t("common.levelShort", { level: xpForecast.projectedActiveLevel })})
-          </span>
-        </div>
-        {xpForecast.milestones.length > 0 && (
-          <div class="nrc-forecast-milestones">
-            <span class="nrc-text-muted nrc-text-xs">{t("dashboard.milestonesCrossed")}</span>
-            <div class="nrc-tag-row">
-              {xpForecast.milestones.map((m) => {
-                const needsRepOrSpend = m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
-                const tagClass = needsRepOrSpend
-                  ? "nrc-tag-timegate"
-                  : m.scope === "ready"
-                    ? "nrc-tag-synergy"
-                    : "nrc-tag-kappa";
-                const statusSuffix = needsRepOrSpend
-                  ? translateWithFallback(
-                      t,
-                      "dashboard.milestoneNeedsRepOrSpend",
-                      "Needs Rep/Spend"
-                    )
-                  : m.scope === "ready"
-                    ? t("dashboard.milestoneReady")
-                    : t("dashboard.milestoneActive");
+      {/* 2. Story, XP Forecast & Prestige Bento Grid */}
+      <div class="nrc-overview-bento">
+        <StorylineSummaryCard
+          storyIndex={state.storyIndex}
+          storyStatus={state.storyStatus}
+          spoilerMode={state.storySpoilerMode}
+          locale={locale}
+          t={t}
+        />
 
-                return (
-                  <span key={m.id} class={`nrc-tag ${tagClass}`}>
-                    {m.kind === "flea_market"
-                      ? t("dashboard.milestoneFlea", { level: m.level })
-                      : `${m.label} (Lv ${m.level})`}{" "}
-                    · {statusSuffix}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {prestige && prestige.maxLevel > 0 && (
-        <section class="nrc-forecast-card nrc-prestige-card">
+        {/* 3. XP & Milestone Forecast */}
+        <section class="nrc-forecast-card nrc-forecast-compact">
           <div class="nrc-forecast-head">
-            <h3 class="nrc-section-heading">
-              {translateWithFallback(t, "overview.prestigeProgress", "Prestige Progress")}
-            </h3>
-            {prestigeBadge}
+            <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
           </div>
-          {nextTier && (
-            <>
-              <div class="nrc-forecast-head">
-                <strong>{nextTier.name}</strong>
-                <span class="nrc-mono">
-                  {nextTier.metCount} / {nextTier.totalCount}
-                </span>
+          <div class="nrc-forecast-head nrc-mono">
+            <div class="nrc-tag-row">
+              <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
+              {prestigeLevel > 0 && prestigeBadge}
+              {leagueRankBadge}
+            </div>
+            <span>
+              {formatNumber(xpForecast.currentExperience, locale)}{" "}
+              {xpForecast.xpToNextLevel > 0
+                ? `/ ${formatNumber(xpForecast.nextLevelXp, locale)} XP`
+                : t("dashboard.xpMaxLevel")}
+            </span>
+          </div>
+          <div class="nrc-progress-track">
+            <div class="nrc-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
+          </div>
+          <div class="nrc-tag-row nrc-forecast-stats">
+            <span class="nrc-tag nrc-tag-handin">
+              {t("dashboard.readyTurnInXp")}: {xpForecast.readyTaskCount}{" "}
+              {xpForecast.readyTaskCount === 1 ? "task" : "tasks"} (+
+              {formatNumber(xpForecast.readyXp, locale)} XP)
+            </span>
+            <span class="nrc-tag nrc-tag-kappa">
+              {t("status.inProgress")}: {xpForecast.inProgressTaskCount}{" "}
+              {xpForecast.inProgressTaskCount === 1 ? "task" : "tasks"} (+
+              {formatNumber(xpForecast.inProgressXp, locale)} XP →{" "}
+              {t("common.levelShort", { level: xpForecast.projectedActiveLevel })})
+            </span>
+          </div>
+          {xpForecast.milestones.length > 0 && (
+            <div class="nrc-forecast-milestones">
+              <span class="nrc-text-muted nrc-text-xs">{t("dashboard.milestonesCrossed")}</span>
+              <div class="nrc-tag-row">
+                {xpForecast.milestones.map((m) => {
+                  const needsRepOrSpend =
+                    m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
+                  const tagClass = needsRepOrSpend
+                    ? "nrc-tag-delay"
+                    : m.scope === "ready"
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa";
+                  const statusSuffix = needsRepOrSpend
+                    ? m.salesMet
+                      ? translateWithFallback(t, "dashboard.milestoneNeedsRep", "Needs Rep")
+                      : translateWithFallback(
+                          t,
+                          "dashboard.milestoneNeedsRepOrSpend",
+                          "Needs Rep/Spend"
+                        )
+                    : m.scope === "ready"
+                      ? t("dashboard.milestoneReady")
+                      : t("dashboard.milestoneActive");
+
+                  return (
+                    <span key={m.id} class={`nrc-tag ${tagClass}`}>
+                      {m.kind === "flea_market"
+                        ? t("dashboard.milestoneFlea", { level: m.level })
+                        : `${m.label} (Lv ${m.level})`}{" "}
+                      · {statusSuffix}
+                    </span>
+                  );
+                })}
               </div>
-              {nextTier.conditions.map((c) => (
-                <div key={c.id} class="nrc-forecast-head nrc-text-sm">
-                  <span class={c.isMet ? "nrc-ok-text" : "nrc-text-secondary"}>
-                    {c.isMet ? "✓" : "○"} {c.label}
-                  </span>
-                  <span class="nrc-mono">
-                    {formatNumber(c.current, locale)} / {formatNumber(c.required, locale)}
-                  </span>
-                </div>
-              ))}
-            </>
+            </div>
           )}
         </section>
-      )}
+
+        {/* 4. Prestige Progress */}
+        {prestige && prestigeMaxLevel > 0 && (
+          <section class="nrc-forecast-card nrc-prestige-card">
+            <div class="nrc-forecast-head">
+              <h3 class="nrc-section-heading">
+                {translateWithFallback(t, "overview.prestigeProgress", "Prestige Progress")}
+              </h3>
+              {prestigeBadge}
+            </div>
+            {nextTier && (
+              <>
+                <div class="nrc-forecast-head">
+                  <strong>{nextTier.name}</strong>
+                  <span class="nrc-mono">
+                    {nextTier.metCount} / {nextTier.totalCount}
+                  </span>
+                </div>
+                {nextTier.conditions.map((c) => (
+                  <div key={c.id} class="nrc-forecast-head nrc-text-sm">
+                    <span class={c.isMet ? "nrc-ok-text" : "nrc-text-secondary"}>
+                      {c.isMet ? "✓" : "○"} {c.label}
+                    </span>
+                    <span class="nrc-mono">
+                      {formatNumber(c.current, locale)} / {formatNumber(c.required, locale)}
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
+            {prestigeAllTiers.length > 0 && (
+              <div class="nrc-prestige-ladder">
+                <details class="nrc-prestige-ladder-details">
+                  <summary class="nrc-prestige-ladder-summary nrc-text-xs nrc-text-secondary">
+                    {t("overview.prestigeAllTiersToggle", { count: prestigeAllTiers.length })}
+                  </summary>
+                  <div class="nrc-prestige-tier-list">
+                    {prestigeAllTiers.map((tier) => {
+                      const isEarned = tier.level <= prestigeLevel;
+                      const tierRewards =
+                        nextTier && tier.level === nextTier.level && nextTier.rewards?.length
+                          ? nextTier.rewards
+                          : tier.rewards;
+                      return (
+                        <div key={`detail-${tier.id}`} class="nrc-prestige-tier-row">
+                          <div class="nrc-forecast-head nrc-text-sm">
+                            <span
+                              class={isEarned ? "nrc-ok-text" : ""}
+                              style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
+                            >
+                              {tier.iconUrl && (
+                                <img src={tier.iconUrl} width={14} height={14} alt="" />
+                              )}
+                              {isEarned ? "✓ " : "○ "}
+                              <strong>
+                                {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                              </strong>
+                            </span>
+                            <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                              {t("overview.prestigeConditionCount", {
+                                count: formatNumber(tier.conditionCount, locale),
+                              })}
+                            </span>
+                          </div>
+                          {tierRewards && tierRewards.length > 0 && (
+                            <div class="nrc-tag-row">
+                              {tierRewards.map((reward, rIdx) => {
+                                const isSkillExp =
+                                  reward.type.trim().toLowerCase() === "skill" ||
+                                  /\bexp$/i.test((reward.label ?? "").trim());
+                                const amountPrefix =
+                                  reward.amount && reward.amount > 0
+                                    ? isSkillExp
+                                      ? `+${formatNumber(reward.amount, locale)} `
+                                      : reward.amount > 1
+                                        ? `${formatNumber(reward.amount, locale)}× `
+                                        : ""
+                                    : "";
+                                return (
+                                  <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
+                                    {amountPrefix}
+                                    {reward.label}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+      {/* 5. Skill Requirements */}
       {skills.length > 0 && (
         <section class="nrc-section-block">
           <h3 class="nrc-section-heading">
             {translateWithFallback(t, "overview.skillRequirements", "Skill Requirements")}
           </h3>
-          <div
-            class="nrc-skill-grid"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))",
-              gap: "12px",
-            }}
-          >
+          <div class="nrc-skill-grid">
             {skills.map((card) => {
               const maxReq = Math.max(
                 ...card.tasks.map((r) => r.requiredLevel),
@@ -635,45 +780,41 @@ export function OverviewTab({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  {card.tasks.length > 0 && (
-                    <span class="nrc-text-xs nrc-text-muted">
-                      {card.tasks.length === 1
-                        ? translateWithFallback(
-                            t,
-                            "dashboard.questRequirementOne",
-                            "1 task requirement"
-                          )
-                        : t("dashboard.questRequirementsCount", { count: card.tasks.length })}
-                    </span>
-                  )}
                   <div class="nrc-tag-row">
-                    {card.tasks.map((req) => (
-                      <button
-                        type="button"
-                        key={req.taskId + req.objectiveId}
-                        class="nrc-link-chip"
-                        title={req.traderName}
-                        onClick={() => appStore.openTaskDrawer(req.taskId)}
-                      >
-                        {req.taskTitle} · {t("common.levelShort", { level: req.requiredLevel })}
-                      </button>
-                    ))}
-                    {card.targets.map(({ label, level, areaType }) =>
-                      areaType !== undefined ? (
+                    {card.tasks.map((req) => {
+                      const isMet = card.current >= req.requiredLevel;
+                      return (
+                        <button
+                          type="button"
+                          key={req.taskId + req.objectiveId}
+                          class={`nrc-link-chip nrc-skill-chip is-task ${isMet ? "nrc-ok-text" : ""}`}
+                          title={req.traderName}
+                          onClick={() => appStore.openTaskDrawer(req.taskId)}
+                        >
+                          {isMet && "✓ "}
+                          {req.taskTitle} · {t("common.levelShort", { level: req.requiredLevel })}
+                        </button>
+                      );
+                    })}
+                    {card.targets.map(({ label, level, areaType }) => {
+                      const isMet = card.current >= level;
+                      return areaType !== undefined ? (
                         <button
                           type="button"
                           key={areaType + label}
-                          class="nrc-link-chip"
+                          class={`nrc-link-chip nrc-skill-chip is-hideout ${isMet ? "nrc-ok-text" : ""}`}
                           onClick={() => appStore.openHideoutStation(areaType)}
                         >
+                          {isMet && "✓ "}
                           {label} · {t("common.levelShort", { level })}
                         </button>
                       ) : (
-                        <span key={label} class="nrc-tag">
+                        <span key={label} class={`nrc-tag ${isMet ? "nrc-ok-text" : ""}`}>
+                          {isMet && "✓ "}
                           {label} · {t("common.levelShort", { level })}
                         </span>
-                      )
-                    )}
+                      );
+                    })}
                   </div>
                 </article>
               );
@@ -681,12 +822,12 @@ export function OverviewTab({
           </div>
         </section>
       )}
-      {/* 4. Operational Task ROI Triage */}
-      {repeatableTriageItems.length > 0 && (
-        <section class="nrc-forecast-card nrc-ops-triage-card">
+      {/* 6. Operational Task Readiness Summary */}
+      {evaluatedRepeatables.length > 0 && (
+        <section class="nrc-forecast-card nrc-ops-summary-card">
           <div class="nrc-forecast-head">
             <h3 class="nrc-section-heading">
-              {t("ops.cardTitle", { count: repeatableTriageItems.length })}
+              {t("ops.cardTitle", { count: evaluatedRepeatables.length })}
             </h3>
             <button
               type="button"
@@ -697,13 +838,16 @@ export function OverviewTab({
             </button>
           </div>
           <div class="nrc-ops-list">
-            {repeatableTriageItems.map((item) => {
-              const rq = item.task;
-              const traderColor = taskIndex.traderColorById.get(rq.traderId) ?? "#64748b";
+            {evaluatedRepeatables.map((item) => {
+              const repeatableTask = item.task;
+              const traderColor =
+                taskIndex.traderColorById.get(repeatableTask.traderId) ?? "#64748b";
               const traderName =
-                rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
-              const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-              const isPinned = effectivePinnedTaskIds.has(rq.taskId);
+                repeatableTask.traderName ||
+                (taskIndex.traderById.get(repeatableTask.traderId)?.name ??
+                  repeatableTask.traderId);
+              const expiry = formatUnlockCountdown(repeatableTask.endTimeUnix, nowUnix * 1000);
+              const isPinned = effectivePinnedTaskIds.has(repeatableTask.taskId);
               const targetMapId = item.primaryMapId;
               const mapSynergyCount = targetMapId
                 ? (item.synergyStoryCountByMapId[targetMapId] ?? item.synergyStoryTaskCount)
@@ -712,25 +856,30 @@ export function OverviewTab({
                 (targetMapId ? taskIndex.mapById.get(targetMapId)?.name : null) ??
                 item.synergyMapNames[0] ??
                 targetMapId;
-              const nonXpRewards = rq.rewards
+              const nonXpRewards = repeatableTask.rewards
                 .filter((r) => r.type.trim().toLowerCase() !== "experience")
                 .slice(0, 3);
 
               return (
                 <div
-                  key={rq.taskId}
+                  key={repeatableTask.taskId}
                   class={`nrc-ops-row ${item.isInstantTurnIn ? "is-instant" : ""}`}
                 >
                   <div class="nrc-ops-row-top">
                     <div class="nrc-ops-row-title-wrap">
                       <span class="nrc-trader-dot" style={{ backgroundColor: traderColor }} />
-                      <RepeatableCategoryBadge category={rq.category} compact />
+                      <RepeatableCategoryBadge category={repeatableTask.category} compact />
                       <button
                         type="button"
                         class="nrc-link-btn nrc-ops-title"
-                        onClick={() => appStore.openOperationalTask(rq.traderId, rq.taskId)}
+                        onClick={() =>
+                          appStore.openOperationalTask(
+                            repeatableTask.traderId,
+                            repeatableTask.taskId
+                          )
+                        }
                       >
-                        {rq.title}
+                        {repeatableTask.title}
                       </button>
                       <span class="nrc-text-secondary nrc-text-xs">{traderName}</span>
                     </div>
@@ -755,8 +904,8 @@ export function OverviewTab({
                           {targetMapName ? ` · ${targetMapName}` : ""}
                         </button>
                       )}
-                      <TaskStatusBadge status={rq.status} compact />
-                      <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={repeatableTask.status} compact />
+                      <PinTaskButton taskId={repeatableTask.taskId} pinned={isPinned} compact />
                     </div>
                   </div>
 
@@ -766,7 +915,7 @@ export function OverviewTab({
                         {t("ops.expiringSoon", { duration: expiry })}
                       </span>
                     ) : expiry ? (
-                      <span class="nrc-timegate-pill">
+                      <span class="nrc-delay-pill">
                         {t("repeatable.expiresIn", { duration: expiry })}
                       </span>
                     ) : null}
@@ -778,9 +927,11 @@ export function OverviewTab({
                         })}
                       </span>
                     )}
-                    {rq.xpReward > 0 && (
+                    {repeatableTask.xpReward > 0 && (
                       <span class="nrc-ok-text">
-                        {t("repeatable.xpReward", { xp: formatNumber(rq.xpReward, locale) })}
+                        {t("repeatable.xpReward", {
+                          xp: formatNumber(repeatableTask.xpReward, locale),
+                        })}
                       </span>
                     )}
                   </div>
@@ -791,7 +942,7 @@ export function OverviewTab({
                         const disp = formatRewardDisplay(r, locale);
                         const amt = formatRewardAmount(r, locale);
                         return (
-                          <span key={`${rq.taskId}-r-${idx}`} class="nrc-tag">
+                          <span key={`${repeatableTask.taskId}-r-${idx}`} class="nrc-tag">
                             {amt ? `${amt} ` : ""}
                             {disp.label}
                           </span>
@@ -806,7 +957,7 @@ export function OverviewTab({
         </section>
       )}
 
-      {/* 5. Pinned Goals & Recent Activity */}
+      {/* 7. Pinned Goals & Recent Activity */}
       <div class="nrc-command-center-grid nrc-overview-bottom-grid" style={{ alignItems: "start" }}>
         <section class="nrc-forecast-card">
           <div class="nrc-forecast-head">
@@ -979,6 +1130,51 @@ export function OverviewTab({
                         aria-label={t("globalLoot.unpinAria", { target: label })}
                         title={t("globalLoot.unpinAria", { target: label })}
                         onClick={() => appStore.togglePinnedItem(tpl)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+              {pinnedAchievements.length > 0 && (
+                <>
+                  <div class="nrc-overview-pinned-subhead">
+                    {t("dashboard.achievementsSummaryLabel")} ({pinnedAchievements.length})
+                  </div>
+                  {pinnedAchievements.map((ach) => (
+                    <div
+                      key={ach.achievementId}
+                      role="button"
+                      tabIndex={0}
+                      class="nrc-mini-row"
+                      onClick={() => appStore.openAchievementInDossier(ach.achievementId)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          appStore.openAchievementInDossier(ach.achievementId);
+                        }
+                      }}
+                    >
+                      <span class="nrc-mini-row-title">{ach.name}</span>
+                      {ach.isUnlocked ? (
+                        <span class="nrc-status-badge is-complete is-compact">
+                          {t("achievements.statusUnlocked")}
+                        </span>
+                      ) : ach.progressPercent > 0 ? (
+                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                          {Math.round(ach.progressPercent)}%
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        class="nrc-global-unpin-btn"
+                        aria-label={t("globalLoot.unpinAria", { target: ach.name })}
+                        title={t("globalLoot.unpinAria", { target: ach.name })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          appStore.togglePinnedAchievement(ach.achievementId);
+                        }}
                       >
                         ×
                       </button>

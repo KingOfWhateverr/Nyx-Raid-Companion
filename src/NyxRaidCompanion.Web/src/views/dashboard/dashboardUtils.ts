@@ -1,4 +1,10 @@
-import type { TaskStatusTraderInfoDto, TraderLoyaltyThresholdDto } from "../../types/api";
+import { PEACEKEEPER_TRADER_ID } from "../../domain/eftIds";
+import type {
+  AchievementEntryDto,
+  AchievementProgressResponseDto,
+  TaskStatusTraderInfoDto,
+  TraderLoyaltyThresholdDto,
+} from "../../types/api";
 
 /** Computes a rounded percentage clamped to [0, 100], returning emptyFallback when total <= 0. */
 export function clampPercent(value: number, total: number, emptyFallback = 0): number {
@@ -128,7 +134,7 @@ export function computeNextLoyaltyGap(
 /** Formats trader sales/spend amounts compactly with the trader's currency symbol. */
 export function formatTraderSalesCompact(amount: number, traderIdOrSlug?: string | null): string {
   const norm = (traderIdOrSlug ?? "").trim().toLowerCase();
-  const isUsd = norm === "peacekeeper" || norm === "5935c25fb3acc3127c3d8cd9";
+  const isUsd = norm === "peacekeeper" || norm === PEACEKEEPER_TRADER_ID;
   const symbol = isUsd ? "$" : "₽";
   const safe = Math.max(0, amount);
   if (safe >= 1_000_000) {
@@ -145,4 +151,133 @@ export function formatTraderSalesCompact(amount: number, traderIdOrSlug?: string
     return `${symbol}${text}k`;
   }
   return `${symbol}${Math.round(safe)}`;
+}
+
+type AchievementSummary = AchievementProgressResponseDto["summary"];
+
+const EMPTY_ACHIEVEMENT_SUMMARY: AchievementSummary = {
+  total: 0,
+  unlocked: 0,
+  commonTotal: 0,
+  commonUnlocked: 0,
+  rareTotal: 0,
+  rareUnlocked: 0,
+  legendaryTotal: 0,
+  legendaryUnlocked: 0,
+};
+
+export interface ExtraRaritySummary {
+  key: string;
+  display: string;
+  unlocked: number;
+  total: number;
+}
+
+function computeExtraRaritySummaries(
+  achievements: readonly AchievementEntryDto[]
+): ExtraRaritySummary[] {
+  const byKey = new Map<string, ExtraRaritySummary>();
+  for (const ach of achievements) {
+    const raw = (ach.rarity ?? "").trim();
+    const norm = raw.toLowerCase();
+    if (!norm || norm === "common" || norm === "rare" || norm === "legendary") {
+      continue;
+    }
+    let entry = byKey.get(norm);
+    if (!entry) {
+      entry = {
+        key: norm,
+        display: raw.charAt(0).toUpperCase() + raw.slice(1),
+        unlocked: 0,
+        total: 0,
+      };
+      byKey.set(norm, entry);
+    }
+    entry.total++;
+    if (ach.isUnlocked) entry.unlocked++;
+  }
+  return Array.from(byKey.values()).sort((a, b) => a.display.localeCompare(b.display));
+}
+
+/**
+ * Filters archived/unobtainable achievements (unless unlocked or enabled in Settings)
+ * and recomputes summary counts so Overview and Achievements stay in sync.
+ */
+export function filterVisibleAchievements(
+  progress: AchievementProgressResponseDto | null | undefined,
+  showArchived: boolean
+): {
+  achievements: AchievementEntryDto[];
+  summary: AchievementSummary;
+  extraRarities: ExtraRaritySummary[];
+  archivedHiddenCount: number;
+} {
+  const all = progress?.achievements ?? [];
+  if (all.length === 0) {
+    return {
+      achievements: [],
+      summary: progress?.summary ?? EMPTY_ACHIEVEMENT_SUMMARY,
+      extraRarities: [],
+      archivedHiddenCount: 0,
+    };
+  }
+
+  let archivedHiddenCount = 0;
+  const visible: AchievementEntryDto[] = [];
+  for (const ach of all) {
+    if (!showArchived && ach.isUnobtainable && !ach.isUnlocked) {
+      archivedHiddenCount++;
+      continue;
+    }
+    visible.push(ach);
+  }
+
+  const extraRarities = computeExtraRaritySummaries(visible);
+
+  if (archivedHiddenCount === 0 && progress?.summary) {
+    return {
+      achievements: visible,
+      summary: progress.summary,
+      extraRarities,
+      archivedHiddenCount: 0,
+    };
+  }
+
+  let unlocked = 0;
+  let commonTotal = 0;
+  let commonUnlocked = 0;
+  let rareTotal = 0;
+  let rareUnlocked = 0;
+  let legendaryTotal = 0;
+  let legendaryUnlocked = 0;
+  for (const ach of visible) {
+    if (ach.isUnlocked) unlocked++;
+    const r = (ach.rarity ?? "").trim().toLowerCase();
+    if (r === "legendary") {
+      legendaryTotal++;
+      if (ach.isUnlocked) legendaryUnlocked++;
+    } else if (r === "rare") {
+      rareTotal++;
+      if (ach.isUnlocked) rareUnlocked++;
+    } else if (r === "common" || !r) {
+      commonTotal++;
+      if (ach.isUnlocked) commonUnlocked++;
+    }
+  }
+
+  return {
+    achievements: visible,
+    summary: {
+      total: visible.length,
+      unlocked,
+      commonTotal,
+      commonUnlocked,
+      rareTotal,
+      rareUnlocked,
+      legendaryTotal,
+      legendaryUnlocked,
+    },
+    extraRarities,
+    archivedHiddenCount,
+  };
 }

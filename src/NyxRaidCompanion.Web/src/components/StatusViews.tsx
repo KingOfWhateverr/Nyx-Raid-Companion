@@ -7,13 +7,29 @@ import {
   type TraderDerankWarning,
 } from "../domain/progressionIntel";
 import { summarizeConstraintGroups } from "../domain/raidPrep";
-import { getTaskStatusCategory, getTaskStatusLabel } from "../domain/taskIndex";
-import { formatTime, t } from "../i18n";
+import { getTaskStatus, getTaskStatusCategory, getTaskStatusLabel } from "../domain/taskIndex";
+import { formatTime, t, translateWithFallback } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
-import type { TaskEventMetadataDto, TaskRaidConstraintsDto, TaskStatus } from "../types/api";
+import { type AppStoreState, appStore, getActiveLocale, useAppStore } from "../state/store";
+import { type TaskEventMetadataDto, type TaskRaidConstraintsDto, TaskStatus } from "../types/api";
 import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
+
+export function FirBadge({ class: className }: { class?: string } = {}): JSX.Element {
+  const { t } = useTranslation();
+  const label = t("tooltip.fir");
+  return (
+    <span
+      class={`nrc-fir-badge${className ? ` ${className}` : ""}`}
+      role="img"
+      title={label}
+      aria-label={label}
+      data-fir="true"
+    >
+      ✓
+    </span>
+  );
+}
 
 export function TaskStatusBadge({
   status,
@@ -60,27 +76,70 @@ export function PinTaskButton({
   showLabel?: boolean;
 }): JSX.Element {
   const { t: tr } = useTranslation();
-  const label = pinned ? tr("pin.pinned") : tr("pin.pinQuest");
-  const title = pinned ? tr("pin.unpinTitle") : tr("pin.pinTitle");
+  const state = useAppStore();
+  const [confirmingRepin, setConfirmingRepin] = useState(false);
+
+  const isCompleted = (() => {
+    if (getTaskStatus(taskId, state.statusMaps) === TaskStatus.Success) return true;
+    const rq = state.repeatableTasks.find((r) => r.taskId === taskId);
+    return rq?.status === TaskStatus.Success;
+  })();
+
+  useEffect(() => {
+    if (pinned || !isCompleted) {
+      setConfirmingRepin(false);
+    }
+  }, [pinned, isCompleted]);
+
+  const label = confirmingRepin
+    ? translateWithFallback(tr, "pin.confirmCompletedShort", "Pin completed?")
+    : pinned
+      ? tr("pin.pinned")
+      : tr("pin.pinQuest");
+  const title = confirmingRepin
+    ? translateWithFallback(
+        tr,
+        "pin.confirmCompletedTitle",
+        "This task is already completed. Click again to confirm pinning."
+      )
+    : pinned
+      ? tr("pin.unpinTitle")
+      : tr("pin.pinTitle");
+
   return (
     <button
       type="button"
-      class={`nrc-pin-btn ${pinned ? "is-pinned" : ""} ${compact ? "is-compact" : ""} ${showLabel ? "has-label" : ""}`}
+      class={`nrc-pin-btn ${pinned ? "is-pinned" : ""} ${confirmingRepin ? "is-confirming" : ""} ${compact ? "is-compact" : ""} ${showLabel || confirmingRepin ? "has-label" : ""}`}
       aria-pressed={pinned}
       aria-label={title}
       title={title}
       onKeyDown={(e) => {
+        if (e.key === "Escape" && confirmingRepin) {
+          e.stopPropagation();
+          setConfirmingRepin(false);
+          return;
+        }
         if (e.key === "Enter" || e.key === " ") {
           e.stopPropagation();
         }
       }}
+      onBlur={() => setConfirmingRepin(false)}
       onClick={(e) => {
         e.stopPropagation();
+        if (!pinned && isCompleted) {
+          if (!confirmingRepin) {
+            setConfirmingRepin(true);
+            return;
+          }
+          setConfirmingRepin(false);
+          appStore.togglePinnedTask(taskId, { allowCompleted: true });
+          return;
+        }
         appStore.togglePinnedTask(taskId);
       }}
     >
       <IconPin size={compact ? 11 : 13} filled={pinned} />
-      {showLabel && <span>{label}</span>}
+      {(showLabel || confirmingRepin) && <span>{label}</span>}
     </button>
   );
 }
@@ -114,7 +173,7 @@ export function RepeatableCategoryBadge({
   );
 }
 
-export function TimeGateBadge({
+export function UnlockDelayBadge({
   unlockUnix,
   compact = false,
 }: {
@@ -145,7 +204,7 @@ export function TimeGateBadge({
 
   return (
     <span
-      class={`nrc-tag nrc-tag-timegate ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
+      class={`nrc-tag nrc-tag-delay ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
       title={
         ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })
       }
@@ -234,6 +293,50 @@ export function formatHourPad(hour: number): string {
   return `${String(mod).padStart(2, "0")}:00`;
 }
 
+function ConstraintListPopoverPill({
+  kind,
+  label,
+  items,
+}: {
+  kind: string;
+  label: string;
+  items: readonly string[];
+}): JSX.Element {
+  const [pinned, setPinned] = useState(false);
+
+  return (
+    <span class={`nrc-constraint-popover-wrap ${pinned ? "is-pinned" : ""}`}>
+      <button
+        type="button"
+        class={`nrc-tag nrc-tag-constraint nrc-constraint-popover-trigger is-${kind}`}
+        aria-expanded={pinned}
+        onClick={(e) => {
+          e.stopPropagation();
+          setPinned((prev) => !prev);
+        }}
+        onBlur={(e) => {
+          const nextTarget = e.relatedTarget as Node | null;
+          if (!nextTarget || !e.currentTarget.parentElement?.contains(nextTarget)) {
+            setPinned(false);
+          }
+        }}
+      >
+        {label}
+      </button>
+      <div class="nrc-weapon-mods-popover" role="region" aria-label={label}>
+        <div class="nrc-weapon-mods-head">
+          <span>{label}</span>
+        </div>
+        <ul class="nrc-weapon-mods-list">
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    </span>
+  );
+}
+
 export function RaidConstraintsPills({
   constraints,
   daytimeFrom,
@@ -244,7 +347,28 @@ export function RaidConstraintsPills({
   daytimeTo?: number | null;
 }): JSX.Element | null {
   const { t: tr } = useTranslation();
-  const pills: Array<{ key: string; label: string; kind: string }> = [];
+  const pills: Array<{
+    key: string;
+    label: string;
+    kind: string;
+    title?: string;
+    popoverItems?: string[];
+  }> = [];
+
+  const formatTooltipList = (items: readonly string[]): string | undefined => {
+    const unique = Array.from(new Set(items.map((i) => i.trim()).filter(Boolean)));
+    return unique.length > 2 ? unique.map((i) => `• ${i}`).join("\n") : undefined;
+  };
+  const formatGroupTooltipList = (groups: readonly (readonly string[])[]): string | undefined => {
+    const combos = Array.from(
+      new Set(
+        groups
+          .map((g) => Array.from(new Set(g.map((i) => i.trim()).filter(Boolean))).join(" + "))
+          .filter(Boolean)
+      )
+    );
+    return combos.length > 2 ? combos.map((c) => `• ${c}`).join("\n") : undefined;
+  };
 
   const fromH = daytimeFrom ?? constraints?.daytimeFrom;
   const toH = daytimeTo ?? constraints?.daytimeTo;
@@ -264,12 +388,20 @@ export function RaidConstraintsPills({
       constraints.weaponLabels && constraints.weaponLabels.length > 0
         ? constraints.weaponLabels
         : (constraints.weaponTpls ?? []);
-    const cleanWeapons = weapons.map((w) => w.trim()).filter(Boolean);
+    const cleanWeapons = Array.from(new Set(weapons.map((w) => w.trim()).filter(Boolean)));
     if (cleanWeapons.length > 0) {
+      const weaponSummary =
+        (cleanWeapons.length >= 2 && constraints.weaponCategoryLabel?.trim()) ||
+        summarizeConstraintGroups(
+          cleanWeapons.map((w) => [w]),
+          2
+        );
       pills.push({
         key: "weapon",
         kind: "weapon",
-        label: tr("constraint.weapon", { value: cleanWeapons.join(" / ") }),
+        label: tr("constraint.weapon", { value: weaponSummary }),
+        title: cleanWeapons.length >= 2 ? undefined : formatTooltipList(cleanWeapons),
+        popoverItems: cleanWeapons.length >= 2 ? cleanWeapons : undefined,
       });
     }
 
@@ -277,12 +409,13 @@ export function RaidConstraintsPills({
       constraints.weaponModGroupLabels && constraints.weaponModGroupLabels.length > 0
         ? constraints.weaponModGroupLabels
         : (constraints.weaponModGroups ?? []);
-    const modSummary = summarizeConstraintGroups(modGroups, 3);
+    const modSummary = summarizeConstraintGroups(modGroups, 2);
     if (modSummary) {
       pills.push({
         key: "mods",
         kind: "mod",
         label: tr("constraint.mods", { value: modSummary }),
+        title: formatGroupTooltipList(modGroups),
       });
     }
 
@@ -291,12 +424,13 @@ export function RaidConstraintsPills({
       constraints.weaponModExclusiveGroupLabels.length > 0
         ? constraints.weaponModExclusiveGroupLabels
         : (constraints.weaponModExclusiveGroups ?? []);
-    const modExclSummary = summarizeConstraintGroups(modExclGroups, 3);
+    const modExclSummary = summarizeConstraintGroups(modExclGroups, 2);
     if (modExclSummary) {
       pills.push({
         key: "no-mods",
         kind: "forbidden",
         label: tr("constraint.noMods", { value: modExclSummary }),
+        title: formatGroupTooltipList(modExclGroups),
       });
     }
 
@@ -304,12 +438,13 @@ export function RaidConstraintsPills({
       constraints.equipmentGroupLabels && constraints.equipmentGroupLabels.length > 0
         ? constraints.equipmentGroupLabels
         : (constraints.equipmentGroups ?? []);
-    const eqSummary = summarizeConstraintGroups(eqGroups, 3);
+    const eqSummary = summarizeConstraintGroups(eqGroups, 2);
     if (eqSummary) {
       pills.push({
         key: "gear",
         kind: "gear",
         label: tr("constraint.gear", { value: eqSummary }),
+        title: formatGroupTooltipList(eqGroups),
       });
     }
 
@@ -318,12 +453,13 @@ export function RaidConstraintsPills({
       constraints.equipmentExclusiveGroupLabels.length > 0
         ? constraints.equipmentExclusiveGroupLabels
         : (constraints.equipmentExclusiveGroups ?? []);
-    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 3);
+    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 2);
     if (eqExclSummary) {
       pills.push({
         key: "no-gear",
         kind: "forbidden",
         label: tr("constraint.noGear", { value: eqExclSummary }),
+        title: formatGroupTooltipList(eqExclGroups),
       });
     }
 
@@ -343,30 +479,43 @@ export function RaidConstraintsPills({
 
   return (
     <>
-      {pills.map((pill) => (
-        <span key={pill.key} class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}>
-          {pill.label}
-        </span>
-      ))}
+      {pills.map((pill) =>
+        pill.popoverItems && pill.popoverItems.length > 0 ? (
+          <ConstraintListPopoverPill
+            key={pill.key}
+            kind={pill.kind}
+            label={pill.label}
+            items={pill.popoverItems}
+          />
+        ) : (
+          <span
+            key={pill.key}
+            class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}
+            title={pill.title}
+          >
+            {pill.label}
+          </span>
+        )
+      )}
     </>
   );
 }
 
 export function BootScreen({ state }: { state: AppStoreState }): JSX.Element {
   const locale = getActiveLocale(state);
-  const isWarming = state.bootPhase === "warming";
-  const isError = state.bootPhase === "error";
+  const isWarming = state.bootStage === "warming";
+  const isError = state.bootStage === "error";
 
   const stepOrder = ["connecting", "loading_index", "loading_live"] as const;
   const activeStep =
-    state.bootPhase === "connecting" || state.bootPhase === "warming"
+    state.bootStage === "connecting" || state.bootStage === "warming"
       ? 0
-      : state.bootPhase === "loading_index"
+      : state.bootStage === "loading_index"
         ? 1
         : 2;
 
   const localizedBootMessage = (() => {
-    switch (state.bootPhase) {
+    switch (state.bootStage) {
       case "connecting":
         return t(locale, "boot.msgConnecting");
       case "warming":

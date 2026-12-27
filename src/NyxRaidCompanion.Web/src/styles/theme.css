@@ -3,9 +3,77 @@
 @import "./raid-prep.css";
 @import "./tasks-and-tree.css";
 @import "./stash-and-hideout.css";
+@import "./story.css";
 @import "./responsive.css";
 
 :focus-visible {
   outline: 2px solid var(--nrc-border-focus);
   outline-offset: 2px;
+}
+
+/* Crisp tabular figures for counters, prices, status readouts, and clocks */
+.nrc-mono,
+.nrc-count-pill,
+.nrc-profile-cash-strip,
+.nrc-dossier-cash,
+.nrc-tarkov-clock,
+.nrc-trader-offer-price,
+.nrc-story-tab-count,
+.nrc-kpi-value,
+.nrc-delay-pill,
+.nrc-zoom-readout,
+.nrc-trader-prog-pct,
+.nrc-obj-count,
+.nrc-recap-badge,
+.nrc-craft-kpi-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Soften loud all-caps wireframe micro-headers into crafted desktop labels */
+:is(
+  .nrc-panel-head,
+  .nrc-panel-head-row > span:first-child,
+  .nrc-kpi-label,
+  .nrc-maps-group-title,
+  .nrc-prep-card-title,
+  .nrc-section-heading,
+  .nrc-drawer-kicker,
+  .nrc-spec-label,
+  .nrc-kappa-group-head,
+  .nrc-repeatable-head,
+  .nrc-command-section-head,
+  .nrc-ach-rewards-heading,
+  .nrc-active-crafts-title,
+  .nrc-hideout-chain-subhead,
+  .nrc-verdict-kicker,
+  .nrc-overview-pinned-subhead,
+  .nrc-gunsmith-group-label,
+  .nrc-story-header-label,
+  .nrc-story-subhead
+) {
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-weight: 600;
+}
+
+/* Unified horizontal inset for Raid Prep map strip & workspace strips */
+.nrc-raidprep-workspace-view > .nrc-dossier-strip,
+.nrc-raidprep-workspace-view > .nrc-between-raid-strip {
+  margin: 10px 20px 0;
+}
+.nrc-raidprep-workspace-view > .nrc-raidprep-map-strip {
+  padding: 10px 20px;
+  margin-top: 10px;
+  border-top: 1px solid var(--nrc-border-subtle);
+  border-bottom: 1px solid var(--nrc-border-subtle);
+}
+
+@media (max-width: 768px) {
+  .nrc-raidprep-workspace-view > .nrc-dossier-strip,
+  .nrc-raidprep-workspace-view > .nrc-between-raid-strip {
+    margin: 8px 12px 0;
+  }
+  .nrc-raidprep-workspace-view > .nrc-raidprep-map-strip {
+    padding: 8px 12px;
+  }
 }

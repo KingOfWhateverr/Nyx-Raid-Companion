@@ -10,18 +10,20 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-release:
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
           cache: true
@@ -33,16 +35,16 @@ jobs:
             tools/NyxRaidCompanion.DataAudit/packages.lock.json
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: src/NyxRaidCompanion.Web/package-lock.json
 
       - name: Verify tag commit is contained in a release branch
         shell: pwsh
         run: |
-          $allowedBranches = @('main', 'spt-4.1')
+          $allowedBranches = @('main', 'spt-4.1', 'development-5.0')
           $fetchedBranches = @()
           foreach ($branch in $allowedBranches) {
             git ls-remote --exit-code --heads origin $branch *> $null
@@ -55,7 +57,7 @@ jobs:
           }
 
           if ($fetchedBranches.Count -eq 0) {
-            throw 'Unable to find any release branch (origin/main or origin/spt-4.1).'
+            throw 'Unable to find any release branch (origin/main, origin/spt-4.1, or origin/development-5.0).'
           }
 
           $containingBranches = @(git branch -r --contains $env:GITHUB_SHA)
@@ -68,7 +70,7 @@ jobs:
           }
 
           if (-not $isContained) {
-            throw 'Release tags must point to a commit already contained in origin/main or origin/spt-4.1.'
+            throw 'Release tags must point to a commit already contained in origin/main, origin/spt-4.1, or origin/development-5.0.'
           }
 
       - name: Verify release tag matches the mod version
@@ -82,7 +84,7 @@ jobs:
         run: pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
 
       - name: Upload packaged mod artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NyxRaidCompanion-${{ github.ref_name }}
           path: |
@@ -90,12 +92,148 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Write release summary
+        shell: pwsh
+        env:
+          NYX_RELEASE_TAG: ${{ github.ref_name }}
+          NYX_SHA: ${{ github.sha }}
+        run: |
+          $zip = Get-ChildItem -Path dist -Filter '*.zip' -File | Select-Object -First 1
+          $shaFile = Get-ChildItem -Path dist -Filter '*.sha256' -File | Select-Object -First 1
+          $zipName = if ($zip) { $zip.Name } else { 'n/a' }
+          $shaValue = if ($shaFile) { (Get-Content -Raw -LiteralPath $shaFile.FullName).Trim() } else { 'n/a' }
+          @(
+            '### Release Build Summary'
+            ''
+            '| Field | Value |'
+            '| --- | --- |'
+            ('| Tag | `{0}` |' -f $env:NYX_RELEASE_TAG)
+            ('| Commit | `{0}` |' -f $env:NYX_SHA)
+            ('| Package | `{0}` |' -f $zipName)
+            ('| SHA-256 | `{0}` |' -f $shaValue)
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+  publish-release:
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
         with:
-          files: |
-            dist/*.zip
-            dist/*.sha256
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          fetch-depth: 1
+
+      - name: Download packaged mod artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: NyxRaidCompanion-${{ github.ref_name }}
+          path: dist
+
+      - name: Upload release zip to VirusTotal
+        id: virustotal
+        shell: bash
+        env:
+          VT_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          zip=$(find dist -maxdepth 1 -type f -name '*.zip' | sort | head -n 1)
+          if [[ -z "$zip" ]]; then
+            echo "No release .zip found under dist/." >&2
+            exit 1
+          fi
+          zip_name=$(basename "$zip")
+          sha256=$(sha256sum "$zip" | awk '{print tolower($1)}')
+          echo "zip_name=$zip_name" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+          if [[ -z "$VT_API_KEY" ]]; then
+            echo "VIRUSTOTAL_API_KEY secret is not configured; skipping VirusTotal upload."
+            echo "vt_url=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          file_size=$(stat -c%s "$zip")
+          upload_url="https://www.virustotal.com/api/v3/files"
+          if (( file_size > 33554432 )); then
+            upload_url=$(curl --fail-with-body -sS \
+              -H "x-apikey: $VT_API_KEY" \
+              "https://www.virustotal.com/api/v3/files/upload_url" | jq -r '.data')
+          fi
+
+          curl --fail-with-body -sS -o /dev/null \
+            -X POST "$upload_url" \
+            -H "x-apikey: $VT_API_KEY" \
+            -F "file=@${zip}"
+
+          vt_url="https://www.virustotal.com/gui/file/${sha256}"
+          echo "vt_url=$vt_url" >> "$GITHUB_OUTPUT"
+          {
+            echo "### VirusTotal Scan"
+            echo ""
+            echo "- **Package:** \`${zip_name}\`"
+            echo "- **SHA-256:** \`${sha256}\`"
+            echo "- **VirusTotal:** ${vt_url}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NYX_RELEASE_TAG: ${{ github.ref_name }}
+          ZIP_NAME: ${{ steps.virustotal.outputs.zip_name }}
+          SHA256: ${{ steps.virustotal.outputs.sha256 }}
+          VT_URL: ${{ steps.virustotal.outputs.vt_url }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find dist -type f \( -name '*.zip' -o -name '*.sha256' \) | sort)
+          if [[ ${#assets[@]} -eq 0 ]]; then
+            echo "No release assets (.zip or .sha256) found under dist/." >&2
+            exit 1
+          fi
+
+          release_notes="release-notes.md"
+          version="${NYX_RELEASE_TAG#v}"
+          custom_page="docs/releases/${NYX_RELEASE_TAG}.md"
+          use_generated_notes=false
+
+          if [[ -f "$custom_page" ]]; then
+            cat "$custom_page" > "$release_notes"
+            printf '\n\n' >> "$release_notes"
+          elif [[ -f "CHANGELOG.md" ]]; then
+            awk -v ver="$version" '
+              index($0, "## [" ver "]") == 1 { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md > "$release_notes"
+            if [[ ! -s "$release_notes" ]]; then
+              use_generated_notes=true
+            else
+              printf '\n\n' >> "$release_notes"
+            fi
+          else
+            use_generated_notes=true
+          fi
+
+          {
+            echo "### Verification"
+            echo ""
+            echo "- **Package:** \`${ZIP_NAME}\`"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            if [[ -n "$VT_URL" ]]; then
+              echo "- **VirusTotal:** ${VT_URL}"
+            fi
+          } >> "$release_notes"
+
+          extra_args=(--title "Nyx Raid Companion ${NYX_RELEASE_TAG}" --notes-file "$release_notes")
+          if [[ "$use_generated_notes" == "true" ]]; then
+            extra_args+=(--generate-notes)
+          fi
+          if [[ "$NYX_RELEASE_TAG" == *-* ]]; then
+            extra_args+=(--prerelease)
+          fi
+          if [[ "$NYX_RELEASE_TAG" == v1.* ]]; then
+            extra_args+=(--latest=false)
+          fi
+          gh release create "$NYX_RELEASE_TAG" "${assets[@]}" --verify-tag "${extra_args[@]}"

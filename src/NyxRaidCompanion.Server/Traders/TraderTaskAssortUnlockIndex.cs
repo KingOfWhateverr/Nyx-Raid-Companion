@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -17,6 +18,7 @@ namespace NyxRaidCompanion.Server.Traders;
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderTaskAssortUnlockIndex
 {
+    private readonly SptTaskConfigProvider? _config;
     private readonly TradersTable _traders;
     private readonly TemplateTable _templates;
     private readonly Func<string, string> _traderNameResolver;
@@ -34,7 +36,7 @@ public sealed class TraderTaskAssortUnlockIndex
         SptDisplayNameResolver displayNameResolver,
         TradersTable traders,
         TemplateTable templates,
-        ServerPhraseCatalog? phraseCatalog = null)
+        ServerPhraseCatalog? phraseCatalog = null, SptTaskConfigProvider? config = null)
         : this(
             traders,
             templates,
@@ -42,7 +44,7 @@ public sealed class TraderTaskAssortUnlockIndex
             displayNameResolver.ItemNameOrTpl,
             displayNameResolver.CustomizationNameOrId,
             message => logger.Error(message),
-            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode, config)
     {
     }
 
@@ -53,8 +55,10 @@ public sealed class TraderTaskAssortUnlockIndex
         Func<string, string> itemNameResolver,
         Func<string, string> customizationNameResolver,
         Action<string>? logError = null,
-        Func<string>? localeCodeProvider = null)
+        Func<string>? localeCodeProvider = null,
+        SptTaskConfigProvider? config = null)
     {
+        _config = config;
         _traders = traders;
         _templates = templates;
         _traderNameResolver = traderNameResolver;
@@ -138,7 +142,10 @@ public sealed class TraderTaskAssortUnlockIndex
                 built = CacheSnapshot.Empty(activeLocale);
             }
 
-            Volatile.Write(ref _cache, built);
+            if (built.RewardsByTaskId.Count > 0 || built.AssortUnlockLabelByAssortId.Count > 0 || built.CustomizationLabelById.Count > 0)
+            {
+                Volatile.Write(ref _cache, built);
+            }
             return built;
         }
     }
@@ -181,6 +188,26 @@ public sealed class TraderTaskAssortUnlockIndex
             }
         }
 
+        if (_config is not null)
+        {
+            var shared = _config.GetOrLoad().SharedAssortUnlocks;
+            foreach (var (source, alternatives) in shared)
+            {
+                if (!byTask.TryGetValue(source, out var rewards)) continue;
+                foreach (var reward in rewards.Where(r => r.Type == "AssortmentUnlock").ToArray())
+                {
+                    foreach (var alternative in alternatives)
+                    {
+                        if (!byTask.TryGetValue(alternative, out var existing)
+                            || !existing.Any(r => r.Type == reward.Type && r.Label == reward.Label && r.Stage == reward.Stage))
+                        {
+                            AddReward(byTask, alternative, reward, deduplicate: false);
+                        }
+                    }
+                }
+            }
+        }
+
         var finalized = new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (taskId, rewards) in byTask)
         {
@@ -220,8 +247,8 @@ public sealed class TraderTaskAssortUnlockIndex
 
         var traderName = _traderNameResolver(traderId);
 
-        // Preserve all SPT stages. Nyx historically reports started/fail mappings as
-        // well as success mappings when they are present in the hydrated table.
+        // Preserve all SPT stages so started, fail, and success mappings
+        // from the hydrated table are all reported.
         foreach (var (rawStage, mappings) in taskAssort)
         {
             if (mappings is null || string.IsNullOrWhiteSpace(rawStage))

@@ -1,6 +1,8 @@
-export type AppView = "raid-prep" | "tasks" | "tree" | "stash" | "dossier" | "settings";
+// "dossier" is retained as a backward-compatible URL route key mapping to the Profile view.
+export type AppView = "raid-prep" | "story" | "tasks" | "tree" | "stash" | "dossier" | "settings";
 
-export type StashTab = "items" | "hideout" | "gunsmith";
+export type StoryTab = "chapters" | "evidence" | "tapes" | "watchlist" | "endings";
+export type StashTab = "items" | "hideout" | "crafting" | "gunsmith";
 export type DossierTab = "overview" | "achievements" | "kappa";
 export type DashboardTab = StashTab | DossierTab | "skills"; // Legacy progress query only.
 
@@ -14,9 +16,18 @@ export interface RouteState {
   focus: string | null;
   tab: DashboardTab;
   mode: TasksMode;
+  storyTab: StoryTab;
+  chapter: string | null;
 }
 
-const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "gunsmith"]);
+const VALID_STORY_TABS = new Set<StoryTab>([
+  "chapters",
+  "evidence",
+  "tapes",
+  "watchlist",
+  "endings",
+]);
+const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "crafting", "gunsmith"]);
 const VALID_DOSSIER_TABS = new Set<DossierTab>(["overview", "achievements", "kappa"]);
 const VALID_TABS = new Set<DashboardTab>([...VALID_STASH_TABS, ...VALID_DOSSIER_TABS]);
 
@@ -37,6 +48,14 @@ function normalizeTab(raw: string | null, view?: AppView): DashboardTab {
     return value as DashboardTab;
   }
   return view === "stash" ? "items" : "overview";
+}
+
+function normalizeStoryTab(raw: string | null): StoryTab {
+  const value = (raw ?? "").trim().toLowerCase();
+  if (VALID_STORY_TABS.has(value as StoryTab)) {
+    return value as StoryTab;
+  }
+  return "chapters";
 }
 
 function normalizeMode(raw: string | null): TasksMode {
@@ -68,10 +87,13 @@ export function parseRouteFromLocation(search?: string): RouteState {
   const map = params.get("map")?.trim() || null;
   const task = params.get("task")?.trim() || null;
   const focus = params.get("focus")?.trim() || null;
+  const rawStoryTab = params.get("storyTab");
+  const chapter = params.get("chapter")?.trim() || null;
 
   let view: AppView = "raid-prep";
   let tab: DashboardTab = "overview";
   let mode: TasksMode = "trader";
+  let storyTab: StoryTab = "chapters";
 
   switch (rawView) {
     case "":
@@ -81,6 +103,11 @@ export function parseRouteFromLocation(search?: string): RouteState {
     case "map":
       view = "raid-prep";
       tab = "overview";
+      break;
+    case "story":
+    case "storyline":
+      view = "story";
+      storyTab = normalizeStoryTab(rawStoryTab);
       break;
     case "stash":
       view = "stash";
@@ -160,6 +187,8 @@ export function parseRouteFromLocation(search?: string): RouteState {
     focus,
     tab,
     mode,
+    storyTab,
+    chapter: view === "story" ? chapter : null,
   };
 }
 
@@ -182,6 +211,14 @@ export function buildSearchFromRoute(route: RouteState): string {
   }
   if (route.task) {
     params.set("task", route.task);
+  }
+  if (route.view === "story") {
+    if (route.storyTab && route.storyTab !== "chapters") {
+      params.set("storyTab", route.storyTab);
+    }
+    if (route.chapter) {
+      params.set("chapter", route.chapter);
+    }
   }
   if (route.view === "stash" && route.tab !== "items") {
     params.set("tab", route.tab);

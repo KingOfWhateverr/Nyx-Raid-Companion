@@ -22,13 +22,25 @@ public sealed class SptLocationMapSignalCatalog
         "hideout",
         "privatearea",
         "suburbs",
-        "terminal",
+        "terminal_ui",
+        "factory_event",
+        "laboratory_event",
+        "lighthouse2",
         "town"
+    };
+
+    // Story-finale-only maps whose template exits/bosses are placeholder or gated scenario spawns
+    // and must never be inferred as raid destinations for normal side tasks.
+    internal static readonly IReadOnlySet<string> SideTaskExcludedLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "terminal"
     };
 
     private static readonly IReadOnlySet<string> s_ignoredGenericBotRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "assault",
+        "assaultTutorial", "civilian", "sentry", "infectedAssault", "infectedPmc",
+        "vsRF", "vsRFSniper", "exUsecFree",
         "cursedAssault",
         "marksman",
         "savage",
@@ -193,16 +205,18 @@ public sealed class SptLocationMapSignalCatalog
                 continue;
             }
 
-            var canonicalMapId = MapIdentityRegistry.TryResolveCanonicalId(rawId)
+            var mapId = MapIdentityRegistry.TryResolveCanonicalId(rawId)
                 ?? MapIdentityRegistry.TryResolveCanonicalId(locationKey);
-            if (string.IsNullOrWhiteSpace(canonicalMapId) || NonPlayableLocationIds.Contains(canonicalMapId))
+            if (string.IsNullOrWhiteSpace(mapId)
+                || NonPlayableLocationIds.Contains(mapId)
+                || SideTaskExcludedLocationIds.Contains(mapId))
             {
                 continue;
             }
 
-            CollectExtractSignals(location, canonicalMapId, extractSets);
-            CollectBossSignals(location, canonicalMapId, bossSets);
-            CollectLooseLootTaskItemSignals(location, canonicalMapId, isTaskItemTpl, itemSets);
+            CollectExtractSignals(location, mapId, extractSets);
+            CollectBossSignals(location, mapId, bossSets);
+            CollectLooseLootTaskItemSignals(location, mapId, isTaskItemTpl, itemSets);
         }
 
         CollectWttCustomQuestZoneSignals(serviceProvider, zoneSets);
@@ -214,6 +228,9 @@ public sealed class SptLocationMapSignalCatalog
             FreezeSets(zoneSets));
     }
 
+    // Read optional WTTServerCommonLib zones by reflection to avoid a compile-time dependency.
+    // Prefer the public GetZones() API. The legacy _zones fallback covers older versions
+    // when the method is absent or returns null. Only our own signal sets are modified.
     private static void CollectWttCustomQuestZoneSignals(
         IServiceProvider? serviceProvider,
         Dictionary<string, HashSet<string>> zoneSets)
@@ -275,14 +292,14 @@ public sealed class SptLocationMapSignalCatalog
                 var zoneId = ProfileValueReader.GetString(zone, "ZoneId");
                 var zoneName = ProfileValueReader.GetString(zone, "ZoneName");
                 var zoneLocation = ProfileValueReader.GetString(zone, "ZoneLocation");
-                var canonicalMapId = MapIdentityRegistry.TryResolveCanonicalId(zoneLocation);
-                if (string.IsNullOrWhiteSpace(canonicalMapId) || NonPlayableLocationIds.Contains(canonicalMapId))
+                var mapId = MapIdentityRegistry.TryResolveCanonicalId(zoneLocation);
+                if (string.IsNullOrWhiteSpace(mapId) || NonPlayableLocationIds.Contains(mapId))
                 {
                     continue;
                 }
 
-                AddSignal(zoneSets, zoneId, canonicalMapId);
-                AddSignal(zoneSets, zoneName, canonicalMapId);
+                AddSignal(zoneSets, zoneId, mapId);
+                AddSignal(zoneSets, zoneName, mapId);
             }
         }
         catch
@@ -293,14 +310,14 @@ public sealed class SptLocationMapSignalCatalog
 
     private static void CollectExtractSignals(
         Location location,
-        string canonicalMapId,
+        string mapId,
         Dictionary<string, HashSet<string>> extractSets)
     {
         if (location.Base?.Exits is not null)
         {
             foreach (var exit in location.Base.Exits)
             {
-                AddSignal(extractSets, exit?.Name, canonicalMapId);
+                AddSignal(extractSets, exit?.Name, mapId);
             }
         }
 
@@ -308,7 +325,7 @@ public sealed class SptLocationMapSignalCatalog
         {
             foreach (var secretExit in location.Base.SecretExits)
             {
-                AddSignal(extractSets, secretExit?.Name, canonicalMapId);
+                AddSignal(extractSets, secretExit?.Name, mapId);
             }
         }
 
@@ -316,14 +333,14 @@ public sealed class SptLocationMapSignalCatalog
         {
             foreach (var extract in location.AllExtracts)
             {
-                AddSignal(extractSets, extract?.Name, canonicalMapId);
+                AddSignal(extractSets, extract?.Name, mapId);
             }
         }
     }
 
     private static void CollectBossSignals(
         Location location,
-        string canonicalMapId,
+        string mapId,
         Dictionary<string, HashSet<string>> bossSets)
     {
         var spawns = location.Base?.BossLocationSpawn;
@@ -342,13 +359,13 @@ public sealed class SptLocationMapSignalCatalog
             var bossName = spawn.BossName?.Trim();
             if (!string.IsNullOrWhiteSpace(bossName) && !s_ignoredGenericBotRoles.Contains(bossName))
             {
-                AddSignal(bossSets, bossName, canonicalMapId);
+                AddSignal(bossSets, bossName, mapId);
             }
 
             var escortType = spawn.BossEscortType?.Trim();
             if (ShouldIncludeEscortRole(bossName, escortType, spawn.BossEscortAmount))
             {
-                AddSignal(bossSets, escortType, canonicalMapId);
+                AddSignal(bossSets, escortType, mapId);
             }
 
             if (spawn.Supports is null)
@@ -361,7 +378,7 @@ public sealed class SptLocationMapSignalCatalog
                 var supportRole = support?.BossEscortType?.Trim();
                 if (ShouldIncludeEscortRole(bossName, supportRole, support?.BossEscortAmount))
                 {
-                    AddSignal(bossSets, supportRole, canonicalMapId);
+                    AddSignal(bossSets, supportRole, mapId);
                 }
             }
         }
@@ -405,7 +422,7 @@ public sealed class SptLocationMapSignalCatalog
 
     private static void CollectLooseLootTaskItemSignals(
         Location location,
-        string canonicalMapId,
+        string mapId,
         Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
@@ -424,13 +441,13 @@ public sealed class SptLocationMapSignalCatalog
             return;
         }
 
-        ScanSpawnpoints(looseLoot.Spawnpoints, canonicalMapId, isTaskItemTpl, itemSets);
-        ScanSpawnpoints(looseLoot.SpawnpointsForced, canonicalMapId, isTaskItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.Spawnpoints, mapId, isTaskItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.SpawnpointsForced, mapId, isTaskItemTpl, itemSets);
     }
 
     private static void ScanSpawnpoints(
         IEnumerable<Spawnpoint>? spawnpoints,
-        string canonicalMapId,
+        string mapId,
         Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
@@ -460,7 +477,7 @@ public sealed class SptLocationMapSignalCatalog
                     continue;
                 }
 
-                AddSignal(itemSets, tpl, canonicalMapId);
+                AddSignal(itemSets, tpl, mapId);
             }
         }
     }
@@ -468,7 +485,7 @@ public sealed class SptLocationMapSignalCatalog
     private static void AddSignal(
         Dictionary<string, HashSet<string>> sets,
         string? rawKey,
-        string canonicalMapId)
+        string mapId)
     {
         var key = rawKey?.Trim();
         if (string.IsNullOrWhiteSpace(key))
@@ -482,7 +499,7 @@ public sealed class SptLocationMapSignalCatalog
             sets[key] = maps;
         }
 
-        maps.Add(canonicalMapId);
+        maps.Add(mapId);
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> FreezeSets(
@@ -491,7 +508,7 @@ public sealed class SptLocationMapSignalCatalog
         var frozen = new Dictionary<string, IReadOnlyList<string>>(sets.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var (key, maps) in sets)
         {
-            frozen[key] = SortCanonicalMaps(maps);
+            frozen[key] = SortMapsByUiOrder(maps);
         }
 
         return frozen;
@@ -514,7 +531,7 @@ public sealed class SptLocationMapSignalCatalog
                 continue;
             }
 
-            var canonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var resolvedMapIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var rawMap in rawMaps)
             {
                 if (!string.IsNullOrWhiteSpace(rawMap))
@@ -522,21 +539,21 @@ public sealed class SptLocationMapSignalCatalog
                     var resolved = MapIdentityRegistry.TryResolveCanonicalId(rawMap.Trim());
                     if (!string.IsNullOrWhiteSpace(resolved) && !NonPlayableLocationIds.Contains(resolved))
                     {
-                        canonical.Add(resolved);
+                        resolvedMapIds.Add(resolved);
                     }
                 }
             }
 
-            if (canonical.Count > 0)
+            if (resolvedMapIds.Count > 0)
             {
-                frozen[key] = SortCanonicalMaps(canonical);
+                frozen[key] = SortMapsByUiOrder(resolvedMapIds);
             }
         }
 
         return frozen;
     }
 
-    private static IReadOnlyList<string> SortCanonicalMaps(IEnumerable<string> mapIds)
+    private static IReadOnlyList<string> SortMapsByUiOrder(IEnumerable<string> mapIds)
     {
         return mapIds
             .Distinct(StringComparer.OrdinalIgnoreCase)

@@ -8,14 +8,17 @@ using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.DI.Annotations;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Indexing;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskIndexTreeBuilder
 {
+    private const int CyclicDepthSentinel = 9999;
     private const string CurrentTreeApiVersion = RaidBoardVersions.ApiVersion;
 
+    private readonly Story.StoryIndexProvider? _story;
     private readonly TaskIndexRewardExtractor _rewardExtractor;
     private readonly TraderTaskAssortUnlockIndex _taskAssortUnlockIndex;
     private readonly TraderTaskServiceUnlockIndex _taskServiceUnlockIndex;
@@ -29,7 +32,7 @@ public sealed class TaskIndexTreeBuilder
         TraderTaskServiceUnlockIndex taskServiceUnlockIndex,
         HideoutTaskProductionUnlockIndex taskProductionUnlockIndex,
         TaskKeyCatalog? taskKeyCatalog = null,
-        SptDisplayNameResolver? displayNameResolver = null)
+        SptDisplayNameResolver? displayNameResolver = null, Story.StoryIndexProvider? story = null)
     {
         _rewardExtractor = rewardExtractor;
         _taskAssortUnlockIndex = taskAssortUnlockIndex;
@@ -37,12 +40,14 @@ public sealed class TaskIndexTreeBuilder
         _taskProductionUnlockIndex = taskProductionUnlockIndex;
         _taskKeyCatalog = taskKeyCatalog;
         _displayNameResolver = displayNameResolver;
+        _story = story;
     }
 
     public TaskTreeIndexResponseDto BuildTreeFromIndex(TaskIndexResponseDto index, long buildDurationMs)
     {
         _taskProductionUnlockIndex.Refresh();
         var tasks = index.Tasks;
+        var impacts = _story?.GetSideTaskImpactsByTaskId();
 
         var taskTraderById = tasks
             .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
@@ -159,7 +164,7 @@ public sealed class TaskIndexTreeBuilder
 
             if (!visiting.Add(taskId))
             {
-                return depthByTaskId[taskId] = 9999;
+                return depthByTaskId[taskId] = CyclicDepthSentinel;
             }
 
             var prereqs = prereqIdsByTaskId.TryGetValue(taskId, out var list) ? list : null;
@@ -194,6 +199,7 @@ public sealed class TaskIndexTreeBuilder
                     .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
                     .ToDictionary(q => q.TaskId, q => q, StringComparer.OrdinalIgnoreCase);
 
+                // Kahn’s sort emits ready tasks in priority order. Append cyclic leftovers in ID order.
                 var indegree = traderTasks.ToDictionary(q => q.TaskId, _ => 0, StringComparer.OrdinalIgnoreCase);
                 var outgoing = traderTasks.ToDictionary(q => q.TaskId, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
 
@@ -217,7 +223,7 @@ public sealed class TaskIndexTreeBuilder
                     }
                 }
 
-                int GlobalDepth(TaskIndexTaskDto q) => depthByTaskId.TryGetValue(q.TaskId, out var d) ? d : 9999;
+                int GlobalDepth(TaskIndexTaskDto q) => depthByTaskId.TryGetValue(q.TaskId, out var d) ? d : CyclicDepthSentinel;
 
                 int CompareReady(TaskIndexTaskDto a, TaskIndexTaskDto b)
                 {
@@ -369,7 +375,12 @@ public sealed class TaskIndexTreeBuilder
                     }
 
                     var objectives = BuildRoots(q.Objectives);
-                    var failConditions = BuildRoots(q.FailObjectives);
+                    var failConditions = BuildRoots(q.FailObjectives)
+                        .Where(fc =>
+                            string.IsNullOrWhiteSpace(fc.TargetTaskId)
+                            || !string.Equals(fc.TaskType, "Quest", StringComparison.OrdinalIgnoreCase)
+                            || taskTraderById.ContainsKey(fc.TargetTaskId))
+                        .ToList();
                     var leadsTo = GetEdges(prereqEdgesBySource, q.TaskId);
                     var unlockedBy = GetEdges(prereqEdgesByTarget, q.TaskId);
 
@@ -411,6 +422,14 @@ public sealed class TaskIndexTreeBuilder
                         requiredKeys = null;
                     }
 
+                    var activeFailRules = q.FailRules
+                        .Where(rule =>
+                            string.IsNullOrWhiteSpace(rule.TargetTaskId)
+                            || (!string.Equals(rule.Category, "TaskConsequence", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(rule.Category, "QuestConsequence", StringComparison.OrdinalIgnoreCase))
+                            || taskTraderById.ContainsKey(rule.TargetTaskId))
+                        .ToList();
+
                     return new TaskBranchDto(
                         TaskId: q.TaskId,
                         TaskName: q.TaskName,
@@ -431,11 +450,16 @@ public sealed class TaskIndexTreeBuilder
                         LinkedOtherTraderTasks: linked,
                         Objectives: objectives,
                         FailConditions: failConditions,
-                        FailRules: q.FailRules,
+                        FailRules: activeFailRules,
                         Event: q.Event,
                         IsModded: q.IsModded,
                         RequiredKeys: requiredKeys,
-                        Description: q.Description);
+                        Description: q.Description,
+                        TaskType: q.TaskType,
+                        ChainId: q.ChainId,
+                        ChainName: q.ChainName,
+                        StoryImpacts: impacts?.GetValueOrDefault(q.TaskId),
+                        QuestPool: q.QuestPool);
                 }).ToList();
 
                 return new TaskTreeTraderDto(TraderId: traderId, Name: traderName, Tasks: branches);
@@ -599,37 +623,37 @@ public sealed class TaskIndexTreeBuilder
             return "Unknown";
         }
 
-        var has2 = statuses.Contains(2);
-        var has3 = statuses.Contains(3);
-        var has4 = statuses.Contains(4);
-        var has5 = statuses.Contains(5);
+        var hasStarted = statuses.Contains((int)TaskStatus.Started);
+        var hasAvailableForFinish = statuses.Contains((int)TaskStatus.AvailableForFinish);
+        var hasSuccess = statuses.Contains((int)TaskStatus.Success);
+        var hasFail = statuses.Contains((int)TaskStatus.Fail);
 
-        if ((has2 || has3) && has4 && has5)
+        if ((hasStarted || hasAvailableForFinish) && hasSuccess && hasFail)
         {
             return "OnAcceptCompleteOrFail";
         }
 
-        if ((has2 || has3) && has4)
+        if ((hasStarted || hasAvailableForFinish) && hasSuccess)
         {
             return "OnAcceptOrComplete";
         }
 
-        if (has4 && has5)
+        if (hasSuccess && hasFail)
         {
             return "OnCompleteOrFail";
         }
 
-        if (has4)
+        if (hasSuccess)
         {
             return "OnComplete";
         }
 
-        if (has5)
+        if (hasFail)
         {
             return "OnFail";
         }
 
-        if (has2 || has3)
+        if (hasStarted || hasAvailableForFinish)
         {
             return "OnAccept";
         }

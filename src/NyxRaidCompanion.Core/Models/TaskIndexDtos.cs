@@ -52,7 +52,20 @@ public sealed record TaskIndexTaskDto(
     [property: JsonPropertyName("failRules")] IReadOnlyList<TaskFailRuleDto> FailRules,
     [property: JsonPropertyName("event")] TaskEventMetadataDto? Event = null,
     [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false,
-    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null
+    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null,
+    [property: JsonPropertyName("taskType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaskType = null,
+    [property: JsonPropertyName("chainId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainId = null,
+    [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null,
+    [property: JsonPropertyName("questPool"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskQuestPoolDto? QuestPool = null
+);
+
+public sealed record TaskQuestPoolDto(
+    [property: JsonPropertyName("poolId")] string PoolId,
+    [property: JsonPropertyName("traderId")] string TraderId,
+    [property: JsonPropertyName("loyaltyLevel")] int LoyaltyLevel,
+    [property: JsonPropertyName("waveThreshold")] int WaveThreshold,
+    [property: JsonPropertyName("poolTaskCount")] int PoolTaskCount,
+    [property: JsonPropertyName("isMember")] bool IsMember = true
 );
 
 public sealed record TaskDisplayLocationDto(
@@ -82,7 +95,9 @@ public sealed record TaskStartRequirementDto(
     [property: JsonPropertyName("traderId")] string? TraderId = null,
     [property: JsonPropertyName("statuses")] IReadOnlyList<int>? Statuses = null,
     [property: JsonPropertyName("availableAfterSecondsMin")] int? AvailableAfterSecondsMin = null,
-    [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null
+    [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null,
+    [property: JsonPropertyName("targetId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetId = null,
+    [property: JsonPropertyName("label"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null
 );
 
 public sealed record TaskIndexObjectiveDto(
@@ -130,6 +145,7 @@ public sealed record TaskRaidConstraintsDto(
     [property: JsonPropertyName("daytimeTo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DaytimeTo = null,
     [property: JsonPropertyName("weaponTpls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponTpls = null,
     [property: JsonPropertyName("weaponLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponLabels = null,
+    [property: JsonPropertyName("weaponCategoryLabel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WeaponCategoryLabel = null,
     [property: JsonPropertyName("weaponModGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroups = null,
     [property: JsonPropertyName("weaponModGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroupLabels = null,
     [property: JsonPropertyName("equipmentGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroups = null,

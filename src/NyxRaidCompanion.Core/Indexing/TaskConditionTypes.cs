@@ -81,6 +81,13 @@ public static class TaskConditionTypes
         // Seen in task DB exports
         "CompleteCondition",
         "Time",
+
+        // EFT 1.0 / SPT 5.0 condition types
+        "CompletableItem",
+        "LocationTrigger",
+        "HasItem",
+        "SearchAndDestroy",
+        "PrestigeLevel",
     };
 
     public static bool IsKnown(string? conditionType)

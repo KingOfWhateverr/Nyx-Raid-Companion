@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
+import { isStackedSplitViewport } from "../../domain/breakpoints";
 import { findCraftSuggestionsForTpls } from "../../domain/hideoutIntel";
 import {
   computeGunsmithReadiness,
@@ -14,6 +15,7 @@ import {
   extractGunsmithTasks,
   formatDurationRangeSeconds,
   formatRewardAmount,
+  type GunsmithGroup,
   getTaskDisplayTitle,
   getTaskStatus,
   isTaskActiveStatus,
@@ -21,7 +23,7 @@ import {
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../../domain/traderOffers";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
@@ -34,29 +36,7 @@ import {
   type TaskWeaponAssemblyRequirementDto,
 } from "../../types/api";
 
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
-  });
-}
-
-function formatComp(c: TaskNumericComparisonDto | null, unit = ""): string {
+function formatNumericComparison(c: TaskNumericComparisonDto | null, unit = ""): string {
   if (!c || c.value <= 0) return "";
   return `${c.compareMethod} ${c.value}${unit}`;
 }
@@ -73,7 +53,7 @@ function extractTargetBuildSpecs(
 ): BuildSpecConstraint[] {
   const rows: BuildSpecConstraint[] = [];
   const add = (key: string, label: string, comp: TaskNumericComparisonDto | null, unit = "") => {
-    const val = formatComp(comp, unit);
+    const val = formatNumericComparison(comp, unit);
     if (val) rows.push({ key, label, value: val });
   };
 
@@ -135,31 +115,60 @@ function ReadinessBadge({
 function GunsmithOffersBlock({
   offers,
   locale,
+  t,
 }: {
   offers: readonly EvaluatedTraderOffer[];
   locale: string;
+  t: Translator;
 }): JSX.Element | null {
   if (offers.length === 0) return null;
   const bundleOffers = offers.filter((o) => Boolean(o.offer.bundleItemLabel?.trim()));
+  const firstOffer = offers[0];
+  const summaryPrice = firstOffer?.primaryCostText ? ` · ${firstOffer.primaryCostText}` : "";
+  const summaryText =
+    offers.length === 1
+      ? translateWithFallback(t, "detail.gunsmithBuySingle", "Buy · 1 offer{price}", {
+          price: summaryPrice,
+        })
+      : translateWithFallback(t, "detail.gunsmithBuyMultiple", "Buy · {count} offers{price}", {
+          count: formatNumber(offers.length, locale),
+          price: summaryPrice,
+        });
   return (
-    <div class="nrc-gunsmith-check-offers">
-      {bundleOffers.length > 0 && (
-        <div class="nrc-tag-row">
-          {bundleOffers.slice(0, 2).map((o) => (
-            <span
-              key={`bundle-${o.offer.traderId}-${o.offer.assortId}`}
-              class="nrc-tag nrc-tag-synergy is-compact"
-            >
-              {o.offer.traderName} LL{formatNumber(o.offer.loyaltyLevel, locale)}:{" "}
-              {o.offer.bundleItemLabel}
-              {o.primaryCostText ? ` (${o.primaryCostText})` : ""}
-            </span>
-          ))}
-        </div>
-      )}
-      <TraderOffersBadge offers={offers} compact />
-    </div>
+    <details class="nrc-gunsmith-offers-details">
+      <summary class="nrc-gunsmith-offers-summary nrc-mono">
+        <span>{summaryText}</span>
+      </summary>
+      <div class="nrc-gunsmith-check-offers">
+        {bundleOffers.length > 0 && (
+          <div class="nrc-tag-row">
+            {bundleOffers.slice(0, 2).map((o) => (
+              <span
+                key={`bundle-${o.offer.traderId}-${o.offer.assortId}`}
+                class="nrc-tag nrc-tag-synergy is-compact"
+              >
+                {o.offer.traderName} LL{formatNumber(o.offer.loyaltyLevel, locale)}:{" "}
+                {o.offer.bundleItemLabel}
+                {o.primaryCostText ? ` (${o.primaryCostText})` : ""}
+              </span>
+            ))}
+          </div>
+        )}
+        <TraderOffersBadge offers={offers} compact />
+      </div>
+    </details>
   );
+}
+
+function formatGunsmithGroupLabel(group: GunsmithGroup, t: Translator): string {
+  switch (group) {
+    case "gunsmith_master":
+      return t("dashboard.gunsmithGroupMaster");
+    case "other":
+      return t("dashboard.gunsmithGroupOther");
+    default:
+      return t("dashboard.gunsmithGroupStandard");
+  }
 }
 
 export interface GunsmithTabProps {
@@ -226,7 +235,17 @@ export function GunsmithTab({
     if (hasActiveOrAvailable) {
       return { nextUpTaskId: null as string | null, hiddenLockedCount: lockedItems.length };
     }
+    const groupRank = (g: GunsmithGroup): number =>
+      g === "gunsmith" ? 0 : g === "gunsmith_master" ? 1 : 2;
     const sortedLocked = [...lockedItems].sort((a, b) => {
+      const gDiff = groupRank(a.entry.group) - groupRank(b.entry.group);
+      if (gDiff !== 0) return gDiff;
+      const llA = a.entry.task.questPool?.loyaltyLevel ?? 99;
+      const llB = b.entry.task.questPool?.loyaltyLevel ?? 99;
+      if (llA !== llB) return llA - llB;
+      const waveA = a.entry.task.questPool?.waveThreshold ?? 999;
+      const waveB = b.entry.task.questPool?.waveThreshold ?? 999;
+      if (waveA !== waveB) return waveA - waveB;
       const pA = a.entry.partNumber ?? Number.MAX_SAFE_INTEGER;
       const pB = b.entry.partNumber ?? Number.MAX_SAFE_INTEGER;
       if (pA !== pB) return pA - pB;
@@ -295,7 +314,7 @@ export function GunsmithTab({
 
   const handleSelectTask = (taskId: string) => {
     setSelectedId(taskId);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     }
   };
@@ -310,9 +329,14 @@ export function GunsmithTab({
       : null;
 
   const task = activeItem?.entry.task;
-  const wikiTitle = activeItem?.entry.partNumber
-    ? `Gunsmith - Part ${activeItem.entry.partNumber}`
-    : task?.taskName || activeItem?.entry.title;
+  const rawTaskName = task?.taskName?.trim() ?? "";
+  const cleanTaskName = /^[0-9a-f]{24}(?:[_\s]name)?$/i.test(rawTaskName) ? "" : rawTaskName;
+  const wikiTitle =
+    activeItem?.entry.group === "gunsmith_master" && activeItem.entry.partNumber
+      ? `Gunsmith Master - Part ${activeItem.entry.partNumber}`
+      : activeItem?.entry.group === "gunsmith" && activeItem.entry.partNumber
+        ? `Gunsmith - Part ${activeItem.entry.partNumber}`
+        : cleanTaskName || activeItem?.entry.title;
   const followUps = (task?.leadsTo ?? []).flatMap((link) => {
     const target = enriched.find((item) => item.entry.task.taskId === link.targetTaskId);
     return target ? [{ link, target }] : [];
@@ -446,7 +470,7 @@ export function GunsmithTab({
                     <span class="nrc-task-row-title">{entry.title}</span>
                     <div class="nrc-tag-row">
                       {isNextUp && (
-                        <span class="nrc-tag nrc-tag-timegate is-compact">
+                        <span class="nrc-tag nrc-tag-delay is-compact">
                           {t("dashboard.gunsmithNextUp")}
                         </span>
                       )}
@@ -454,6 +478,13 @@ export function GunsmithTab({
                     </div>
                   </div>
                   <div class="nrc-task-row-meta nrc-mono">
+                    <span
+                      class={`nrc-tag is-compact ${
+                        entry.group === "gunsmith_master" ? "nrc-tag-kappa" : ""
+                      }`}
+                    >
+                      {formatGunsmithGroupLabel(entry.group, t)}
+                    </span>
                     <span>
                       {entry.task.minLevel !== null
                         ? t("common.levelPlus", { level: entry.task.minLevel })
@@ -465,17 +496,16 @@ export function GunsmithTab({
               );
             })
           )}
+          {hideLocked && hiddenLockedCount > 0 && (
+            <div class="nrc-gunsmith-list-footer nrc-text-muted nrc-text-xs">
+              <span>
+                {nextUpTaskId
+                  ? t("dashboard.gunsmithNextUpNote", { count: hiddenLockedCount })
+                  : t("dashboard.gunsmithLockedHiddenNote", { count: hiddenLockedCount })}
+              </span>
+            </div>
+          )}
         </div>
-
-        {hideLocked && hiddenLockedCount > 0 && (
-          <div class="nrc-gunsmith-list-footer nrc-text-muted nrc-text-xs">
-            <span>
-              {nextUpTaskId
-                ? t("dashboard.gunsmithNextUpNote", { count: hiddenLockedCount })
-                : t("dashboard.gunsmithLockedHiddenNote", { count: hiddenLockedCount })}
-            </span>
-          </div>
-        )}
       </div>
 
       <div class="nrc-detail-pane" ref={detailPaneRef}>
@@ -505,6 +535,33 @@ export function GunsmithTab({
               <div class="nrc-task-row-top">
                 <div class="nrc-tag-row">
                   <h3 class="nrc-detail-title">{activeItem.entry.title}</h3>
+                  <div class="nrc-gunsmith-nav">
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={!prevChainItem}
+                      title={prevChainItem?.entry.title}
+                      onClick={() => navigateToChainItem(prevChainItem)}
+                    >
+                      {t("dashboard.gunsmithPrevPart")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={!nextChainItem}
+                      title={nextChainItem?.entry.title}
+                      onClick={() => navigateToChainItem(nextChainItem)}
+                    >
+                      {t("dashboard.gunsmithNextPart")}
+                    </button>
+                  </div>
+                  <span
+                    class={`nrc-tag ${
+                      activeItem.entry.group === "gunsmith_master" ? "nrc-tag-kappa" : ""
+                    }`}
+                  >
+                    {formatGunsmithGroupLabel(activeItem.entry.group, t)}
+                  </span>
                   {activeItem.entry.task.minLevel !== null && (
                     <span class="nrc-tag nrc-mono">
                       {t("common.levelPlus", { level: activeItem.entry.task.minLevel })}
@@ -513,7 +570,7 @@ export function GunsmithTab({
                 </div>
                 <div class="nrc-tag-row">
                   {activeItem.entry.task.taskId === nextUpTaskId && (
-                    <span class="nrc-tag nrc-tag-timegate">{t("dashboard.gunsmithNextUp")}</span>
+                    <span class="nrc-tag nrc-tag-delay">{t("dashboard.gunsmithNextUp")}</span>
                   )}
                   <ReadinessBadge readiness={activeItem.readiness} t={t} />
                   <TaskStatusBadge status={activeItem.status} />
@@ -550,33 +607,12 @@ export function GunsmithTab({
                       title={translateWithFallback(
                         t,
                         "detail.wikiTooltip",
-                        "The live wiki may differ from SPT 4.1 or mod overrides."
+                        "The live wiki may differ from SPT 5.0 or mod overrides."
                       )}
                     >
                       {translateWithFallback(t, "detail.wikiLink", "Wiki ↗")}
                     </a>
                   )}
-                </div>
-
-                <div class="nrc-gunsmith-nav">
-                  <button
-                    type="button"
-                    class="nrc-btn nrc-btn-xs"
-                    disabled={!prevChainItem}
-                    title={prevChainItem?.entry.title}
-                    onClick={() => navigateToChainItem(prevChainItem)}
-                  >
-                    {t("dashboard.gunsmithPrevPart")}
-                  </button>
-                  <button
-                    type="button"
-                    class="nrc-btn nrc-btn-xs"
-                    disabled={!nextChainItem}
-                    title={nextChainItem?.entry.title}
-                    onClick={() => navigateToChainItem(nextChainItem)}
-                  >
-                    {t("dashboard.gunsmithNextPart")}
-                  </button>
                 </div>
               </div>
             </div>
@@ -629,15 +665,20 @@ export function GunsmithTab({
                   </div>
 
                   {spec && (
-                    <>
-                      <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">Base Gun &amp; Required Parts</h4>
+                    <div class="nrc-gunsmith-workbench">
+                      <section class="nrc-gunsmith-section nrc-gunsmith-parts-col">
+                        <h4 class="nrc-section-heading">
+                          {t("dashboard.gunsmithHardwareHeading")}
+                        </h4>
 
                         <div class="nrc-gunsmith-checklist">
                           {weaponLabels.length > 0 && (
                             <div class="nrc-gunsmith-group">
                               <div class="nrc-gunsmith-group-label">
                                 {t("dashboard.gunsmithBaseWeapon")}
+                                {isMultiWeaponOrGroup
+                                  ? ` (${translateWithFallback(t, "dashboard.gunsmithAnyOne", "any 1")})`
+                                  : ""}
                               </div>
                               <div class="nrc-gunsmith-check-items">
                                 {weaponLabels.map((lbl, wIdx) => {
@@ -710,90 +751,97 @@ export function GunsmithTab({
                                       : [];
 
                                   return (
-                                    <div
-                                      key={`w-${tpl || lbl}-${wIdx}`}
-                                      class={`nrc-gunsmith-check-row ${
-                                        hasIt
-                                          ? "is-owned"
-                                          : isAlternativeSatisfied
-                                            ? "is-owned is-alternative-satisfied"
-                                            : "is-missing"
-                                      }`}
-                                    >
-                                      <span class="nrc-gunsmith-check-main">
-                                        <span class="nrc-mono">
-                                          {hasIt ? "✓" : isAlternativeSatisfied ? "○" : "·"}
+                                    <div key={`w-${tpl || lbl}-${wIdx}`}>
+                                      {isMultiWeaponOrGroup && wIdx > 0 && (
+                                        <div class="nrc-gunsmith-or-divider nrc-mono nrc-text-xs nrc-text-muted">
+                                          {t("common.or").toUpperCase()}
+                                        </div>
+                                      )}
+                                      <div
+                                        class={`nrc-gunsmith-check-row ${
+                                          hasIt
+                                            ? "is-owned"
+                                            : isAlternativeSatisfied
+                                              ? "is-owned is-alternative-satisfied"
+                                              : "is-missing"
+                                        }`}
+                                      >
+                                        <span class="nrc-gunsmith-check-main">
+                                          <span class="nrc-mono">
+                                            {hasIt ? "✓" : isAlternativeSatisfied ? "○" : "·"}
+                                          </span>
+                                          <strong>{lbl}</strong>
                                         </span>
-                                        <strong>{lbl}</strong>
-                                      </span>
-                                      <div class="nrc-tag-row">
-                                        {durability !== null && (
+                                        <div class="nrc-tag-row">
+                                          {durability !== null && (
+                                            <span
+                                              class={`nrc-tag is-compact nrc-mono ${meetsDurability ? "" : "nrc-warn-text"}`}
+                                            >
+                                              {formatNumber(Math.floor(durability), locale)}% dur
+                                              {minDurability > 0 &&
+                                                (meetsDurability
+                                                  ? " ✓"
+                                                  : ` (below ${formatNumber(minDurability, locale)}% min)`)}
+                                            </span>
+                                          )}
+                                          {isAlternativeSatisfied && (
+                                            <span class="nrc-tag is-compact">
+                                              {translateWithFallback(
+                                                t,
+                                                "dashboard.gunsmithAlternativeSatisfied",
+                                                "Alternative satisfied"
+                                              )}
+                                            </span>
+                                          )}
+                                          {!groupSatisfied && craftSuggestions.length > 0 && (
+                                            <CraftSuggestionsBadge
+                                              suggestions={craftSuggestions}
+                                              compact
+                                            />
+                                          )}
+                                          {!groupSatisfied && unlockTask && (
+                                            <button
+                                              type="button"
+                                              class="nrc-link-chip"
+                                              onClick={() =>
+                                                appStore.openTaskDrawer(unlockTask.taskId)
+                                              }
+                                            >
+                                              {t("dashboard.gunsmithUnlockVia", {
+                                                quest: unlockTask.taskTitle,
+                                              })}
+                                            </button>
+                                          )}
+                                          {equipped > 0 && (
+                                            <span class="nrc-equipped-pill nrc-mono">
+                                              {t("dashboard.gunsmithEquippedPill", {
+                                                count: formatNumber(equipped, locale),
+                                              })}
+                                            </span>
+                                          )}
                                           <span
-                                            class={`nrc-tag is-compact nrc-mono ${meetsDurability ? "" : "nrc-warn-text"}`}
+                                            class={`nrc-stash-tag nrc-mono ${
+                                              hasIt
+                                                ? "is-owned"
+                                                : isAlternativeSatisfied
+                                                  ? ""
+                                                  : "is-missing"
+                                            }`}
                                           >
-                                            {formatNumber(Math.floor(durability), locale)}% dur
-                                            {minDurability > 0 &&
-                                              (meetsDurability
-                                                ? " ✓"
-                                                : ` (below ${formatNumber(minDurability, locale)}% min)`)}
+                                            {t("dashboard.gunsmithOwnedRatio", {
+                                              owned: formatNumber(owned, locale),
+                                              needed: formatNumber(1, locale),
+                                            })}
                                           </span>
-                                        )}
-                                        {isAlternativeSatisfied && (
-                                          <span class="nrc-tag is-compact">
-                                            {translateWithFallback(
-                                              t,
-                                              "dashboard.gunsmithAlternativeSatisfied",
-                                              "Alternative satisfied"
-                                            )}
-                                          </span>
-                                        )}
-                                        {!groupSatisfied && craftSuggestions.length > 0 && (
-                                          <CraftSuggestionsBadge
-                                            suggestions={craftSuggestions}
-                                            compact
+                                        </div>
+                                        {!groupSatisfied && traderOffers.length > 0 && (
+                                          <GunsmithOffersBlock
+                                            offers={traderOffers}
+                                            locale={locale}
+                                            t={t}
                                           />
                                         )}
-                                        {!groupSatisfied && unlockTask && (
-                                          <button
-                                            type="button"
-                                            class="nrc-link-chip"
-                                            onClick={() =>
-                                              appStore.openTaskDrawer(unlockTask.taskId)
-                                            }
-                                          >
-                                            {t("dashboard.gunsmithUnlockVia", {
-                                              quest: unlockTask.taskTitle,
-                                            })}
-                                          </button>
-                                        )}
-                                        {equipped > 0 && (
-                                          <span class="nrc-equipped-pill nrc-mono">
-                                            {t("dashboard.gunsmithEquippedPill", {
-                                              count: formatNumber(equipped, locale),
-                                            })}
-                                          </span>
-                                        )}
-                                        <span
-                                          class={`nrc-stash-tag nrc-mono ${
-                                            hasIt
-                                              ? "is-owned"
-                                              : isAlternativeSatisfied
-                                                ? ""
-                                                : "is-missing"
-                                          }`}
-                                        >
-                                          {t("dashboard.gunsmithOwnedRatio", {
-                                            owned: formatNumber(owned, locale),
-                                            needed: formatNumber(1, locale),
-                                          })}
-                                        </span>
                                       </div>
-                                      {!groupSatisfied && traderOffers.length > 0 && (
-                                        <GunsmithOffersBlock
-                                          offers={traderOffers}
-                                          locale={locale}
-                                        />
-                                      )}
                                     </div>
                                   );
                                 })}
@@ -888,6 +936,7 @@ export function GunsmithTab({
                                         <GunsmithOffersBlock
                                           offers={traderOffers}
                                           locale={locale}
+                                          t={t}
                                         />
                                       )}
                                     </div>
@@ -937,60 +986,65 @@ export function GunsmithTab({
                         </div>
                       </section>
 
-                      <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">Build Specs</h4>
+                      <div class="nrc-gunsmith-specs-col">
+                        <section class="nrc-gunsmith-section">
+                          <h4 class="nrc-section-heading">{t("dashboard.gunsmithSpecsHeading")}</h4>
 
-                        {specConstraints.length === 0 ? (
-                          <p class="nrc-text-muted nrc-text-sm">{t("dashboard.gunsmithNoSpecs")}</p>
-                        ) : (
-                          <div class="nrc-gunsmith-specs-grid">
-                            {specConstraints.map((row) => (
-                              <div key={row.key} class="nrc-gunsmith-spec-card">
-                                <span class="nrc-spec-label">{row.label}</span>
-                                <strong class="nrc-spec-val nrc-mono">{row.value}</strong>
+                          {specConstraints.length === 0 ? (
+                            <p class="nrc-text-muted nrc-text-sm">
+                              {t("dashboard.gunsmithNoSpecs")}
+                            </p>
+                          ) : (
+                            <div class="nrc-gunsmith-specs-grid">
+                              {specConstraints.map((row) => (
+                                <div key={row.key} class="nrc-gunsmith-spec-card">
+                                  <span class="nrc-spec-label">{row.label}</span>
+                                  <strong class="nrc-spec-val nrc-mono">{row.value}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+
+                        {idx === activeItem.entry.objectives.length - 1 &&
+                          (rewards.length > 0 || followUps.length > 0) && (
+                            <section class="nrc-gunsmith-section">
+                              <h4 class="nrc-section-heading">Rewards &amp; Next</h4>
+                              <div class="nrc-tag-row">
+                                {rewards.map(({ index, text }) => (
+                                  <span key={index} class="nrc-tag is-compact">
+                                    {text}
+                                  </span>
+                                ))}
+                                {followUps.map(({ link, target }) => {
+                                  const delay = formatDurationRangeSeconds(
+                                    link.availableAfterSeconds ??
+                                      target.entry.task.acceptDelaySecondsMin,
+                                    link.availableAfterSecondsMax ??
+                                      target.entry.task.acceptDelaySecondsMax
+                                  );
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={link.targetTaskId}
+                                      class="nrc-link-chip"
+                                      onClick={() => navigateToChainItem(target)}
+                                    >
+                                      Next: {target.entry.title}
+                                      {delay && ` · ${delay}`}
+                                    </button>
+                                  );
+                                })}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    </>
+                            </section>
+                          )}
+                      </div>
+                    </div>
                   )}
                 </div>
               );
             })}
-            {(rewards.length > 0 || followUps.length > 0) && (
-              <section class="nrc-gunsmith-section">
-                <h4 class="nrc-section-heading">Rewards &amp; Next in Chain</h4>
-                <div class="nrc-tag-row">
-                  {rewards.map(({ index, text }) => (
-                    <span key={index} class="nrc-tag is-compact">
-                      {text}
-                    </span>
-                  ))}
-                  {followUps.map(({ link, target }) => {
-                    const delay = formatDurationRangeSeconds(
-                      link.availableAfterSeconds ?? target.entry.task.acceptDelaySecondsMin,
-                      link.availableAfterSecondsMax ?? target.entry.task.acceptDelaySecondsMax
-                    );
-                    return (
-                      <button
-                        type="button"
-                        key={link.targetTaskId}
-                        class="nrc-link-chip"
-                        onClick={() => navigateToChainItem(target)}
-                      >
-                        Next: {target.entry.title}
-                        {delay && ` · ${delay} unlock delay`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-            <p class="nrc-text-muted nrc-text-xs">
-              Verify the build in-game before turning it in. Unload the weapon and check the stock
-              and tactical slots.
-            </p>
+            <p class="nrc-text-muted nrc-text-xs">{t("dashboard.gunsmithStatsNotice")}</p>
           </div>
         )}
       </div>

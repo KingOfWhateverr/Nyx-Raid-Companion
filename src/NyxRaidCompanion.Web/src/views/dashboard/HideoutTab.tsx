@@ -2,7 +2,9 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
+import { FirBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
+import { isStackedSplitViewport } from "../../domain/breakpoints";
 import {
   computeHideoutUpgradeChain,
   evaluateCraftReadiness,
@@ -16,34 +18,65 @@ import {
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
-import { formatNumber, type Translator } from "../../i18n";
+import { formatNumber, type Translator, translateWithFallback } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import type { HideoutAreaProgressDto, HideoutProgressResponseDto } from "../../types/api";
 import { clampPercent, formatCountdown } from "./dashboardUtils";
 
 function remainingStages(area: HideoutAreaProgressDto) {
-  return area.upcomingStages?.length ? area.upcomingStages : area.nextStage ? [area.nextStage] : [];
+  if (area.upcomingStages?.length) return area.upcomingStages;
+  if (area.nextStage) return [area.nextStage];
+  return [];
 }
-function translateWithFallback(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
+
+function isAreaLocked(area: HideoutAreaProgressDto): boolean {
+  if (area.maxLevel > 0 && area.currentLevel >= area.maxLevel) return false;
+  if (area.isConstructing) return false;
+  const next = area.nextStage ?? area.upcomingStages?.[0] ?? null;
+  if (!next) return false;
+  return next.requirements.some((req) => req.kind.trim().toLowerCase() !== "item" && !req.isMet);
+}
+
+function formatStationProgressLabel(
+  area: HideoutAreaProgressDto,
+  countdown: string,
+  t: Translator
 ): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
+  if (area.isConstructing) {
+    return countdown
+      ? t("hideout.constructingTime", { duration: countdown })
+      : t("dashboard.constructing");
   }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value !== undefined ? String(value) : match;
+  return t("hideout.stageProgress", {
+    current: area.currentLevel,
+    max: area.maxLevel,
   });
+}
+
+function renderActiveCraftStatusBadge(
+  isPaused: boolean,
+  pausedRemaining: string,
+  isReady: boolean,
+  countdown: string,
+  t: Translator
+): JSX.Element | null {
+  if (isPaused) {
+    return (
+      <span class="nrc-tag nrc-tag-delay">
+        {t("hideout.craftPaused")}
+        {pausedRemaining ? ` · ${pausedRemaining}` : ""}
+      </span>
+    );
+  }
+  if (isReady) {
+    return (
+      <span class="nrc-status-badge is-complete is-compact">{t("hideout.readyToCollect")}</span>
+    );
+  }
+  if (countdown) {
+    return <span class="nrc-delay-pill">{countdown}</span>;
+  }
+  return null;
 }
 
 export interface HideoutTabProps {
@@ -56,7 +89,7 @@ export interface HideoutTabProps {
 
 type HideoutStatusFilter = "all" | "ready" | "constructing" | "in_progress" | "maxed" | "pinned";
 
-function formatHideoutReqKind(kind: string, t: Translator): string {
+function formatHideoutRequirementKind(kind: string, t: Translator): string {
   switch (kind.trim().toLowerCase()) {
     case "traderloyalty":
       return t("hideout.reqKindTraderLoyalty");
@@ -71,6 +104,16 @@ function formatHideoutReqKind(kind: string, t: Translator): string {
       return t("reward.skill");
     case "area":
       return t("objectiveType.hideout");
+    case "prestigelevel":
+    case "prestige":
+      return t("hideout.reqKindPrestigeLevel");
+    case "hasitem":
+      return t("hideout.reqKindHasItem");
+    case "globalvariable":
+    case "globalvariablevalue":
+      return t("hideout.reqKindGlobalVariable");
+    case "gameversion":
+      return t("hideout.reqKindGameVersion");
     default:
       return kind;
   }
@@ -91,6 +134,7 @@ export function HideoutTab({
   const [selectedType, setSelectedType] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<HideoutStatusFilter>("all");
   const [hideCompleted, setHideCompleted] = useState(true);
+  const [hideLocked, setHideLocked] = useState(false);
   const [craftSearch, setCraftSearch] = useState("");
   const [craftableNowOnly, setCraftableNowOnly] = useState(false);
   const [unlockedLevelOnly, setUnlockedLevelOnly] = useState(false);
@@ -152,13 +196,25 @@ export function HideoutTab({
     }
   };
 
+  const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
+    area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
+
+  const baseVisibleAreas = useMemo(() => {
+    return areas.filter((a) => {
+      if (hideLocked && isAreaLocked(a) && a.type !== state.selectedHideoutAreaType) {
+        return false;
+      }
+      return true;
+    });
+  }, [areas, hideLocked, state.selectedHideoutAreaType]);
+
   const filterCounts = useMemo(() => {
     let ready = 0;
     let constructing = 0;
     let inProgress = 0;
     let maxed = 0;
     let pinned = 0;
-    for (const area of areas) {
+    for (const area of baseVisibleAreas) {
       if (area.canUpgradeNow) ready++;
       if (area.isConstructing) constructing++;
       if (area.currentLevel > 0 && area.currentLevel < area.maxLevel) inProgress++;
@@ -166,14 +222,14 @@ export function HideoutTab({
       if (pinnedAreaTypes.has(area.type)) pinned++;
     }
     return {
-      all: areas.length,
+      all: baseVisibleAreas.length,
       ready,
       constructing,
       inProgress,
       maxed,
       pinned,
     };
-  }, [areas, pinnedAreaTypes]);
+  }, [baseVisibleAreas, pinnedAreaTypes]);
 
   const activeCraftAreaTypes = useMemo(() => {
     const set = new Set<number>();
@@ -193,11 +249,8 @@ export function HideoutTab({
     return map;
   }, [areas]);
 
-  const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
-    area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
-
   const { filteredAreas, hiddenMaxedCount } = useMemo(() => {
-    const preHide = areas.filter((a) => matchesFilter(a, statusFilter));
+    const preHide = baseVisibleAreas.filter((a) => matchesFilter(a, statusFilter));
     if (!hideCompleted || statusFilter === "maxed") {
       return { filteredAreas: preHide, hiddenMaxedCount: 0 };
     }
@@ -216,7 +269,7 @@ export function HideoutTab({
     }
     return { filteredAreas: visible, hiddenMaxedCount: hiddenCount };
   }, [
-    areas,
+    baseVisibleAreas,
     statusFilter,
     pinnedAreaTypes,
     hideCompleted,
@@ -224,6 +277,23 @@ export function HideoutTab({
     state.selectedHideoutAreaType,
     activeCraftAreaTypes,
   ]);
+
+  useEffect(() => {
+    if (!hideLocked || statusFilter === "all") return;
+    const activeCount =
+      statusFilter === "ready"
+        ? filterCounts.ready
+        : statusFilter === "constructing"
+          ? filterCounts.constructing
+          : statusFilter === "in_progress"
+            ? filterCounts.inProgress
+            : statusFilter === "maxed"
+              ? filterCounts.maxed
+              : filterCounts.pinned;
+    if (activeCount === 0) {
+      setStatusFilter("all");
+    }
+  }, [hideLocked, statusFilter, filterCounts]);
 
   useEffect(() => {
     const targetAreaType = state.selectedHideoutAreaType;
@@ -241,6 +311,9 @@ export function HideoutTab({
       setStatusFilter("all");
       if (isAreaMaxed(matchAll)) {
         setHideCompleted(false);
+      }
+      if (isAreaLocked(matchAll)) {
+        setHideLocked(false);
       }
       return;
     }
@@ -268,7 +341,7 @@ export function HideoutTab({
 
   const handleSelectStation = (areaType: number) => {
     setSelectedType(areaType);
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+    if (isStackedSplitViewport()) {
       detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     }
   };
@@ -341,30 +414,43 @@ export function HideoutTab({
     );
   }
 
-  const firPolicyNorm = (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase();
-  const firPolicyBanner =
-    firPolicyNorm === "non_fir"
-      ? { label: t("hideout.firPolicyNonFir"), cssClass: "is-non-fir" }
-      : firPolicyNorm === "mixed"
-        ? { label: t("hideout.firPolicyMixed"), cssClass: "is-mixed" }
-        : firPolicyNorm === "all_fir"
-          ? { label: t("hideout.firPolicyAllFir"), cssClass: "is-all-fir" }
-          : null;
-
-  const filterOptions: Array<{ id: HideoutStatusFilter; label: string }> = [
-    { id: "all", label: t("hideout.filterAll", { count: filterCounts.all }) },
-    { id: "ready", label: t("hideout.filterReady", { count: filterCounts.ready }) },
+  const rawFilterOptions: Array<{ id: HideoutStatusFilter; label: string; count: number }> = [
+    {
+      id: "all",
+      label: t("hideout.filterAll", {
+        count: hideCompleted ? Math.max(0, filterCounts.all - hiddenMaxedCount) : filterCounts.all,
+      }),
+      count: filterCounts.all,
+    },
+    {
+      id: "ready",
+      label: t("hideout.filterReady", { count: filterCounts.ready }),
+      count: filterCounts.ready,
+    },
     {
       id: "constructing",
       label: t("hideout.filterConstructing", { count: filterCounts.constructing }),
+      count: filterCounts.constructing,
     },
     {
       id: "in_progress",
       label: t("hideout.filterInProgress", { count: filterCounts.inProgress }),
+      count: filterCounts.inProgress,
     },
-    { id: "maxed", label: t("hideout.filterMaxed", { count: filterCounts.maxed }) },
-    { id: "pinned", label: t("hideout.filterPinned", { count: filterCounts.pinned }) },
+    {
+      id: "maxed",
+      label: t("hideout.filterMaxed", { count: filterCounts.maxed }),
+      count: filterCounts.maxed,
+    },
+    {
+      id: "pinned",
+      label: t("hideout.filterPinned", { count: filterCounts.pinned }),
+      count: filterCounts.pinned,
+    },
   ];
+  const filterOptions = hideLocked
+    ? rawFilterOptions.filter((opt) => opt.id === "all" || opt.count > 0)
+    : rawFilterOptions;
 
   const stages = activeArea ? remainingStages(activeArea) : [];
   const stageKeys = activeArea
@@ -406,25 +492,91 @@ export function HideoutTab({
       </button>
     );
   };
+  const [activeCraftsExpanded, setActiveCraftsExpanded] = useState(false);
+  const [stationTab, setStationTab] = useState<"upgrades" | "crafts">("upgrades");
+
+  const activeCraftSummary = useMemo(() => {
+    let ready = 0;
+    let running = 0;
+    let nextCompleteUnix: number | null = null;
+    for (const craft of activeCrafts) {
+      const isReady =
+        craft.isReadyToCollect ||
+        (!craft.isPaused &&
+          craft.completeTimeUnix != null &&
+          craft.completeTimeUnix > 0 &&
+          craft.completeTimeUnix <= nowUnix);
+      if (isReady) {
+        ready++;
+      } else {
+        running++;
+        if (
+          !craft.isPaused &&
+          craft.completeTimeUnix != null &&
+          craft.completeTimeUnix > nowUnix &&
+          (nextCompleteUnix === null || craft.completeTimeUnix < nextCompleteUnix)
+        ) {
+          nextCompleteUnix = craft.completeTimeUnix;
+        }
+      }
+    }
+    return {
+      ready,
+      running,
+      nextCountdown: nextCompleteUnix ? formatCountdown(nextCompleteUnix, nowUnix) : "",
+    };
+  }, [activeCrafts, nowUnix]);
+
+  // Auto-default station detail tab to Crafts when maxed and has recipes
+  useEffect(() => {
+    if (!activeArea) return;
+    const rem = remainingStages(activeArea);
+    if (rem.length === 0 && stationCrafts.allCount > 0) {
+      setStationTab("crafts");
+    } else {
+      setStationTab("upgrades");
+    }
+  }, [activeArea?.type, activeArea?.currentLevel, activeArea?.maxLevel, stationCrafts.allCount]);
+
   const toggleChainExpanded = (pinKey: string) => {
     setExpandedChains((prev) => ({ ...prev, [pinKey]: !prev[pinKey] }));
   };
 
   return (
     <div class="nrc-hideout-tab">
-      {(firPolicyBanner || activeCrafts.length > 0) && (
+      {activeCrafts.length > 0 && (
         <div class="nrc-hideout-top-bar">
-          {firPolicyBanner && (
-            <div class={`nrc-hideout-policy-pill ${firPolicyBanner.cssClass}`}>
-              {firPolicyBanner.label}
-            </div>
-          )}
-
-          {activeCrafts.length > 0 && (
-            <div class="nrc-active-crafts">
+          <div class="nrc-hideout-top-strip">
+            <div class="nrc-active-crafts-summary-bar">
               <span class="nrc-active-crafts-title">
-                {t("hideout.activeCraftsTitle", { count: activeCrafts.length })}
+                {translateWithFallback(
+                  t,
+                  "hideout.activeCraftsSummary",
+                  "Crafts: {ready} ready · {running} running",
+                  {
+                    ready: activeCraftSummary.ready,
+                    running: activeCraftSummary.running,
+                  }
+                )}
               </span>
+              {activeCraftSummary.nextCountdown && (
+                <span class="nrc-tag nrc-mono">Next {activeCraftSummary.nextCountdown}</span>
+              )}
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                aria-expanded={activeCraftsExpanded}
+                onClick={() => setActiveCraftsExpanded((v) => !v)}
+              >
+                {activeCraftsExpanded
+                  ? `${translateWithFallback(t, "story.collapseStep", "Hide")} ▾`
+                  : `${translateWithFallback(t, "story.expandStep", "Show")} (${activeCrafts.length}) ▸`}
+              </button>
+            </div>
+          </div>
+
+          {activeCrafts.length > 0 && activeCraftsExpanded && (
+            <div class="nrc-active-crafts">
               <div class="nrc-active-crafts-list">
                 {activeCrafts.map((craft, idx) => {
                   const countdown = formatCountdown(craft.completeTimeUnix, nowUnix);
@@ -457,18 +609,13 @@ export function HideoutTab({
                       {craft.isContinuous && (
                         <span class="nrc-tag is-compact">{t("hideout.continuous")}</span>
                       )}
-                      {craft.isPaused ? (
-                        <span class="nrc-tag nrc-tag-timegate">
-                          {t("hideout.craftPaused")}
-                          {pausedRemaining ? ` · ${pausedRemaining}` : ""}
-                        </span>
-                      ) : isReady ? (
-                        <span class="nrc-status-badge is-complete is-compact">
-                          {t("hideout.readyToCollect")}
-                        </span>
-                      ) : countdown ? (
-                        <span class="nrc-timegate-pill">{countdown}</span>
-                      ) : null}
+                      {renderActiveCraftStatusBadge(
+                        Boolean(craft.isPaused),
+                        pausedRemaining,
+                        isReady,
+                        countdown,
+                        t
+                      )}
                     </div>
                   );
                 })}
@@ -483,11 +630,14 @@ export function HideoutTab({
           <div class="nrc-panel-head nrc-panel-head-row">
             <span>{t("dashboard.hideoutStations", { count: filteredAreas.length })}</span>
             <div class="nrc-tag-row">
-              {hideCompleted && hiddenMaxedCount > 0 && (
-                <span class="nrc-count-pill nrc-mono">
-                  {t("hideout.maxedHiddenHint", { count: hiddenMaxedCount })}
-                </span>
-              )}
+              <label class="nrc-toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={hideLocked}
+                  onChange={(e) => setHideLocked(e.currentTarget.checked)}
+                />
+                <span>{translateWithFallback(t, "tasks.hideLocked", "Hide Locked")}</span>
+              </label>
               <label class="nrc-toggle-chip">
                 <input
                   type="checkbox"
@@ -559,53 +709,54 @@ export function HideoutTab({
                   (!next ||
                     !state.pinnedHideoutTargets.has(makeHideoutPinKey(area.type, next.level)));
                 return (
-                  <div key={area.type} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <button
-                      style={{ flex: 1, minWidth: 0 }}
-                      type="button"
-                      aria-pressed={active}
-                      class={`nrc-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
-                      onClick={() => handleSelectStation(area.type)}
-                    >
-                      <div class="nrc-task-row-top">
-                        <strong>{area.name}</strong>
-                        <div class="nrc-tag-row">
-                          {hasPinned && (
-                            <span class="nrc-gold-text" title={t("pin.pinned")}>
-                              <IconPin size={11} filled />
-                            </span>
-                          )}
-                          {area.canUpgradeNow && (
-                            <span class="nrc-status-badge is-complete is-compact">
-                              {t("hideout.readyToBuild")}
-                            </span>
-                          )}
-                          <span class="nrc-mono nrc-text-xs">
-                            {t("common.levelShortRange", {
-                              current: area.currentLevel,
-                              max: area.maxLevel,
-                            })}
+                  <div
+                    key={area.type}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={active}
+                    class={`nrc-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
+                    onClick={() => handleSelectStation(area.type)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleSelectStation(area.type);
+                      }
+                    }}
+                  >
+                    <div class="nrc-task-row-top">
+                      <strong>{area.name}</strong>
+                      <div class="nrc-tag-row">
+                        {hasPinned && (
+                          <span class="nrc-gold-text" title={t("pin.pinned")}>
+                            <IconPin size={11} filled />
                           </span>
-                        </div>
+                        )}
+                        {area.canUpgradeNow && (
+                          <span class="nrc-status-badge is-complete is-compact">
+                            {t("hideout.readyToBuild")}
+                          </span>
+                        )}
+                        <span class="nrc-mono nrc-text-xs">
+                          {t("common.levelShortRange", {
+                            current: area.currentLevel,
+                            max: area.maxLevel,
+                          })}
+                        </span>
+                        {pinNextButton(area, true)}
                       </div>
-                      <div class="nrc-progress-track is-thin">
-                        <div
-                          class={`nrc-progress-fill ${pct === 100 ? "is-complete" : ""}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                    </div>
+                    <div class="nrc-progress-track is-thin">
+                      <div
+                        class={`nrc-progress-fill ${pct === 100 ? "is-complete" : ""}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    {area.isConstructing && (
                       <div class="nrc-text-xs nrc-text-muted">
-                        {area.isConstructing
-                          ? countdown
-                            ? t("hideout.constructingTime", { duration: countdown })
-                            : t("dashboard.constructing")
-                          : t("hideout.stageProgress", {
-                              current: area.currentLevel,
-                              max: area.maxLevel,
-                            })}
+                        {formatStationProgressLabel(area, countdown, t)}
                       </div>
-                    </button>
-                    {pinNextButton(area, true)}
+                    )}
                   </div>
                 );
               })
@@ -652,7 +803,7 @@ export function HideoutTab({
                       <span class="nrc-status-badge is-complete">{t("hideout.readyToBuild")}</span>
                     )}
                     {activeArea.isConstructing && (
-                      <span class="nrc-timegate-pill">
+                      <span class="nrc-delay-pill">
                         {(() => {
                           const c = formatCountdown(activeArea.completeTimeUnix, nowUnix);
                           return c
@@ -700,341 +851,300 @@ export function HideoutTab({
                 {activeArea.currentStageDescription && (
                   <p class="nrc-text-secondary nrc-text-sm">{activeArea.currentStageDescription}</p>
                 )}
+                {stationCrafts.allCount > 0 && (
+                  <div class="nrc-tag-row">
+                    <div class="nrc-segmented nrc-hideout-station-tabs" role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={stationTab === "upgrades"}
+                        class={`nrc-seg-btn ${stationTab === "upgrades" ? "is-active" : ""}`}
+                        onClick={() => setStationTab("upgrades")}
+                      >
+                        {translateWithFallback(t, "hideout.tabUpgrades", "Upgrades ({count})", {
+                          count: stages.length,
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={stationTab === "crafts"}
+                        class={`nrc-seg-btn ${stationTab === "crafts" ? "is-active" : ""}`}
+                        onClick={() => setStationTab("crafts")}
+                      >
+                        {translateWithFallback(t, "hideout.tabCrafts", "Crafts ({count})", {
+                          count: stationCrafts.allCount,
+                        })}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => appStore.setDashboardTab("crafting")}
+                    >
+                      {translateWithFallback(t, "crafting.openCraftingTab", "Open Crafting →")}
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {(() => {
-                if (stages.length === 0) {
-                  return <p class="nrc-ok-text">{t("dashboard.maxStationLevel")}</p>;
-                }
+              {(stationTab === "upgrades" || stationCrafts.allCount === 0) &&
+                (() => {
+                  if (stages.length === 0) {
+                    return <p class="nrc-ok-text">{t("dashboard.maxStationLevel")}</p>;
+                  }
 
-                return stages.map((stage, stageIdx) => {
-                  const pinKey = makeHideoutPinKey(activeArea.type, stage.level);
-                  const isStagePinned = state.pinnedHideoutTargets.has(pinKey);
-                  const isNextStage = stage.level === activeArea.currentLevel + 1;
-                  const stageCountdown =
-                    isNextStage && activeArea.isConstructing
-                      ? formatCountdown(activeArea.completeTimeUnix, nowUnix)
-                      : "";
-                  const stageDuration = formatDurationSeconds(stage.constructionTimeSeconds);
+                  return stages.map((stage, stageIdx) => {
+                    const pinKey = makeHideoutPinKey(activeArea.type, stage.level);
+                    const isStagePinned = state.pinnedHideoutTargets.has(pinKey);
+                    const isNextStage = stage.level === activeArea.currentLevel + 1;
+                    const stageCountdown =
+                      isNextStage && activeArea.isConstructing
+                        ? formatCountdown(activeArea.completeTimeUnix, nowUnix)
+                        : "";
+                    const stageDuration = formatDurationSeconds(stage.constructionTimeSeconds);
 
-                  const chain = computeHideoutUpgradeChain(
-                    activeArea.type,
-                    stage.level,
-                    hideoutProgress,
-                    state.inventoryStacks,
-                    { nowUnix }
-                  );
-                  const showUpgradeChain =
-                    chain.stagesToBuild.length > 1 ||
-                    (chain.stagesToBuild.length === 1 && stageIdx > 0);
-                  const chainExpanded = Boolean(expandedChains[pinKey]);
-                  const allChainPinned =
-                    chain.stagesToBuild.length > 0 &&
-                    chain.stagesToBuild.every((s) => state.pinnedHideoutTargets.has(s.pinKey));
-                  const totalChainDuration = formatDurationSeconds(
-                    chain.totalConstructionTimeSeconds
-                  );
+                    const chain = computeHideoutUpgradeChain(
+                      activeArea.type,
+                      stage.level,
+                      hideoutProgress,
+                      state.inventoryStacks,
+                      { nowUnix }
+                    );
+                    const showUpgradeChain =
+                      chain.items.length > 0 &&
+                      (chain.stagesToBuild.length > 1 ||
+                        (chain.stagesToBuild.length === 1 && stageIdx > 0));
+                    const chainExpanded = Boolean(expandedChains[pinKey]);
+                    const allChainPinned =
+                      chain.stagesToBuild.length > 0 &&
+                      chain.stagesToBuild.every((s) => state.pinnedHideoutTargets.has(s.pinKey));
 
-                  return (
-                    <section key={stage.level} class="nrc-detail-section nrc-hideout-stage-section">
-                      <div class="nrc-hideout-stage-head">
-                        <div class="nrc-tag-row">
-                          <h4 class="nrc-section-heading nrc-hideout-stage-title">
-                            {t("dashboard.levelUpgrade", { level: stage.level })}
-                          </h4>
-                          {isNextStage && activeArea.canUpgradeNow && (
-                            <span class="nrc-status-badge is-complete is-compact">
-                              {t("hideout.readyToBuild")}
-                            </span>
-                          )}
-                          {isNextStage && activeArea.isConstructing && (
-                            <span class="nrc-timegate-pill">
-                              {stageCountdown
-                                ? t("hideout.constructingTime", { duration: stageCountdown })
-                                : t("dashboard.constructing")}
-                            </span>
-                          )}
-                          {stageDuration && (
-                            <span class="nrc-tag nrc-mono">
-                              {t("hideout.buildTime", { duration: stageDuration })}
-                            </span>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          class={`nrc-pin-btn is-compact ${isStagePinned ? "is-pinned" : ""}`}
-                          aria-pressed={isStagePinned}
-                          onClick={() => appStore.togglePinHideout(activeArea.type, stage.level)}
-                        >
-                          <IconPin size={11} filled={isStagePinned} />
-                          <span>
-                            {isStagePinned ? t("hideout.stagePinned") : t("hideout.pinStage")}
-                          </span>
-                        </button>
-                      </div>
-
-                      {stage.description && (
-                        <p class="nrc-text-muted nrc-text-sm">{stage.description}</p>
-                      )}
-
-                      <div class="nrc-table-wrap">
-                        <table class="nrc-table">
-                          <thead>
-                            <tr>
-                              <th>{t("dashboard.colType")}</th>
-                              <th>{t("dashboard.colRequirement")}</th>
-                              <th>{t("dashboard.colProgress")}</th>
-                              <th>{t("catalog.colStatus")}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {stage.requirements.map((req, idx) => {
-                              const itemOffers =
-                                req.kind.trim().toLowerCase() === "item" &&
-                                !req.isMet &&
-                                req.templateId &&
-                                effectiveTaskIndex
-                                  ? evaluateTraderOffersForTpls([req.templateId], {
-                                      traderOffers: state.meta?.traderOffers,
-                                      taskIndex: effectiveTaskIndex,
-                                      statusMaps: effectiveStatusMaps,
-                                      traderStatusById: state.traderStatusById,
-                                      inventoryStacks: state.inventoryStacks,
-                                      cashBalances: state.cashBalances,
-                                      localeCode: locale,
-                                    })
-                                  : [];
-                              return (
-                                <tr key={`${stage.level}-${req.kind}-${idx}`}>
-                                  <td>{formatHideoutReqKind(req.kind, t)}</td>
-                                  <td>
-                                    <div>
-                                      {req.display}
-                                      {req.requiresFoundInRaid && (
-                                        <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                          {" "}
-                                          {t("common.fir")}
-                                        </span>
-                                      )}
-                                    </div>
-                                    {itemOffers.length > 0 && (
-                                      <div class="nrc-hideout-req-offers">
-                                        <TraderOffersBadge
-                                          offers={itemOffers}
-                                          requiresFir={req.requiresFoundInRaid}
-                                          compact
-                                        />
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td class="nrc-mono">
-                                    {req.current !== null && req.required !== null
-                                      ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
-                                      : "—"}
-                                  </td>
-                                  <td>
-                                    <span
-                                      class={`nrc-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
-                                    >
-                                      {req.isMet ? t("dashboard.met") : t("dashboard.unmet")}
-                                    </span>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {showUpgradeChain && (
-                        <div class="nrc-hideout-chain">
-                          <div class="nrc-hideout-chain-head">
-                            <button
-                              type="button"
-                              class="nrc-raidprep-toggle nrc-hideout-chain-toggle"
-                              aria-expanded={chainExpanded}
-                              onClick={() => toggleChainExpanded(pinKey)}
-                            >
-                              <span>{chainExpanded ? "▾" : "▸"}</span>
-                              <strong>
-                                {t("hideout.fullChainTitle", {
-                                  count: chain.stagesToBuild.length,
-                                })}
-                              </strong>
-                              {totalChainDuration && (
-                                <span class="nrc-tag nrc-mono">
-                                  {t("hideout.totalBuildTime", { duration: totalChainDuration })}
-                                </span>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              class={`nrc-btn nrc-btn-xs ${allChainPinned ? "is-highlight" : ""}`}
-                              aria-pressed={allChainPinned}
-                              onClick={() => {
-                                const chainKeys = chain.stagesToBuild.map((s) => s.pinKey);
-                                if (allChainPinned) {
-                                  appStore.unpinHideoutTargets(chainKeys);
-                                } else {
-                                  appStore.pinHideoutTargets(chainKeys);
-                                }
-                              }}
-                            >
-                              {allChainPinned ? t("hideout.unpinChain") : t("hideout.pinFullChain")}
-                            </button>
+                    return (
+                      <section
+                        key={stage.level}
+                        class="nrc-detail-section nrc-hideout-stage-section"
+                      >
+                        <div class="nrc-hideout-stage-head">
+                          <div class="nrc-tag-row">
+                            <h4 class="nrc-section-heading nrc-hideout-stage-title">
+                              {t("dashboard.levelUpgrade", { level: stage.level })}
+                            </h4>
+                            {isNextStage && activeArea.canUpgradeNow && (
+                              <span class="nrc-status-badge is-complete is-compact">
+                                {t("hideout.readyToBuild")}
+                              </span>
+                            )}
+                            {isNextStage && activeArea.isConstructing && (
+                              <span class="nrc-delay-pill">
+                                {stageCountdown
+                                  ? t("hideout.constructingTime", { duration: stageCountdown })
+                                  : t("dashboard.constructing")}
+                              </span>
+                            )}
+                            {stageDuration && (
+                              <span class="nrc-tag nrc-mono">
+                                {t("hideout.buildTime", { duration: stageDuration })}
+                              </span>
+                            )}
                           </div>
 
-                          {chainExpanded && (
-                            <div class="nrc-hideout-chain-body">
-                              <div>
-                                <div class="nrc-hideout-chain-subhead">
-                                  {t("hideout.chainStagesHeading")}
-                                </div>
-                                <div class="nrc-tag-row">
-                                  {chain.stagesToBuild.map((s, idx) => {
-                                    const sDur = formatDurationSeconds(s.constructionTimeSeconds);
-                                    return (
-                                      <span
-                                        key={s.pinKey}
-                                        class={`nrc-tag ${s.canUpgradeNow ? "nrc-tag-handin" : s.isConstructing ? "nrc-tag-timegate" : ""}`}
-                                      >
-                                        <span class="nrc-mono">{idx + 1}.</span>
-                                        <span>
-                                          {s.areaName}{" "}
-                                          {t("hideout.craftLevelTag", { level: s.level })}
+                          <button
+                            type="button"
+                            class={`nrc-pin-btn is-compact ${isStagePinned ? "is-pinned" : ""}`}
+                            aria-pressed={isStagePinned}
+                            onClick={() => appStore.togglePinHideout(activeArea.type, stage.level)}
+                          >
+                            <IconPin size={11} filled={isStagePinned} />
+                            <span>
+                              {isStagePinned ? t("hideout.stagePinned") : t("hideout.pinStage")}
+                            </span>
+                          </button>
+                        </div>
+
+                        {stage.description && (
+                          <p class="nrc-text-muted nrc-text-sm">{stage.description}</p>
+                        )}
+
+                        <div class="nrc-table-wrap">
+                          <table class="nrc-table">
+                            <thead>
+                              <tr>
+                                <th>{t("dashboard.colType")}</th>
+                                <th>{t("dashboard.colRequirement")}</th>
+                                <th>{t("dashboard.colProgress")}</th>
+                                <th>{t("catalog.colStatus")}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {stage.requirements
+                                .filter((req) => {
+                                  if (req.kind.trim().toLowerCase() !== "area") return true;
+                                  const sameStation =
+                                    req.areaType === activeArea.type ||
+                                    req.display
+                                      .trim()
+                                      .toLowerCase()
+                                      .startsWith(activeArea.name.trim().toLowerCase());
+                                  const isPrevLevel =
+                                    req.required === null || req.required === stage.level - 1;
+                                  return !(sameStation && isPrevLevel);
+                                })
+                                .map((req, idx) => {
+                                  const itemOffers =
+                                    req.kind.trim().toLowerCase() === "item" &&
+                                    !req.isMet &&
+                                    req.templateId &&
+                                    effectiveTaskIndex
+                                      ? evaluateTraderOffersForTpls([req.templateId], {
+                                          traderOffers: state.meta?.traderOffers,
+                                          taskIndex: effectiveTaskIndex,
+                                          statusMaps: effectiveStatusMaps,
+                                          traderStatusById: state.traderStatusById,
+                                          inventoryStacks: state.inventoryStacks,
+                                          cashBalances: state.cashBalances,
+                                          localeCode: locale,
+                                        })
+                                      : [];
+                                  return (
+                                    <tr key={`${stage.level}-${req.kind}-${idx}`}>
+                                      <td>{formatHideoutRequirementKind(req.kind, t)}</td>
+                                      <td>
+                                        <div>
+                                          {req.display}
+                                          {req.requiresFoundInRaid && (
+                                            <>
+                                              {" "}
+                                              <FirBadge />
+                                            </>
+                                          )}
+                                        </div>
+                                        {itemOffers.length > 0 && (
+                                          <div class="nrc-hideout-req-offers">
+                                            <TraderOffersBadge
+                                              offers={itemOffers}
+                                              requiresFir={req.requiresFoundInRaid}
+                                              compact
+                                            />
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td class="nrc-mono">
+                                        {req.current !== null && req.required !== null
+                                          ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
+                                          : "—"}
+                                      </td>
+                                      <td>
+                                        <span
+                                          class={`nrc-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
+                                        >
+                                          {req.isMet ? t("dashboard.met") : t("dashboard.unmet")}
                                         </span>
-                                        {s.canUpgradeNow && <span>✓</span>}
-                                        {s.isConstructing && (
-                                          <span class="nrc-mono">
-                                            {t("dashboard.constructing")}
-                                          </span>
-                                        )}
-                                        {sDur && !s.isConstructing && (
-                                          <span class="nrc-mono nrc-text-muted">({sDur})</span>
-                                        )}
-                                      </span>
-                                    );
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {showUpgradeChain && (
+                          <div class="nrc-hideout-chain">
+                            <div class="nrc-hideout-chain-head">
+                              <button
+                                type="button"
+                                class="nrc-raidprep-toggle nrc-hideout-chain-toggle"
+                                aria-expanded={chainExpanded}
+                                onClick={() => toggleChainExpanded(pinKey)}
+                              >
+                                <span>{chainExpanded ? "▾" : "▸"}</span>
+                                <strong>{t("hideout.chainItemsHeading")}</strong>
+                                <span class="nrc-tag nrc-mono">
+                                  {t("globalLoot.itemsCount", {
+                                    count: formatNumber(chain.items.length, locale),
                                   })}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                class={`nrc-btn nrc-btn-xs ${allChainPinned ? "is-highlight" : ""}`}
+                                aria-pressed={allChainPinned}
+                                onClick={() => {
+                                  const chainKeys = chain.stagesToBuild.map((s) => s.pinKey);
+                                  if (allChainPinned) {
+                                    appStore.unpinHideoutTargets(chainKeys);
+                                  } else {
+                                    appStore.pinHideoutTargets(chainKeys);
+                                  }
+                                }}
+                              >
+                                {allChainPinned
+                                  ? t("hideout.unpinChain")
+                                  : t("hideout.pinFullChain")}
+                              </button>
+                            </div>
+
+                            {chainExpanded && (
+                              <div class="nrc-hideout-chain-body">
+                                <div class="nrc-table-wrap">
+                                  <table class="nrc-table">
+                                    <thead>
+                                      <tr>
+                                        <th>{t("globalLoot.colItem")}</th>
+                                        <th class="nrc-text-right">{t("globalLoot.colNeeded")}</th>
+                                        <th class="nrc-text-right">{t("globalLoot.colInStash")}</th>
+                                        <th class="nrc-text-right">
+                                          {t("globalLoot.colShortage")}
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {chain.items.map((item) => (
+                                        <tr
+                                          key={`${item.templateId}-${item.requiresFoundInRaid ? 1 : 0}`}
+                                        >
+                                          <td>
+                                            {item.label}
+                                            {item.requiresFoundInRaid && (
+                                              <>
+                                                {" "}
+                                                <FirBadge />
+                                              </>
+                                            )}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {formatNumber(item.needed, locale)}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {formatNumber(item.owned, locale)}
+                                          </td>
+                                          <td class="nrc-mono nrc-text-right">
+                                            {item.shortage === 0 ? (
+                                              <span class="nrc-covered-badge">
+                                                {t("globalLoot.shortageDone")}
+                                              </span>
+                                            ) : (
+                                              <span class="nrc-shortage-badge">
+                                                -{formatNumber(item.shortage, locale)}
+                                              </span>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
                                 </div>
                               </div>
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  });
+                })()}
 
-                              {(chain.unmetTraderRequirements.length > 0 ||
-                                chain.unmetSkillRequirements.length > 0) && (
-                                <div>
-                                  <div class="nrc-hideout-chain-subhead">
-                                    {t("hideout.chainGateRequirements")}
-                                  </div>
-                                  <div class="nrc-tag-row">
-                                    {chain.unmetTraderRequirements.map((gap) => (
-                                      <span
-                                        key={`trader-${gap.areaType}-${gap.level}-${gap.display}`}
-                                        class="nrc-tag nrc-tag-derank"
-                                      >
-                                        {gap.current !== null && gap.required !== null
-                                          ? t("hideout.chainGateProgress", {
-                                              display: gap.display,
-                                              current: gap.current,
-                                              required: gap.required,
-                                            })
-                                          : gap.display}{" "}
-                                        · {gap.areaName}{" "}
-                                        {t("hideout.craftLevelTag", { level: gap.level })}
-                                      </span>
-                                    ))}
-                                    {chain.unmetSkillRequirements.map((gap) => (
-                                      <span
-                                        key={`skill-${gap.areaType}-${gap.level}-${gap.display}`}
-                                        class="nrc-tag nrc-tag-timegate"
-                                      >
-                                        {gap.current !== null && gap.required !== null
-                                          ? t("hideout.chainGateProgress", {
-                                              display: gap.display,
-                                              current: gap.current,
-                                              required: gap.required,
-                                            })
-                                          : gap.display}{" "}
-                                        · {gap.areaName}{" "}
-                                        {t("hideout.craftLevelTag", { level: gap.level })}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {chain.items.length > 0 && (
-                                <div>
-                                  <div class="nrc-hideout-chain-subhead">
-                                    {t("hideout.chainItemsHeading")}
-                                  </div>
-                                  <div class="nrc-table-wrap">
-                                    <table class="nrc-table">
-                                      <thead>
-                                        <tr>
-                                          <th>{t("globalLoot.colItem")}</th>
-                                          <th class="nrc-text-right">
-                                            {t("globalLoot.colNeeded")}
-                                          </th>
-                                          <th class="nrc-text-right">
-                                            {t("globalLoot.colInStash")}
-                                          </th>
-                                          <th class="nrc-text-right">
-                                            {t("globalLoot.colShortage")}
-                                          </th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {chain.items.map((item) => (
-                                          <tr
-                                            key={`${item.templateId}-${item.requiresFoundInRaid ? 1 : 0}`}
-                                          >
-                                            <td>
-                                              {item.label}
-                                              {item.requiresFoundInRaid && (
-                                                <span
-                                                  class="nrc-fir-badge"
-                                                  title={t("tooltip.fir")}
-                                                >
-                                                  {" "}
-                                                  {t("common.fir")}
-                                                </span>
-                                              )}
-                                            </td>
-                                            <td class="nrc-mono nrc-text-right">
-                                              {formatNumber(item.needed, locale)}
-                                            </td>
-                                            <td class="nrc-mono nrc-text-right">
-                                              {formatNumber(item.owned, locale)}
-                                            </td>
-                                            <td class="nrc-mono nrc-text-right">
-                                              {item.shortage === 0 ? (
-                                                <span class="nrc-covered-badge">
-                                                  {t("globalLoot.shortageDone")}
-                                                </span>
-                                              ) : (
-                                                <span class="nrc-shortage-badge">
-                                                  -{formatNumber(item.shortage, locale)}
-                                                </span>
-                                              )}
-                                            </td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  );
-                });
-              })()}
-
-              {stationCrafts.allCount > 0 && (
+              {stationCrafts.allCount > 0 && stationTab === "crafts" && (
                 <section class="nrc-detail-section nrc-station-crafts-section">
                   <div class="nrc-hideout-stage-head">
                     <h4 class="nrc-section-heading nrc-hideout-stage-title">
@@ -1200,11 +1310,7 @@ export function HideoutTab({
                                           {formatNumber(availableCount, locale)}/
                                           {formatNumber(ing.count, locale)}
                                         </span>
-                                        {ing.requiresFoundInRaid && (
-                                          <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                            {t("common.fir")}
-                                          </span>
-                                        )}
+                                        {ing.requiresFoundInRaid && <FirBadge />}
                                         {ing.isTool && (
                                           <span class="nrc-craft-tool-tag">
                                             {isBusyTool

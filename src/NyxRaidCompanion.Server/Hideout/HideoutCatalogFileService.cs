@@ -214,7 +214,7 @@ public sealed class HideoutCatalogFileService
             ? value.GetString()
             : null;
 
-    private static int? TryGetInt(JsonElement obj, string name)
+    internal static int? TryGetInt(JsonElement obj, string name)
     {
         if (!TryGetProperty(obj, name, out var value))
         {

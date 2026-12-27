@@ -1,19 +1,67 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.IO;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
 
 namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class PersistenceAndRequestTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PinsAndNotesRetryAfterFiveSecondsOrImmediatelyOnWrite(bool writeDuringBackoff)
+    {
+        var directory = Directory.CreateTempSubdirectory("nrc-retry-");
+        try
+        {
+            long ticks = 0;
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var pinsPath = Path.Combine(directory.FullName, "pins.json");
+            var notesPath = Path.Combine(directory.FullName, "notes.json");
+            File.WriteAllText(pinsPath, "{");
+            File.WriteAllText(notesPath, "{");
+            var pins = new PinnedTasksStore(logger, pinsPath, () => ticks);
+            var notes = new TaskNotesStore(notesPath, logger, () => ticks);
+            Assert.StartsWith("unavailable:", pins.GetProfileRevision("a"));
+            Assert.StartsWith("unavailable:", notes.GetProfileRevision("a"));
+
+            File.WriteAllText(pinsPath, "{}");
+            File.WriteAllText(notesPath, "{}");
+            new PinnedTasksStore(logger, pinsPath).SetPinnedTaskIds("a", ["q1"]);
+            new TaskNotesStore(notesPath).SetNote("a", "q1", "saved");
+            ticks = 4_999;
+            Assert.StartsWith("unavailable:", pins.GetProfileRevision("a"));
+            Assert.StartsWith("unavailable:", notes.GetProfileRevision("a"));
+
+            if (writeDuringBackoff)
+            {
+                pins.SetPinnedTaskIds("b", ["q2"]);
+                notes.SetNote("b", "q2", "new");
+                Assert.Equal(["q2"], pins.GetPinnedTaskIds("b"));
+                Assert.Equal("new", notes.GetNotes("b")["q2"]);
+            }
+            else
+            {
+                ticks = 5_000;
+            }
+
+            Assert.Equal(["q1"], pins.GetPinnedTaskIds("a"));
+            Assert.Equal("saved", notes.GetNotes("a")["q1"]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
-    public void LegacyPinsSurviveLoadingAndSavingTheCanonicalDocument()
+    public void LegacyPinsSurviveLoadingAndSavingTheCurrentDocument()
     {
         var directory = Directory.CreateTempSubdirectory("nrc-pins-migration-");
         try
@@ -47,25 +95,6 @@ public sealed class PersistenceAndRequestTests
         {
             directory.Delete(recursive: true);
         }
-    }
-
-    [Fact]
-    public void TaskKeysReadCanonicalTasksAndIgnoreRemovedLegacyQuestsProperty()
-    {
-        var legacyOnly = JsonSerializer.Deserialize<TaskKeyFileDto>(
-            """{"quests":{"legacy":[{"tpl":"key","mapId":"bigmap","room":"Room"}]}}""");
-        Assert.NotNull(legacyOnly);
-        Assert.Empty(legacyOnly.Tasks);
-
-        var canonical = JsonSerializer.Deserialize<TaskKeyFileDto>(
-            """{"tasks":{"canonical":[{"tpl":"key","mapId":"bigmap","room":"Room"}]},"quests":{"legacy":[{"tpl":"key"}]}}""");
-        Assert.NotNull(canonical);
-        Assert.Equal("key", Assert.Single(canonical.Tasks["canonical"]).Tpl);
-        Assert.False(canonical.Tasks.ContainsKey("legacy"));
-
-        using var saved = JsonDocument.Parse(JsonSerializer.Serialize(canonical));
-        Assert.True(saved.RootElement.GetProperty("tasks").TryGetProperty("canonical", out _));
-        Assert.False(saved.RootElement.TryGetProperty("quests", out _));
     }
 
     [Fact]
@@ -122,7 +151,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderParsesValidBodyAndRewindsStream()
     {
         var json = Encoding.UTF8.GetBytes("{\"enabled\":true}");
-        var context = CreateJsonPost(json, json.Length);
+        var context = CreateJsonPostContext(json, json.Length);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -135,7 +164,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderAcceptsBodyWithoutContentLength()
     {
         var json = Encoding.UTF8.GetBytes("{\"enabled\":true}");
-        var context = CreateJsonPost(json, contentLength: null);
+        var context = CreateJsonPostContext(json, contentLength: null);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -146,7 +175,7 @@ public sealed class PersistenceAndRequestTests
     [Fact]
     public async Task JsonBodyReaderRejectsOversizedBodyWithSpecificError()
     {
-        var context = CreateJsonPost(
+        var context = CreateJsonPostContext(
             "{}"u8.ToArray(),
             RaidBoardEndpointUtilities.MaxJsonRequestBodyBytes + 1L);
         context.Response.Body = new MemoryStream();
@@ -163,7 +192,7 @@ public sealed class PersistenceAndRequestTests
     public async Task JsonBodyReaderEnforcesStreamingLimitWithoutContentLength()
     {
         var body = new byte[RaidBoardEndpointUtilities.MaxJsonRequestBodyBytes + 1];
-        var context = CreateJsonPost(body, contentLength: null);
+        var context = CreateJsonPostContext(body, contentLength: null);
 
         using var result = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
 
@@ -175,7 +204,7 @@ public sealed class PersistenceAndRequestTests
     [Fact]
     public async Task JsonBodyReaderDistinguishesUnsupportedMediaType()
     {
-        var context = CreateJsonPost("{}"u8.ToArray(), 2);
+        var context = CreateJsonPostContext("{}"u8.ToArray(), 2);
         context.Request.ContentType = "text/plain";
         context.Response.Body = new MemoryStream();
 
@@ -211,16 +240,6 @@ public sealed class PersistenceAndRequestTests
         {
             Directory.Delete(directory, recursive: true);
         }
-    }
-
-    private static DefaultHttpContext CreateJsonPost(byte[] body, long? contentLength)
-    {
-        var context = new DefaultHttpContext();
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = contentLength;
-        context.Request.Body = new MemoryStream(body);
-        return context;
     }
 
     private sealed record TestSettings(string Value);

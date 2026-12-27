@@ -41,6 +41,7 @@ function Assert-ArchiveContentsValid {
     'NyxRaidCompanion-Core.dll',
     'Assets/event-tasks.master.json',
     'Assets/task-keys.json',
+    'Assets/storyline-advisories.json',
     'Assets/task-map-overrides.json',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',
@@ -57,6 +58,29 @@ function Assert-ArchiveContentsValid {
       }
 
       $fileEntries.Add($entryPath)
+      if ($entryPath -like '*.dll') {
+        $ms = [System.IO.MemoryStream]::new()
+        try {
+          $entryStream = $entry.Open()
+          try {
+            $entryStream.CopyTo($ms)
+          }
+          finally {
+            $entryStream.Dispose()
+          }
+          $bytes = $ms.ToArray()
+          $pathLeakPattern = '[A-Za-z]:\\Users\\|/Users/|/home/'
+          $latin1Text = [System.Text.Encoding]::Latin1.GetString($bytes)
+          $utf16Text = [System.Text.Encoding]::Unicode.GetString($bytes)
+          if ($latin1Text -match $pathLeakPattern -or $utf16Text -match $pathLeakPattern) {
+            throw "Packaged DLL '$entryPath' contains a local user path. Rebuild with Release path mapping."
+          }
+          Write-Verbose "Checked '$entryPath' for local user paths (Latin1 + UTF-16LE)."
+        }
+        finally {
+          $ms.Dispose()
+        }
+      }
     }
   }
   finally {
@@ -131,7 +155,13 @@ try {
   }
 
   Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
-  Assert-ArchiveContentsValid -ArchivePath $archivePath -ServerDestRoot ([string]$rawConfig.dest.server)
+  try {
+    Assert-ArchiveContentsValid -ArchivePath $archivePath -ServerDestRoot ([string]$rawConfig.dest.server)
+  }
+  catch {
+    Remove-Item -LiteralPath $archivePath -Force
+    throw
+  }
 
   $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
   $checksumPath = "$archivePath.sha256"

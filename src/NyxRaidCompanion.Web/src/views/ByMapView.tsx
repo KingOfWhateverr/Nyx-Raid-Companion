@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { IconLock } from "../components/Icons";
 import {
   EventCategoryBadge,
   PinTaskButton,
@@ -8,7 +9,7 @@ import {
 } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
-import { objectiveMatchesMap } from "../domain/raidPrep";
+import { buildLockedMapUnlockMap, objectiveMatchesMap } from "../domain/raidPrep";
 import { EXPIRING_SOON_THRESHOLD_SECONDS } from "../domain/repeatableTriage";
 import {
   type BuiltTaskIndex,
@@ -24,32 +25,18 @@ import {
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, translateWithFallback } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type { RaidBoardMetaMapDto, RepeatableTaskDto, TaskBranchDto } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
-function translateWithFallback(
-  t: (key: never, params?: Record<string, string | number>) => string,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{(\w+)\}/g, (_match, name: string) =>
-    name in params ? String(params[name]) : `{${name}}`
-  );
+function getMapTaskSortPriority(status: TaskStatus): number {
+  if (isTaskActiveStatus(status)) return 0;
+  if (isTaskAvailableStatus(status)) return 1;
+  if (status === TaskStatus.Success) return 3;
+  return 2;
 }
 
 interface ByMapViewProps {
@@ -109,6 +96,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
         return (
           !query ||
           getTaskDisplayTitle(task).toLowerCase().includes(query) ||
+          (task.title ?? "").toLowerCase().includes(query) ||
           task.taskId.toLowerCase().includes(query) ||
           (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase().includes(query)
         );
@@ -270,9 +258,8 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
   const activeMapMeta = taskIndex.mapById.get(normalizedSelected);
   const isRaidMap = !isNonRaidMapId(normalizedSelected);
 
-  const { mapTasks, hiddenLockedCount } = useMemo(() => {
+  const mapTasks = useMemo(() => {
     const result: TaskBranchDto[] = [];
-    let lockedCount = 0;
 
     for (const task of tasksMatchingFilters) {
       const flat =
@@ -281,7 +268,6 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       if (!flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected))) continue;
 
       if (hideLockedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Locked) {
-        lockedCount++;
         continue;
       }
 
@@ -293,16 +279,14 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       const pB = pinnedTaskIds.has(b.taskId) ? 0 : 1;
       if (pA !== pB) return pA - pB;
 
-      const sA = getTaskStatus(a.taskId, statusMaps);
-      const sB = getTaskStatus(b.taskId, statusMaps);
-      const prio = (s: TaskStatus) =>
-        isTaskActiveStatus(s) ? 0 : isTaskAvailableStatus(s) ? 1 : s === TaskStatus.Success ? 3 : 2;
-      const pDiff = prio(sA) - prio(sB);
-      if (pDiff !== 0) return pDiff;
+      const statusA = getTaskStatus(a.taskId, statusMaps);
+      const statusB = getTaskStatus(b.taskId, statusMaps);
+      const priorityDiff = getMapTaskSortPriority(statusA) - getMapTaskSortPriority(statusB);
+      if (priorityDiff !== 0) return priorityDiff;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
 
-    return { mapTasks: result, hiddenLockedCount: lockedCount };
+    return result;
   }, [
     taskIndex,
     tasksMatchingFilters,
@@ -340,6 +324,16 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     return matching;
   }, [eligibleRepeatables, normalizedSelected, pinnedTaskIds]);
 
+  const lockedMapUnlocks = useMemo(
+    () =>
+      buildLockedMapUnlockMap(
+        state.storyIndex,
+        state.storyStatus,
+        state.activeProfile?.unlockedLocations
+      ),
+    [state.storyIndex, state.storyStatus, state.activeProfile?.unlockedLocations]
+  );
+
   const renderMapCard = (m: RaidBoardMetaMapDto) => {
     const counts = mapTaskCounts.get(m.mapId);
     const active = m.mapId === normalizedSelected;
@@ -348,12 +342,20 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     const totalCount = counts?.totalTasks.size ?? 0;
     const pinnedCount = counts?.pinnedTasks.size ?? 0;
     const repCount = counts?.repeatableTasks.size ?? 0;
+    const normMapId = normalizeMapBucketId(m.mapId) ?? m.mapId;
+    const lockInfo = !m.isSynthetic ? lockedMapUnlocks.get(normMapId) : undefined;
+    const lockTitle = lockInfo
+      ? lockInfo.chapterName
+        ? `${lockInfo.chapterName}: ${lockInfo.sourceTitle}`
+        : lockInfo.sourceTitle
+      : undefined;
 
     return (
       <button
         key={m.mapId}
         type="button"
-        class={`nrc-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""}`}
+        class={`nrc-map-card ${m.bannerUrl ? "has-banner" : ""} ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""} ${lockInfo ? "is-locked-map" : ""}`}
+        title={lockTitle}
         onClick={() => appStore.selectMap(m.mapId)}
       >
         {m.bannerUrl && (
@@ -364,12 +366,16 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
             loading="lazy"
             onError={(e) => {
               e.currentTarget.style.display = "none";
+              e.currentTarget.closest(".nrc-map-card")?.classList.remove("has-banner");
             }}
           />
         )}
         <div class="nrc-map-card-overlay">
           <div class="nrc-map-card-top">
-            <div class="nrc-map-card-name">{m.name}</div>
+            <div class="nrc-map-card-name">
+              {lockInfo && <IconLock size={11} />}
+              <span>{m.name}</span>
+            </div>
             {pinnedCount > 0 && (
               <span class="nrc-map-pin-pill nrc-mono">
                 {t("pin.countBadge", { count: pinnedCount })}
@@ -387,7 +393,11 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
               <span class="nrc-badge-rep">{t("repeatable.countBadge", { count: repCount })}</span>
             )}
             {activeCount === 0 && availableCount === 0 && (
-              <span class="nrc-text-muted">{t("maps.totalBadge", { count: totalCount })}</span>
+              <span class="nrc-text-muted">
+                {hideLockedTasks && totalCount === 0
+                  ? t("maps.activeBadge", { count: 0 })
+                  : t("maps.totalBadge", { count: totalCount })}
+              </span>
             )}
           </div>
         </div>
@@ -439,11 +449,6 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                     count: mapTasks.length,
                   })}
             </h3>
-            {hideLockedTasks && hiddenLockedCount > 0 && (
-              <span class="nrc-count-pill nrc-mono">
-                {t("maps.lockedHiddenHint", { count: hiddenLockedCount })}
-              </span>
-            )}
           </div>
 
           {isRaidMap && (
@@ -577,15 +582,16 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                         />
                         <span style={{ color }}>{traderName}</span>
                       </span>
-                      {isExpiringSoon && expiry ? (
-                        <span class="nrc-ops-expiring-pill nrc-mono">
-                          {t("ops.expiringSoon", { duration: expiry })}
-                        </span>
-                      ) : expiry ? (
-                        <span class="nrc-timegate-pill">
-                          {t("repeatable.expiresIn", { duration: expiry })}
-                        </span>
-                      ) : null}
+                      {expiry &&
+                        (isExpiringSoon ? (
+                          <span class="nrc-ops-expiring-pill nrc-mono">
+                            {t("ops.expiringSoon", { duration: expiry })}
+                          </span>
+                        ) : (
+                          <span class="nrc-delay-pill">
+                            {t("repeatable.expiresIn", { duration: expiry })}
+                          </span>
+                        ))}
                       {rep.xpReward > 0 && (
                         <span class="nrc-mono nrc-ok-text">
                           {t("repeatable.xpReward", { xp: formatNumber(rep.xpReward, locale) })}
@@ -711,12 +717,21 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                     </div>
                   </div>
                   <div class="nrc-task-row-meta">
-                    <span style={{ color }}>{trader?.name ?? task.traderId}</span>
-                    {task.minLevel !== null && (
-                      <span class="nrc-mono nrc-text-muted">
-                        {t("common.levelPlus", { level: task.minLevel })}
+                    <span class="nrc-map-task-inline-meta">
+                      <span style={{ color, fontWeight: 600 }}>
+                        {trader?.name ?? task.traderId}
                       </span>
-                    )}
+                      {task.minLevel !== null && (
+                        <>
+                          <span class="nrc-meta-sep" aria-hidden="true">
+                            ·
+                          </span>
+                          <span class="nrc-mono nrc-text-muted">
+                            {t("common.levelPlus", { level: task.minLevel })}
+                          </span>
+                        </>
+                      )}
+                    </span>
                     {taskIndex.kappaRequiredIds.has(task.taskId) && (
                       <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
                     )}

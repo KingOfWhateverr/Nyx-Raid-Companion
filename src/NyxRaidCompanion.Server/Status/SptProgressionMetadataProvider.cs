@@ -48,7 +48,7 @@ public sealed class SptProgressionMetadataProvider
         }
 
         var minUserLevel = _globals?.Configuration?.RagFair?.MinUserLevel;
-        return minUserLevel is > 0 ? minUserLevel.Value : DefaultFleaMarketMinLevel;
+        return minUserLevel is > 0 and <= int.MaxValue ? (int)Math.Ceiling(minUserLevel.Value) : DefaultFleaMarketMinLevel;
     }
 
     public bool GetTraderPurchasesAreFoundInRaid()
@@ -106,9 +106,9 @@ public sealed class SptProgressionMetadataProvider
 
             result.Add(new TraderLoyaltyThresholdDto(
                 LoyaltyLevel: i + 1,
-                MinLevel: level.MinLevel ?? 1,
-                MinSalesSum: (double)(level.MinSalesSum ?? 0L),
-                MinStanding: level.MinStanding ?? 0d));
+                MinLevel: level.MinLevel,
+                MinSalesSum: (double)level.MinSalesSum,
+                MinStanding: level.MinStanding));
         }
 
         return result;

@@ -43,9 +43,7 @@ public sealed class FirInventoryCounter
 
     internal (IReadOnlyDictionary<string, int> TotalByTpl, IReadOnlyDictionary<string, int> FirByTpl) CountStacksByTpl(
         ParsedPmcInventory inventory,
-        FrozenSet<string>? relevantTemplateIds,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds = null)
+        FrozenSet<string>? relevantTemplateIds)
     {
         var totalByTpl = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var firByTpl = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -57,7 +55,7 @@ public sealed class FirInventoryCounter
                 continue;
             }
 
-            if (!IsWithinSpendableScope(item, inventory, allowedRootIds, excludedRootIds))
+            if (!inventory.IsWithinSpendableScope(item))
             {
                 continue;
             }
@@ -71,54 +69,6 @@ public sealed class FirInventoryCounter
         }
 
         return (totalByTpl, firByTpl);
-    }
-
-    private static bool IsWithinSpendableScope(
-        ParsedInventoryItem item,
-        ParsedPmcInventory inventory,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds)
-    {
-        if (item.Id.Length > 0
-            && ((allowedRootIds is not null && allowedRootIds.Contains(item.Id))
-                || (excludedRootIds is not null && excludedRootIds.Contains(item.Id))))
-        {
-            return false;
-        }
-
-        var hasAllowedRoots = allowedRootIds is { Count: > 0 };
-        var currentParentId = item.ParentId;
-        HashSet<string>? visited = null;
-        for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(currentParentId); depth++)
-        {
-            if (excludedRootIds is not null && excludedRootIds.Contains(currentParentId))
-            {
-                return false;
-            }
-
-            if (hasAllowedRoots && allowedRootIds!.Contains(currentParentId))
-            {
-                return true;
-            }
-
-            if (!inventory.ItemsById.TryGetValue(currentParentId, out var parent))
-            {
-                break;
-            }
-
-            if (depth >= 8)
-            {
-                visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                if (!visited.Add(currentParentId))
-                {
-                    break;
-                }
-            }
-
-            currentParentId = parent.ParentId;
-        }
-
-        return !hasAllowedRoots;
     }
 
     private static void AddCapped(Dictionary<string, int> map, string tpl, long delta)

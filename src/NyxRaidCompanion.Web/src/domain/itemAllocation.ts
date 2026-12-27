@@ -1,9 +1,13 @@
+import { getBcp47LocaleTag } from "../i18n";
 import type {
   HideoutCraftRecipeDto,
   HideoutProgressResponseDto,
   RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  StoryIndexResponseDto,
+  StoryStatusResponseDto,
+  StoryStepLiveStatusDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskItemRequirementDto,
@@ -11,6 +15,9 @@ import type {
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { BipartiteFlowSolver } from "./bipartiteFlow";
+import { CURRENCY_TEMPLATE_IDS } from "./eftIds";
+import { buildLowercaseRecordMap } from "./lookup";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -41,7 +48,7 @@ export interface ItemQualifierInfo {
 export interface ItemAllocationCommitment {
   id: string;
   groupKey: string;
-  source: "task" | "hideout";
+  source: "task" | "hideout" | "story";
   tier: AllocationSourceTier;
   taskId: string | null;
   taskTitle: string;
@@ -53,6 +60,8 @@ export interface ItemAllocationCommitment {
   isNextHideoutStage: boolean;
   hideoutAreaType?: number | null;
   hideoutStageLevel?: number | null;
+  storyChapterId?: string | null;
+  storyChapterName?: string | null;
   isRepeatable?: boolean;
   foundInRaid: boolean;
   totalRequired: number;
@@ -75,11 +84,13 @@ export interface ItemAllocationGroup {
   hasActiveRequirement: boolean;
   hasTaskSource: boolean;
   hasHideoutSource: boolean;
+  hasStorySource?: boolean;
   totalNeeded: number;
   firNeeded: number;
   nonFirNeeded: number;
   taskNeeded: number;
   hideoutNeeded: number;
+  storyNeeded?: number;
   isContended: boolean;
   inStashTotal: number;
   inStashFir: number;
@@ -95,11 +106,19 @@ export interface ItemAllocationGroup {
 
 export interface ItemAllocationOptions {
   priorityMode?: AllocationPriorityMode;
-  sourceFilter?: "all" | "tasks" | "hideout";
+  sourceFilter?: "all" | "tasks" | "hideout" | "story";
   nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
   repeatableTasks?: readonly RepeatableTaskDto[];
+  includeStory?: boolean;
+  storyIndex?: StoryIndexResponseDto | null;
+  storyStatus?: StoryStatusResponseDto | null;
   currentTasksOnly?: boolean;
+  /** Number of progression tiers / chain hops ahead to include (1 = next, 2 = +2 steps, 3 = +3 steps, undefined/4+ = all remaining). */
+  lookaheadSteps?: number;
+  traderStatusById?: ReadonlyMap<string, import("../types/api").TaskStatusTraderInfoDto>;
+  playerLevel?: number | null;
+  poolVariables?: Record<string, number> | null;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
@@ -256,14 +275,6 @@ export function getStackEquippedCount(stack: RequiredItemInventoryStackDto): num
   return Math.min(stack.count, raw);
 }
 
-const CURRENCY_TEMPLATE_IDS = new Set([
-  "5449016a4bdc2d6f028b456f", // Roubles
-  "5696686a4bdc2da3298b456a", // Dollars
-  "569668774bdc2da2298b4568", // Euros
-  "59faff1d86f7746c51718c9c", // Physical Bitcoin
-  "5d235b4d86f7742e017bc88a", // GP coin
-]);
-
 export function isCurrencyTemplateId(tpl: string | null | undefined): boolean {
   const normalized = tpl?.trim().toLowerCase();
   return Boolean(normalized && CURRENCY_TEMPLATE_IDS.has(normalized));
@@ -328,6 +339,28 @@ function simplifyConditionTitle(text: string): string {
   return value || text.trim();
 }
 
+function deriveFallbackMultiItemTitle(options: readonly string[]): string {
+  const clean = Array.from(
+    new Set(options.map((o) => stripVariantSuffix(o).trim()).filter(Boolean))
+  );
+  if (clean.length === 0) return "(Unknown item)";
+  if (clean.some((l) => /\bushanka\b/i.test(l))) {
+    return "Ushanka hats";
+  }
+  const lastWords = clean.map((l) => {
+    const m = l.match(/([\p{L}\p{N}-]{3,})[)"']*$/u);
+    return m ? m[1] : "";
+  });
+  if (lastWords[0] && lastWords.every((w) => w.toLowerCase() === lastWords[0].toLowerCase())) {
+    const noun = lastWords[0];
+    return noun.toLowerCase().endsWith("s") ? noun : `${noun}s`;
+  }
+  if (clean.length <= 3) {
+    return clean.join(" / ");
+  }
+  return `${clean.slice(0, 2).join(" / ")} (+${clean.length - 2})`;
+}
+
 function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: string): string {
   const options = labels.length === tpls.length && labels.length > 0 ? labels : tpls;
   if (options.length === 0) return "(Unknown item)";
@@ -337,7 +370,56 @@ function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: strin
   if (shared.size === 1) {
     return stripVariantSuffix(options[0]);
   }
-  return fallbackText ? simplifyConditionTitle(fallbackText) : `Any of (${options.length})`;
+  if (fallbackText) {
+    const simplified = simplifyConditionTitle(fallbackText)
+      .replace(/\s+in\s+raid\s*$/i, "")
+      .trim();
+    if (simplified && !/^(?:the\s+)?items?$/i.test(simplified)) {
+      return simplified;
+    }
+  }
+  return deriveFallbackMultiItemTitle(options);
+}
+
+const TITLE_CASE_MINOR_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "as",
+  "at",
+  "by",
+  "for",
+  "from",
+  "in",
+  "nor",
+  "of",
+  "on",
+  "or",
+  "per",
+  "the",
+  "to",
+  "with",
+]);
+
+export function formatItemGroupTitle(
+  group: Pick<ItemAllocationGroup, "title" | "targetItemTpls">,
+  locale = "en"
+): string {
+  if (group.targetItemTpls.length <= 1) return group.title;
+  const isEnglish = locale.toLowerCase().startsWith("en");
+  if (!isEnglish) return group.title;
+  const bcp47 = getBcp47LocaleTag(locale);
+  let wordIndex = 0;
+  return group.title.replace(
+    /(^|[\s/-])(\p{L}[\p{L}\p{N}'"-]*)/gu,
+    (_, separator, word: string) => {
+      const idx = wordIndex++;
+      if (idx > 0 && TITLE_CASE_MINOR_WORDS.has(word.toLowerCase())) {
+        return separator + word.toLowerCase();
+      }
+      return separator + word[0].toLocaleUpperCase(bcp47) + word.slice(1);
+    }
+  );
 }
 
 export function stackMatchesQualifiers(
@@ -743,6 +825,102 @@ export function collectDedupedTaskRequirements(
   return results;
 }
 
+export interface PairedStoryRequirement extends PairedTaskRequirement {
+  chapterId: string;
+  chapterName: string;
+}
+
+/**
+ * Extracts active storyline step item requirements (Started / AvailableForFinish steps,
+ * incomplete objectives with `requiredItems`) and pairs FindItem + HandoverItem entries.
+ */
+export function collectActiveStoryItemRequirements(
+  storyIndex: StoryIndexResponseDto | null | undefined,
+  storyStatus: StoryStatusResponseDto | null | undefined
+): PairedStoryRequirement[] {
+  if (!storyIndex || !storyStatus || !Array.isArray(storyIndex.chapters)) {
+    return [];
+  }
+
+  const lowerStepStatuses = new Map<string, StoryStepLiveStatusDto>();
+  if (storyStatus.stepStatuses && typeof storyStatus.stepStatuses === "object") {
+    for (const [key, val] of Object.entries(storyStatus.stepStatuses)) {
+      if (val) {
+        lowerStepStatuses.set(key.trim().toLowerCase(), val);
+      }
+    }
+  }
+
+  const results: PairedStoryRequirement[] = [];
+  const orderedChapters = [...storyIndex.chapters].sort((a, b) => a.order - b.order);
+
+  for (const chapter of orderedChapters) {
+    const orderedSteps = [...(chapter.steps ?? [])].sort((a, b) => a.order - b.order);
+    for (const step of orderedSteps) {
+      const live =
+        storyStatus.stepStatuses?.[step.stepId] ??
+        lowerStepStatuses.get(step.stepId.trim().toLowerCase());
+      if (!live) continue;
+      if (live.status !== TaskStatus.Started && live.status !== TaskStatus.AvailableForFinish) {
+        continue;
+      }
+
+      const completedSet = new Set(
+        (live.completedConditionIds ?? []).map((id) => id.trim().toLowerCase())
+      );
+      const conditionProgressByLower = buildLowercaseRecordMap(live.conditionProgress);
+      const rawItems: RawObjectiveItemInput[] = [];
+
+      for (const obj of step.objectives ?? []) {
+        if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
+        const condLower = obj.conditionId.trim().toLowerCase();
+        const isComplete = completedSet.has(condLower);
+        const currentProgress = conditionProgressByLower.get(condLower)?.current ?? 0;
+        const mapId =
+          extractMapIdsFromRef(obj.map ?? step.map).find((id) => !isNonRaidMapId(id)) ?? null;
+
+        for (const req of obj.requiredItems) {
+          rawItems.push({
+            objectiveId: obj.conditionId,
+            objectiveType: obj.conditionType || "",
+            conditionText: obj.text || "",
+            requirement: req,
+            isHandIn: isHandInObjectiveType(obj.conditionType),
+            isComplete,
+            currentProgress,
+            mapId,
+          });
+        }
+      }
+
+      if (rawItems.length === 0) continue;
+
+      const paired = pairObjectiveItemsForTask(
+        step.stepId,
+        step.title,
+        step.traderId,
+        step.traderName || chapter.name,
+        live.status as TaskStatus,
+        false,
+        false,
+        rawItems
+      );
+
+      for (const item of paired) {
+        if (item.remainingNeeded > 0) {
+          results.push({
+            ...item,
+            chapterId: chapter.chapterId,
+            chapterName: chapter.name,
+          });
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
 function tierForTaskStatus(status: TaskStatus): AllocationSourceTier {
   if (isTaskActiveStatus(status)) return "active";
   if (isTaskAvailableStatus(status)) return "available";
@@ -832,6 +1010,13 @@ function pruneSupersetClauses(clauses: readonly (readonly string[])[]): string[]
   return minimal;
 }
 
+/**
+ * Attempts to factor EFT's disjunctive normal form (DNF) gear constraint clauses
+ * into independent AnyOf equipment slots when the clauses form an exact Cartesian
+ * product (e.g. `[[A,C],[A,D],[B,C],[B,D]]` -> `[[A,B], [C,D]]`).
+ * Returns `null` for irregular DNF sets so the caller falls back to picking the
+ * best-satisfied single branch.
+ */
 function tryFactorCartesianSlots(clauses: readonly (readonly string[])[]): string[][] | null {
   if (clauses.length < 2) return null;
   const k = clauses[0].length;
@@ -992,7 +1177,7 @@ function decomposePositiveDnfConstraintGroups(
   }
 
   // Irregular multi-item DNF (e.g. [[vest, ushanka], [rigAlt]]): select the best-satisfied
-  // branch deterministically (100% owned first, else highest owned count, else fewest missing, else canonical index 0).
+  // branch consistently (100% owned first, else highest owned count, else fewest missing, else index 0).
   let bestClause = remaining[0];
   let bestFullyOwned = false;
   let bestOwnedCount = -1;
@@ -1078,7 +1263,7 @@ export function collectProtectedRaidConstraintDemands(
   options: ItemAllocationOptions = {},
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null
 ): ProtectedRaidConstraintDemand[] {
-  if (options.sourceFilter === "hideout") {
+  if (options.sourceFilter === "hideout" || options.sourceFilter === "story") {
     return [];
   }
 
@@ -1398,7 +1583,7 @@ export function buildItemAllocations(
   };
 
   // 1. Collect deduplicated task + optional repeatable task item commitments
-  if (sourceFilter !== "hideout") {
+  if (sourceFilter !== "hideout" && sourceFilter !== "story") {
     const taskReqs = collectDedupedTaskRequirements(index, statusMaps, options);
     for (const req of taskReqs) {
       const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
@@ -1572,22 +1757,120 @@ export function buildItemAllocations(
   }
 
   // Hidden locked tasks must not reserve stock ahead of visible hideout upgrades.
-  if (options.currentTasksOnly) {
+  // Lookahead step progression:
+  //   1 (Next): Active + Available + Pinned + 1-hop chain follow-ups + imminent waves in unlocked
+  //             traders' current LL pool (waveThreshold <= poolDone + 2, minLevel <= playerLevel + 2).
+  //   2 (+2 Steps): Step 1 + 2-hop chain follow-ups + all remaining waves in current unlocked LL pools.
+  //   3 (+3 Steps): Step 2 + 3-hop chain follow-ups + next Trader LL pool (loyaltyLevel <= currentLL + 1).
+  //   4+ / undefined (Max): All remaining uncompleted tasks.
+  const effectiveLookaheadSteps =
+    options.lookaheadSteps !== undefined
+      ? options.lookaheadSteps
+      : options.currentTasksOnly
+        ? 1
+        : undefined;
+  if (effectiveLookaheadSteps !== undefined && effectiveLookaheadSteps < 4) {
+    const steps = Math.max(1, Math.floor(effectiveLookaheadSteps));
+    const activeOrAvailableTaskIds = new Set<string>();
+    const currentTierLookaheadIds = new Set<string>();
+    const completedByPoolId = new Map<string, number>();
+
+    for (const task of index.allTasks) {
+      const st = getTaskStatus(task.taskId, statusMaps);
+      if (isTaskActiveStatus(st) || isTaskAvailableStatus(st)) {
+        activeOrAvailableTaskIds.add(task.taskId);
+        continue;
+      }
+      if (st === TaskStatus.Success) {
+        const pool = task.questPool;
+        if (pool && pool.isMember !== false) {
+          completedByPoolId.set(pool.poolId, (completedByPoolId.get(pool.poolId) ?? 0) + 1);
+        }
+      }
+    }
+
+    const getPoolDone = (poolId: string): number =>
+      Math.max(options.poolVariables?.[poolId] ?? 0, completedByPoolId.get(poolId) ?? 0);
+
+    for (const task of index.allTasks) {
+      if (activeOrAvailableTaskIds.has(task.taskId)) continue;
+      const st = getTaskStatus(task.taskId, statusMaps);
+      if (st === TaskStatus.Success) continue;
+
+      const pool = task.questPool;
+      if (!pool || pool.isMember === false || !options.traderStatusById) continue;
+
+      const traderInfo = options.traderStatusById.get(pool.traderId);
+      if (!traderInfo?.unlocked || traderInfo.disabled) continue;
+
+      const currentLL = Math.max(1, traderInfo.loyaltyLevel);
+      if (steps === 1) {
+        if (pool.loyaltyLevel > currentLL) continue;
+        if (pool.waveThreshold > getPoolDone(pool.poolId) + 2) continue;
+        if (
+          options.playerLevel != null &&
+          task.minLevel != null &&
+          task.minLevel > options.playerLevel + 2
+        ) {
+          continue;
+        }
+        currentTierLookaheadIds.add(task.taskId);
+      } else if (steps === 2) {
+        if (pool.loyaltyLevel <= currentLL) {
+          currentTierLookaheadIds.add(task.taskId);
+        }
+      } else {
+        // Step 3: include next Loyalty Tier pool
+        if (pool.loyaltyLevel <= currentLL + 1) {
+          currentTierLookaheadIds.add(task.taskId);
+        }
+      }
+    }
+
+    // N-hop follow-ups for linear Quest -> Quest chains and specialist traders.
+    if (options.traderStatusById && activeOrAvailableTaskIds.size > 0) {
+      let frontier = new Set<string>(activeOrAvailableTaskIds);
+      for (let hop = 0; hop < steps && frontier.size > 0; hop++) {
+        const nextFrontier = new Set<string>();
+        for (const task of index.allTasks) {
+          if (
+            currentTierLookaheadIds.has(task.taskId) ||
+            activeOrAvailableTaskIds.has(task.taskId)
+          ) {
+            continue;
+          }
+          const st = getTaskStatus(task.taskId, statusMaps);
+          if (st === TaskStatus.Success) continue;
+          const traderInfo = options.traderStatusById.get(task.traderId);
+          if (traderInfo && (!traderInfo.unlocked || traderInfo.disabled)) continue;
+          const hasFrontierPrereq =
+            (task.prerequisiteTaskIds ?? []).some((pid) => frontier.has(pid)) ||
+            (task.unlockedBy ?? []).some((link) => frontier.has(link.sourceTaskId));
+          if (hasFrontierPrereq) {
+            currentTierLookaheadIds.add(task.taskId);
+            nextFrontier.add(task.taskId);
+          }
+        }
+        frontier = nextFrontier;
+      }
+    }
+
     for (const [key, meta] of groupMetaByKey) {
       meta.commitments = meta.commitments.filter(
         (c) =>
           c.tier === "active" ||
           c.tier === "available" ||
           (c.taskId !== null &&
-            options.pinnedTaskIds?.has(c.taskId) &&
-            c.taskStatus !== TaskStatus.Success)
+            c.taskStatus !== TaskStatus.Success &&
+            (Boolean(options.pinnedTaskIds?.has(c.taskId)) ||
+              currentTierLookaheadIds.has(c.taskId)))
       );
       if (!meta.commitments.length) groupMetaByKey.delete(key);
     }
   }
 
   // 2. Collect upcoming hideout item requirements & pinned craft commitments
-  if (sourceFilter !== "tasks") {
+  if (sourceFilter !== "tasks" && sourceFilter !== "story") {
     const emptyHideoutQualifiers: ItemQualifierInfo = {
       dogtagLevel: null,
       minDurability: null,
@@ -1859,7 +2142,56 @@ export function buildItemAllocations(
     }
   }
 
-  // 3. Mutable inventory pool for priority allocation + AnyOf contention & augmenting reassignment
+  // 2c. Active storyline step hand-in / find item requirements
+  if (
+    sourceFilter !== "tasks" &&
+    sourceFilter !== "hideout" &&
+    options.includeStory !== false &&
+    !pinnedOnly &&
+    options.storyIndex &&
+    options.storyStatus
+  ) {
+    const storyReqs = collectActiveStoryItemRequirements(options.storyIndex, options.storyStatus);
+    for (const req of storyReqs) {
+      const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
+      const labels = (req.requirement.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+      const qualifiers: ItemQualifierInfo = {
+        dogtagLevel: req.requirement.dogtagLevel ?? null,
+        minDurability: req.requirement.minDurability ?? null,
+        maxDurability: req.requirement.maxDurability ?? null,
+        isEncoded: req.requirement.isEncoded === true,
+      };
+
+      const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
+
+      group.commitments.push({
+        id: `story|${req.chapterId}|${req.taskId}|${req.objectiveId}|${req.foundInRaid ? "fir" : "any"}|${req.signature}`,
+        groupKey: req.signature,
+        source: "story",
+        tier: "active",
+        taskId: req.taskId,
+        taskTitle: req.taskTitle,
+        traderId: req.traderId || null,
+        traderName: req.traderName,
+        objectiveId: req.objectiveId,
+        objectiveType: req.objectiveType,
+        isKappaRequired: false,
+        isNextHideoutStage: false,
+        storyChapterId: req.chapterId,
+        storyChapterName: req.chapterName,
+        isRepeatable: false,
+        foundInRaid: req.foundInRaid,
+        totalRequired: req.totalRequired,
+        alreadyHandedOver: req.alreadyHandedOver,
+        remainingNeeded: req.remainingNeeded,
+        allocatedFromStash: 0,
+        shortage: req.remainingNeeded,
+        taskStatus: req.taskStatus,
+      });
+    }
+  }
+
+  // 3. Mutable inventory pool for priority allocation + AnyOf contention & bottleneck augmenting flow
   const pool = (inventoryStacks ?? [])
     .filter((s) => s.count > 0 && s.templateId)
     .map((s, idx) => ({
@@ -1872,22 +2204,6 @@ export function buildItemAllocations(
   const tplSetByKey = new Map<string, Set<string>>();
   for (const [key, meta] of groupMetaByKey.entries()) {
     tplSetByKey.set(key, new Set(meta.targetItemTpls.map((t) => t.trim().toLowerCase())));
-  }
-
-  const poolByTpl = new Map<string, typeof pool>();
-  for (const entry of pool) {
-    const bucket = poolByTpl.get(entry.tplLower);
-    if (bucket) bucket.push(entry);
-    else poolByTpl.set(entry.tplLower, [entry]);
-  }
-  const poolByGroup = new Map<string, typeof pool>();
-  for (const [key, tpls] of tplSetByKey) {
-    poolByGroup.set(
-      key,
-      Array.from(tpls)
-        .flatMap((tpl) => poolByTpl.get(tpl) ?? [])
-        .sort((a, b) => a.idx - b.idx)
-    );
   }
 
   const allCommitments: Array<{ commitment: ItemAllocationCommitment; meta: GroupMeta }> = [];
@@ -1937,30 +2253,7 @@ export function buildItemAllocations(
   }
 
   const metaByCommitment = new Map<ItemAllocationCommitment, GroupMeta>();
-  const claimedPoolByCommitment = new Map<ItemAllocationCommitment, Map<number, number>>();
-  const holdersByPoolIdx = new Map<number, Set<ItemAllocationCommitment>>();
-
-  const recordClaim = (c: ItemAllocationCommitment, poolIdx: number, delta: number) => {
-    if (delta === 0) return;
-    let map = claimedPoolByCommitment.get(c);
-    if (!map) {
-      map = new Map<number, number>();
-      claimedPoolByCommitment.set(c, map);
-    }
-    const next = (map.get(poolIdx) ?? 0) + delta;
-    if (next <= 0) {
-      map.delete(poolIdx);
-      holdersByPoolIdx.get(poolIdx)?.delete(c);
-    } else {
-      map.set(poolIdx, next);
-      let holders = holdersByPoolIdx.get(poolIdx);
-      if (!holders) {
-        holders = new Set<ItemAllocationCommitment>();
-        holdersByPoolIdx.set(poolIdx, holders);
-      }
-      holders.add(c);
-    }
-  };
+  const emptyTplSet = new Set<string>();
 
   const canEntrySatisfy = (
     entry: (typeof pool)[number],
@@ -1975,161 +2268,89 @@ export function buildItemAllocations(
     );
   };
 
-  const tryAugmentUnit = (c: ItemAllocationCommitment, m: GroupMeta): boolean => {
-    const matchingRootIndices: number[] = [];
-    for (const entry of poolByGroup.get(m.key) ?? []) {
-      if (canEntrySatisfy(entry, c, m)) {
-        matchingRootIndices.push(entry.idx);
+  const flowSolver = new BipartiteFlowSolver<(typeof pool)[number], ItemAllocationCommitment>({
+    pools: pool,
+    getEligibleTpls: (c) => {
+      const m = metaByCommitment.get(c);
+      return m ? (tplSetByKey.get(m.key) ?? emptyTplSet) : emptyTplSet;
+    },
+    canSatisfy: (entry, _poolIdx, c) => {
+      const m = metaByCommitment.get(c);
+      return m ? canEntrySatisfy(entry, c, m) : false;
+    },
+    compareRelocationPools: (holder, aIdx, bIdx) => {
+      const a = pool[aIdx];
+      const b = pool[bIdx];
+      if (!holder.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+        return a.stack.foundInRaid ? 1 : -1;
       }
-    }
-    if (matchingRootIndices.length === 0) {
-      return false;
-    }
-
-    interface AugmentParent {
-      prevPoolIdx: number;
-      holder: ItemAllocationCommitment;
-    }
-
-    const visitedPool = new Set<number>();
-    const parentByPoolIdx = new Map<number, AugmentParent>();
-    const queue: number[] = [];
-
-    for (const rootIdx of matchingRootIndices) {
-      if (pool[rootIdx].remaining > 0) {
-        pool[rootIdx].remaining -= 1;
-        remainingByTpl.set(
-          pool[rootIdx].tplLower,
-          Math.max(0, (remainingByTpl.get(pool[rootIdx].tplLower) ?? 0) - 1)
-        );
-        recordClaim(c, rootIdx, 1);
-        return true;
-      }
-      visitedPool.add(rootIdx);
-      queue.push(rootIdx);
-    }
-
-    let freeLeafIdx: number | null = null;
-
-    while (queue.length > 0 && freeLeafIdx === null) {
-      const currPoolIdx = queue.shift();
-      if (currPoolIdx === undefined) break;
-      const holders = holdersByPoolIdx.get(currPoolIdx);
-      if (!holders || holders.size === 0) continue;
-
-      for (const holder of holders) {
-        const claimed = claimedPoolByCommitment.get(holder)?.get(currPoolIdx) ?? 0;
-        if (claimed <= 0) continue;
-        const holderMeta = metaByCommitment.get(holder);
-        if (!holderMeta) continue;
-
-        const holderCandidates = (poolByGroup.get(holderMeta.key) ?? []).filter(
-          (entry) => !visitedPool.has(entry.idx) && canEntrySatisfy(entry, holder, holderMeta)
-        );
-        holderCandidates.sort((a, b) => {
-          if (!holder.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-            return a.stack.foundInRaid ? 1 : -1;
-          }
-          return a.idx - b.idx;
-        });
-
-        for (const nextEntry of holderCandidates) {
-          visitedPool.add(nextEntry.idx);
-          parentByPoolIdx.set(nextEntry.idx, { prevPoolIdx: currPoolIdx, holder });
-          if (nextEntry.remaining > 0) {
-            freeLeafIdx = nextEntry.idx;
-            break;
-          }
-          queue.push(nextEntry.idx);
-        }
-        if (freeLeafIdx !== null) {
-          break;
-        }
-      }
-    }
-
-    if (freeLeafIdx === null) {
-      return false;
-    }
-
-    pool[freeLeafIdx].remaining -= 1;
-    remainingByTpl.set(
-      pool[freeLeafIdx].tplLower,
-      Math.max(0, (remainingByTpl.get(pool[freeLeafIdx].tplLower) ?? 0) - 1)
-    );
-
-    let cursorIdx = freeLeafIdx;
-    while (parentByPoolIdx.has(cursorIdx)) {
-      const step = parentByPoolIdx.get(cursorIdx);
-      if (!step) break;
-      recordClaim(step.holder, step.prevPoolIdx, -1);
-      recordClaim(step.holder, cursorIdx, 1);
-      cursorIdx = step.prevPoolIdx;
-    }
-    recordClaim(c, cursorIdx, 1);
-    return true;
-  };
+      return a.idx - b.idx;
+    },
+    onPoolConsumed: (poolIdx, delta) => {
+      const tpl = pool[poolIdx].tplLower;
+      remainingByTpl.set(tpl, Math.max(0, (remainingByTpl.get(tpl) ?? 0) - delta));
+    },
+  });
 
   for (const { commitment, meta } of allCommitments) {
     metaByCommitment.set(commitment, meta);
     const tplSet = tplSetByKey.get(meta.key);
     if (!tplSet) continue;
 
-    const candidates = (poolByGroup.get(meta.key) ?? []).filter(
-      (entry) => entry.remaining > 0 && canEntrySatisfy(entry, commitment, meta)
-    );
-
     // If commitment does NOT require FIR, consume non-FIR stacks FIRST so FIR stacks are
     // preserved for downstream FIR commitments; within AnyOf groups, prefer lower-contention templates.
-    candidates.sort((a, b) => {
-      if (!commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-        return a.stack.foundInRaid ? 1 : -1;
-      }
-      if (a.tplLower !== b.tplLower) {
-        const otherDemandA = Math.max(
-          0,
-          (totalDemandByTpl.get(a.tplLower) ?? 0) - commitment.remainingNeeded
-        );
-        const otherDemandB = Math.max(
-          0,
-          (totalDemandByTpl.get(b.tplLower) ?? 0) - commitment.remainingNeeded
-        );
-        const netPressureA = otherDemandA - (remainingByTpl.get(a.tplLower) ?? 0);
-        const netPressureB = otherDemandB - (remainingByTpl.get(b.tplLower) ?? 0);
-        if (netPressureA !== netPressureB) {
-          return netPressureA - netPressureB;
+    const candidateIndices = flowSolver.getEligiblePoolIndices(commitment, {
+      onlyRemaining: true,
+      comparator: (aIdx, bIdx) => {
+        const a = pool[aIdx];
+        const b = pool[bIdx];
+        if (!commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+          return a.stack.foundInRaid ? 1 : -1;
         }
-        if (otherDemandA !== otherDemandB) {
-          return otherDemandA - otherDemandB;
+        if (a.tplLower !== b.tplLower) {
+          const otherDemandA = Math.max(
+            0,
+            (totalDemandByTpl.get(a.tplLower) ?? 0) - commitment.remainingNeeded
+          );
+          const otherDemandB = Math.max(
+            0,
+            (totalDemandByTpl.get(b.tplLower) ?? 0) - commitment.remainingNeeded
+          );
+          const netPressureA = otherDemandA - (remainingByTpl.get(a.tplLower) ?? 0);
+          const netPressureB = otherDemandB - (remainingByTpl.get(b.tplLower) ?? 0);
+          if (netPressureA !== netPressureB) {
+            return netPressureA - netPressureB;
+          }
+          if (otherDemandA !== otherDemandB) {
+            return otherDemandA - otherDemandB;
+          }
         }
-      }
-      const dogA = a.stack.dogtagLevel ?? -1;
-      const dogB = b.stack.dogtagLevel ?? -1;
-      if (dogA !== dogB) return dogA - dogB;
-      const durA = a.stack.durabilityPercent ?? -1;
-      const durB = b.stack.durabilityPercent ?? -1;
-      if (durA !== durB) return durA - durB;
-      return a.idx - b.idx;
+        const dogA = a.stack.dogtagLevel ?? -1;
+        const dogB = b.stack.dogtagLevel ?? -1;
+        if (dogA !== dogB) return dogA - dogB;
+        const durA = a.stack.durabilityPercent ?? -1;
+        const durB = b.stack.durabilityPercent ?? -1;
+        if (durA !== durB) return durA - durB;
+        return a.idx - b.idx;
+      },
     });
 
     let need = commitment.remainingNeeded;
     let takenTotal = 0;
-    for (const candidate of candidates) {
+    for (let i = 0; i < candidateIndices.length; i++) {
       if (need <= 0) break;
+      const poolIdx = candidateIndices[i];
+      const candidate = pool[poolIdx];
       const take = Math.min(need, candidate.remaining);
-      candidate.remaining -= take;
-      remainingByTpl.set(
-        candidate.tplLower,
-        Math.max(0, (remainingByTpl.get(candidate.tplLower) ?? 0) - take)
-      );
-      recordClaim(commitment, candidate.idx, take);
+      flowSolver.consumeDirect(commitment, poolIdx, take);
       need -= take;
       takenTotal += take;
     }
 
-    while (need > 0 && tryAugmentUnit(commitment, meta)) {
-      need -= 1;
-      takenTotal += 1;
+    if (need > 0) {
+      const augmented = flowSolver.augment(commitment, need);
+      need -= augmented;
+      takenTotal += augmented;
     }
 
     commitment.allocatedFromStash = takenTotal;
@@ -2145,14 +2366,19 @@ export function buildItemAllocations(
     let inStashFir = 0;
     let equippedTotal = 0;
     let equippedFir = 0;
-    for (const entry of poolByGroup.get(meta.key) ?? []) {
-      if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
-        inStashTotal += entry.stack.count;
-        const eq = getStackEquippedCount(entry.stack);
-        equippedTotal += eq;
-        if (entry.stack.foundInRaid) {
-          inStashFir += entry.stack.count;
-          equippedFir += eq;
+    for (const tpl of tplSet) {
+      const indices = flowSolver.poolIndicesByTpl.get(tpl);
+      if (!indices) continue;
+      for (let i = 0; i < indices.length; i++) {
+        const entry = pool[indices[i]];
+        if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
+          inStashTotal += entry.stack.count;
+          const eq = getStackEquippedCount(entry.stack);
+          equippedTotal += eq;
+          if (entry.stack.foundInRaid) {
+            inStashFir += entry.stack.count;
+            equippedFir += eq;
+          }
         }
       }
     }
@@ -2170,6 +2396,7 @@ export function buildItemAllocations(
     let nonFirNeeded = 0;
     let taskNeeded = 0;
     let hideoutNeeded = 0;
+    let storyNeeded = 0;
     let allocatedTotal = 0;
     let shortageTotal = 0;
     let activeNeeded = 0;
@@ -2182,6 +2409,7 @@ export function buildItemAllocations(
       else nonFirNeeded += c.remainingNeeded;
       if (c.source === "task") taskNeeded += c.remainingNeeded;
       else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
+      else if (c.source === "story") storyNeeded += c.remainingNeeded;
       allocatedTotal += c.allocatedFromStash;
       shortageTotal += c.shortage;
       if (c.tier === "active") {
@@ -2192,7 +2420,10 @@ export function buildItemAllocations(
     }
 
     const isCurrency = meta.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase()));
-    const isContended = taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0;
+    const contendingSourceCount =
+      (taskNeeded > 0 ? 1 : 0) + (hideoutNeeded > 0 ? 1 : 0) + (storyNeeded > 0 ? 1 : 0);
+    const isContended = contendingSourceCount >= 2 && shortageTotal > 0;
+    const hasStorySource = sortedCommitments.some((c) => c.source === "story");
 
     groups.push({
       key: meta.key,
@@ -2208,11 +2439,13 @@ export function buildItemAllocations(
       ),
       hasTaskSource: sortedCommitments.some((c) => c.source === "task"),
       hasHideoutSource: sortedCommitments.some((c) => c.source === "hideout"),
+      hasStorySource,
       totalNeeded,
       firNeeded,
       nonFirNeeded,
       taskNeeded,
       hideoutNeeded,
+      storyNeeded,
       isContended,
       inStashTotal,
       inStashFir,

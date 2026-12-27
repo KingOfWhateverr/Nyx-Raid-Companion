@@ -18,6 +18,7 @@ import type {
   TaskRaidConstraintsDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import { CASH_CURRENCY_TPLS, DOLLARS_TPL, EUROS_TPL, ROUBLES_TPL } from "./eftIds";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 import {
   type ItemQualifierInfo,
@@ -25,6 +26,7 @@ import {
   stackMatchesQualifiers,
 } from "./itemAllocation";
 import {
+  collectAllMapExfilRequirements,
   collectMapExfilRequirements,
   isBringIntoRaidObjectiveType,
   isOperationalTaskExpired,
@@ -62,7 +64,7 @@ const TASK_ITEM_PLANT_TYPES = new Set([
   "placebeacon",
 ]);
 
-const MAX_DIFF_BATCH_EVENTS = 30;
+const MAX_RECAP_DIFF_EVENTS = 30;
 
 function normalizeTpl(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -132,13 +134,19 @@ function isTaskIncludedForChecklist(
 }
 
 function resolveRequirementLabel(req: TaskItemRequirementDto): string {
-  const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+  const labels = dedupePreserveCase(req.targetItemLabels ?? []);
   if (labels.length > 0) {
-    return Array.from(new Set(labels)).join(" / ");
+    return summarizeConstraintGroups(
+      labels.map((l) => [l]),
+      2
+    );
   }
-  const tpls = (req.targetItemTpls ?? []).map((t) => t.trim()).filter(Boolean);
+  const tpls = dedupePreserveCase(req.targetItemTpls ?? []);
   if (tpls.length > 0) {
-    return Array.from(new Set(tpls)).join(" / ");
+    return summarizeConstraintGroups(
+      tpls.map((t) => [t]),
+      2
+    );
   }
   return "(Unknown item)";
 }
@@ -428,6 +436,7 @@ export interface RaidLoadoutCheckItem {
   matchedItems?: string[];
   missingItems?: string[];
   offendingItems?: string[];
+  acceptedAlternatives?: string[];
   exfilName?: string;
   exfilDisplayName?: string;
   requiredItemTpl?: string;
@@ -787,14 +796,8 @@ function evaluateModGroupsAgainstStashAndWeapons(
   };
 }
 
-const CASH_ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const CASH_DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const CASH_EUROS_TPL = "569668774bdc2da2298b4568";
-
 function isCashCurrencyTemplate(tplLower: string): boolean {
-  return (
-    tplLower === CASH_ROUBLES_TPL || tplLower === CASH_DOLLARS_TPL || tplLower === CASH_EUROS_TPL
-  );
+  return tplLower === ROUBLES_TPL || tplLower === DOLLARS_TPL || tplLower === EUROS_TPL;
 }
 
 function getCashBalanceForTemplate(
@@ -802,9 +805,9 @@ function getCashBalanceForTemplate(
   cashBalances?: CashBalancesDto | null
 ): number {
   if (!cashBalances) return 0;
-  if (tplLower === CASH_ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
-  if (tplLower === CASH_DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
-  if (tplLower === CASH_EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
+  if (tplLower === ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
+  if (tplLower === DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
+  if (tplLower === EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
   return 0;
 }
 
@@ -917,7 +920,7 @@ function createSharedLoadoutInventoryPool(
 
   const cashRemainingByTpl = new Map<string, number>();
   const carriedCashRemainingByTpl = new Map<string, number>();
-  for (const cashTpl of [CASH_ROUBLES_TPL, CASH_DOLLARS_TPL, CASH_EUROS_TPL]) {
+  for (const cashTpl of CASH_CURRENCY_TPLS) {
     let stackTotal = 0;
     let stackCarriedTotal = 0;
     for (const entry of stackPool) {
@@ -956,6 +959,13 @@ function createSharedLoadoutInventoryPool(
   };
 }
 
+/**
+ * Claims required items from a mutable shared PMC/stash inventory pool so multiple
+ * bring-into-raid checks cannot double-count the same physical stack.
+ * Prefers non-FIR stacks when FIR is not required (preserving FIR items for stricter
+ * checks), consumes carried units before stash units, and attributes secure-container
+ * and special-slot counts proportionally to the claimed carried units.
+ */
 function claimFromSharedInventoryPool(
   pool: SharedLoadoutInventoryPool,
   tplSet: Set<string>,
@@ -1272,6 +1282,10 @@ function evaluateBringItemCheck(
 
   const tplSet = new Set(tpls);
   const label = resolveRequirementLabel(req);
+  const rawAlternatives = dedupePreserveCase(
+    req.targetItemLabels && req.targetItemLabels.length > 0 ? req.targetItemLabels : tpls
+  );
+  const bringAlternatives = rawAlternatives.length > 2 ? rawAlternatives : undefined;
 
   const primaryKey = tpls[0] ?? label.toLowerCase();
 
@@ -1411,6 +1425,7 @@ function evaluateBringItemCheck(
     ...(inSpecialSlot > 0 ? { inSpecialSlotCount: inSpecialSlot } : {}),
     matchedItems: packedOnPmc > 0 ? [label] : undefined,
     missingItems: packedOnPmc >= needed ? [] : [label],
+    acceptedAlternatives: bringAlternatives,
   };
 }
 
@@ -1580,9 +1595,16 @@ function evaluateObjectiveWeaponConstraints(
 
   const allowedSet = new Set(weaponTpls);
   const matchingWeapons = equippedWeapons.filter((w) => allowedSet.has(normalizeTpl(w.templateId)));
-  const weaponDisplayList =
-    rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? weaponTpls);
-  const weaponLabel = summarizeConstraintGroups([weaponDisplayList]);
+  const weaponDisplayList = dedupePreserveCase(
+    rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? weaponTpls)
+  );
+  const weaponLabel =
+    (weaponDisplayList.length >= 2 && rc.weaponCategoryLabel?.trim()) ||
+    summarizeConstraintGroups(
+      weaponDisplayList.map((w) => [w]),
+      2
+    );
+  const weaponAlternatives = weaponDisplayList.length > 1 ? weaponDisplayList : undefined;
 
   if (matchingWeapons.length === 0) {
     const weaponInStash = weaponTpls.some((tpl) => (ownedCountByTpl.get(tpl) ?? 0) > 0);
@@ -1602,6 +1624,7 @@ function evaluateObjectiveWeaponConstraints(
       guidanceKind: weaponInStash ? "weapon_in_stash" : "weapon_missing",
       guidanceParams: { item: weaponLabel },
       missingItems: [weaponLabel],
+      acceptedAlternatives: weaponAlternatives,
     });
 
     if (hasModReq) {
@@ -1647,6 +1670,7 @@ function evaluateObjectiveWeaponConstraints(
     guidanceKind: "weapon_equipped",
     guidanceParams: { items: matchedWeaponNames.join(", ") },
     matchedItems: matchedWeaponNames,
+    acceptedAlternatives: weaponAlternatives,
   });
 
   checks.push(
@@ -1920,7 +1944,7 @@ export function evaluateRaidLoadout(
   );
   const checks: RaidLoadoutCheckItem[] = [];
 
-  // Allocate carried/stash items across all bring/plant objectives using deterministic priority
+  // Allocate carried/stash items across all bring/plant objectives using consistent priority
   // (active before available, FIR before non-FIR, stricter qualifiers first) while preserving display order.
   interface PendingBringSlot {
     obj: NormalizedLoadoutObjective;
@@ -2025,20 +2049,7 @@ export function evaluateRaidLoadout(
     : options.plan?.exfilRequirements
       ? [...options.plan.exfilRequirements]
       : mapId.trim().toLowerCase() === "all"
-        ? (() => {
-            const seen = new Set<string>();
-            const allExfils: RaidPrepExfilRequirement[] = [];
-            for (const m of index.maps) {
-              if (m.isSynthetic || isNonRaidMapId(m.mapId)) continue;
-              for (const ex of collectMapExfilRequirements(m.mapId, index, statusMaps, options)) {
-                if (!seen.has(ex.key)) {
-                  seen.add(ex.key);
-                  allExfils.push(ex);
-                }
-              }
-            }
-            return allExfils;
-          })()
+        ? collectAllMapExfilRequirements(index, statusMaps, options)
         : collectMapExfilRequirements(mapId, index, statusMaps, options);
 
   for (const exfil of exfilReqs) {
@@ -3490,5 +3501,5 @@ export function diffRecapBaselines(
       a.title.localeCompare(b.title)
   );
 
-  return events.slice(0, MAX_DIFF_BATCH_EVENTS);
+  return events.slice(0, MAX_RECAP_DIFF_EVENTS);
 }

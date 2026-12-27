@@ -53,7 +53,7 @@ function makeTask(
   };
 }
 
-describe("i18n & canonical labeling", () => {
+describe("i18n & labeling", () => {
   it("provides complete non-empty translations for all 17 SPT locale codes", () => {
     expect(SPT_LOCALE_CODES).toHaveLength(17);
     const enKeys = Object.keys(en) as Array<keyof typeof en>;
@@ -79,7 +79,7 @@ describe("i18n & canonical labeling", () => {
     expect(getBcp47LocaleTag("ge")).toBe("de-DE");
   });
 
-  it("uses unified canonical task status and trigger labels", () => {
+  it("uses unified task status and trigger labels", () => {
     expect(getTaskStatusLabel(TaskStatus.Locked, "en")).toBe("Locked");
     expect(getTaskStatusLabel(TaskStatus.AvailableForStart, "en")).toBe("Available");
     expect(getTaskStatusLabel(TaskStatus.AvailableAfter, "en")).toBe("Unlock Delay");
@@ -94,7 +94,7 @@ describe("i18n & canonical labeling", () => {
     expect(formatTriggerLabel("OnAccept", "fr")).toBe("À l'acceptation");
   });
 
-  it("extracts Gunsmith tasks using invariant taskName even under localized titles", () => {
+  it("extracts Gunsmith tasks using internal taskName even under localized titles", () => {
     const mechanicId = "5a7c2eca46aef81a7ca2145d";
     const q1 = makeTask({
       taskId: "gs-1",
@@ -165,7 +165,7 @@ describe("i18n & canonical labeling", () => {
     expect(formatRewardAmount(euros, "ge")).toBe("€1.200");
   });
 
-  it("formats canonical reward types, On Accept stage pills, event badges, and objective types", () => {
+  it("formats reward types, On Accept stage pills, event badges, and objective types", () => {
     expect(formatRewardTypeLabel("AssortmentUnlock", "en")).toBe("Purchase Unlock");
     expect(formatRewardTypeLabel("ProductionScheme", "en")).toBe("Craft Unlock");
     expect(formatRewardTypeLabel("TraderStanding", "en")).toBe("Trader Rep");
@@ -702,5 +702,18 @@ describe("i18n & canonical labeling", () => {
       unlockTaskId: null,
       activeOrAvailableCount: 1,
     });
+  });
+
+  it("maps Portuguese SPT locale to pt-BR and formats EFT 1.0 condition and reward labels", () => {
+    expect(getBcp47LocaleTag("po")).toBe("pt-BR");
+
+    expect(formatObjectiveTypeLabel("CompletableItem", "en")).toBe("Item Condition");
+    expect(formatObjectiveTypeLabel("LocationTrigger", "en")).toBe("Location Trigger");
+    expect(formatObjectiveTypeLabel("HasItem", "en")).toBe("Carry Item");
+    expect(formatObjectiveTypeLabel("SearchAndDestroy", "en")).toBe("Search & Destroy");
+    expect(formatObjectiveTypeLabel("PrestigeLevel", "en")).toBe("Prestige Level");
+    expect(formatObjectiveTypeLabel("GlobalVariableValue", "en")).toBe("Story");
+    expect(formatRewardTypeLabel("LocationUnlock", "en")).toBe("Location Unlock");
+    expect(formatRewardTypeLabel("TraderDialogueUnlock", "en")).toBe("Dialogue Unlock");
   });
 });

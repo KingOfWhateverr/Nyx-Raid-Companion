@@ -16,6 +16,8 @@ public static partial class ConditionFlattener
 
         if (!nodeType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("HasItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("CompletableItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
@@ -25,10 +27,13 @@ public static partial class ConditionFlattener
             && !nodeType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Skill", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Level", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("PrestigeLevel", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("HideoutArea", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("SellItemToTrader", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Shots", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("LocationTrigger", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("SearchAndDestroy", StringComparison.OrdinalIgnoreCase)
             && !nodeType.StartsWith("Arena", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -41,7 +46,10 @@ public static partial class ConditionFlattener
                        ?? TryGetInt(node, "level");
 
         if (required is null && (IsUseItemConditionType(nodeType)
-            || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)))
+            || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("CompletableItem", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("HasItem", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("LocationTrigger", StringComparison.OrdinalIgnoreCase)))
         {
             required = 1;
         }
@@ -62,6 +70,8 @@ public static partial class ConditionFlattener
         // We intentionally treat multi-target lists as a single "choose one" requirement.
         if (!nodeType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("HasItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("CompletableItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
@@ -80,7 +90,12 @@ public static partial class ConditionFlattener
         var qty = TryGetInt(node, "value")
                   ?? TryGetInt(node, "count")
                   ?? TryGetInt(node, "amount")
-                  ?? (IsUseItemConditionType(nodeType) || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                  ?? (IsUseItemConditionType(nodeType)
+                      || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
+                      || nodeType.Equals("CompletableItem", StringComparison.OrdinalIgnoreCase)
+                      || nodeType.Equals("HasItem", StringComparison.OrdinalIgnoreCase)
+                      ? 1
+                      : 0);
 
         if (qty <= 0)
         {
@@ -98,7 +113,7 @@ public static partial class ConditionFlattener
         var rawMaxDurability = TryGetDouble(node, "maxDurability");
         var maxDurability = rawMaxDurability is >= 0 and < 100 ? rawMaxDurability : null;
         // SPT serializes false for ordinary item conditions. Only true is a meaningful
-        // recodable-component constraint in the 4.1 task catalog.
+        // recodable-component constraint in the current task schema.
         bool? isEncoded = TryGetBool(node, "isEncoded") == true ? true : null;
 
         var match = targetTpls.Count == 1 ? "Exact" : "AnyOf";
@@ -139,7 +154,7 @@ public static partial class ConditionFlattener
                 return true;
             }
 
-            // Paschal-case fallbacks for mixed-schema inputs.
+            // PascalCase fallbacks for mixed-schema inputs.
             var alt = key.Length > 0 ? char.ToUpperInvariant(key[0]) + key[1..] : key;
             if (!string.Equals(alt, key, StringComparison.Ordinal) && obj.TryGetProperty(alt, out v))
             {

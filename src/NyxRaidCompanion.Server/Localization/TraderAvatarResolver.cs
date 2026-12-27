@@ -66,9 +66,21 @@ public sealed class TraderAvatarResolver
     }
 
     private string? ResolveAvatarFilePath(string avatarPath)
-        => ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, avatarPath, _imagesDirectory);
+    {
+        var routed = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, avatarPath, _imagesDirectory);
+        if (routed is not null || !ImageAssetPathResolver.TryGetFileName(avatarPath, out var fileName))
+        {
+            return routed;
+        }
+
+        var root = _imagesDirectory ?? Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images");
+        return ImageAssetPathResolver.GetContainedImage(Path.Combine(root, "trader", "avatar", fileName), root);
+    }
 }
 
+// Only ImageRouterService registrations can supply paths outside SPT's images tree.
+// An explicit images root also constrains routed files. Disk fallbacks always check the
+// relative path and reject reparse points up to the root so junctions and symlinks cannot escape it.
 internal static class ImageAssetPathResolver
 {
     internal static string? ResolveRoute(
@@ -144,15 +156,15 @@ internal static class ImageAssetPathResolver
                 return null;
             }
 
-            if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            var current = fullPath;
+            while (Path.GetDirectoryName(current) is { } parent)
             {
-                return null;
-            }
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return null;
+                }
 
-            if (Path.GetDirectoryName(fullPath) is { Length: > 0 } parentDir
-                && (File.GetAttributes(parentDir) & FileAttributes.ReparsePoint) != 0)
-            {
-                return null;
+                current = parent;
             }
 
             return fullPath;

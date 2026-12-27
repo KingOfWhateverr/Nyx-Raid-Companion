@@ -7,10 +7,10 @@
 
 .NOTES
   Tasks
-    build   : restore, format, Markdown lint, Web SPA lint/format, typecheck and build, then build
-    lint    : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint/format, typecheck and build, then build with deploy disabled
-    ci      : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and build, Release build, then test
-    release : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and build, build, test, publish, then package
+    build   : restore, whitespace format, Markdown lint, Web SPA lint/format, typecheck, and bundle, then build
+    lint    : restore, whitespace format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint/format, typecheck, and bundle, then build with deploy disabled
+    ci      : restore, whitespace format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and bundle, Release build, then test
+    release : restore, whitespace format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and bundle, build, test, then package
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -41,15 +41,14 @@ param(
   [switch]$WarningsAsErrors,
   [Parameter(HelpMessage = 'For build and lint only, apply format and Markdown fixes instead of checking for changes.')]
   [switch]$Fix,
-  [Parameter(HelpMessage = 'Publish output directory for release.')]
+  [Parameter(HelpMessage = 'Unused legacy parameter kept for caller compatibility.')]
   [string]$PublishOutput = 'publish'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $env:MSBUILDDISABLENODEREUSE = '1'
-
-$MarkdownLintPackage = 'markdownlint-cli2@0.18.1'
+$null = $PublishOutput
 
 function Assert-NativeCommandSucceeded {
   param(
@@ -136,7 +135,8 @@ function Get-DotNetConfigurationArgList {
 function Get-DotNetPropertyArgList {
   param(
     [switch]$NoDeploy,
-    [switch]$WarningsAsErrors
+    [switch]$WarningsAsErrors,
+    [switch]$SkipWebBuild
   )
 
   $props = @()
@@ -147,6 +147,10 @@ function Get-DotNetPropertyArgList {
 
   if ($WarningsAsErrors) {
     $props += '-p:TreatWarningsAsErrors=true'
+  }
+
+  if ($SkipWebBuild) {
+    $props += '-p:NyxSkipWebBuild=true'
   }
 
   return $props
@@ -191,36 +195,63 @@ function Invoke-Format {
   )
 
   if ($Fix) {
-    Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', $Solution, '--no-restore'))
-    dotnet format $Solution --no-restore | Out-Host
-    Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
+    Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', 'whitespace', $Solution, '--no-restore'))
+    dotnet format whitespace $Solution --no-restore | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'dotnet format whitespace' -ExitCode $LASTEXITCODE
     return
   }
 
-  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', $Solution, '--verify-no-changes', '--no-restore'))
-  dotnet format $Solution --verify-no-changes --no-restore | Out-Host
-  Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
+  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', 'whitespace', $Solution, '--verify-no-changes', '--no-restore'))
+  dotnet format whitespace $Solution --verify-no-changes --no-restore | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'dotnet format whitespace' -ExitCode $LASTEXITCODE
 }
 
 function Invoke-MarkdownLint {
   param(
+    [Parameter(Mandatory = $true)]
+    [string]$RepoRoot,
+
     [switch]$Fix
   )
 
-  $npx = Get-Command npx -ErrorAction SilentlyContinue
-  if (-not $npx) {
-    throw 'npx was not found. Install Node.js, or make sure it is on PATH, to run Markdown linting.'
+  $webRoot = Join-Path $RepoRoot 'src/NyxRaidCompanion.Web'
+  if (-not (Test-Path -LiteralPath $webRoot)) {
+    throw "Web SPA directory not found at: $webRoot"
+  }
+
+  $binName = if ($env:OS -eq 'Windows_NT') { 'markdownlint-cli2.cmd' } else { 'markdownlint-cli2' }
+  $markdownLintBin = Join-Path $webRoot (Join-Path 'node_modules/.bin' $binName)
+
+  if (-not (Test-Path -LiteralPath $markdownLintBin)) {
+    $npm = Get-Command npm -ErrorAction SilentlyContinue
+    if (-not $npm) {
+      throw 'npm was not found. Install Node.js, or make sure it is on PATH, to run Markdown linting.'
+    }
+
+    Push-Location $webRoot
+    try {
+      Write-Step -TaskName $Task -CommandLine 'npm ci --no-audit --no-fund'
+      npm ci --no-audit --no-fund | Out-Host
+      Assert-NativeCommandSucceeded -CommandName 'npm ci' -ExitCode $LASTEXITCODE
+    }
+    finally {
+      Pop-Location
+    }
+
+    if (-not (Test-Path -LiteralPath $markdownLintBin)) {
+      throw "Locked markdownlint-cli2 binary not found at: $markdownLintBin"
+    }
   }
 
   if ($Fix) {
-    Write-Step -TaskName $Task -CommandLine ('npx --yes {0} --fix "**/*.md"' -f $MarkdownLintPackage)
-    npx --yes $MarkdownLintPackage --fix "**/*.md" | Out-Host
+    Write-Step -TaskName $Task -CommandLine 'markdownlint-cli2 --fix "**/*.md"'
+    & $markdownLintBin --fix '**/*.md' | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
     return
   }
 
-  Write-Step -TaskName $Task -CommandLine ('npx --yes {0} "**/*.md"' -f $MarkdownLintPackage)
-  npx --yes $MarkdownLintPackage "**/*.md" | Out-Host
+  Write-Step -TaskName $Task -CommandLine 'markdownlint-cli2 "**/*.md"'
+  & $markdownLintBin '**/*.md' | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
 }
 
@@ -304,9 +335,9 @@ function Invoke-WebBuildAndTest {
       Assert-NativeCommandSucceeded -CommandName 'npm test' -ExitCode $LASTEXITCODE
     }
 
-    Write-Step -TaskName $Task -CommandLine 'npm run build'
-    npm run build | Out-Host
-    Assert-NativeCommandSucceeded -CommandName 'npm run build' -ExitCode $LASTEXITCODE
+    Write-Step -TaskName $Task -CommandLine 'npm run build:bundle'
+    npm run build:bundle | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'npm run build:bundle' -ExitCode $LASTEXITCODE
   }
   finally {
     Pop-Location
@@ -337,12 +368,13 @@ function Invoke-BuildAndTest {
 
     [switch]$NoDeploy,
     [switch]$WarningsAsErrors,
+    [switch]$SkipWebBuild,
     [switch]$RunTests,
     [switch]$NoRestore
   )
 
   $configurationArgs = @(Get-DotNetConfigurationArgList -Configuration $Configuration)
-  $buildProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors)
+  $buildProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -SkipWebBuild:$SkipWebBuild)
   $testProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy)
 
   $buildCommandArgs = @('build', $Solution) + $configurationArgs + $buildProps
@@ -359,36 +391,6 @@ function Invoke-BuildAndTest {
     dotnet @testCommandArgs | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'dotnet test' -ExitCode $LASTEXITCODE
   }
-}
-
-function Invoke-PublishServer {
-  param(
-    [Parameter(Mandatory = $true)]
-    [string]$RepoRoot,
-
-    [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Release',
-
-    [switch]$NoDeploy,
-    [switch]$NoRestore,
-    [string]$OutputPath = 'publish'
-  )
-
-  $projectPath = Join-Path $RepoRoot 'src/NyxRaidCompanion.Server/NyxRaidCompanion.Server.csproj'
-  if (-not (Test-Path $projectPath)) {
-    throw "Server project not found at: $projectPath"
-  }
-
-  $configurationArgs = @(Get-DotNetConfigurationArgList -Configuration $Configuration)
-  $publishProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy)
-
-  $publishCommandArgs = @('publish', $projectPath) + $configurationArgs + @('-o', $OutputPath) + $publishProps
-  if ($NoRestore) {
-    $publishCommandArgs += '--no-restore'
-  }
-  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts (@('dotnet') + $publishCommandArgs))
-  dotnet @publishCommandArgs | Out-Host
-  Assert-NativeCommandSucceeded -CommandName 'dotnet publish' -ExitCode $LASTEXITCODE
 }
 
 function Assert-TaskPolicy {
@@ -445,9 +447,9 @@ try {
     'build' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
-      Invoke-MarkdownLint -Fix:$Fix
+      Invoke-MarkdownLint -RepoRoot $repoRoot -Fix:$Fix
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -SkipWebBuild -NoRestore
     }
 
     'lint' {
@@ -455,9 +457,9 @@ try {
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-I18nConsistencyValidation
-      Invoke-MarkdownLint -Fix:$Fix
+      Invoke-MarkdownLint -RepoRoot $repoRoot -Fix:$Fix
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -SkipWebBuild -NoRestore
     }
 
     'ci' {
@@ -465,9 +467,9 @@ try {
       Invoke-Format -Solution $solution
       Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-I18nConsistencyValidation
-      Invoke-MarkdownLint
+      Invoke-MarkdownLint -RepoRoot $repoRoot
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests -NoRestore
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -SkipWebBuild -RunTests -NoRestore
     }
 
     'release' {
@@ -475,10 +477,9 @@ try {
       Invoke-Format -Solution $solution
       Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-I18nConsistencyValidation
-      Invoke-MarkdownLint
+      Invoke-MarkdownLint -RepoRoot $repoRoot
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests -NoRestore
-      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -NoRestore -OutputPath $PublishOutput
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -SkipWebBuild -RunTests -NoRestore
       Write-Step -TaskName $Task -CommandLine "pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration"
       pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration
       Assert-NativeCommandSucceeded -CommandName 'package-mod.ps1' -ExitCode $LASTEXITCODE

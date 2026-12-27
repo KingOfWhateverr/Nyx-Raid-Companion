@@ -35,7 +35,7 @@
       { "tpl": "66acd6702b17692df20144c0", "mapId": "factory4_day", "room": "Factory chemical plant storage", "optional": false }
     ],
     "5a68669a86f774255929b4d4": [
-      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_night", "room": "Factory exit shortcut", "optional": true }
+      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_day", "room": "Factory exit shortcut", "optional": true }
     ],
     "657315e4a6af4ab4b50f3459": [
       { "tpl": "658199aa38c79576a2569e13", "mapId": "sandbox", "room": "TerraGroup 2F science office", "optional": true }
@@ -229,27 +229,6 @@
       { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
     ],
     "66aba85403e0ee3101042877": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "670404a2ea1caa8f2e0be106": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040b3d10b18d153a08f636": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040ba4578a46e44a05c0a8": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040c43ce929d6ee506c7c7": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040c78bf4be8a4ef041a65": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040c92bf4be8a4ef041a6c": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
-    ],
-    "67040cae4ac6d9c18c0ade2c": [
       { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
     ],
     "67af4c1d8c9482eca103e477": [

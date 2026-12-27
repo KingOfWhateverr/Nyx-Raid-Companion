@@ -16,9 +16,18 @@ public sealed class SptItemTemplateCatalog
 {
     private const int MaxAncestorDepth = 64;
     private readonly TemplateTable _templates;
-    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _ancestorChainCache = new(StringComparer.OrdinalIgnoreCase);
+    private volatile ConcurrentDictionary<string, IReadOnlyList<string>> _ancestorChainCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _descendantGate = new();
     private DescendantIndex? _descendantIndex;
+
+    public void Invalidate()
+    {
+        lock (_descendantGate)
+        {
+            _ancestorChainCache = new(StringComparer.OrdinalIgnoreCase);
+            Volatile.Write(ref _descendantIndex, null);
+        }
+    }
 
     public SptItemTemplateCatalog(TemplateTable templates)
     {
@@ -41,6 +50,24 @@ public sealed class SptItemTemplateCatalog
             properties?.QuestItem ?? false,
             properties?.Grids?.Any() == true);
 
+        return true;
+    }
+
+    public bool TryGetParentId(string itemTpl, out string parentId)
+    {
+        parentId = string.Empty;
+        if (!TryGetTemplate(itemTpl, out var template) || template.Parent.IsEmpty)
+        {
+            return false;
+        }
+
+        var raw = template.Parent.ToString().Trim();
+        if (raw.Length == 0)
+        {
+            return false;
+        }
+
+        parentId = raw;
         return true;
     }
 
@@ -120,7 +147,8 @@ public sealed class SptItemTemplateCatalog
         }
 
         var key = normalized.ToLowerInvariant();
-        if (_ancestorChainCache.TryGetValue(key, out var cached))
+        var chains = _ancestorChainCache;
+        if (chains.TryGetValue(key, out var cached))
         {
             return cached;
         }
@@ -128,7 +156,7 @@ public sealed class SptItemTemplateCatalog
         var chain = BuildAncestorChain(key);
         if (chain.Count > 0)
         {
-            _ancestorChainCache.TryAdd(key, chain);
+            chains.TryAdd(key, chain);
         }
 
         return chain;

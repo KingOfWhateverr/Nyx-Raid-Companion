@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { layoutFocusSubgraph, layoutTraderTree } from "../domain/dagLayout";
+import {
+  layoutFocusSubgraph,
+  layoutMultiFocusSubgraph,
+  layoutTraderTree,
+} from "../domain/dagLayout";
 import {
   buildLiveStatusMaps,
   buildTaskIndex,
@@ -230,7 +234,7 @@ function makeFixture(): {
 }
 
 describe("taskIndex & dagLayout", () => {
-  it("formats timegates and triggers cleanly", () => {
+  it("formats unlock delays and triggers cleanly", () => {
     expect(formatDurationSeconds(36000)).toBe("10h");
     expect(formatDurationSeconds(54000)).toBe("15h");
     expect(formatDurationSeconds(900)).toBe("15m");
@@ -335,7 +339,7 @@ describe("taskIndex & dagLayout", () => {
     expect(remainingLayout.nodeById.get("q-info-source")!.x).toBeGreaterThan(
       remainingLayout.nodeById.get("q-gunsmith-1")!.x
     );
-    expect(remainingLayout.edges[0].timegateLabel).toBe("10h");
+    expect(remainingLayout.edges[0].delayLabel).toBe("10h");
 
     // Scope = 'all' includes Debut -> Gunsmith-1 -> Information Source across 3 traders
     const allLayout = layoutFocusSubgraph(index, "q-info-source", statusMaps, {
@@ -399,5 +403,305 @@ describe("taskIndex & dagLayout", () => {
     expect(layout.nodes).toHaveLength(2);
     expect(layout.edges).toHaveLength(2);
     expect(layout.edges.some((e) => e.isBackEdge)).toBe(true);
+  });
+
+  it("includes cross-trader prerequisites for multiple pinned tasks in layoutMultiFocusSubgraph", () => {
+    const praporId = "Prapor";
+    const therapistId = "Therapist";
+    const tasks = [
+      makeTask({ taskId: "Prapor prerequisite", traderId: praporId }),
+      makeTask({ taskId: "Therapist prerequisite", traderId: therapistId }),
+      makeTask({
+        taskId: "Prapor pin",
+        traderId: praporId,
+        prerequisiteTaskIds: ["Therapist prerequisite"],
+      }),
+      makeTask({
+        taskId: "Therapist pin",
+        traderId: therapistId,
+        prerequisiteTaskIds: ["Prapor prerequisite"],
+      }),
+      makeTask({ taskId: "Unrelated", traderId: praporId }),
+    ];
+
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.0.0",
+        indexVersion: "multi-focus",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 2, taskCount: tasks.length, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [praporId, therapistId].map((id) => ({
+          traderId: id,
+          name: id,
+          tasks: tasks.filter((t) => t.traderId === id),
+        })),
+      },
+      null
+    );
+
+    const pins = ["Prapor pin", "Therapist pin"];
+    const layout = layoutMultiFocusSubgraph(index, pins, buildLiveStatusMaps([]));
+
+    expect(layout.nodes.map((n) => n.taskId).sort()).toEqual([
+      "Prapor pin",
+      "Prapor prerequisite",
+      "Therapist pin",
+      "Therapist prerequisite",
+    ]);
+    expect(
+      layout.nodes
+        .filter((n) => n.isFocusTarget)
+        .map((n) => n.taskId)
+        .sort()
+    ).toEqual(pins);
+    expect(layout.edges.map((e) => [e.sourceTaskId, e.targetTaskId]).sort()).toEqual([
+      ["Prapor prerequisite", "Therapist pin"],
+      ["Therapist prerequisite", "Prapor pin"],
+    ]);
+  });
+
+  it("organizes EFT 1.0 pool traders into Loyalty-Tier wave bands plus a Chains DAG band and supports tierFilter", () => {
+    const therapistId = "54cb57776803fa99248b456e";
+    const qStart = makeTask({
+      taskId: "q-start",
+      title: "First in Line",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 3,
+      },
+    });
+    const qWave1 = makeTask({
+      taskId: "q-wave1",
+      title: "Shortage",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 1,
+        poolTaskCount: 3,
+      },
+    });
+    const qWave2 = makeTask({
+      taskId: "q-wave2",
+      title: "Pharmacist",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 3,
+      },
+    });
+    const qLl2 = makeTask({
+      taskId: "q-ll2",
+      title: "All Is Revealed",
+      traderId: therapistId,
+      questPool: {
+        poolId: "pool-ll2",
+        traderId: therapistId,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+      },
+    });
+    const qChain1 = makeTask({
+      taskId: "q-hcp1",
+      title: "Health Care Privacy - Part 1",
+      traderId: therapistId,
+      // Pool-gated notMember chain starter stays in Chains, not LL1 pool
+      questPool: {
+        poolId: "pool-ll1",
+        traderId: therapistId,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 3,
+        isMember: false,
+      },
+      // Cross-band Pool -> Chains prereq should NOT cut a vertical edge through LL2
+      prerequisiteTaskIds: ["q-start"],
+    });
+    const qChain2 = makeTask({
+      taskId: "q-hcp2",
+      title: "Health Care Privacy - Part 2",
+      traderId: therapistId,
+      prerequisiteTaskIds: ["q-hcp1"],
+    });
+
+    const tasks = [qStart, qWave1, qWave2, qLl2, qChain1, qChain2];
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.1.0",
+        indexVersion: "tiered-test",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 1, taskCount: tasks.length, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [{ traderId: therapistId, name: "Therapist", tasks }],
+      },
+      null
+    );
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-start", status: TaskStatus.Success, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const allLayout = layoutTraderTree(index, therapistId, statusMaps, {
+      poolVariables: { "pool-ll1": 1 },
+    });
+    expect(allLayout.availableTiers).toEqual(["all", "ll1", "ll2", "chains"]);
+    expect(allLayout.sections?.map((s) => s.id)).toEqual(["tier-ll1", "tier-ll2", "tier-chains"]);
+    expect(allLayout.sections?.[0].completedCount).toBe(1);
+    expect(allLayout.sections?.[0].totalCount).toBe(3);
+
+    // Wave columns flow left-to-right: Start < 1 done < 2 done
+    const startNode = allLayout.nodeById.get("q-start")!;
+    const wave1Node = allLayout.nodeById.get("q-wave1")!;
+    const wave2Node = allLayout.nodeById.get("q-wave2")!;
+    expect(wave1Node.x).toBeGreaterThan(startNode.x);
+    expect(wave2Node.x).toBeGreaterThan(wave1Node.x);
+
+    // Chains band keeps notMember starter + follow-up together and draws only intra-band edge
+    const hcp1 = allLayout.nodeById.get("q-hcp1")!;
+    const hcp2 = allLayout.nodeById.get("q-hcp2")!;
+    expect(hcp2.x).toBeGreaterThan(hcp1.x);
+    expect(allLayout.edges).toHaveLength(1);
+    expect(allLayout.edges[0].sourceTaskId).toBe("q-hcp1");
+    expect(allLayout.edges[0].targetTaskId).toBe("q-hcp2");
+
+    // tierFilter isolates a single tier cleanly (notMember stays in chains, not ll1)
+    const ll1Only = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "ll1" });
+    expect(ll1Only.nodes.map((n) => n.taskId).sort()).toEqual(["q-start", "q-wave1", "q-wave2"]);
+    expect(ll1Only.sections?.map((s) => s.id)).toEqual(["tier-ll1"]);
+    const chainsOnly = layoutTraderTree(index, therapistId, statusMaps, { tierFilter: "chains" });
+    expect(chainsOnly.nodes.map((n) => n.taskId).sort()).toEqual(["q-hcp1", "q-hcp2"]);
+  });
+
+  it("synthesizes Trader LL and Wave milestone nodes upstream of locked loyalty-tier tasks in Focus DAG", () => {
+    const ragmanId = "5ac3b934156ae10c4430e83c";
+    const balletLover = makeTask({
+      taskId: "q-ballet-lover",
+      title: "Ballet Lover",
+      traderId: ragmanId,
+      questPool: {
+        poolId: "pool-rag-ll2",
+        traderId: ragmanId,
+        loyaltyLevel: 2,
+        waveThreshold: 2,
+        poolTaskCount: 10,
+      },
+    });
+    const index = buildTaskIndex(
+      {
+        apiVersion: "1.1.0",
+        indexVersion: "focus-milestone-test",
+        generatedAtUtc: "2026-01-01T00:00:00Z",
+        buildDurationMs: 1,
+        stats: { traderCount: 1, taskCount: 1, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [{ traderId: ragmanId, name: "Ragman", tasks: [balletLover] }],
+      },
+      {
+        modVersion: "2.0.0",
+        indexVersion: "focus-milestone-test",
+        indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+        collectorTaskId: "collector",
+        traders: [
+          {
+            traderId: ragmanId,
+            name: "Ragman",
+            slug: "ragman",
+            order: 0,
+            avatarUrl: null,
+            loyaltyThresholds: [
+              { loyaltyLevel: 1, minLevel: 1, minSalesSum: 0, minStanding: 0 },
+              { loyaltyLevel: 2, minLevel: 12, minSalesSum: 0, minStanding: 0.5 },
+            ],
+          },
+        ],
+        maps: [],
+        specialItemTpls: [],
+      }
+    );
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-ballet-lover",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const ll1Status = new Map([
+      [
+        ragmanId,
+        {
+          traderId: ragmanId,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    // At Ragman LL1 with 0/2 LL2 done: Ragman LL2 -> Ragman LL2 · Complete 2 -> Ballet Lover
+    const lockedLayout = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "remaining",
+      traderStatusById: ll1Status,
+      poolVariables: { "pool-rag-ll2": 0 },
+    });
+    expect(lockedLayout.nodes).toHaveLength(3);
+    const llNode = lockedLayout.nodeById.get(`milestone:ll:${ragmanId}:2`)!;
+    const waveNode = lockedLayout.nodeById.get("milestone:wave:pool-rag-ll2:2")!;
+    const taskNode = lockedLayout.nodeById.get("q-ballet-lover")!;
+    expect(llNode.milestone).toMatchObject({
+      kind: "trader_loyalty",
+      loyaltyLevel: 2,
+      requiredLevel: 12,
+      requiredStanding: 0.5,
+      isMet: false,
+    });
+    expect(waveNode.milestone).toMatchObject({
+      kind: "pool_wave",
+      loyaltyLevel: 2,
+      requiredCount: 2,
+      currentCount: 0,
+      isMet: false,
+    });
+    expect(llNode.x).toBeLessThan(waveNode.x);
+    expect(waveNode.x).toBeLessThan(taskNode.x);
+    expect(lockedLayout.edges.map((e) => e.id).sort()).toEqual([
+      `milestone:ll:${ragmanId}:2->milestone:wave:pool-rag-ll2:2`,
+      "milestone:wave:pool-rag-ll2:2->q-ballet-lover",
+    ]);
+
+    // Once Ragman reaches LL2, remaining scope drops the satisfied LL2 node while keeping wave 1/2
+    const ll2Status = new Map([
+      [ragmanId, { ...ll1Status.get(ragmanId)!, loyaltyLevel: 2, standing: 0.55 }],
+    ]);
+    const remainingAtLl2 = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "remaining",
+      traderStatusById: ll2Status,
+      poolVariables: { "pool-rag-ll2": 1 },
+    });
+    expect(remainingAtLl2.nodes.map((n) => n.taskId).sort()).toEqual([
+      "milestone:wave:pool-rag-ll2:2",
+      "q-ballet-lover",
+    ]);
+
+    // All scope keeps both met LL2 and unmet wave milestone nodes
+    const allAtLl2 = layoutMultiFocusSubgraph(index, ["q-ballet-lover"], statusMaps, {
+      scope: "all",
+      traderStatusById: ll2Status,
+      poolVariables: { "pool-rag-ll2": 1 },
+    });
+    expect(allAtLl2.nodes).toHaveLength(3);
+    expect(allAtLl2.nodeById.get(`milestone:ll:${ragmanId}:2`)?.milestone?.isMet).toBe(true);
   });
 });

@@ -8,19 +8,21 @@ import type {
 } from "../types/api";
 import { TaskStatus } from "../types/api";
 import {
+  DOGTAG_BEAR_TPL,
+  DOGTAG_PARENT_TPL,
+  DOGTAG_USEC_TPL,
+  DOLLARS_TPL,
+  EUROS_TPL,
+  ROUBLES_TPL,
+} from "./eftIds";
+import { lookupMapCI } from "./lookup";
+import {
   type BuiltTaskIndex,
   getTaskDisplayTitle,
   getTaskStatus,
   isTaskFailedStatus,
   type LiveStatusMaps,
 } from "./taskIndex";
-
-const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const EUROS_TPL = "569668774bdc2da2298b4568";
-const DOGTAG_USEC_TPL = "59f32c3b86f77472a31742f0";
-const DOGTAG_BEAR_TPL = "59f32bb586f774757e1e8442";
-const DOGTAG_PARENT_TPL = "55818b224bdc2dde698b456f";
 
 export type TraderOfferReadiness =
   | "available_now"
@@ -142,35 +144,15 @@ export function formatTraderOfferCostSummary(
   return costs.map((cost) => formatSingleTraderOfferCost(cost, localeCode)).join(" + ");
 }
 
-function resolveTraderStatus(
-  traderId: string,
-  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null
-): TaskStatusTraderInfoDto | undefined {
-  if (!traderStatusById || traderStatusById.size === 0) {
-    return undefined;
-  }
-  const direct = traderStatusById.get(traderId);
-  if (direct) {
-    return direct;
-  }
-  const norm = traderId.trim().toLowerCase();
-  for (const info of traderStatusById.values()) {
-    if (info.traderId.trim().toLowerCase() === norm) {
-      return info;
-    }
-  }
-  return undefined;
-}
-
 const CUSTOM_TRADER_PALETTE = [
-  "#38bdf8",
-  "#fb7185",
-  "#c084fc",
-  "#34d399",
-  "#fbbf24",
-  "#f472b6",
-  "#818cf8",
-  "#2dd4bf",
+  "#6290ad",
+  "#b86d7a",
+  "#8d74ad",
+  "#548f74",
+  "#c8a052",
+  "#b06a82",
+  "#6e77a8",
+  "#4e968c",
 ];
 
 function hashTraderId(value: string): number {
@@ -183,26 +165,22 @@ function hashTraderId(value: string): number {
 }
 
 function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string {
-  const direct = taskIndex.traderColorById.get(traderId);
-  if (direct) {
-    return direct;
+  const known = lookupMapCI(taskIndex.traderColorById, traderId);
+  if (known) {
+    return known;
   }
   const norm = traderId.trim().toLowerCase();
-  for (const [id, color] of taskIndex.traderColorById.entries()) {
-    if (id.trim().toLowerCase() === norm) {
-      return color;
-    }
-  }
   if (!norm) {
-    return "#64748b";
+    return "#7a828a";
   }
   const idx = hashTraderId(norm) % CUSTOM_TRADER_PALETTE.length;
-  return CUSTOM_TRADER_PALETTE[idx] ?? "#64748b";
+  return CUSTOM_TRADER_PALETTE[idx] ?? "#7a828a";
 }
 
 function isTaskUnlockMet(
   requiredTaskId: string | null | undefined,
   requiredTaskStage: string | null | undefined,
+  requiredTaskFallbackTitle: string | null | undefined,
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined
 ): { taskMet: boolean; requiredTaskTitle: string | null } {
@@ -212,7 +190,9 @@ function isTaskUnlockMet(
   }
 
   const task = taskIndex.taskById.get(tid);
-  const requiredTaskTitle = task ? getTaskDisplayTitle(task) : tid;
+  const requiredTaskTitle = task
+    ? getTaskDisplayTitle(task)
+    : requiredTaskFallbackTitle?.trim() || tid;
   const status = getTaskStatus(tid, statusMaps);
   const stageLower = (requiredTaskStage ?? "").trim().toLowerCase();
 
@@ -442,8 +422,9 @@ export function evaluateTraderOffersForTpls(
     (s) => s.count > 0 && Boolean(s.templateId?.trim())
   );
 
-  const evaluated: EvaluatedTraderOffer[] = matchedOffers.map((offer) => {
-    const traderStatus = resolveTraderStatus(offer.traderId, traderStatusById);
+  const evaluated: EvaluatedTraderOffer[] = [];
+  for (const offer of matchedOffers) {
+    const traderStatus = lookupMapCI(traderStatusById, offer.traderId);
     const traderUnlocked = traderStatus
       ? Boolean(traderStatus.unlocked && !traderStatus.disabled)
       : true;
@@ -453,9 +434,18 @@ export function evaluateTraderOffersForTpls(
     const { taskMet, requiredTaskTitle } = isTaskUnlockMet(
       offer.requiredTaskId,
       offer.requiredTaskStage,
+      offer.requiredTaskTitle,
       taskIndex,
       statusMaps
     );
+
+    // Hide locked barters tied to disabled seasonal/event tasks that aren't active in the current index.
+    const reqTaskNorm = offer.requiredTaskId?.trim() ?? "";
+    const reqTaskInIndex =
+      reqTaskNorm.length > 0 && Boolean(lookupMapCI(taskIndex.taskById, reqTaskNorm));
+    if (offer.requiredTaskIsEvent && !taskMet && !reqTaskInIndex) {
+      continue;
+    }
 
     // Per-offer mutable stack & currency pools so multiple cost rows on the same offer
     // deduct claimed quantities instead of double-counting the same stack.
@@ -593,7 +583,7 @@ export function evaluateTraderOffersForTpls(
         ? offer
         : { ...offer, traderName: resolvedTraderName };
 
-    return {
+    evaluated.push({
       offer: normalizedOffer,
       readiness,
       traderUnlocked,
@@ -606,8 +596,8 @@ export function evaluateTraderOffersForTpls(
       costSummaries,
       primaryCostText: formatTraderOfferCostSummary(rawCosts, localeCode),
       traderColor: resolveTraderColor(offer.traderId, taskIndex),
-    };
-  });
+    });
+  }
 
   evaluated.sort(compareEvaluatedOffers);
 

@@ -57,7 +57,8 @@ experience, trader standing, unlocks, services, or customization-related values.
 ## Trader offer (`TraderItemOfferDto`)
 
 A live trader cash or barter assortment entry indexed from `TradersTable` (`traderOffers` in `/raidboard/api/meta`),
-including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional task-unlock gates.
+including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional task-unlock
+requirements.
 
 ## Choice fork and derank risk
 
@@ -67,7 +68,9 @@ warnings when negative `TraderStanding` rewards would drop a trader below their 
 ## Pin (`data/pins.json`)
 
 A per-profile user goal persisted via `/raidboard/api/settings/pins` across task IDs (`byProfileId`), Hideout
-`<areaType>:<level>` targets (`hideoutByProfileId`), and Hideout craft recipe IDs (`craftsByProfileId`).
+`<areaType>:<level>` targets (`hideoutByProfileId`), Hideout craft recipe IDs (`craftsByProfileId`), locked craft
+unlock paths (`craftUnlocksByProfileId`), watched item template IDs (`pinnedItemTpls`), pinned achievements
+(`achievementsByProfileId`), and a pinned storyline ending (`endingByProfileId`).
 
 ## Profile snapshot
 

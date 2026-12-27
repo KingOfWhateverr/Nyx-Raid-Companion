@@ -6,7 +6,7 @@ using NyxRaidCompanion.Core.Traders;
 namespace NyxRaidCompanion.Core.Localization;
 
 /// <summary>
-/// English fallback strings for canonical identifiers.
+/// English fallback strings for known map and trader IDs.
 /// 
 /// Locale (global/&lt;lang&gt;.json) is the primary source of display strings.
 /// These are only used when a locale key is missing or locale is unavailable.
@@ -30,9 +30,10 @@ public static class EnglishFallbacks
             // Ground Zero (collapsed: sandbox_high -> sandbox)
             ["sandbox"] = "Ground Zero",
 
-            // Optional / future content
+            // Optional / EFT 1.0+ content
             ["terminal"] = "Terminal",
             ["labyrinth"] = "Labyrinth",
+            ["icebreaker"] = "Icebreaker",
         };
 
     private static readonly Dictionary<string, string> s_traderNicknames =
@@ -49,19 +50,26 @@ public static class EnglishFallbacks
             [TraderIdentityRegistry.Lightkeeper] = "Lightkeeper",
             [TraderIdentityRegistry.BtrDriver] = "BTR Driver",
             [TraderIdentityRegistry.Ref] = "Ref",
+            [TraderIdentityRegistry.StorySystem] = "Story",
+            [TraderIdentityRegistry.StoryAlt] = "Story",
+            [TraderIdentityRegistry.MrKerman] = "Mr. Kerman",
+            [TraderIdentityRegistry.Voevoda] = "Voevoda",
+            [TraderIdentityRegistry.Taran] = "Taran",
+            [TraderIdentityRegistry.RadioStation] = "Radio Station",
+            [TraderIdentityRegistry.Survivor] = "Survivor",
         };
 
-    public static bool TryGetMapName(string? canonicalMapId, out string name)
+    public static bool TryGetMapName(string? mapId, out string name)
     {
         name = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(canonicalMapId))
+        if (string.IsNullOrWhiteSpace(mapId))
         {
             return false;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(canonicalMapId) ?? canonicalMapId.Trim();
-        return s_mapNames.TryGetValue(canonical, out name!) && !string.IsNullOrWhiteSpace(name);
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId.Trim();
+        return s_mapNames.TryGetValue(resolvedMapId, out name!) && !string.IsNullOrWhiteSpace(name);
     }
 
     public static bool TryGetTraderNickname(string? traderIdOrAlias, out string nickname)

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { evaluateItemKeepVerdict } from "../domain/hideoutIntel";
-import { buildItemAllocations, computeGunsmithReadiness } from "../domain/itemAllocation";
-import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
+import {
+  buildItemAllocations,
+  collectActiveStoryItemRequirements,
+  computeGunsmithReadiness,
+  evaluateGunsmithSpecPartRows,
+  evaluateGunsmithTaskReadiness,
+  formatItemGroupTitle,
+} from "../domain/itemAllocation";
+import { buildLiveStatusMaps, buildTaskIndex, type GunsmithTaskEntry } from "../domain/taskIndex";
 import type {
   HideoutProgressResponseDto,
   RaidBoardMetaDto,
@@ -9,9 +16,23 @@ import type {
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
   TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskStatusTaskDto,
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  makeHandoverObjective,
+  makeHideoutArea,
+  makeHideoutSnapshot,
+  makeObjective,
+  makeStoryFixture,
+  makeStoryStep,
+  makeTask,
+  makeTestIndex,
+  makeWeaponAssembly,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
 
 const THERAPIST_ID = "54cb57776803fa99248b456e";
 const SALEWA_TPL = "544fb45d4bdc2dee738b4568";
@@ -1226,5 +1247,1030 @@ describe("itemAllocation engine", () => {
     expect(evaluateItemKeepVerdict("tpl-unrelated-stock", alloc, stash).verdict).toBe(
       "safe_to_sell"
     );
+  });
+
+  it("allocates roubles across multiple Hideout upgrades from a 1,000,000 rouble stash", () => {
+    const hideout = makeHideoutSnapshot({
+      areas: [
+        { type: 1, name: "Ventilation", cost: 100_000 },
+        { type: 2, name: "Security", cost: 47_000 },
+      ].map(({ type, name, cost }) =>
+        makeHideoutArea({
+          type,
+          name,
+          maxLevel: 1,
+          upcomingStages: [
+            {
+              level: 1,
+              description: "Level 1",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Roubles",
+                  required: cost,
+                  current: 1_000_000,
+                  isMet: true,
+                  requiresFoundInRaid: false,
+                  templateId: ROUBLES_TPL,
+                },
+              ],
+            },
+          ],
+        })
+      ),
+    });
+
+    const { built } = makeTestIndex([]);
+    const { currencyGroups } = buildItemAllocations(
+      built,
+      null,
+      [{ templateId: ROUBLES_TPL, count: 1_000_000, foundInRaid: false }],
+      hideout
+    );
+
+    expect(currencyGroups).toHaveLength(1);
+    expect(currencyGroups[0]).toMatchObject({
+      isCurrency: true,
+      inStashTotal: 1_000_000,
+      hideoutNeeded: 147_000,
+      totalNeeded: 147_000,
+      allocatedTotal: 147_000,
+      shortageTotal: 0,
+    });
+  });
+
+  it("exposes baseWeaponEquipped and partEquippedByTpl on GunsmithReadinessResult", () => {
+    const mp133Tpl = "54491c4f4bdc2db1078b456c";
+    const gripTpl = "5a7c147ce899ef001503ffb5";
+    const muzzleTpl = "5a7c14a0e899ef001503ffb7";
+    const stockCatId = "55818a594bdc2db9688b456a";
+
+    const entry: Pick<GunsmithTaskEntry, "objectives"> = {
+      objectives: [
+        makeObjective({
+          objectiveId: "obj-gs",
+          conditionId: "c-gs",
+          taskId: "gs-test",
+          taskType: "WeaponAssembly",
+          conditionText: "Modify MP-133",
+          weaponAssembly: makeWeaponAssembly({
+            targetItemTpls: [mp133Tpl],
+            targetItemLabels: ["MP-133 12ga"],
+            containsItemTpls: [gripTpl, muzzleTpl],
+            containsItemLabels: ["Custom Grip", "Remington Tactical Choke"],
+            requiredCategoryIds: [stockCatId],
+            requiredCategoryLabels: ["Stock"],
+          }),
+        }),
+      ],
+    };
+
+    const stacks: RequiredItemInventoryStackDto[] = [
+      { templateId: mp133Tpl, count: 1, foundInRaid: false, equippedCount: 1 },
+      { templateId: gripTpl, count: 1, foundInRaid: false, equippedCount: 1 },
+      { templateId: gripTpl, count: 1, foundInRaid: true, equippedCount: 0 },
+    ];
+    const categoryCounts: Record<string, RequiredItemCategoryCountDto> = {
+      [stockCatId]: { total: 1, fir: 0 },
+    };
+
+    const readiness = computeGunsmithReadiness(entry, stacks, categoryCounts);
+    expect(readiness.status).toBe("partial");
+    expect(readiness.weaponOwned).toBe(true);
+    expect(readiness.baseWeaponEquipped).toBe(1);
+    expect(readiness.partOwnedByTpl).toEqual({
+      [mp133Tpl]: 1,
+      [gripTpl]: 2,
+      [muzzleTpl]: 0,
+    });
+    expect(readiness.partEquippedByTpl).toEqual({
+      [mp133Tpl]: 1,
+      [gripTpl]: 1,
+      [muzzleTpl]: 0,
+    });
+    expect(readiness.items).toEqual([
+      { kind: "baseWeapon", tpl: mp133Tpl, requiredCount: 1, ownedCount: 1, equippedCount: 1 },
+      { kind: "part", tpl: gripTpl, requiredCount: 1, ownedCount: 2, equippedCount: 1 },
+      { kind: "part", tpl: muzzleTpl, requiredCount: 1, ownedCount: 0, equippedCount: 0 },
+    ]);
+  });
+
+  it("rebalances AnyOf {X|Y} + {X} via augmenting paths, ignores Failed tasks, and tracks twin Gunsmith mounts & sequential duplicate spec rows", () => {
+    const itemX = "tpl-item-x";
+    const itemY = "tpl-item-y";
+    const twinMount = "tpl-twin-mount";
+    const baseGunA = "tpl-gun-a";
+    const baseGunB = "tpl-gun-b";
+    const tacCatId = "cat-tactical-device";
+
+    const qAny = makeTask({
+      taskId: "q-any-xy",
+      title: "Any X or Y",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      objectives: [makeHandoverObjective("q-any-xy", 0, [itemX, itemY], ["Item X", "Item Y"], 1)],
+    });
+    const qExact = makeTask({
+      taskId: "q-exact-x",
+      title: "Exact X",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      objectives: [makeHandoverObjective("q-exact-x", 0, [itemX], ["Item X"], 1)],
+    });
+    const qFailed = makeTask({
+      taskId: "q-failed",
+      title: "Failed Task",
+      traderId: TEST_TRADER_IDS.SKIER,
+      objectives: [makeHandoverObjective("q-failed", 0, [itemY], ["Item Y"], 5)],
+    });
+    const qTwinGunsmith = makeTask({
+      taskId: "q-gs-twin",
+      title: "Gunsmith Twin",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-gs-1",
+          conditionId: "c-gs-1",
+          taskId: "q-gs-twin",
+          taskType: "WeaponAssembly",
+          conditionText: "Assemble Gun A with 2x Twin Mount",
+          weaponAssembly: makeWeaponAssembly({
+            targetItemTpls: [baseGunA],
+            targetItemLabels: ["Gun A"],
+            containsItemTpls: [twinMount, twinMount],
+            containsItemLabels: ["Twin Mount", "Twin Mount"],
+            requiredCategoryIds: [tacCatId, tacCatId],
+            requiredCategoryLabels: ["Tactical device", "Tactical device"],
+          }),
+        }),
+        makeObjective({
+          objectiveId: "o-gs-2",
+          conditionId: "c-gs-2",
+          taskId: "q-gs-twin",
+          taskType: "WeaponAssembly",
+          conditionText: "Assemble Gun B",
+          conditionIndex: 1,
+          weaponAssembly: makeWeaponAssembly({
+            targetItemTpls: [baseGunB],
+            targetItemLabels: ["Gun B"],
+          }),
+        }),
+      ],
+    });
+
+    const { built } = makeTestIndex([qAny, qExact, qFailed, qTwinGunsmith]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-any-xy", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      {
+        taskId: "q-exact-x",
+        status: TaskStatus.AvailableForStart,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      { taskId: "q-failed", status: TaskStatus.Fail, completedConditionIds: [], objectives: [] },
+      {
+        taskId: "q-gs-twin",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: itemX, count: 1, foundInRaid: true },
+      { templateId: itemY, count: 1, foundInRaid: true },
+      { templateId: baseGunA, count: 1, foundInRaid: false },
+      { templateId: twinMount, count: 1, foundInRaid: false },
+    ];
+    const categoryCounts = { [tacCatId]: { total: 1, fir: 0 } };
+
+    const alloc = buildItemAllocations(built, statusMaps, stash, null);
+    const xyGroup = alloc.itemGroups.find((g) => g.key.includes(itemY))!;
+    const xGroup = alloc.itemGroups.find(
+      (g) => g.targetItemTpls.length === 1 && g.targetItemTpls[0] === itemX
+    )!;
+    expect(xyGroup.shortageTotal).toBe(0);
+    expect(xGroup.shortageTotal).toBe(0);
+    expect(alloc.itemGroups.some((g) => g.commitments.some((c) => c.taskId === "q-failed"))).toBe(
+      false
+    );
+
+    const mountGroup = alloc.itemGroups.find((g) => g.targetItemTpls.includes(twinMount))!;
+    expect(mountGroup.totalNeeded).toBe(2);
+    expect(mountGroup.shortageTotal).toBe(1);
+
+    const gsReadiness = evaluateGunsmithTaskReadiness(qTwinGunsmith, stash, categoryCounts);
+    expect(gsReadiness?.status).toBe("partial");
+    expect(gsReadiness?.weaponOwned).toBe(false);
+    expect(gsReadiness?.totalChecks).toBe(6);
+    expect(gsReadiness?.ownedCount).toBe(3);
+
+    const spec = qTwinGunsmith.objectives[0].weaponAssembly!;
+    const rowEval = evaluateGunsmithSpecPartRows(spec, stash, categoryCounts);
+    expect(rowEval.partRows.map((r) => [r.allocatedCount, r.requiredCount, r.satisfied])).toEqual([
+      [1, 1, true],
+      [0, 1, false],
+    ]);
+    expect(
+      rowEval.categoryRows.map((r) => [r.allocatedCount, r.requiredCount, r.satisfied])
+    ).toEqual([
+      [1, 1, true],
+      [0, 1, false],
+    ]);
+  });
+
+  it("uses Math.max for reusable tools across pinned crafts and skips already-paid constructing Hideout stages while preserving pinned later stages", () => {
+    const toolTpl = "tpl-leatherman";
+    const stage3Tpl = "tpl-military-filter";
+    const { built } = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const hideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 10,
+          name: "Workbench",
+          currentLevel: 1,
+          maxLevel: 3,
+          isConstructing: true,
+          upcomingStages: [
+            {
+              level: 2,
+              description: "Constructing Lv.2",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Paid Lv.2 Item",
+                  required: 2,
+                  current: 2,
+                  isMet: true,
+                  requiresFoundInRaid: false,
+                  templateId: "tpl-lv2-paid",
+                },
+              ],
+            },
+            {
+              level: 3,
+              description: "Upcoming Lv.3",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Military power filter",
+                  required: 2,
+                  current: 0,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                  templateId: stage3Tpl,
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+      craftRecipes: [
+        {
+          recipeId: "craft-1",
+          areaType: 10,
+          areaName: "Workbench",
+          requiredAreaLevel: 1,
+          endProductTpl: "tpl-out-1",
+          endProductLabel: "Craft Out 1",
+          count: 1,
+          productionTimeSeconds: 1800,
+          requiredTaskIds: [],
+          ingredients: [
+            {
+              templateId: toolTpl,
+              label: "Leatherman Multitool",
+              count: 1,
+              requiresFoundInRaid: false,
+              inStashCount: 1,
+              isTool: true,
+            },
+          ],
+        },
+        {
+          recipeId: "craft-2",
+          areaType: 10,
+          areaName: "Workbench",
+          requiredAreaLevel: 1,
+          endProductTpl: "tpl-out-2",
+          endProductLabel: "Craft Out 2",
+          count: 1,
+          productionTimeSeconds: 1800,
+          requiredTaskIds: [],
+          ingredients: [
+            {
+              templateId: toolTpl,
+              label: "Leatherman Multitool",
+              count: 1,
+              requiresFoundInRaid: false,
+              inStashCount: 1,
+              isTool: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    const pinnedCraftIds = new Set(["craft-1", "craft-2"]);
+    const pinnedHideoutTargets = new Set(["10:3"]);
+
+    const alloc = buildItemAllocations(built, statusMaps, [], hideout, {
+      pinnedCraftIds,
+      pinnedHideoutTargets,
+    });
+
+    expect(alloc.itemGroups.find((g) => g.targetItemTpls.includes(toolTpl))?.totalNeeded).toBe(1);
+    expect(
+      alloc.itemGroups.find((g) => g.targetItemTpls.includes("tpl-lv2-paid"))?.totalNeeded ?? 0
+    ).toBe(0);
+    expect(alloc.itemGroups.find((g) => g.targetItemTpls.includes(stage3Tpl))?.totalNeeded).toBe(2);
+
+    // Pre-filtered upcomingStages starting at level 3 while isConstructing=true must still keep level 3 demand
+    const prefilteredHideout = makeHideoutSnapshot({
+      ...hideout,
+      areas: [{ ...hideout.areas[0], upcomingStages: [hideout.areas[0].upcomingStages[1]] }],
+    });
+    const scopedAlloc = buildItemAllocations(built, statusMaps, [], prefilteredHideout, {
+      pinnedOnly: true,
+      pinnedHideoutTargets,
+    });
+    expect(
+      scopedAlloc.itemGroups.find((g) => g.targetItemTpls.includes(stage3Tpl))?.totalNeeded
+    ).toBe(2);
+  });
+
+  it("collects active Storyline item requirements with partial progress and marks Story+Task and Story+Hideout contention", () => {
+    const blueFoldersTpl = "65815f0e647e3d7246384e14";
+    const bitcoinTpl = "59faff1d86f7746c51718c9c";
+    const toolsetTpl = "590c2e1186f77425357b6124";
+
+    const { storyIndex, storyStatus } = makeStoryFixture({
+      storyIndex: {
+        chapters: [
+          {
+            chapterId: "tour",
+            order: 1,
+            name: "Tour",
+            description: "Done",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-tour-done",
+                chapterId: "tour",
+                objectives: [
+                  {
+                    conditionId: "cond-tour-toolset",
+                    conditionType: "HandoverItem",
+                    text: "Hand over Toolset",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 1,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                    requiredItems: [
+                      {
+                        targetItemTpls: [toolsetTpl],
+                        targetItemLabels: ["Toolset"],
+                        quantity: 1,
+                        foundInRaid: false,
+                        targetMatch: "Exact",
+                      },
+                    ],
+                  },
+                ],
+              }),
+            ],
+          },
+          {
+            chapterId: "batya",
+            order: 2,
+            name: "Batya",
+            description: "Active",
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            steps: [
+              makeStoryStep({
+                stepId: "step-batya-active",
+                chapterId: "batya",
+                objectives: [
+                  {
+                    conditionId: "cond-folders",
+                    conditionType: "HandoverItem",
+                    text: "Hand over 3 Blue Folders",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 3,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                    requiredItems: [
+                      {
+                        targetItemTpls: [blueFoldersTpl],
+                        targetItemLabels: ["Blue Folders"],
+                        quantity: 3,
+                        foundInRaid: true,
+                        targetMatch: "Exact",
+                      },
+                    ],
+                  },
+                  {
+                    conditionId: "cond-btc",
+                    conditionType: "HandoverItem",
+                    text: "Hand over 40 Bitcoin",
+                    hintText: null,
+                    targetId: null,
+                    targetName: null,
+                    requiredCount: 40,
+                    isCompletableItem: false,
+                    isTape: false,
+                    variableGroupId: null,
+                    noteId: null,
+                    parentId: null,
+                    map: null,
+                    requiredItems: [
+                      {
+                        targetItemTpls: [bitcoinTpl],
+                        targetItemLabels: ["Physical Bitcoin"],
+                        quantity: 40,
+                        foundInRaid: false,
+                        targetMatch: "Exact",
+                      },
+                    ],
+                  },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      storyStatus: {
+        stepStatuses: {
+          "step-tour-done": {
+            stepId: "step-tour-done",
+            status: TaskStatus.Success,
+            completedConditionIds: ["cond-tour-toolset"],
+            conditionProgress: {},
+          },
+          "step-batya-active": {
+            stepId: "step-batya-active",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            conditionProgress: { "cond-folders": { current: 1, target: 3 } },
+          },
+        },
+      },
+    });
+
+    const reqs = collectActiveStoryItemRequirements(storyIndex, storyStatus);
+    expect(reqs.map((r) => [r.requirement.targetItemTpls[0], r.remainingNeeded])).toEqual([
+      [blueFoldersTpl, 2],
+      [bitcoinTpl, 40],
+    ]);
+
+    const sideTask = makeTask({
+      taskId: "q-side-folders",
+      title: "Side Folders",
+      objectives: [
+        makeHandoverObjective("q-side-folders", 0, [blueFoldersTpl], ["Blue Folders"], 1),
+      ],
+    });
+    const { built } = makeTestIndex([sideTask]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-side-folders",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const stacks: RequiredItemInventoryStackDto[] = [
+      { templateId: blueFoldersTpl, count: 1, foundInRaid: true },
+    ];
+
+    const storyOnly = buildItemAllocations(built, statusMaps, stacks, null, {
+      sourceFilter: "story",
+      storyIndex,
+      storyStatus,
+    });
+    expect(storyOnly.groups).toHaveLength(2);
+    const storyFolderGroup = storyOnly.groups.find((g) =>
+      g.targetItemTpls.includes(blueFoldersTpl)
+    )!;
+    expect(storyFolderGroup.hasStorySource).toBe(true);
+    expect(storyFolderGroup.inStashFir).toBe(1);
+    expect(storyFolderGroup.shortageTotal).toBe(1);
+
+    // Story + Task contention
+    const storyPlusTask = buildItemAllocations(built, statusMaps, stacks, null, {
+      includeStory: true,
+      storyIndex,
+      storyStatus,
+    });
+    const taskContended = storyPlusTask.groups.find((g) =>
+      g.targetItemTpls.includes(blueFoldersTpl)
+    )!;
+    expect(taskContended.taskNeeded).toBe(1);
+    expect(taskContended.storyNeeded).toBe(2);
+    expect(taskContended.isContended).toBe(true);
+
+    // Story + Hideout contention (no side tasks)
+    const hideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 4,
+          name: "Generator",
+          upcomingStages: [
+            {
+              level: 1,
+              description: "Generator Lv1",
+              requirements: [
+                {
+                  kind: "Item",
+                  templateId: blueFoldersTpl,
+                  display: "Blue Folders",
+                  required: 1,
+                  current: 0,
+                  requiresFoundInRaid: false,
+                  isMet: false,
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+    const storyPlusHideout = buildItemAllocations(
+      makeTestIndex([]).built,
+      buildLiveStatusMaps([]),
+      stacks,
+      hideout,
+      { includeStory: true, storyIndex, storyStatus }
+    );
+    const hideoutContended = storyPlusHideout.groups.find((g) =>
+      g.targetItemTpls.includes(blueFoldersTpl)
+    )!;
+    expect(hideoutContended.hideoutNeeded).toBe(1);
+    expect(hideoutContended.storyNeeded).toBe(2);
+    expect(hideoutContended.isContended).toBe(true);
+  });
+
+  it("conserves allocatedTotal + shortageTotal === totalNeeded across mid-game scale (25 tasks, 85 item groups)", () => {
+    const totalItemTpls = 85;
+    const itemTpls = Array.from(
+      { length: totalItemTpls },
+      (_, i) => `tpl-midgame-${String(i).padStart(3, "0")}`
+    );
+    const tasks: TaskBranchDto[] = [];
+    const statusEntries: TaskStatusTaskDto[] = [];
+    const stacks: RequiredItemInventoryStackDto[] = [];
+
+    for (let qIdx = 0; qIdx < 25; qIdx++) {
+      const taskId = `q-mid-${qIdx}`;
+      const objectives: TaskConditionNodeDto[] = [];
+      for (let itemOffset = 0; itemOffset < 4; itemOffset++) {
+        const tplIndex = (qIdx * 4 + itemOffset) % totalItemTpls;
+        objectives.push(
+          makeHandoverObjective(
+            taskId,
+            itemOffset,
+            [itemTpls[tplIndex]],
+            [`Midgame Item ${tplIndex}`],
+            2 + (tplIndex % 3),
+            tplIndex % 2 === 0
+          )
+        );
+      }
+      tasks.push(makeTask({ taskId, title: `Midgame Quest ${qIdx}`, objectives }));
+      statusEntries.push({
+        taskId,
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: objectives.map((o) => ({
+          objectiveId: o.objectiveId,
+          conditionId: o.conditionId,
+          state: ObjectiveProgressState.InProgress,
+          progress: { current: 0, required: o.requiredCount ?? 1, percent: 0 },
+          quantity: { current: 0, required: o.requiredCount ?? 1 },
+        })),
+      });
+    }
+
+    for (let i = 0; i < 50; i++) {
+      stacks.push({ templateId: itemTpls[i], count: i < 20 ? 10 : 1, foundInRaid: i % 2 === 0 });
+    }
+
+    const { built } = makeTestIndex(tasks);
+    const statusMaps = buildLiveStatusMaps(statusEntries);
+    const allocation = buildItemAllocations(built, statusMaps, stacks, null, {
+      priorityMode: "tasks_first",
+      sourceFilter: "all",
+    });
+
+    expect(allocation.itemGroups.length).toBeGreaterThanOrEqual(80);
+    for (const group of allocation.itemGroups) {
+      expect(group.allocatedTotal + group.shortageTotal).toBe(group.totalNeeded);
+      expect(group.allocatedTotal).toBeLessThanOrEqual(group.inStashTotal);
+      expect(group.shortageTotal).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("includes unlocked traders' current Loyalty Tier pool tasks and 1-hop chain follow-ups in currentTasksOnly (Now) while excluding higher LL tiers", () => {
+    const ll1Tpl = "tpl-ll1-wave2";
+    const ll2Tpl = "tpl-ll2-future";
+    const chainNextTpl = "tpl-chain-hop1";
+    const chainLaterTpl = "tpl-chain-hop2";
+
+    const qActive = makeTask({
+      taskId: "q-ll1-start",
+      title: "First in Line",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 2,
+      },
+      objectives: [makeHandoverObjective("q-ll1-start", 0, [SALEWA_TPL], ["Salewa"], 1, true)],
+    });
+    const qLl1Upcoming = makeTask({
+      taskId: "q-ll1-wave2",
+      title: "Shortage",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 2,
+      },
+      objectives: [makeHandoverObjective("q-ll1-wave2", 0, [ll1Tpl], ["Medkit LL1"], 2, true)],
+    });
+    const qLl2Future = makeTask({
+      taskId: "q-ll2-future",
+      title: "LL2 Future Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-therapist-ll2",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 1,
+      },
+      objectives: [makeHandoverObjective("q-ll2-future", 0, [ll2Tpl], ["LL2 Item"], 1, true)],
+    });
+    const qChainHop1 = makeTask({
+      taskId: "q-chain-hop1",
+      title: "Chain Follow-Up 1",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-ll1-start"],
+      objectives: [
+        makeHandoverObjective("q-chain-hop1", 0, [chainNextTpl], ["Chain Hop 1 Item"], 1, true),
+      ],
+    });
+    const qChainHop2 = makeTask({
+      taskId: "q-chain-hop2",
+      title: "Chain Follow-Up 2",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-chain-hop1"],
+      objectives: [
+        makeHandoverObjective("q-chain-hop2", 0, [chainLaterTpl], ["Chain Hop 2 Item"], 1, true),
+      ],
+    });
+
+    const { built } = makeTestIndex([qActive, qLl1Upcoming, qLl2Future, qChainHop1, qChainHop2]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-ll1-start",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new Map([
+      [
+        THERAPIST_ID,
+        {
+          traderId: THERAPIST_ID,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const nowAlloc = buildItemAllocations(built, statusMaps, [], null, {
+      currentTasksOnly: true,
+      traderStatusById,
+    });
+    const trackedTpls = nowAlloc.itemGroups.flatMap((g) => g.targetItemTpls);
+    expect(trackedTpls).toContain(SALEWA_TPL); // Active
+    expect(trackedTpls).toContain(ll1Tpl); // Same unlocked LL1 pool
+    expect(trackedTpls).toContain(chainNextTpl); // Direct 1-hop follow-up of Active task
+    expect(trackedTpls).not.toContain(ll2Tpl); // Higher LL2 tier excluded
+    expect(trackedTpls).not.toContain(chainLaterTpl); // 2-hop chain excluded
+  });
+
+  it("gates task lookahead by pool membership, wave proximity, PMC level, and progressive 1→4 slider steps", () => {
+    const imminentTpl = "tpl-wave-imminent";
+    const distantWaveTpl = "tpl-wave-distant";
+    const highLevelTpl = "tpl-high-level";
+    const nonMemberTpl = "tpl-non-member";
+    const nextLlTpl = "tpl-next-ll";
+    const farLlTpl = "tpl-far-ll";
+    const hop2Tpl = "tpl-hop-2";
+    const hop3Tpl = "tpl-hop-3";
+
+    const qActive = makeTask({
+      taskId: "q-active",
+      title: "Active Starter",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-active", 0, [SALEWA_TPL], ["Salewa"], 1, true)],
+    });
+    const qImminentWave = makeTask({
+      taskId: "q-imminent",
+      title: "Wave 4 Imminent (poolDone=2)",
+      traderId: THERAPIST_ID,
+      minLevel: 20,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 4,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-imminent", 0, [imminentTpl], ["Imminent"], 1, false)],
+    });
+    const qDistantWave = makeTask({
+      taskId: "q-distant",
+      title: "Wave 8 Distant (poolDone=2)",
+      traderId: THERAPIST_ID,
+      minLevel: 20,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 8,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [
+        makeHandoverObjective("q-distant", 0, [distantWaveTpl], ["Distant Wave"], 1, false),
+      ],
+    });
+    const qHighLevel = makeTask({
+      taskId: "q-high-level",
+      title: "High Level Wave 2",
+      traderId: THERAPIST_ID,
+      minLevel: 35,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 2,
+        poolTaskCount: 8,
+        isMember: true,
+      },
+      objectives: [
+        makeHandoverObjective("q-high-level", 0, [highLevelTpl], ["High Level"], 1, false),
+      ],
+    });
+    const qNonMember = makeTask({
+      taskId: "q-non-member",
+      title: "Non-Member Starter",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll1",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 1,
+        waveThreshold: 0,
+        poolTaskCount: 8,
+        isMember: false,
+      },
+      objectives: [
+        makeHandoverObjective("q-non-member", 0, [nonMemberTpl], ["Non-Member"], 1, false),
+      ],
+    });
+    const qNextLl = makeTask({
+      taskId: "q-next-ll",
+      title: "LL2 Pool Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll2",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 2,
+        waveThreshold: 0,
+        poolTaskCount: 4,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-next-ll", 0, [nextLlTpl], ["Next LL"], 1, false)],
+    });
+    const qFarLl = makeTask({
+      taskId: "q-far-ll",
+      title: "LL3 Pool Task",
+      traderId: THERAPIST_ID,
+      questPool: {
+        poolId: "pool-t-ll3",
+        traderId: THERAPIST_ID,
+        loyaltyLevel: 3,
+        waveThreshold: 0,
+        poolTaskCount: 4,
+        isMember: true,
+      },
+      objectives: [makeHandoverObjective("q-far-ll", 0, [farLlTpl], ["Far LL"], 1, false)],
+    });
+    const qHop1 = makeTask({
+      taskId: "q-hop-1",
+      title: "Hop 1",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-active"],
+      objectives: [],
+    });
+    const qHop2 = makeTask({
+      taskId: "q-hop-2",
+      title: "Hop 2",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-hop-1"],
+      objectives: [makeHandoverObjective("q-hop-2", 0, [hop2Tpl], ["Hop 2 Item"], 1, false)],
+    });
+    const qHop3 = makeTask({
+      taskId: "q-hop-3",
+      title: "Hop 3",
+      traderId: THERAPIST_ID,
+      prerequisiteTaskIds: ["q-hop-2"],
+      objectives: [makeHandoverObjective("q-hop-3", 0, [hop3Tpl], ["Hop 3 Item"], 1, false)],
+    });
+
+    const { built } = makeTestIndex([
+      qActive,
+      qImminentWave,
+      qDistantWave,
+      qHighLevel,
+      qNonMember,
+      qNextLl,
+      qFarLl,
+      qHop1,
+      qHop2,
+      qHop3,
+    ]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-active", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const traderStatusById = new Map([
+      [
+        THERAPIST_ID,
+        {
+          traderId: THERAPIST_ID,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0.2,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    const tplsAt = (steps: number) =>
+      buildItemAllocations(built, statusMaps, [], null, {
+        lookaheadSteps: steps,
+        traderStatusById,
+        playerLevel: 20,
+        poolVariables: { "pool-t-ll1": 2 },
+      }).itemGroups.flatMap((g) => g.targetItemTpls);
+
+    // Step 1 (Next): Active + imminent wave (4 <= 2+2, Lv20 <= 20+2), excludes distant wave, high level, non-member, LL2+, hop 2+
+    const s1 = tplsAt(1);
+    expect(s1).toContain(SALEWA_TPL);
+    expect(s1).toContain(imminentTpl);
+    expect(s1).not.toContain(distantWaveTpl);
+    expect(s1).not.toContain(highLevelTpl);
+    expect(s1).not.toContain(nonMemberTpl);
+    expect(s1).not.toContain(nextLlTpl);
+    expect(s1).not.toContain(hop2Tpl);
+
+    // Step 2 (+2 Steps): adds full current LL1 pool + 2-hop chain; still excludes non-member, LL2+, hop 3
+    const s2 = tplsAt(2);
+    expect(s2).toContain(distantWaveTpl);
+    expect(s2).toContain(highLevelTpl);
+    expect(s2).toContain(hop2Tpl);
+    expect(s2).not.toContain(nonMemberTpl);
+    expect(s2).not.toContain(nextLlTpl);
+    expect(s2).not.toContain(hop3Tpl);
+
+    // Step 3 (+3 Steps): adds LL2 pool + 3-hop chain; still excludes LL3 and non-member
+    const s3 = tplsAt(3);
+    expect(s3).toContain(nextLlTpl);
+    expect(s3).toContain(hop3Tpl);
+    expect(s3).not.toContain(farLlTpl);
+    expect(s3).not.toContain(nonMemberTpl);
+
+    // Step 4 (Max): includes everything
+    const s4 = tplsAt(4);
+    expect(s4).toContain(farLlTpl);
+    expect(s4).toContain(nonMemberTpl);
+  });
+
+  it("formats multi-item category titles with smart English title casing and preserves single-item casing", () => {
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "items from the body armor category",
+          targetItemTpls: ["tpl-a", "tpl-b"],
+        },
+        "en"
+      )
+    ).toBe("Items from the Body Armor Category");
+
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "class 5 or 6 ballistic plate",
+          targetItemTpls: ["tpl-a", "tpl-b"],
+        },
+        "en"
+      )
+    ).toBe("Class 5 or 6 Ballistic Plate");
+
+    // Concrete single item preserves exact Tarkov casing
+    expect(
+      formatItemGroupTitle(
+        {
+          title: "Bottle of water (0.6L)",
+          targetItemTpls: ["tpl-only"],
+        },
+        "en"
+      )
+    ).toBe("Bottle of water (0.6L)");
+
+    // Fallback multi-item title derivation: Ushanka, shared plural noun, <=3 join, >3 overflow
+    const qUshanka = makeTask({
+      taskId: "q-ushanka",
+      title: "Setup",
+      objectives: [
+        makeHandoverObjective(
+          "q-ushanka",
+          0,
+          ["u1", "u2"],
+          ["Ushanka ear flap hat — Standard", "Ushanka ear flap hat — Worn"],
+          2,
+          true
+        ),
+        makeHandoverObjective("q-ushanka", 1, ["k1", "k2"], ["Red keycard", "Blue keycard"], 1),
+        makeHandoverObjective("q-ushanka", 2, ["a1", "a2", "a3"], ["Alpha", "Beta", "Gamma"], 1),
+        makeHandoverObjective(
+          "q-ushanka",
+          3,
+          ["b1", "b2", "b3", "b4"],
+          ["Item One", "Item Two", "Item Three", "Item Four"],
+          1
+        ),
+      ],
+    });
+    for (const obj of qUshanka.objectives) {
+      obj.conditionText = "Hand over items";
+    }
+    const { built } = makeTestIndex([qUshanka]);
+    const alloc = buildItemAllocations(
+      built,
+      buildLiveStatusMaps([
+        {
+          taskId: "q-ushanka",
+          status: TaskStatus.Started,
+          completedConditionIds: [],
+          objectives: [],
+        },
+      ]),
+      [],
+      null
+    );
+    const titles = alloc.itemGroups.map((g) => g.title);
+    expect(titles).toContain("Ushanka ear flap hat");
+    expect(titles).toContain("keycards");
+    expect(titles).toContain("Alpha / Beta / Gamma");
+    expect(titles).toContain("Item One / Item Two (+2)");
   });
 });

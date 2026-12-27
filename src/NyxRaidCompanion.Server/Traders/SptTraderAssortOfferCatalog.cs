@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -36,8 +37,11 @@ public sealed class SptTraderAssortOfferCatalog
 
     private readonly TradersTable _traders;
     private readonly TemplateTable? _templates;
+    private readonly EventTaskCatalogFileService? _eventTaskCatalog;
     private readonly Func<string, string> _traderNameResolver;
     private readonly Func<string, string> _itemNameResolver;
+    private readonly Func<string, string?> _taskNameResolver;
+    private readonly Func<string, bool>? _isEventTaskResolver;
     private readonly Action<string> _logError;
     private readonly Func<string> _localeCodeProvider;
 
@@ -51,7 +55,8 @@ public sealed class SptTraderAssortOfferCatalog
         TradersTable traders,
         ServerPhraseCatalog? phraseCatalog = null,
         TemplateTable? templates = null,
-        FenceService? fenceService = null)
+        FenceService? fenceService = null,
+        EventTaskCatalogFileService? eventTaskCatalog = null)
         : this(
             traders,
             traderLocale.GetNickname,
@@ -59,7 +64,15 @@ public sealed class SptTraderAssortOfferCatalog
             message => logger.Error(message),
             () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode,
             templates,
-            fenceService)
+            fenceService,
+            taskId =>
+            {
+                var resolved = displayNameResolver.TaskNameOrId(taskId, null);
+                return string.IsNullOrWhiteSpace(resolved) || string.Equals(resolved, taskId, StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : resolved;
+            },
+            eventTaskCatalog: eventTaskCatalog)
     {
     }
 
@@ -70,7 +83,10 @@ public sealed class SptTraderAssortOfferCatalog
         Action<string>? logError = null,
         Func<string>? localeCodeProvider = null,
         TemplateTable? templates = null,
-        FenceService? fenceService = null)
+        FenceService? fenceService = null,
+        Func<string, string?>? taskNameResolver = null,
+        Func<string, bool>? isEventTaskResolver = null,
+        EventTaskCatalogFileService? eventTaskCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(traders);
         ArgumentNullException.ThrowIfNull(traderNameResolver);
@@ -79,8 +95,11 @@ public sealed class SptTraderAssortOfferCatalog
         _traders = traders;
         _templates = templates;
         _fenceService = fenceService;
+        _eventTaskCatalog = eventTaskCatalog;
         _traderNameResolver = traderNameResolver;
         _itemNameResolver = itemNameResolver;
+        _taskNameResolver = taskNameResolver ?? (static _ => null);
+        _isEventTaskResolver = isEventTaskResolver;
         _logError = logError ?? (_ => { });
         _localeCodeProvider = localeCodeProvider ?? (static () => ServerPhraseCatalog.FallbackLocaleCode);
     }
@@ -135,11 +154,47 @@ public sealed class SptTraderAssortOfferCatalog
         return filtered;
     }
 
+    private long _stockRevision;
+    private StockState? _observedStock;
+
+    public long StockRevision
+    {
+        get
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    ObserveStock();
+                }
+                catch (Exception ex)
+                {
+                    _logError($"Failed to read trader stock: {ex.Message}");
+                    _stockRevision++;
+                }
+                return _stockRevision;
+            }
+        }
+    }
+
+    private StockState ObserveStock()
+    {
+        var stock = ReadStockState();
+        if (_observedStock != stock)
+        {
+            _cache = null;
+            _observedStock = stock;
+            _stockRevision++;
+        }
+        return stock;
+    }
+
     public void Invalidate()
     {
         lock (_gate)
         {
             _cache = null;
+            _stockRevision++;
         }
     }
 
@@ -150,7 +205,7 @@ public sealed class SptTraderAssortOfferCatalog
             var locale = NormalizeLocaleCode(_localeCodeProvider());
             try
             {
-                var stock = ReadStockState();
+                var stock = ObserveStock();
                 if (_cache is { } cached && cached.LocaleCode == locale && cached.Stock == stock)
                 {
                     return cached;
@@ -160,6 +215,7 @@ public sealed class SptTraderAssortOfferCatalog
             }
             catch (Exception ex)
             {
+                _stockRevision++;
                 _logError($"Failed to build SptTraderAssortOfferCatalog: {ex}");
                 return CacheSnapshot.Empty(locale);
             }
@@ -170,22 +226,37 @@ public sealed class SptTraderAssortOfferCatalog
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var earliest = double.PositiveInfinity;
+        var traderItemCount = 0;
+        var traderSchemeCount = 0;
         foreach (var (id, trader) in _traders)
         {
-            if (trader?.Assort?.NextResupply is double next && next > now && next < earliest
-                && !string.Equals(ResolveTraderId(id, trader), FenceId, StringComparison.OrdinalIgnoreCase))
+            if (trader?.Assort is null || string.Equals(ResolveTraderId(id, trader), FenceId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (trader.Assort.NextResupply is double next && next > now && next < earliest)
             {
                 earliest = next;
             }
+
+            traderItemCount += trader.Assort.Items?.Count ?? 0;
+            traderSchemeCount += trader.Assort.BarterScheme?.Count ?? 0;
         }
 
-        return new StockState(earliest, _fenceService?.GetNextFenceUpdateTimestamp(), _fenceService?.GetOfferCount());
+        return new StockState(
+            earliest,
+            traderItemCount,
+            traderSchemeCount,
+            _fenceService?.GetNextFenceUpdateTimestamp(),
+            _fenceService?.GetOfferCount());
     }
 
     private CacheSnapshot BuildIndex(string activeLocale, StockState stock)
     {
         var rawOffersByTpl = new Dictionary<string, List<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
         var currencyRates = ReadCurrencyRates();
+        var eventTaskIds = BuildEventTaskIdSet();
 
         foreach (var (tableTraderId, trader) in _traders)
         {
@@ -202,7 +273,7 @@ public sealed class SptTraderAssortOfferCatalog
 
             try
             {
-                CollectTraderOffers(rawOffersByTpl, traderId, trader.Assort, currencyRates, trader);
+                CollectTraderOffers(rawOffersByTpl, traderId, trader.Assort, currencyRates, eventTaskIds, trader);
             }
             catch (Exception ex)
             {
@@ -214,8 +285,8 @@ public sealed class SptTraderAssortOfferCatalog
         {
             try
             {
-                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetMainFenceAssort(), currencyRates);
-                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetDiscountFenceAssort(), currencyRates, loyaltyOverride: 4);
+                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetMainFenceAssort(), currencyRates, eventTaskIds);
+                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetDiscountFenceAssort(), currencyRates, eventTaskIds, loyaltyOverride: 4);
             }
             catch (Exception ex)
             {
@@ -268,6 +339,7 @@ public sealed class SptTraderAssortOfferCatalog
         string traderId,
         TraderAssort? assort,
         Dictionary<string, double> currencyRates,
+        HashSet<string> eventTaskIds,
         Trader? trader = null,
         int? loyaltyOverride = null)
     {
@@ -315,11 +387,17 @@ public sealed class SptTraderAssortOfferCatalog
                 : null;
 
             string? requiredTaskId = null;
+            string? requiredTaskTitle = null;
+            var requiredTaskIsEvent = false;
             string? requiredTaskStage = null;
             if (taskRequirementsByAssortId.TryGetValue(assortIdStr, out var taskRequirement))
             {
                 requiredTaskId = taskRequirement.TaskId;
                 requiredTaskStage = taskRequirement.Stage;
+                requiredTaskTitle = _taskNameResolver(requiredTaskId);
+                requiredTaskIsEvent = _isEventTaskResolver is not null
+                    ? _isEventTaskResolver(requiredTaskId)
+                    : eventTaskIds.Contains(requiredTaskId);
             }
 
             var bundleMods = CollectBundledMods(assortIdStr, childrenByParentId);
@@ -376,6 +454,8 @@ public sealed class SptTraderAssortOfferCatalog
                     IsBarter: isBarter,
                     Costs: costs,
                     RequiredTaskId: requiredTaskId,
+                    RequiredTaskTitle: requiredTaskTitle,
+                    RequiredTaskIsEvent: requiredTaskIsEvent,
                     RequiredTaskStage: requiredTaskStage,
                     BuyRestrictionMax: buyRestrictionMax,
                     RoubleEquivalent: isBarter ? null : costs.Sum(cost => cost.Count * currencyRates[cost.TemplateId]));
@@ -546,7 +626,46 @@ public sealed class SptTraderAssortOfferCatalog
             ? ServerPhraseCatalog.FallbackLocaleCode
             : localeCode.Trim().ToLowerInvariant();
 
-    private readonly record struct StockState(double NextResupply, long? FenceUpdate, int? FenceCount);
+    private HashSet<string> BuildEventTaskIdSet()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_eventTaskCatalog is null)
+        {
+            return ids;
+        }
+
+        try
+        {
+            var snapshot = _eventTaskCatalog.GetClassificationSnapshot();
+            foreach (var gate in snapshot.InjectedGates)
+            {
+                if (!string.IsNullOrWhiteSpace(gate.TaskId)) ids.Add(gate.TaskId.Trim());
+            }
+
+            foreach (var gate in snapshot.AdditionalGates)
+            {
+                if (!string.IsNullOrWhiteSpace(gate.TaskId)) ids.Add(gate.TaskId.Trim());
+            }
+
+            foreach (var hint in snapshot.CategoryHints)
+            {
+                if (!string.IsNullOrWhiteSpace(hint.TaskId)) ids.Add(hint.TaskId.Trim());
+            }
+        }
+        catch (Exception ex)
+        {
+            _logError($"SptTraderAssortOfferCatalog: failed reading event task classification snapshot: {ex.Message}");
+        }
+
+        return ids;
+    }
+
+    private readonly record struct StockState(
+        double NextResupply,
+        int TraderItemCount,
+        int TraderSchemeCount,
+        long? FenceUpdate,
+        int? FenceCount);
 
     private sealed record CacheSnapshot(
         string LocaleCode,

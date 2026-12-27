@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Server.Story;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -132,7 +133,8 @@ public sealed class TaskSkillRequirementCatalog
         var conditionType = TryGetString(node, "conditionType") ?? string.Empty;
         if (conditionType.Equals("Skill", StringComparison.OrdinalIgnoreCase))
         {
-            var skillId = TryGetString(node, "target") ?? TryGetString(node, "skillName") ?? string.Empty;
+            var skillId = node.FirstTarget();
+            if (string.IsNullOrWhiteSpace(skillId)) skillId = TryGetString(node, "skillName") ?? string.Empty;
             var requiredLevel = TryGetInt(node, "value") ?? TryGetInt(node, "skillLevel") ?? 0;
             var objectiveId = TryGetString(node, "id") ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(skillId) && requiredLevel > 0)
@@ -278,10 +280,10 @@ public sealed class TaskSkillRequirementCatalog
 
     private static string ComputeVersion(IReadOnlyList<TaskSkillRequirementCatalogEntry> requirements)
     {
-        var canonical = new StringBuilder(requirements.Count * 96);
+        var hashInput = new StringBuilder(requirements.Count * 96);
         foreach (var requirement in requirements)
         {
-            canonical
+            hashInput
                 .Append(requirement.SkillId).Append('\u001f')
                 .Append(requirement.TaskId).Append('\u001f')
                 .Append(requirement.ObjectiveId).Append('\u001f')
@@ -289,7 +291,7 @@ public sealed class TaskSkillRequirementCatalog
                 .Append(requirement.ConditionSection).Append('\u001e');
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 }
 

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using NyxRaidCompanion.Core.Models;
 using SPTarkov.DI.Annotations;
 
@@ -38,6 +40,34 @@ public sealed class SptDisplayNameResolver
     public bool TryGetEnglishGlobalLocaleValue(string key, out string value)
         => _catalog.TryGetEnglishGlobalLocaleValue(key, out value);
 
+    public string? TryResolveExitDisplayName(string? rawExitName)
+    {
+        if (string.IsNullOrWhiteSpace(rawExitName))
+        {
+            return null;
+        }
+
+        var trimmed = rawExitName.Trim();
+        if ((_catalog.TryGetGlobalLocaleValue(rawExitName, out var localized)
+                || _catalog.TryGetGlobalLocaleValue(trimmed, out localized)
+                || _catalog.TryGetGlobalLocaleValue(" " + trimmed, out localized))
+            && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized.Trim();
+        }
+
+        if ((trimmed.Contains('_') && !trimmed.Any(char.IsWhiteSpace))
+            || trimmed.StartsWith("ex_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("EXFIL_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("tr_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("lab_", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return trimmed;
+    }
+
     public void RefreshLocaleSnapshot()
         => _catalog.Refresh();
 
@@ -49,6 +79,9 @@ public sealed class SptDisplayNameResolver
 
     public IReadOnlyList<string> ItemNamesOrTpls(IReadOnlyList<string> itemTpls)
         => _itemDisplayNames.ItemNamesOrTpls(itemTpls);
+
+    public string? WeaponCategorySummaryOrNull(IReadOnlyList<string> weaponTpls)
+        => _itemDisplayNames.WeaponCategorySummaryOrNull(weaponTpls);
 
     public bool IsTaskItemTpl(string? itemTpl)
         => _itemDisplayNames.IsTaskItemTpl(itemTpl);
@@ -70,6 +103,9 @@ public sealed class SptDisplayNameResolver
 
     public string TaskNameOrId(string taskId, string? nameOrLocaleKey)
         => _taskLocale.TaskNameOrId(taskId, nameOrLocaleKey);
+
+    public string? TaskDescriptionOrNull(string taskId)
+        => _taskLocale.TaskDescriptionOrNull(taskId);
 
     public string? ObjectiveTextOrNull(string taskId, string? conditionId)
         => _taskLocale.ObjectiveTextOrNull(taskId, conditionId);

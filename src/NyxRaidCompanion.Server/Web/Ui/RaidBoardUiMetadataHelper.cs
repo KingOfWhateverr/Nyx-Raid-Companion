@@ -15,10 +15,13 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
 
+// Share map, trader and item metadata across Raid Board requests. The cache key tracks
+// locale, side and catalog revisions because these can change independently of the task tree.
 internal static class RaidBoardUiMetadataHelper
 {
     internal const string CollectorTaskId = "5c51aac186f77432ea65c552";
@@ -69,7 +72,8 @@ internal static class RaidBoardUiMetadataHelper
             ["laboratory"] = 109,
             ["terminal"] = 110,
             ["labyrinth"] = 111,
-            [MapConstants.ArenaId] = 112,
+            ["icebreaker"] = 112,
+            [MapConstants.ArenaId] = 113,
 
             [MapConstants.NoMapId] = DiagnosticsMapOrder,
         };
@@ -95,24 +99,24 @@ internal static class RaidBoardUiMetadataHelper
         new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
 
     private static readonly object MetadataGate = new();
-    private static MetadataProjection? s_projection;
+    private static readonly List<MetadataProjection> s_projections = [];
 
     private readonly record struct MetadataKey(
         string ModVersion, string IndexVersion, string LocaleCode,
         string HideoutVersion, string ProductionVersion, string KeyCatalogVersion,
-        string SideToken, bool HasHandbookCatalog, bool HasTraderOffers,
-        bool HasExfilCatalog, bool HasItemTemplateCatalog,
+        string StoryIndexVersion,
+        string SideToken, long? HandbookEpoch, long? StockRevision, long? ExfilEpoch, bool HasItemTemplateCatalog,
         int FleaMarketMinLevel, bool TraderPurchasesAreFoundInRaid);
 
     private sealed record MetadataProjection(
         MetadataKey Key,
         FrozenSet<string> BaseTrackedTpls,
-        IReadOnlyList<object> Traders,
-        IReadOnlyList<object> Maps,
+        IReadOnlyList<RaidBoardTraderDto> Traders,
+        IReadOnlyList<RaidBoardMapDto> Maps,
         IReadOnlyList<string> SpecialItemTpls,
         IReadOnlyList<long> PmcLevelCumulativeXp,
         IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> TraderOffers,
-        IReadOnlyDictionary<string, object> ItemHandbook,
+        IReadOnlyDictionary<string, RaidBoardHandbookItemDto> ItemHandbook,
         int FleaMarketMinLevel,
         bool TraderPurchasesAreFoundInRaid);
 
@@ -120,11 +124,11 @@ internal static class RaidBoardUiMetadataHelper
     {
         lock (MetadataGate)
         {
-            s_projection = null;
+            s_projections.Clear();
         }
     }
 
-    internal static object BuildMetaPayload(
+    internal static RaidBoardMetaDto BuildMetaPayload(
         string modVersion,
         TaskTreeIndexResponseDto tree,
         TaskIndexProvider.IndexBuildStateSnapshot indexState,
@@ -142,7 +146,9 @@ internal static class RaidBoardUiMetadataHelper
         HandbookAssetAndPriceCatalog? handbookCatalog = null,
         object? selectedPmc = null,
         SptItemTemplateCatalog? itemTemplateCatalog = null,
-        JsonUtil? jsonUtil = null)
+        JsonUtil? jsonUtil = null,
+        LocationTable? locations = null,
+        StoryIndexResponseDto? storyIndex = null)
     {
         var hideoutVersion = string.Empty;
         var productionVersion = string.Empty;
@@ -153,34 +159,42 @@ internal static class RaidBoardUiMetadataHelper
         var fleaMarketMinLevel = progressionMetadata?.GetFleaMarketMinLevel() ?? 15;
         var traderPurchasesAreFoundInRaid = progressionMetadata?.GetTraderPurchasesAreFoundInRaid() ?? false;
         var key = new MetadataKey(modVersion, tree.IndexVersion, localeCode,
-            hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty, sideToken,
-            handbookCatalog is not null, traderAssortOffers is not null,
-            mapExfilCatalog is not null, itemTemplateCatalog is not null,
+            hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty,
+            storyIndex?.StoryIndexVersion ?? string.Empty, sideToken,
+            handbookCatalog?.CacheEpoch, traderAssortOffers?.StockRevision, mapExfilCatalog?.CacheEpoch, itemTemplateCatalog is not null,
             fleaMarketMinLevel, traderPurchasesAreFoundInRaid);
 
         MetadataProjection projection;
         lock (MetadataGate)
         {
-            if (s_projection is null || s_projection.Key != key)
+            var cached = s_projections.Find(entry => entry.Key == key);
+            if (cached is null)
             {
-                var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes);
+                var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes, storyIndex);
                 ProfileRequiredItemInventorySnapshotProvider.AddExfilTemplateIds(trackedTpls, tree, mapExfilCatalog);
                 var offers = traderAssortOffers?.GetOffersByTemplateIds(trackedTpls) ?? s_emptyTraderOffers;
                 ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers, itemTemplateCatalog);
-                s_projection = new MetadataProjection(
+                cached = new MetadataProjection(
                     key,
                     trackedTpls.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                     BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata),
-                    BuildMapMetadataList(tree, mapLocale, mapExfilCatalog),
+                    BuildMapMetadataList(tree, mapLocale, mapExfilCatalog, locations),
                     CollectSpecialItemTpls(tree, displayNameResolver),
                     progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>(),
                     offers,
                     BuildItemHandbookMetadata(trackedTpls, handbookCatalog),
                     fleaMarketMinLevel,
                     traderPurchasesAreFoundInRaid);
+                if (handbookCatalog is null || handbookCatalog.IsLoaded || trackedTpls.Count == 0)
+                {
+                    if (s_projections.Count == 4)
+                    {
+                        s_projections.RemoveAt(0);
+                    }
+                    s_projections.Add(cached);
+                }
             }
-
-            projection = s_projection;
+            projection = cached;
         }
 
         var traderOffers = projection.TraderOffers;
@@ -223,7 +237,7 @@ internal static class RaidBoardUiMetadataHelper
                     var extraHandbook = BuildItemHandbookMetadata(repeatableTpls, handbookCatalog);
                     if (extraHandbook.Count > 0)
                     {
-                        var mergedHandbook = new Dictionary<string, object>(
+                        var mergedHandbook = new Dictionary<string, RaidBoardHandbookItemDto>(
                             projection.ItemHandbook.Count + extraHandbook.Count,
                             StringComparer.OrdinalIgnoreCase);
                         foreach (var (tpl, entry) in projection.ItemHandbook)
@@ -242,35 +256,19 @@ internal static class RaidBoardUiMetadataHelper
             }
         }
 
-        return new
-        {
-            modVersion,
-            indexVersion = tree.IndexVersion,
-            localeCode,
-            indexState = new
-            {
-                state = indexState.State,
-                startedUtc = indexState.StartedUtc,
-                completedUtc = indexState.CompletedUtc,
-                lastError = indexState.LastError,
-            },
-            collectorTaskId = CollectorTaskId,
-            fleaMarketMinLevel = projection.FleaMarketMinLevel,
-            traderPurchasesAreFoundInRaid = projection.TraderPurchasesAreFoundInRaid,
-            pmcLevelCumulativeXp = projection.PmcLevelCumulativeXp,
-            traders = projection.Traders,
-            maps = projection.Maps,
-            specialItemTpls = projection.SpecialItemTpls,
-            traderOffers,
-            itemHandbook,
-        };
+        return new RaidBoardMetaDto(
+            modVersion, tree.IndexVersion, localeCode,
+            RaidBoardEndpointUtilities.ToIndexBuildStateSnapshot(indexState),
+            CollectorTaskId, projection.FleaMarketMinLevel, projection.TraderPurchasesAreFoundInRaid,
+            projection.PmcLevelCumulativeXp, projection.Traders, projection.Maps,
+            projection.SpecialItemTpls, traderOffers, itemHandbook);
     }
 
-    private static Dictionary<string, object> BuildItemHandbookMetadata(
+    private static Dictionary<string, RaidBoardHandbookItemDto> BuildItemHandbookMetadata(
         HashSet<string> trackedTpls,
         HandbookAssetAndPriceCatalog? handbookCatalog)
     {
-        var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, RaidBoardHandbookItemDto>(StringComparer.OrdinalIgnoreCase);
         if (handbookCatalog is null || trackedTpls.Count == 0)
         {
             return result;
@@ -289,14 +287,12 @@ internal static class RaidBoardUiMetadataHelper
                 continue;
             }
 
-            result[tpl] = new
-            {
-                icon = iconFile,
-                iconUrl = iconFile is not null
+            result[tpl] = new RaidBoardHandbookItemDto(
+                iconFile,
+                iconFile is not null
                     ? $"{RaidBoardRoutes.UiRoot}/assets/handbook/{Uri.EscapeDataString(iconFile)}"
                     : null,
-                priceRub = meta.PriceRub,
-            };
+                meta.PriceRub);
         }
 
         return result;
@@ -334,11 +330,11 @@ internal static class RaidBoardUiMetadataHelper
         return n == 0 ? "none" : new string(buf[..n]);
     }
 
-    internal static bool TryGetMapBannerAssetUrl(string? mapId, out string? assetUrl)
+    internal static bool TryGetMapBannerAssetUrl(string? mapId, out string? assetUrl, LocationTable? locations = null)
     {
         assetUrl = null;
         var normalized = NormalizeMapBucketId(mapId);
-        if (string.IsNullOrWhiteSpace(normalized) || !s_mapBannerBaseNameByMapId.ContainsKey(normalized))
+        if (string.IsNullOrWhiteSpace(normalized) || (GetBannerPath(locations, normalized) is null && !s_mapBannerBaseNameByMapId.ContainsKey(normalized)))
         {
             return false;
         }
@@ -347,21 +343,48 @@ internal static class RaidBoardUiMetadataHelper
         return true;
     }
 
-    internal static bool TryResolveMapBannerAsset(string? mapId, out AssetFileDescriptor? asset)
+    private static string? GetBannerPath(LocationTable? locations, string mapId)
     {
-        asset = null;
-
-        var normalized = NormalizeMapBucketId(mapId);
-        if (string.IsNullOrWhiteSpace(normalized) ||
-            !s_mapBannerBaseNameByMapId.TryGetValue(normalized, out var bannerBaseName) ||
-            string.IsNullOrWhiteSpace(bannerBaseName))
+        if (locations is null) return null;
+        foreach (var (key, location) in locations.GetDictionary())
         {
-            return false;
+            if (mapId.Equals(location?.Base?.Id, StringComparison.OrdinalIgnoreCase)
+                || mapId.Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                var path = location?.Base?.Banners?.FirstOrDefault()?.Picture?.Path;
+                if (!string.IsNullOrWhiteSpace(path)) return path;
+            }
         }
 
-        var sptData = Path.Combine(AppContext.BaseDirectory, "SPT_Data");
+        return null;
+    }
+
+    internal static bool TryResolveMapBannerAsset(string? mapId, out AssetFileDescriptor? asset,
+        LocationTable? locations = null, string? dataDirectory = null)
+    {
+        asset = null;
+        var normalized = NormalizeMapBucketId(mapId);
+        if (string.IsNullOrWhiteSpace(normalized)) return false;
+
+        var sptData = dataDirectory ?? Path.Combine(AppContext.BaseDirectory, "SPT_Data");
         var bannersDir = Path.Combine(sptData, "images", "banners");
-        var bannerPath = ResolveFirstExistingFile(bannersDir, bannerBaseName, sptData);
+        string? bannerPath;
+        if (GetBannerPath(locations, normalized) is { } path)
+        {
+            if (!ImageAssetPathResolver.TryGetFileName(path, out var fileName)
+                || Path.GetExtension(fileName).ToLowerInvariant() is not (".jpg" or ".png" or ".webp"))
+            {
+                return false;
+            }
+
+            bannerPath = ImageAssetPathResolver.GetContainedImage(Path.Combine(bannersDir, fileName), sptData);
+        }
+        else
+        {
+            if (!s_mapBannerBaseNameByMapId.TryGetValue(normalized, out var baseName)) return false;
+            bannerPath = ResolveFirstExistingFile(bannersDir, baseName, sptData);
+        }
+
         if (string.IsNullOrWhiteSpace(bannerPath))
         {
             return false;
@@ -406,14 +429,14 @@ internal static class RaidBoardUiMetadataHelper
             return null;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId.Trim()) ?? mapId.Trim();
-        if (string.Equals(canonical, FactoryNightMapId, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(canonical, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(mapId.Trim()) ?? mapId.Trim();
+        if (string.Equals(resolvedMapId, FactoryNightMapId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(resolvedMapId, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
         {
             return FactoryDayMapId;
         }
 
-        return canonical;
+        return resolvedMapId;
     }
 
     internal static int GetMapUiOrderIndex(string? mapId)
@@ -435,7 +458,7 @@ internal static class RaidBoardUiMetadataHelper
             : FallbackLocationOrderBase + registryOrder;
     }
 
-    private static IReadOnlyList<object> BuildTraderMetadataList(
+    private static IReadOnlyList<RaidBoardTraderDto> BuildTraderMetadataList(
         TaskTreeIndexResponseDto tree,
         TraderLocaleResolver traderLocale,
         TraderAvatarResolver traderAvatars,
@@ -464,27 +487,18 @@ internal static class RaidBoardUiMetadataHelper
                 var loyaltyThresholds = progressionMetadata?.GetTraderLoyaltyThresholds(t.TraderId)
                     ?? Array.Empty<TraderLoyaltyThresholdDto>();
 
-                return new
-                {
-                    traderId = t.TraderId,
-                    name,
-                    slug,
-                    order,
-                    avatarUrl,
-                    loyaltyThresholds,
-                };
+                return new RaidBoardTraderDto(t.TraderId, name, slug, order, avatarUrl, loyaltyThresholds);
             })
-            .OrderBy(t => t.order)
-            .ThenBy(t => t.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(t => t.traderId, StringComparer.OrdinalIgnoreCase)
-            .Cast<object>()
+            .OrderBy(t => t.Order)
+            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.TraderId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 
-    private static IReadOnlyList<object> BuildMapMetadataList(
+    private static IReadOnlyList<RaidBoardMapDto> BuildMapMetadataList(
         TaskTreeIndexResponseDto tree,
         MapLocaleResolver mapLocale,
-        SptMapExfilCatalog? mapExfilCatalog = null)
+        SptMapExfilCatalog? mapExfilCatalog = null, LocationTable? locations = null)
     {
         var mapIds = new HashSet<string>(s_mapBucketUiOrder.Keys, StringComparer.OrdinalIgnoreCase);
         mapIds.Remove(FactoryNightMapId);
@@ -524,25 +538,16 @@ internal static class RaidBoardUiMetadataHelper
                 var name = mapLocale.GetDisplayName(mapId);
                 var order = GetMapUiOrderIndex(mapId);
                 var isSynthetic = s_syntheticMapIds.Contains(mapId);
-                TryGetMapBannerAssetUrl(mapId, out var bannerUrl);
+                TryGetMapBannerAssetUrl(mapId, out var bannerUrl, locations);
                 var exfils = isSynthetic
                     ? Array.Empty<MapExfilDto>()
                     : (mapExfilCatalog?.GetExfilsForMap(mapId) ?? Array.Empty<MapExfilDto>());
 
-                return new
-                {
-                    mapId,
-                    name,
-                    order,
-                    bannerUrl,
-                    isSynthetic,
-                    exfils,
-                };
+                return new RaidBoardMapDto(mapId, name, order, bannerUrl, isSynthetic, exfils);
             })
-            .OrderBy(m => m.order)
-            .ThenBy(m => m.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(m => m.mapId, StringComparer.OrdinalIgnoreCase)
-            .Cast<object>()
+            .OrderBy(m => m.Order)
+            .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(m => m.MapId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 
@@ -593,7 +598,8 @@ internal static class RaidBoardUiMetadataHelper
     private static HashSet<string> CollectTrackedItemTpls(
         TaskTreeIndexResponseDto tree,
         IReadOnlyList<HideoutAreaDefinition>? areas,
-        IReadOnlyList<HideoutProductionRecipeDefinition>? recipes)
+        IReadOnlyList<HideoutProductionRecipeDefinition>? recipes,
+        StoryIndexResponseDto? storyIndex = null)
     {
         var trackedTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -687,6 +693,8 @@ internal static class RaidBoardUiMetadataHelper
             }
         }
 
+        ProfileRequiredItemInventorySnapshotProvider.AddStoryTemplateIds(storyIndex, trackedTpls);
+
         return trackedTpls;
     }
 
@@ -746,7 +754,7 @@ internal static class RaidBoardUiMetadataHelper
         return null;
     }
 
-    private static string GetImageContentType(string path)
+    internal static string GetImageContentType(string path)
     {
         var ext = Path.GetExtension(path)?.ToLowerInvariant();
         return ext switch

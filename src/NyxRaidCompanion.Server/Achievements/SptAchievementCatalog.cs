@@ -14,23 +14,32 @@ using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Achievements;
 
+// Build the localized achievement catalog from SPT templates. Some vanilla achievements
+// use custom server triggers, so the trigger source alone cannot identify modded entries.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptAchievementCatalog
 {
     // BSG achievements SPT ships in customAchievements.json to implement server-side triggers.
     private static readonly FrozenSet<string> VanillaCustomTriggerIds = new[]
     {
-        "651413e9c31fcb0e163577c9", "65141c30ec10ff011f17cc3b", "65141ab70dc723592b0f9482",
-        "6634ca69ee506a5c3e61be56", "6513f28cb49e3253755f47f3", "6512f16bde333c33d5127cbc",
-        "65141e37cf2f1c285e606361", "6514184ec31fcb0e163577d2", "65141eb5c31fcb0e163577dd",
-        "6514174fb1c08b0feb216d73", "6527ee4a647c29201011defe", "6634cae870af846d2868dada",
-        "6634c8886e083a141f4aa3f4", "67fce0c2f18dc20eae02240b",
+        "6512f16bde333c33d5127cbc", "6513f28cb49e3253755f47f3", "651413e9c31fcb0e163577c9",
+        "6514174fb1c08b0feb216d73", "651417d6ec10ff011f17cc31", "6514184ec31fcb0e163577d2",
+        "65141ab70dc723592b0f9482", "65141c30ec10ff011f17cc3b", "65141c80ec10ff011f17cc3e",
+        "65141e37cf2f1c285e606361", "65141eb5c31fcb0e163577dd", "6527ee4a647c29201011defe",
+        "6634c8886e083a141f4aa3f4", "6634ca69ee506a5c3e61be56", "6634cae870af846d2868dada",
+        "676091c0f457869a94017a23", "676094451fec2f7426093be6", "67fce0c2f18dc20eae02240b",
+        "6842c25bd02bc07d70054019", "6842c27a38482d35ac0bd847", "68d3fe84757f8967ec09099b",
+        "68d3ff840531ed76e808866c", "691212088e10a4e1fb0f48c4", "691213563d597b2ef80a21cf",
+        "69121515e329984a340f00b4", "6912153f761a11e52408fbd2", "6912156f3d597b2ef80a2209",
+        "6912159adf87c6a94a0b9f34", "691216216cd39d8e1d09173b", "6912163e680e04c5da057e5b",
+        "6912168c52ddd29bf002d37a",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] ConditionLocaleSuffixes =
@@ -176,7 +185,8 @@ public sealed class SptAchievementCatalog
 
             var isPrestige = achievementId.ToLowerInvariant() is
                 "676091c0f457869a94017a23" or "676094451fec2f7426093be6" // Prestige 1 and 2
-                or "6842c25bd02bc07d70054019" or "6842c27a38482d35ac0bd847"; // Prestige 3 and 4
+                or "6842c25bd02bc07d70054019" or "6842c27a38482d35ac0bd847" // Prestige 3 and 4
+                or "68d3fe84757f8967ec09099b" or "68d3ff840531ed76e808866c"; // Prestige 5 and 6
             var entry = ParseAchievement(
                 achievement,
                 achievementId,
@@ -194,12 +204,19 @@ public sealed class SptAchievementCatalog
         var rarity = string.IsNullOrWhiteSpace(achievement.Rarity) ? "Common" : achievement.Rarity.Trim();
         var side = string.IsNullOrWhiteSpace(achievement.Side) ? "All" : achievement.Side.Trim();
         var rawImageUrl = string.IsNullOrWhiteSpace(achievement.ImageUrl) ? null : achievement.ImageUrl.Trim();
-        var conditions = ParseConditions(achievement.Conditions, isPrestige, out var hasDummyBtrCondition);
-        var rewards = ParseRewards(achievement.Rewards);
-        var isArchivedEvent = hasDummyBtrCondition && achievementId.ToLowerInvariant() is
-            "675998a894008342eb04e47f" // Khorovod
+        var archivedId = achievementId.ToLowerInvariant() is
+            "660fe21454670811e304c045" or "66742c003a67b164a300fcbf" // Maslenitsa and Key to Salvation
+            or "6634c8886e083a141f4aa3f4" or "6634ca69ee506a5c3e61be56" or "6634cae870af846d2868dada" // The Tarkov Mystery 2024
+            or "668bf47c781d446fdc083711" or "66e2a7e5919bad697104f4b3" // Arms Race and Mortar Strike
+            or "675998a894008342eb04e47f" // Khorovod
             or "670febed5ee0fc738a0965a4" or "670feb95a4e71050310cc14b" // Halloween 2024
-            or "67a0e57b972c11a3f50773b2" or "67a0e57117e34930e50075f3"; // Labyrinth 2025
+            or "67a0e57b972c11a3f50773b2" or "67a0e57117e34930e50075f3" // Labyrinth 2025
+            or "693a83434cb1cf587c0a63f9" or "6984ab58ee0ae2c0d5075f33" // Kolotun and Duck Hunt
+            or "69de1be5d378f8aef8008409" or "69de1c2be33584b09a098e93" // Casus Belli
+            or "6a04f93d7a6a2b325906bb5c" or "6a399cb92c8999ddbd01268b" // Full Speed Ahead and Wild Wild Woods
+            or "6a4fbdaf39f54f9c000f1575"; // Blackout
+        var conditions = ParseConditions(achievement.Conditions, isPrestige, archivedId, out var isArchivedEvent);
+        var rewards = ParseRewards(achievement.Rewards);
 
         return new AchievementCatalogEntry(
             AchievementId: achievementId,
@@ -212,8 +229,8 @@ public sealed class SptAchievementCatalog
             Index: achievement.Index,
             RawImageUrl: rawImageUrl,
             ShowConditions: achievement.ShowConditions,
-            ShowProgress: achievement.ShowProgress == true,
-            ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige,
+            ShowProgress: achievement.ShowProgress,
+            ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige && !isArchivedEvent,
             Conditions: conditions,
             Rewards: rewards)
         {
@@ -223,10 +240,10 @@ public sealed class SptAchievementCatalog
 
     private IReadOnlyList<AchievementCatalogConditionEntry> ParseConditions(
         AchievementQuestConditionTypes? conditions,
-        bool isPrestige,
-        out bool hasDummyBtrCondition)
+        bool isPrestige, bool archivedId,
+        out bool isArchivedEvent)
     {
-        hasDummyBtrCondition = false;
+        isArchivedEvent = false;
         var finishConditions = conditions?.AvailableForFinish;
         if (finishConditions is null || finishConditions.Count == 0)
         {
@@ -256,8 +273,9 @@ public sealed class SptAchievementCatalog
                 conditionType = "Unknown";
             }
 
-            if (isPrestige && conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
+            if ((isPrestige || archivedId) && conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
             {
+                isArchivedEvent |= archivedId;
                 continue;
             }
 
@@ -280,9 +298,10 @@ public sealed class SptAchievementCatalog
                 : 1d;
 
             var innerConditions = ReadInnerCounterConditions(node);
-            if (target >= 10_000 && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
+            var hasImpossibleBtrDistance = HasImpossibleDistance(node) || innerConditions.Any(HasImpossibleDistance);
+            if ((archivedId || target >= 10_000 || hasImpossibleBtrDistance) && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
             {
-                hasDummyBtrCondition = true;
+                isArchivedEvent |= archivedId || hasImpossibleBtrDistance;
                 continue;
             }
 
@@ -310,9 +329,29 @@ public sealed class SptAchievementCatalog
         => string.Equals(TaskIndexJsonElementReader.TryGetStringIgnoreCase(condition, "conditionType"), "Kills", StringComparison.OrdinalIgnoreCase)
             && (HasBtrToken(condition, "savageRole") || HasBtrToken(condition, "target"));
 
+    private static bool HasImpossibleDistance(JsonElement condition)
+        => TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(condition, "distance", out var distance)
+            && distance.ValueKind == JsonValueKind.Object
+            && TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(distance, "value") is >= 10_000;
+
     private static bool HasBtrToken(JsonElement condition, string property)
         => TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(condition, property, out var value)
             && ReadStringOrArrayTokens(value).Contains("shooterBTR", StringComparer.OrdinalIgnoreCase);
+
+    private const string HideoutCustomizationRootId = "67373ef90eca6e03ab0d538c";
+
+    private static readonly FrozenSet<string> KnownHideoutCustomizationCategoryIds = new[]
+    {
+        HideoutCustomizationRootId,
+        "67373f170eca6e03ab0d5391", // Floor
+        "675ff48ce8d2356707079617", // MannequinPose
+        "67373f4b5a5ee73f2a081bb3", // PosterSlot
+        "67373f286cadad262309e862", // Light
+        "673b3f595bf6b605c90fcdc2", // Ceiling
+        "67373f330eca6e03ab0d5394", // ShootingRangeMark
+        "67373f520eca6e03ab0d5397", // ItemSlot
+        "67373f1e5a5ee73f2a081baf", // Wall
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private IReadOnlyList<TaskRewardDto> ParseRewards(IEnumerable<Reward>? rewards)
     {
@@ -328,19 +367,44 @@ public sealed class SptAchievementCatalog
             return Array.Empty<TaskRewardDto>();
         }
 
+        var hideoutCustomizationLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawReward in doc.RootElement.EnumerateArray())
+        {
+            if (rawReward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var rawType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "type");
+            if (!string.Equals(rawType, "CustomizationDirect", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var targetId = (TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "target")
+                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "id")
+                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(rawReward, "customizationId"))?.Trim();
+            if (!string.IsNullOrWhiteSpace(targetId) && IsHideoutCustomizationTarget(targetId))
+            {
+                var resolved = _displayNames.CustomizationNameOrId(targetId);
+                if (!string.IsNullOrWhiteSpace(resolved))
+                {
+                    hideoutCustomizationLabels.Add(resolved.Trim());
+                }
+            }
+        }
+
         var customizationLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var parsed = new List<TaskRewardDto>();
         foreach (var reward in _rewardExtractor.ExtractRewardArray(doc.RootElement))
         {
             if (reward.Type is "CustomizationOffer" or "CustomizationDirect")
             {
-                var label = reward.Label;
-                var type = reward.Type;
-                if (type == "CustomizationOffer")
-                {
-                    label = CleanClothingRewardLabel(label);
-                    type = "CustomizationUnlock";
-                }
+                var label = CleanClothingRewardLabel(reward.Label);
+                var isHideoutCustomization = reward.Type == "CustomizationDirect"
+                    && !string.IsNullOrWhiteSpace(label)
+                    && hideoutCustomizationLabels.Contains(label.Trim());
+                var type = isHideoutCustomization ? "CustomizationDirect" : "CustomizationUnlock";
 
                 if (!string.IsNullOrWhiteSpace(label) && !customizationLabels.Add(label))
                 {
@@ -355,6 +419,57 @@ public sealed class SptAchievementCatalog
         }
 
         return parsed;
+    }
+
+    private bool IsHideoutCustomizationTarget(string targetId)
+    {
+        if (KnownHideoutCustomizationCategoryIds.Contains(targetId))
+        {
+            return true;
+        }
+
+        var customizations = _templates.Customization;
+        if (customizations is null || customizations.Count == 0)
+        {
+            return false;
+        }
+
+        var current = targetId.Trim();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var depth = 0; depth < 8; depth++)
+        {
+            if (string.IsNullOrWhiteSpace(current)
+                || !MongoId.IsValidMongoId(current)
+                || !visited.Add(current))
+            {
+                break;
+            }
+
+            if (KnownHideoutCustomizationCategoryIds.Contains(current))
+            {
+                return true;
+            }
+
+            if (!customizations.TryGetValue(new MongoId(current), out var item) || item is null)
+            {
+                break;
+            }
+
+            var parent = item.Parent.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(parent))
+            {
+                break;
+            }
+
+            if (KnownHideoutCustomizationCategoryIds.Contains(parent))
+            {
+                return true;
+            }
+
+            current = parent;
+        }
+
+        return false;
     }
 
     private string? CleanClothingRewardLabel(string? label)
@@ -466,8 +581,8 @@ public sealed class SptAchievementCatalog
                 continue;
             }
 
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(token);
-            var normalized = RaidBoardUiMetadataHelper.NormalizeMapBucketId(canonical ?? token);
+            var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(token);
+            var normalized = RaidBoardUiMetadataHelper.NormalizeMapBucketId(resolvedMapId ?? token);
             if (!string.IsNullOrWhiteSpace(normalized))
             {
                 normalizedMapIds.Add(normalized);
@@ -515,7 +630,37 @@ public sealed class SptAchievementCatalog
             return BuildVisitFallbackText(outerCondition, mapName);
         }
 
-        return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : conditionId;
+        if (conditionType.Equals("LeagueRank", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildLeagueRankFallbackText(target);
+        }
+
+        if (conditionType.Equals("SelectModifiers", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : string.Empty;
+    }
+
+    private string BuildLeagueRankFallbackText(double target)
+    {
+        var rankIndex = (int)Math.Round(target) - 1;
+        var ranks = _templates.LeagueRanks;
+        if (ranks is not null && rankIndex >= 0 && rankIndex < ranks.Count)
+        {
+            var rawName = ranks[rankIndex]?.Name?.Trim();
+            if (!string.IsNullOrWhiteSpace(rawName)
+                && (_displayNames.TryGetGlobalLocaleValue($"{rawName} name", out var localized)
+                    || _displayNames.TryGetGlobalLocaleValue(rawName, out localized))
+                && !string.IsNullOrWhiteSpace(localized))
+            {
+                return $"Reach League rank {localized.Trim()}";
+            }
+        }
+
+        var countText = target.ToString(target % 1d == 0d ? "0" : "0.##", CultureInfo.InvariantCulture);
+        return $"Reach League rank {countText}";
     }
 
     private string? BuildCounterFallbackText(
@@ -527,7 +672,6 @@ public sealed class SptAchievementCatalog
         JsonElement? exitStatus = null;
         JsonElement? exitName = null;
         JsonElement? visitPlace = null;
-        string? firstOtherType = null;
         var statusQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var inner in innerConditions)
@@ -556,7 +700,6 @@ public sealed class SptAchievementCatalog
             }
             else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase))
             {
-                firstOtherType ??= type;
                 CollectStatusQualifiers(inner, type, statusQualifiers);
             }
         }
@@ -595,9 +738,10 @@ public sealed class SptAchievementCatalog
                 && TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(exitStatusCond, "status", out var statusEl)
                 ? ReadStringOrArrayTokens(statusEl)
                 : Array.Empty<string>();
-            var exfilName = exitName is { } exitNameCond
-                ? TaskIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")?.Trim()
+            var rawExfilName = exitName is { } exitNameCond
+                ? TaskIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")
                 : null;
+            var exfilName = _displayNames.TryResolveExitDisplayName(rawExfilName);
 
             string action;
             if (statuses.Any(static s => s.Equals("Transit", StringComparison.OrdinalIgnoreCase)))
@@ -661,14 +805,7 @@ public sealed class SptAchievementCatalog
             return BuildVisitFallbackText(visitCond, mapName);
         }
 
-        if (!string.IsNullOrWhiteSpace(mapName))
-        {
-            return !string.IsNullOrWhiteSpace(firstOtherType)
-                ? FormatAchievementPhrase("achievement.on_map", "{0} on {1}", firstOtherType, mapName)
-                : mapName;
-        }
-
-        return firstOtherType;
+        return string.Empty;
     }
 
     private string BuildVisitFallbackText(JsonElement visitCondition, string? mapName)
@@ -765,6 +902,11 @@ public sealed class SptAchievementCatalog
             return "Alcohol";
         }
 
+        if (value.Equals("Buffs_KultistsToxin", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Cultist Toxin";
+        }
+
         return value.StartsWith("Buffs_", StringComparison.OrdinalIgnoreCase) && value.Length > "Buffs_".Length
             ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value["Buffs_".Length..].Replace('_', ' ').ToLowerInvariant())
             : value;
@@ -808,6 +950,24 @@ public sealed class SptAchievementCatalog
         => role.Trim() switch
         {
             "shooterBTR" => "BTR",
+            "blackDivision" => "Black Division",
+            "bossBullyBlackDiv" => "Black Division",
+            "pmcBotBlackDiv" => "Black Division Raider",
+            "bossWedge" => "Wedge",
+            "bossWedgeLab" => "Wedge (The Lab)",
+            "followerWedgeLab" => "Wedge Guard (The Lab)",
+            "bossTagillaAgro" => "Tagilla (aggressive)",
+            "bossKillaAgro" => "Killa (aggressive)",
+            "followerTagilla" => "Tagilla Guard",
+            "vsRF" => "Russian Armed Forces",
+            "vsRFSniper" => "Russian Armed Forces Sniper",
+            "exUsecFree" => "Rogue",
+            "infectedTagilla" => "Infected Tagilla",
+            "infectedPmc" => "Infected PMC",
+            "infectedAssault" => "Infected Scav",
+            "infectedCivil" => "Infected Civilian",
+            "infectedLaborant" => "Infected Scientist",
+            "infectedScreamer" => "Infected Screamer",
             "sectantPriest" => "Cultist Priest",
             "sectantWarrior" => "Cultist Warrior",
             var other => TaskIndexBuilder.FormatBotRoleLabel(other),
@@ -844,12 +1004,12 @@ public sealed class SptAchievementCatalog
 
     private static string ComputeVersion(string localeCode, IReadOnlyList<AchievementCatalogEntry> entries)
     {
-        var canonical = new StringBuilder(entries.Count * 160 + 64);
-        canonical.Append("L|").Append(localeCode ?? string.Empty).Append('\u001e');
+        var hashInput = new StringBuilder(entries.Count * 160 + 64);
+        hashInput.Append("L|").Append(localeCode ?? string.Empty).Append('\u001e');
 
         foreach (var entry in entries)
         {
-            canonical
+            hashInput
                 .Append(entry.AchievementId).Append('\u001f')
                 .Append(entry.Name).Append('\u001f')
                 .Append(entry.Description).Append('\u001f')
@@ -862,11 +1022,11 @@ public sealed class SptAchievementCatalog
                 .Append(entry.ShowConditions ? '1' : '0').Append('\u001f')
                 .Append(entry.ShowProgress ? '1' : '0').Append('\u001f')
                 .Append(entry.ProgressBarEnabled ? '1' : '0').Append('\u001f');
-            canonical.Append(entry.IsArchivedEvent ? '1' : '0').Append('\u001f');
+            hashInput.Append(entry.IsArchivedEvent ? '1' : '0').Append('\u001f');
 
             foreach (var cond in entry.Conditions)
             {
-                canonical
+                hashInput
                     .Append(cond.ConditionId).Append(':')
                     .Append(cond.ConditionType).Append(':')
                     .Append(cond.Text).Append(':')
@@ -879,11 +1039,11 @@ public sealed class SptAchievementCatalog
                     .Append(string.Join(',', cond.LiveCondition?.TaskStatuses ?? [])).Append(';');
             }
 
-            canonical.Append('\u001f');
+            hashInput.Append('\u001f');
 
             foreach (var reward in entry.Rewards)
             {
-                canonical
+                hashInput
                     .Append(reward.Type).Append(':')
                     .Append(reward.Label ?? string.Empty).Append(':')
                     .Append(reward.Amount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(':')
@@ -894,10 +1054,10 @@ public sealed class SptAchievementCatalog
                     .Append(reward.FindInRaid).Append(';');
             }
 
-            canonical.Append('\u001e');
+            hashInput.Append('\u001e');
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     private readonly struct AchievementSourceKey

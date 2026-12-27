@@ -1,5 +1,7 @@
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
+import { PLAYER_SELF_TRADER_ID, ROUBLES_TPL } from "../domain/eftIds";
+import { buildUnlockedHideoutLootList } from "../domain/hideoutIntel";
 import {
   isAcquisitionObjectiveType,
   isHandInObjectiveType,
@@ -12,6 +14,7 @@ import {
   type RaidLoadoutCheckItem,
   type RaidLoadoutEvaluation,
 } from "../domain/liveLoadout";
+import { buildLowercaseRecordMap } from "../domain/lookup";
 import {
   buildChoiceForkMap,
   collectTaskDerankRisks,
@@ -19,7 +22,9 @@ import {
   getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
 import {
+  buildLockedMapUnlockMap,
   buildRaidPrepSummary,
+  extractActiveStoryMapItems,
   objectiveMatchesMap,
   type RaidPrepConstraintKind,
   type RaidPrepExfilReadinessCheck,
@@ -43,7 +48,7 @@ import {
   normalizeMapBucketId,
 } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -54,10 +59,17 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  getActiveTerminalEntryChecklist,
+  getSeverityCssClass,
+  getSeverityLabel,
+} from "../views/story/storyHelpers";
+import { IconAlert, IconLock } from "./Icons";
 import { ScavRunPanel } from "./ScavRunPanel";
 import {
   ChoiceForkBadge,
   DerankRiskBadge,
+  FirBadge,
   formatHourPad,
   PinTaskButton,
   RaidConstraintsPills,
@@ -77,16 +89,19 @@ export interface RaidPrepPanelProps {
   pinnedOnly: boolean;
   onPinnedOnlyChange: (pinnedOnly: boolean) => void;
   hideMapStrip?: boolean;
+  hasPinnedLoot?: boolean;
+  pinnedGoalsCount?: number;
+  pinnedRailCollapsed?: boolean;
 }
 
 function getHandbookIconUrl(
-  itemHandbook: Record<string, ItemHandbookEntryDto> | undefined,
+  handbookByLowerTpl: ReadonlyMap<string, ItemHandbookEntryDto>,
   tpl: string | null | undefined
 ): string | null {
-  if (!itemHandbook || !tpl) return null;
-  const trimmed = tpl.trim();
-  if (!trimmed) return null;
-  return itemHandbook[trimmed]?.iconUrl ?? itemHandbook[trimmed.toLowerCase()]?.iconUrl ?? null;
+  if (!tpl) return null;
+  const normalized = tpl.trim().toLowerCase();
+  if (!normalized) return null;
+  return handbookByLowerTpl.get(normalized)?.iconUrl ?? null;
 }
 
 const FIND_EXTRACT_TYPES = new Set([
@@ -137,23 +152,6 @@ const LOADOUT_CHECK_STATUS_ORDER: Record<LoadoutCheckStatus, number> = {
   pack_from_stash: 3,
   ready: 4,
 };
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) return res;
-  if (!params) return englishFallback;
-  return englishFallback.replace(/\{(\w+)\}/g, (_, k: string) =>
-    k in params ? String(params[k]) : `{${k}}`
-  );
-}
 
 function formatContainerSuffix(
   t: Translator,
@@ -584,6 +582,71 @@ function formatExfilCheckGuidance(
   }
 }
 
+function EquippedWeaponChip({
+  weapon,
+  locale,
+  t,
+}: {
+  weapon: {
+    slotId?: string | null;
+    templateId: string;
+    label: string;
+    attachedMods: ReadonlyArray<{ templateId: string; label: string }>;
+  };
+  locale: string;
+  t: Translator;
+}): JSX.Element {
+  const [pinned, setPinned] = useState(false);
+  const hasMods = weapon.attachedMods.length > 0;
+
+  if (!hasMods) {
+    return (
+      <span class="nrc-tag nrc-loadout-weapon-chip">
+        <span>{weapon.label}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span class={`nrc-loadout-weapon-wrap ${pinned ? "is-pinned" : ""}`}>
+      <button
+        type="button"
+        class={`nrc-tag nrc-loadout-weapon-chip is-interactive ${pinned ? "is-open" : ""}`}
+        aria-expanded={pinned}
+        onClick={() => setPinned((prev) => !prev)}
+        onBlur={(e) => {
+          const nextTarget = e.relatedTarget as Node | null;
+          if (!nextTarget || !e.currentTarget.parentElement?.contains(nextTarget)) {
+            setPinned(false);
+          }
+        }}
+      >
+        <span>{weapon.label}</span>
+        <span class="nrc-loadout-mod-count nrc-mono">
+          {t("loadout.modCount", {
+            count: formatNumber(weapon.attachedMods.length, locale),
+          })}
+        </span>
+      </button>
+      <div class="nrc-weapon-mods-popover" role="region" aria-label={weapon.label}>
+        <div class="nrc-weapon-mods-head">
+          <span>{weapon.label}</span>
+          <span class="nrc-mono nrc-text-muted">
+            {t("loadout.modCount", {
+              count: formatNumber(weapon.attachedMods.length, locale),
+            })}
+          </span>
+        </div>
+        <ul class="nrc-weapon-mods-list">
+          {weapon.attachedMods.map((mod, idx) => (
+            <li key={`${mod.templateId}-${idx}`}>{mod.label}</li>
+          ))}
+        </ul>
+      </div>
+    </span>
+  );
+}
+
 export function RaidPrepPanel({
   taskIndex,
   statusMaps,
@@ -594,12 +657,21 @@ export function RaidPrepPanel({
   pinnedOnly,
   onPinnedOnlyChange,
   hideMapStrip = false,
+  hasPinnedLoot = false,
+  pinnedGoalsCount = 0,
+  pinnedRailCollapsed = false,
 }: RaidPrepPanelProps): JSX.Element | null {
   const { locale, t } = useTranslation();
   const state = useAppStore();
   const mode = state.raidPrepMode;
   const pinnedTaskIds = state.pinnedTaskIds;
   const repeatableTasks = state.repeatableTasks;
+  const [showStory, setShowStory] = useState(true);
+
+  const handbookByLowerTpl = useMemo(
+    () => buildLowercaseRecordMap(state.meta?.itemHandbook),
+    [state.meta?.itemHandbook]
+  );
 
   const repeatableById = useMemo(() => {
     const map = new Map<string, (typeof repeatableTasks)[number]>();
@@ -610,8 +682,11 @@ export function RaidPrepPanel({
   }, [repeatableTasks]);
 
   const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById),
-    [taskIndex, statusMaps, state.traderStatusById]
+    () =>
+      mode === "pmc"
+        ? buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById)
+        : new Map(),
+    [mode, taskIndex, statusMaps, state.traderStatusById]
   );
 
   const raidMaps = useMemo(
@@ -629,7 +704,30 @@ export function RaidPrepPanel({
 
   const normalizedSelected = activeRaidMap?.mapId ?? "";
 
+  const storyMapItems = useMemo(
+    () =>
+      mode === "pmc"
+        ? extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedSelected)
+        : { mapId: normalizedSelected, steps: [], hazards: [] },
+    [mode, state.storyIndex, state.storyStatus, normalizedSelected]
+  );
+  const hasStoryForMap = storyMapItems.steps.length > 0 || storyMapItems.hazards.length > 0;
+  const activeStoryCount = showStory ? storyMapItems.steps.length : 0;
+  const hasVisibleStoryForMap = showStory && hasStoryForMap;
+
   const mapObjectiveCounts = useMemo(() => {
+    if (hideMapStrip) {
+      return new Map<
+        string,
+        {
+          activeObj: number;
+          availableObj: number;
+          pinnedTasks: Set<string>;
+          repeatableTasks: Set<string>;
+          storyCount: number;
+        }
+      >();
+    }
     const counts = new Map<
       string,
       {
@@ -637,6 +735,7 @@ export function RaidPrepPanel({
         availableObj: number;
         pinnedTasks: Set<string>;
         repeatableTasks: Set<string>;
+        storyCount: number;
       }
     >();
     const ensureBucket = (mid: string) => {
@@ -647,6 +746,7 @@ export function RaidPrepPanel({
           availableObj: 0,
           pinnedTasks: new Set(),
           repeatableTasks: new Set(),
+          storyCount: 0,
         };
         counts.set(mid, bucket);
       }
@@ -654,7 +754,15 @@ export function RaidPrepPanel({
     };
 
     for (const m of raidMaps) {
-      ensureBucket(m.mapId);
+      const bucket = ensureBucket(m.mapId);
+      if (state.storyIndex && state.storyStatus) {
+        const storyForMap = extractActiveStoryMapItems(
+          state.storyIndex,
+          state.storyStatus,
+          m.mapId
+        );
+        bucket.storyCount = storyForMap.steps.length + storyForMap.hazards.length;
+      }
     }
 
     for (const task of taskIndex.allTasks) {
@@ -715,10 +823,19 @@ export function RaidPrepPanel({
     }
 
     return counts;
-  }, [raidMaps, taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]);
+  }, [
+    hideMapStrip,
+    raidMaps,
+    taskIndex,
+    statusMaps,
+    pinnedTaskIds,
+    repeatableTasks,
+    state.storyIndex,
+    state.storyStatus,
+  ]);
 
   const { raidPrep, availableCount } = useMemo(() => {
-    if (!normalizedSelected) return { raidPrep: null, availableCount: 0 };
+    if (mode !== "pmc" || !normalizedSelected) return { raidPrep: null, availableCount: 0 };
     const options: RaidPrepOptions & {
       loadout?: PmcLoadoutSnapshotDto | null;
       cashBalances?: CashBalancesDto | null;
@@ -748,6 +865,7 @@ export function RaidPrepPanel({
         : 0;
     return { raidPrep, availableCount };
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -763,7 +881,7 @@ export function RaidPrepPanel({
   ]);
 
   const loadoutEval: RaidLoadoutEvaluation | null = useMemo(() => {
-    if (!normalizedSelected) return null;
+    if (mode !== "pmc" || !normalizedSelected) return null;
     return evaluateRaidLoadout(
       normalizedSelected,
       taskIndex,
@@ -780,6 +898,7 @@ export function RaidPrepPanel({
       }
     );
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -806,7 +925,7 @@ export function RaidPrepPanel({
   }, [loadoutEval]);
 
   const firLootItems = useMemo(() => {
-    if (!normalizedSelected) return [];
+    if (mode !== "pmc" || !normalizedSelected) return [];
     const mapItems = new Map<
       string,
       {
@@ -970,6 +1089,7 @@ export function RaidPrepPanel({
 
     return Array.from(mapItems.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [
+    mode,
     normalizedSelected,
     taskIndex,
     statusMaps,
@@ -1085,7 +1205,9 @@ export function RaidPrepPanel({
     );
   };
 
-  const overallLoadoutBadge = (evalResult: RaidLoadoutEvaluation) => {
+  const overallLoadoutBadge = (
+    evalResult: RaidLoadoutEvaluation
+  ): { label: string; cssClass: string; coversAlert?: "missing_keys" | "blocked_exfils" } => {
     let effectiveStatus = evalResult.overallStatus;
     if (effectiveStatus === "unavailable") {
       if (
@@ -1103,7 +1225,7 @@ export function RaidPrepPanel({
 
     switch (effectiveStatus) {
       case "ready":
-        return { label: "Ready to Deploy", cssClass: "is-ready" };
+        return { label: tr(t, "raidPrep.readyToDeploy", "Ready to Deploy"), cssClass: "is-ready" };
       case "attention":
         return { label: t("loadout.overallPack"), cssClass: "is-pack" };
       case "missing":
@@ -1117,6 +1239,7 @@ export function RaidPrepPanel({
               count: formatNumber(effectiveReadinessCounts.missingMandatoryKeyCount, locale),
             }),
             cssClass: "is-missing",
+            coversAlert: "missing_keys",
           };
         }
         if (
@@ -1129,6 +1252,7 @@ export function RaidPrepPanel({
               count: formatNumber(effectiveReadinessCounts.blockedRequiredExfilCount, locale),
             }),
             cssClass: "is-missing",
+            coversAlert: "blocked_exfils",
           };
         }
         return { label: t("loadout.overallMissing"), cssClass: "is-missing" };
@@ -1142,7 +1266,7 @@ export function RaidPrepPanel({
   const checkStatusBadge = (status: LoadoutCheckStatus) => {
     switch (status) {
       case "ready":
-        return { label: "Ready", cssClass: "is-ready" };
+        return { label: t("dashboard.ready"), cssClass: "is-ready" };
       case "pack_from_stash":
         return { label: t("loadout.statusPackFromStash"), cssClass: "is-pack" };
       case "partial":
@@ -1155,6 +1279,39 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
+  const activeMapLockInfo = useMemo(() => {
+    if (!normalizedSelected) return null;
+    const locked = buildLockedMapUnlockMap(
+      state.storyIndex,
+      state.storyStatus,
+      state.activeProfile?.unlockedLocations
+    );
+    return locked.get(normalizedSelected) ?? null;
+  }, [
+    normalizedSelected,
+    state.storyIndex,
+    state.storyStatus,
+    state.activeProfile?.unlockedLocations,
+  ]);
+  const unlockedHideoutLoot = useMemo(() => {
+    if (mode !== "pmc" || pinnedOnly || (raidPrep?.taskCount ?? 0) > 0) {
+      return [];
+    }
+    return buildUnlockedHideoutLootList(
+      taskIndex,
+      statusMaps,
+      inventoryStacks,
+      state.hideoutProgress
+    );
+  }, [
+    mode,
+    pinnedOnly,
+    raidPrep?.taskCount,
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    state.hideoutProgress,
+  ]);
   const exfilReadiness: readonly RaidPrepExfilReadinessItem[] = raidPrep?.exfilReadiness ?? [];
   const totalLootCount = (raidPrep?.taskItemsToExtract.length ?? 0) + firLootItems.length;
   const hasSynergyOrConflict = Boolean(
@@ -1169,7 +1326,7 @@ export function RaidPrepPanel({
     switch (entry.status) {
       case "ready":
         return {
-          label: "Ready",
+          label: t("dashboard.ready"),
           cssClass: "is-ready is-pouch",
         };
       case "in_stash":
@@ -1196,12 +1353,12 @@ export function RaidPrepPanel({
   };
   const bosses = state.meta?.mapBossSpawns?.[normalizedSelected] ?? [];
   const bossStrip = (
-    <div class="nrc-tag-row nrc-prep-card-wide">
-      <strong class="nrc-text-xs">Map Bosses</strong>
-      {!bosses.length && <span>No bosses listed</span>}
+    <div class="nrc-boss-strip nrc-tag-row nrc-prep-card-wide">
+      <strong class="nrc-text-xs">{tr(t, "raidPrep.mapBosses", "Map Bosses")}</strong>
+      {!bosses.length && <span>{tr(t, "raidPrep.noBossesListed", "No bosses listed")}</span>}
       {bosses.map((b) => (
         <span key={b.bossId} class="nrc-tag" style={{ opacity: b.spawnChance === 0 ? 0.5 : 1 }}>
-          {b.displayName} {b.spawnChance}%{b.isNightOnly && " (night)"}
+          {b.displayName} {b.spawnChance}%{b.isNightOnly && tr(t, "raidPrep.nightTag", " (night)")}
         </span>
       ))}
     </div>
@@ -1222,6 +1379,8 @@ export function RaidPrepPanel({
   type MapExit = {
     exitName: string;
     displayName: string;
+    isTransit?: boolean;
+    targetMapName?: string | null;
     required?: RaidPrepExfilRequirement;
     entry?: RaidPrepExfilReadinessItem;
   };
@@ -1238,7 +1397,7 @@ export function RaidPrepPanel({
     const key = exitKey(exit.exitName || exit.displayName);
     if (exit.eligibleForPmc !== false && !exits.has(key)) exits.set(key, exit);
   }
-  const worldEvent = "Power Switch / World Event";
+  const worldEvent = tr(t, "raidPrep.worldEventFull", "Power Switch / World Event");
   const cleanTip = (text: string) => text.replace(/WorldEvent(?:\s*:\s*WorldEvent)?/gi, worldEvent);
   function checkText(check: RaidPrepExfilReadinessCheck) {
     if (check.passageRequirement.trim().toLowerCase() === "worldevent") return worldEvent;
@@ -1253,10 +1412,7 @@ export function RaidPrepPanel({
       }
     }
     const p = check.guidanceParams;
-    if (
-      check.guidanceKind === "carrying_item" &&
-      check.requiredItemTpl === "5449016a4bdc2d6f028b456f"
-    ) {
+    if (check.guidanceKind === "carrying_item" && check.requiredItemTpl === ROUBLES_TPL) {
       const secured = state.loadout?.carriedItems
         .filter((i) => i.templateId === check.requiredItemTpl)
         .reduce((sum, i) => sum + i.inSecuredContainerCount, 0);
@@ -1297,93 +1453,95 @@ export function RaidPrepPanel({
   }
   const extracts = (
     <div class="nrc-prep-card nrc-exfil-readiness-card">
-      <h3 class="nrc-prep-card-title">Map Extracts</h3>
-      {!displayedExits.size && <p>No extracts listed</p>}
+      <h3 class="nrc-prep-card-title">{tr(t, "raidPrep.mapExtracts", "Map Extracts")}</h3>
+      {!displayedExits.size && <p>{tr(t, "raidPrep.noExtractsListed", "No extracts listed")}</p>}
       <ul class="nrc-prep-list">
-        {Array.from(displayedExits, ([key, { exitName, displayName, required, entry }]) => {
-          const badge = entry && exfilReadinessBadge(entry);
-          const name = displayName?.trim() || exitName;
-          const title = exitTitle({ exitName, displayName });
-          const checks = entry?.checks ?? [];
-          const tips = new Set(
-            [required?.requirementTip, ...(entry?.requirementTips ?? [])]
-              .filter((tip): tip is string => !!tip)
-              .map(cleanTip)
-          );
-          for (const check of checks) {
-            tips.delete(checkText(check));
-            if (check.requiredItemTpl && check.guidanceKind !== "info") tips.delete(check.label);
-          }
-          if (
-            required &&
-            !checks.length &&
-            required.passageRequirement &&
-            !/^(none|transit|transferitem)$/i.test(required.passageRequirement)
-          )
-            tips.add(cleanTip(required.passageRequirement));
-          if (required?.requiredItemLabel && required.requiredItemCount > 0 && !checks.length)
-            tips.add(
-              `${formatNumber(required.requiredItemCount, locale)}× ${required.requiredItemLabel}`
+        {Array.from(
+          displayedExits,
+          ([key, { exitName, displayName, isTransit, required, entry }]) => {
+            const badge = entry && exfilReadinessBadge(entry);
+            const name = displayName?.trim() || exitName;
+            const title = exitTitle({ exitName, displayName });
+            const checks = entry?.checks ?? [];
+            const tips = new Set(
+              [required?.requirementTip, ...(entry?.requirementTips ?? [])]
+                .filter((tip): tip is string => !!tip)
+                .map(cleanTip)
             );
-          if (
-            checks.some(
-              (c) =>
-                c.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
-                Number(c.guidanceParams?.required) > 0
-            ) ||
-            (required?.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
-              required.requiredItemCount > 0 &&
-              !checks.length)
-          ) {
-            for (const tip of tips) if (/^bring roubles[.!]?$/i.test(tip.trim())) tips.delete(tip);
-          }
-          return (
-            <li key={key} class={`nrc-prep-item is-${entry?.status ?? "info"}`}>
-              <div class="nrc-prep-item-top">
-                <span class="nrc-prep-item-label nrc-exfil-item-label">
-                  <strong>{title}</strong>
-                  {state.showInternalIds && exitName && exitName !== name && (
-                    <small class="nrc-mono nrc-text-muted">({exitName})</small>
-                  )}
-                </span>
-                <span class="nrc-tag-row">
-                  {required && <span class="nrc-tag nrc-tag-kappa">Task</span>}
-                  {required?.isPaidVex && (
-                    <span class="nrc-tag nrc-tag-vex">{t("raidPrep.badgePaidVex")}</span>
-                  )}
-                  {required?.isTransit && (
-                    <span class="nrc-tag nrc-tag-transit">{t("raidPrep.badgeTransit")}</span>
-                  )}
-                  {badge && entry?.status !== "info" && (
-                    <span class={`nrc-tag nrc-exfil-status-badge ${badge.cssClass}`}>
-                      {badge.label}
-                    </span>
-                  )}
-                </span>
-              </div>
-              {required && (
-                <div class="nrc-prep-item-tasks">
-                  {required.taskIds.map((id, i) =>
-                    renderPrepTaskChip(id, required.taskTitles[i] ?? id)
-                  )}
+            for (const check of checks) {
+              tips.delete(checkText(check));
+              if (check.requiredItemTpl && check.guidanceKind !== "info") tips.delete(check.label);
+            }
+            if (
+              required &&
+              !checks.length &&
+              required.passageRequirement &&
+              !/^(none|transit|transferitem)$/i.test(required.passageRequirement)
+            )
+              tips.add(cleanTip(required.passageRequirement));
+            if (required?.requiredItemLabel && required.requiredItemCount > 0 && !checks.length)
+              tips.add(
+                `${formatNumber(required.requiredItemCount, locale)}× ${required.requiredItemLabel}`
+              );
+            if (
+              checks.some(
+                (c) => c.requiredItemTpl === ROUBLES_TPL && Number(c.guidanceParams?.required) > 0
+              ) ||
+              (required?.requiredItemTpl === ROUBLES_TPL &&
+                required.requiredItemCount > 0 &&
+                !checks.length)
+            ) {
+              for (const tip of tips)
+                if (/^bring roubles[.!]?$/i.test(tip.trim())) tips.delete(tip);
+            }
+            return (
+              <li key={key} class={`nrc-prep-item is-${entry?.status ?? "info"}`}>
+                <div class="nrc-prep-item-top">
+                  <span class="nrc-prep-item-label nrc-exfil-item-label">
+                    <strong>{title}</strong>
+                    {state.showInternalIds && exitName && exitName !== name && (
+                      <small class="nrc-mono nrc-text-muted">({exitName})</small>
+                    )}
+                  </span>
+                  <span class="nrc-tag-row">
+                    {required && <span class="nrc-tag nrc-tag-kappa">Task</span>}
+                    {required?.isPaidVex && (
+                      <span class="nrc-tag nrc-tag-vex">{t("raidPrep.badgePaidVex")}</span>
+                    )}
+                    {(required?.isTransit || isTransit) && (
+                      <span class="nrc-tag nrc-tag-transit">{t("raidPrep.badgeTransit")}</span>
+                    )}
+                    {badge && entry?.status !== "info" && (
+                      <span class={`nrc-tag nrc-exfil-status-badge ${badge.cssClass}`}>
+                        {badge.label}
+                      </span>
+                    )}
+                  </span>
                 </div>
-              )}
-              {checks.map((check, i) => (
-                <p
-                  key={i}
-                  class={`nrc-text-xs nrc-exfil-tip ${check.status === "in_stash" ? "nrc-gold-text" : check.status === "missing" || check.status === "blocked" ? "nrc-warn-text" : "nrc-text-muted"}`}
-                >
-                  {checkText(check)}
-                </p>
-              ))}
-              {[...tips].map((tip) => (
-                <p key={tip} class="nrc-text-xs nrc-text-muted nrc-exfil-tip">
-                  {tip}
-                </p>
-              ))}
-            </li>
-          );
-        })}
+                {required && (
+                  <div class="nrc-prep-item-tasks">
+                    {required.taskIds.map((id, i) =>
+                      renderPrepTaskChip(id, required.taskTitles[i] ?? id)
+                    )}
+                  </div>
+                )}
+                {checks.map((check, i) => (
+                  <p
+                    key={i}
+                    class={`nrc-text-xs nrc-exfil-tip ${check.status === "in_stash" ? "nrc-gold-text" : check.status === "missing" || check.status === "blocked" ? "nrc-warn-text" : "nrc-text-muted"}`}
+                  >
+                    {checkText(check)}
+                  </p>
+                ))}
+                {[...tips].map((tip) => (
+                  <p key={tip} class="nrc-text-xs nrc-text-muted nrc-exfil-tip">
+                    {tip}
+                  </p>
+                ))}
+              </li>
+            );
+          }
+        )}
       </ul>
     </div>
   );
@@ -1402,9 +1560,10 @@ export function RaidPrepPanel({
               availableObj: 0,
               pinnedTasks: new Set<string>(),
               repeatableTasks: new Set<string>(),
+              storyCount: 0,
             };
             const isActive = m.mapId === normalizedSelected;
-            const isDimmed = c.activeObj === 0 && c.availableObj === 0;
+            const isDimmed = c.activeObj === 0 && c.availableObj === 0 && c.storyCount === 0;
             const pinnedCount = c.pinnedTasks.size;
             const repCount = c.repeatableTasks.size;
 
@@ -1438,6 +1597,11 @@ export function RaidPrepPanel({
                       {t("repeatable.countBadge", { count: repCount })}
                     </span>
                   )}
+                  {c.storyCount > 0 && (
+                    <span class="nrc-badge-story">
+                      {t("dashboard.sourceStoryShort")} {formatNumber(c.storyCount, locale)}
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -1450,16 +1614,65 @@ export function RaidPrepPanel({
         <div class="nrc-raidprep-title">
           <strong>{activeMapName}</strong>
 
+          <TarkovClockPill
+            meta={state.meta}
+            selectedMapId={normalizedSelected}
+            windows={mode === "pmc" ? windows : undefined}
+          />
+
+          {bosses
+            .filter((b) => b.spawnChance > 0)
+            .slice(0, 3)
+            .map((b) => (
+              <span key={b.bossId} class="nrc-tag nrc-mono nrc-raidprep-boss-pill">
+                {b.displayName} {b.spawnChance}%{b.isNightOnly ? " (night)" : ""}
+              </span>
+            ))}
+
           {mode === "pmc" && raidPrep && (
-            <span class="nrc-tag nrc-mono nrc-text-muted">
-              {includeAvailable
-                ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
-                : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })}
-            </span>
+            <>
+              {(raidPrep.taskCount > 0 || activeStoryCount === 0) && (
+                <span class="nrc-tag nrc-mono nrc-text-muted">
+                  {(includeAvailable
+                    ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
+                    : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })
+                  ).replace(/\(1 (active(?:\s*\+\s*available)?)\s+tasks\)/i, "(1 $1 task)")}
+                </span>
+              )}
+              {activeStoryCount > 0 && (
+                <span class="nrc-tag nrc-story-source-badge nrc-mono">
+                  {t("dashboard.sourceStoryShort")} ·{" "}
+                  {t("maps.activeBadge", { count: activeStoryCount })}
+                </span>
+              )}
+            </>
           )}
         </div>
 
         <div class="nrc-filter-toggles">
+          <button
+            type="button"
+            class={`nrc-btn nrc-btn-xs ${state.inRaid ? "nrc-in-raid-badge" : "nrc-btn-secondary"}`}
+            onClick={() => {
+              if (normalizedSelected && state.route.map !== normalizedSelected) {
+                appStore.selectMap(normalizedSelected);
+              }
+              appStore.setInRaidHudOpen(true);
+            }}
+          >
+            {tr(t, "inRaid.enterBtn", "In-Raid View")}
+          </button>
+          {hasPinnedLoot && pinnedRailCollapsed && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs nrc-btn-primary"
+              onClick={() => appStore.setPinnedRailCollapsed(false)}
+            >
+              {tr(t, "raidPrep.pinnedLootToggle", "Pinned Loot ({count})", {
+                count: formatNumber(pinnedGoalsCount, locale),
+              })}
+            </button>
+          )}
           <div class="nrc-segmented">
             {(["pmc", "scav"] as const).map((value) => (
               <button
@@ -1469,7 +1682,7 @@ export function RaidPrepPanel({
                 aria-pressed={mode === value}
                 onClick={() => appStore.setRaidPrepMode(value)}
               >
-                {value === "pmc" ? "PMC" : "Scav"}
+                {value === "pmc" ? t("inRaid.pmcBadge") : t("inRaid.scavBadge")}
               </button>
             ))}
           </div>
@@ -1502,27 +1715,306 @@ export function RaidPrepPanel({
                   <span>{t("maps.includeAvailable")}</span>
                 </label>
               ) : null}
+              {state.storyIndex && state.storyStatus && hasStoryForMap && (
+                <label class="nrc-toggle-chip" data-testid="raidprep-story-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showStory}
+                    onChange={(e) => setShowStory(e.currentTarget.checked)}
+                  />
+                  <span>{t("topbar.navStory")}</span>
+                </label>
+              )}
             </>
           )}
         </div>
       </div>
 
       <details key={normalizedSelected} class="nrc-map-info-dropdown">
-        <summary style={{ cursor: "pointer", padding: "0.5rem 1rem" }}>Map Info</summary>
+        <summary>{tr(t, "raidPrep.mapInfo", "Map Info")}</summary>
         <div class="nrc-prep-card">
-          <div class="nrc-tag-row">
-            <strong class="nrc-text-xs">Map Time</strong>
-            <TarkovClockPill
-              meta={state.meta}
-              selectedMapId={normalizedSelected}
-              windows={mode === "pmc" ? windows : undefined}
-            />
-          </div>
-          {bossStrip}
+          {(bosses.length > 3 || bosses.some((b) => b.spawnChance <= 0)) && bossStrip}
           {extracts}
         </div>
       </details>
       <div class="nrc-raidprep-body">
+        {activeMapLockInfo && (
+          <div
+            class="nrc-prep-card nrc-raidprep-locked-banner"
+            role="note"
+            data-testid="raidprep-map-locked-banner"
+          >
+            <div class="nrc-raidprep-locked-banner-main">
+              <IconLock size={14} />
+              <span>
+                {tr(
+                  t,
+                  "raidPrep.mapLockedBanner",
+                  "{map} is currently locked — unlock via {source}",
+                  {
+                    map: activeMapName,
+                    source: activeMapLockInfo.chapterName
+                      ? `${activeMapLockInfo.chapterName}: ${activeMapLockInfo.sourceTitle}`
+                      : activeMapLockInfo.sourceTitle,
+                  }
+                )}
+              </span>
+            </div>
+            {activeMapLockInfo.sourceKind === "StoryStep" ? (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() =>
+                  activeMapLockInfo.chapterId
+                    ? appStore.openStoryChapter(
+                        activeMapLockInfo.chapterId,
+                        "chapters",
+                        activeMapLockInfo.sourceId
+                      )
+                    : appStore.setView("story")
+                }
+              >
+                {t("story.openInStory")}
+              </button>
+            ) : taskIndex.taskById.has(activeMapLockInfo.sourceId) ? (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => appStore.openTaskDrawer(activeMapLockInfo.sourceId)}
+              >
+                {activeMapLockInfo.sourceTitle}
+              </button>
+            ) : null}
+          </div>
+        )}
+        {mode === "pmc" &&
+          showStory &&
+          (normalizedSelected === "shoreline" || normalizedSelected === "terminal") &&
+          (() => {
+            const activeTerminal = getActiveTerminalEntryChecklist(
+              state.storyIndex,
+              state.storyStatus,
+              inventoryStacks
+            );
+            if (activeTerminal.length === 0) return null;
+            return (
+              <section
+                class="nrc-prep-card nrc-story-terminal-entry-card"
+                data-testid="raidprep-terminal-entry"
+              >
+                <div class="nrc-story-briefing-head">
+                  <h3 class="nrc-prep-card-title">
+                    {tr(
+                      t,
+                      "story.terminalEntryHeading",
+                      "Terminal Entry Items — Bring to Shoreline"
+                    )}
+                  </h3>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() =>
+                      appStore.openStoryChapter(activeTerminal[0].step.chapterId, "chapters")
+                    }
+                  >
+                    {t("story.openInStory")}
+                  </button>
+                </div>
+                <ul class="nrc-story-terminal-entry-list">
+                  {activeTerminal.flatMap(({ step, items }) =>
+                    items.map((item) => {
+                      const statusLabel =
+                        item.status === "packed"
+                          ? tr(t, "story.terminalItemPacked", "Packed on PMC")
+                          : item.status === "in_stash"
+                            ? tr(t, "story.terminalItemStash", "In Stash — Pack")
+                            : tr(t, "story.terminalItemMissing", "Missing");
+                      const riskLabel =
+                        item.risk === "irreplaceable"
+                          ? tr(t, "story.terminalRiskIrreplaceable", "Irreplaceable — Do Not Lose")
+                          : item.risk === "recraftable"
+                            ? tr(t, "story.terminalRiskRecraftable", "Re-craftable")
+                            : item.risk === "rebuyable"
+                              ? tr(t, "story.terminalRiskRebuyable", "Re-buyable")
+                              : tr(t, "story.terminalRiskKeyItem", "Key Item");
+                      return (
+                        <li
+                          key={`${step.stepId}-${item.id}`}
+                          class={`nrc-story-terminal-entry-row is-${item.status} ${item.risk === "irreplaceable" ? "is-irreplaceable" : ""}`}
+                        >
+                          <div class="nrc-story-terminal-entry-main">
+                            <strong>{item.label}</strong>
+                            <span class="nrc-tag-row">
+                              <span
+                                class={`nrc-tag is-compact ${item.risk === "irreplaceable" ? "is-danger" : ""}`}
+                              >
+                                {riskLabel}
+                              </span>
+                              <span
+                                class={`nrc-tag is-compact nrc-terminal-status is-${item.status}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </span>
+                          </div>
+                          <p class="nrc-text-xs nrc-text-secondary">{item.note}</p>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              </section>
+            );
+          })()}
+        {mode === "pmc" && showStory && hasStoryForMap && (
+          <section
+            class="nrc-prep-card nrc-story-briefing-card"
+            data-testid="raidprep-story-briefing"
+          >
+            <div class="nrc-story-briefing-head">
+              <h3 class="nrc-prep-card-title">
+                {t("raidPrep.storyBriefingHeading", {
+                  count: formatNumber(
+                    storyMapItems.steps.length + storyMapItems.hazards.length,
+                    locale
+                  ),
+                })}
+              </h3>
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => appStore.setView("story")}
+              >
+                {t("story.openInStory")}
+              </button>
+            </div>
+
+            {storyMapItems.hazards.length > 0 && (
+              <div class="nrc-story-briefing-hazards">
+                <div class="nrc-story-subhead">
+                  {t("raidPrep.storyHazardsHeading", {
+                    count: formatNumber(storyMapItems.hazards.length, locale),
+                  })}
+                </div>
+                {storyMapItems.hazards.map((hazard) => {
+                  const chapterId = hazard.chapterId;
+                  return (
+                    <div
+                      key={hazard.hazardId}
+                      class={`nrc-story-warning-banner ${getSeverityCssClass(hazard.severity)}`}
+                      role={hazard.severity === "Critical" ? "alert" : "note"}
+                      data-hazard-id={hazard.hazardId}
+                    >
+                      <div class="nrc-story-warning-head">
+                        <IconAlert size={14} />
+                        <strong>{hazard.title}</strong>
+                        <span class="nrc-story-severity-pill is-compact">
+                          {getSeverityLabel(hazard.severity, t)}
+                        </span>
+                        {chapterId && chapterId.toLowerCase() !== "general" && (
+                          <button
+                            type="button"
+                            class="nrc-btn nrc-btn-xs"
+                            onClick={() => appStore.openStoryChapter(chapterId, "chapters")}
+                          >
+                            {hazard.chapterName || t("story.jumpToChapter")}
+                          </button>
+                        )}
+                      </div>
+                      <p class="nrc-story-warning-body">{hazard.message}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {storyMapItems.steps.length > 0 && (
+              <div class="nrc-story-briefing-steps">
+                <div class="nrc-story-subhead">
+                  {t("raidPrep.storyStepsHeading", {
+                    count: formatNumber(storyMapItems.steps.length, locale),
+                  })}
+                </div>
+                <div class="nrc-checklist-groups">
+                  {storyMapItems.steps.map((step) => {
+                    const visibleTraderName =
+                      step.traderName?.trim() &&
+                      step.traderId !== PLAYER_SELF_TRADER_ID &&
+                      step.traderName.trim().toLowerCase() !== "trader_player"
+                        ? step.traderName.trim()
+                        : "";
+                    return (
+                      <div
+                        key={step.stepId}
+                        class="nrc-checklist-task nrc-story-briefing-step"
+                        data-story-step-id={step.stepId}
+                      >
+                        <div class="nrc-checklist-task-head">
+                          <div class="nrc-checklist-task-identity">
+                            <button
+                              type="button"
+                              class="nrc-link-btn"
+                              onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                            >
+                              <strong>{step.stepTitle}</strong>
+                            </button>
+                            <button
+                              type="button"
+                              class="nrc-tag nrc-story-source-badge is-interactive"
+                              onClick={() => appStore.openStoryChapter(step.chapterId, "chapters")}
+                            >
+                              {step.chapterName}
+                            </button>
+                            {visibleTraderName && (
+                              <span class="nrc-text-muted nrc-text-xs">{visibleTraderName}</span>
+                            )}
+                          </div>
+                          <span class="nrc-checklist-task-actions">
+                            <TaskStatusBadge status={step.status} compact />
+                          </span>
+                        </div>
+                        {step.objectives.length > 0 && (
+                          <ul class="nrc-checklist-objs">
+                            {step.objectives.map((obj) => {
+                              const hideConditionType =
+                                /^(?:multi|countercreator|globalvariablevalue|quest)$/i.test(
+                                  (obj.conditionType ?? "").trim()
+                                );
+                              return (
+                                <li key={obj.conditionId} class="nrc-checklist-obj">
+                                  {!hideConditionType && obj.conditionType && (
+                                    <span class="nrc-tag">
+                                      {formatObjectiveTypeLabel(obj.conditionType, locale)}
+                                    </span>
+                                  )}
+                                  {obj.isOptional && (
+                                    <span class="nrc-tag">{t("story.stepOptional")}</span>
+                                  )}
+                                  <div class="nrc-checklist-obj-body">
+                                    <span class="nrc-checklist-obj-text">{obj.text}</span>
+                                    {obj.hintText && (
+                                      <div class="nrc-story-obj-hint">{obj.hintText}</div>
+                                    )}
+                                  </div>
+                                  {obj.showCounter !== false && obj.target > 1 && (
+                                    <span class="nrc-mono nrc-text-muted">
+                                      {formatNumber(obj.current, locale)}/
+                                      {formatNumber(obj.target, locale)}
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
         {mode === "scav" ? (
           <ScavRunPanel
             taskIndex={taskIndex}
@@ -1530,700 +2022,922 @@ export function RaidPrepPanel({
             inventoryStacks={inventoryStacks}
           />
         ) : !raidPrep?.taskCount ? (
-          <div class="nrc-prep-card">
-            <p class="nrc-text-muted">
-              {pinnedOnly
-                ? "No pinned tasks"
-                : availableCount
-                  ? "No active tasks"
-                  : "No active or available tasks"}{" "}
-              on {activeMapName}
-            </p>
-            {availableCount > 0 && (
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-xs"
-                onClick={() => onIncludeAvailableChange(true)}
-              >
-                Show {availableCount} Available {availableCount === 1 ? "Task" : "Tasks"}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div class="nrc-raidprep-grid nrc-prep-columns">
-            {/* Pre-Raid Loadout Checker */}
-            {loadoutEval && (
-              <div class="nrc-prep-card nrc-prep-card-wide nrc-loadout-checker">
-                <div class="nrc-loadout-head">
-                  {(() => {
-                    const badge = overallLoadoutBadge(loadoutEval);
-                    return (
-                      <span class={`nrc-loadout-overall-pill ${badge.cssClass}`}>
-                        {badge.label}
-                      </span>
-                    );
-                  })()}
+          <>
+            {hasVisibleStoryForMap ? (
+              availableCount > 0 ? (
+                <div class="nrc-prep-card nrc-prep-available-hint">
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => onIncludeAvailableChange(true)}
+                  >
+                    {availableCount === 1
+                      ? tr(t, "raidPrep.showAvailableTaskSingle", "Show {count} Available Task", {
+                          count: availableCount,
+                        })
+                      : tr(t, "raidPrep.showAvailableTaskPlural", "Show {count} Available Tasks", {
+                          count: availableCount,
+                        })}
+                  </button>
                 </div>
-
-                {hasKeyOrExfilReadinessAlert && (
-                  <div class="nrc-loadout-readiness-alerts nrc-tag-row">
-                    {effectiveReadinessCounts.missingMandatoryKeyCount > 0 && (
-                      <span class="nrc-tag nrc-key-status-badge is-missing">
-                        {tr(t, "loadout.alertMissingKeys", "Missing mandatory keys: {count}", {
-                          count: formatNumber(
-                            effectiveReadinessCounts.missingMandatoryKeyCount,
-                            locale
-                          ),
-                        })}
-                      </span>
-                    )}
-                    {effectiveReadinessCounts.stashMandatoryKeyCount > 0 && (
-                      <span class="nrc-tag nrc-key-status-badge is-stash">
-                        {tr(t, "loadout.alertStashKeys", "Mandatory keys in stash: {count}", {
-                          count: formatNumber(
-                            effectiveReadinessCounts.stashMandatoryKeyCount,
-                            locale
-                          ),
-                        })}
-                      </span>
-                    )}
-                    {effectiveReadinessCounts.blockedRequiredExfilCount > 0 && (
-                      <span class="nrc-tag nrc-exfil-status-badge is-blocked is-forbidden">
-                        {tr(
+              ) : null
+            ) : (
+              <div class="nrc-prep-card">
+                <p class="nrc-text-muted">
+                  {pinnedOnly
+                    ? tr(t, "raidPrep.noPinnedTasksOnMap", "No pinned tasks on {map}", {
+                        map: activeMapName,
+                      })
+                    : availableCount
+                      ? tr(t, "raidPrep.noActiveTasksOnMap", "No active tasks on {map}", {
+                          map: activeMapName,
+                        })
+                      : tr(
                           t,
-                          "loadout.alertBlockedExfils",
-                          "Blocked/missing required exfils: {count}",
-                          {
-                            count: formatNumber(
-                              effectiveReadinessCounts.blockedRequiredExfilCount,
-                              locale
-                            ),
-                          }
+                          "raidPrep.noActiveOrAvailableTasksOnMap",
+                          "No active or available tasks on {map}",
+                          { map: activeMapName }
                         )}
-                      </span>
-                    )}
-                    {effectiveReadinessCounts.stashRequiredExfilCount > 0 && (
-                      <span class="nrc-tag nrc-exfil-status-badge is-in_stash is-pack is-stash">
-                        {tr(
-                          t,
-                          "loadout.alertStashExfils",
-                          "Required exfil items in stash: {count}",
-                          {
-                            count: formatNumber(
-                              effectiveReadinessCounts.stashRequiredExfilCount,
-                              locale
-                            ),
-                          }
-                        )}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {!loadoutEval.hasLoadoutData ? (
-                  <p class="nrc-text-muted nrc-text-sm">{t("loadout.unavailableHint")}</p>
-                ) : (
-                  <>
-                    <details>
-                      <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
-                        Equipped PMC gear
-                      </summary>
-                      <div class="nrc-loadout-equipped-strip">
-                        <span class="nrc-loadout-strip-label">{t("loadout.equippedTitle")}</span>
-                        {loadoutEval.equippedWeapons.length === 0 &&
-                        loadoutEval.equippedGear.length === 0 ? (
-                          <span class="nrc-text-muted nrc-text-xs">
-                            {t("loadout.noneEquipped")}
-                          </span>
-                        ) : (
-                          <div class="nrc-tag-row">
-                            {loadoutEval.equippedWeapons.map((w) => {
-                              const modTitle =
-                                w.attachedMods.length > 0
-                                  ? w.attachedMods.map((m) => m.label).join(", ")
-                                  : undefined;
-                              return (
-                                <span
-                                  key={w.slotId || w.templateId}
-                                  class="nrc-tag nrc-loadout-weapon-chip"
-                                  title={modTitle}
-                                >
-                                  <span>{w.label}</span>
-                                  {w.attachedMods.length > 0 && (
-                                    <span class="nrc-loadout-mod-count nrc-mono">
-                                      {t("loadout.modCount", {
-                                        count: formatNumber(w.attachedMods.length, locale),
-                                      })}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            })}
-                            {loadoutEval.equippedGear.map((g, idx) => (
-                              <span
-                                key={`${g.slotId ?? "gear"}-${g.templateId}-${idx}`}
-                                class="nrc-tag"
-                                title={g.slotId ?? undefined}
-                              >
-                                {g.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </details>{" "}
-                    {sortedLoadoutChecks.length > 0 && (
-                      <details open={sortedLoadoutChecks.some((c) => c.status !== "ready")}>
-                        <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
-                          Loadout checks ({sortedLoadoutChecks.length})
-                        </summary>
-                        <div class="nrc-loadout-checks">
-                          {sortedLoadoutChecks.map((check) => {
-                            const badge = checkStatusBadge(check.status);
-                            const canOpenTask = taskIndex.taskById.has(check.taskId);
-                            const repTask = !canOpenTask
-                              ? repeatableById.get(check.taskId)
-                              : undefined;
-                            const isCountCheck =
-                              check.kind === "bring_item" || check.kind === "task_item";
-
-                            return (
-                              <div
-                                key={check.id}
-                                class={`nrc-loadout-check-row is-${check.status}`}
-                              >
-                                <span class={`nrc-loadout-status-badge ${badge.cssClass}`}>
-                                  {check.status === "ready"
-                                    ? isCountCheck
-                                      ? "Packed"
-                                      : "Equipped"
-                                    : badge.label}
-                                </span>
-
-                                <div class="nrc-loadout-check-body">
-                                  <div class="nrc-loadout-check-top">
-                                    {canOpenTask ? (
-                                      <button
-                                        type="button"
-                                        class="nrc-link-btn"
-                                        onClick={() => appStore.openTaskDrawer(check.taskId)}
-                                      >
-                                        <strong>{check.taskTitle}</strong>
-                                      </button>
-                                    ) : repTask?.traderId ? (
-                                      <button
-                                        type="button"
-                                        class="nrc-link-chip"
-                                        onClick={() =>
-                                          appStore.openOperationalTask(
-                                            repTask.traderId,
-                                            repTask.taskId
-                                          )
-                                        }
-                                      >
-                                        <strong>{check.taskTitle}</strong>
-                                      </button>
-                                    ) : (
-                                      <strong>{check.taskTitle}</strong>
-                                    )}
-                                    <span class="nrc-text-muted nrc-text-xs">
-                                      {check.traderName}
-                                    </span>
-                                    <span class="nrc-loadout-check-label">
-                                      {formatLoadoutCheckLabel(check, t)}
-                                    </span>
-                                  </div>
-
-                                  <div class="nrc-loadout-check-meta">
-                                    <span class="nrc-text-secondary nrc-text-xs">
-                                      {formatLoadoutCheckGuidance(check, t, locale)}
-                                    </span>
-
-                                    {isCountCheck && typeof check.neededCount === "number" && (
-                                      <div class="nrc-tag-row nrc-mono">
-                                        <span class="nrc-tag">
-                                          {t("loadout.packedCount", {
-                                            packed: formatNumber(check.packedCount ?? 0, locale),
-                                            needed: formatNumber(check.neededCount, locale),
-                                          })}
-                                        </span>
-                                        {(check.inSecuredContainerCount ?? 0) > 0 && (
-                                          <span class="nrc-tag nrc-tag-synergy">
-                                            {t("loadout.securedCount", {
-                                              count: formatNumber(
-                                                check.inSecuredContainerCount ?? 0,
-                                                locale
-                                              ),
-                                            })}
-                                          </span>
-                                        )}
-                                        {(check.inStashCount ?? 0) > 0 && (
-                                          <span class="nrc-tag">
-                                            {t("loadout.inStashCount", {
-                                              count: formatNumber(check.inStashCount ?? 0, locale),
-                                            })}
-                                          </span>
-                                        )}
-                                        {(check.inTaskStashCount ?? 0) > 0 && (
-                                          <span class="nrc-tag">
-                                            {t("loadout.inQuestStashCount", {
-                                              count: formatNumber(
-                                                check.inTaskStashCount ?? 0,
-                                                locale
-                                              ),
-                                            })}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {(check.kind === "weapon_mod" ||
-                                      check.kind === "equipment" ||
-                                      check.kind === "weapon") && (
-                                      <div class="nrc-tag-row">
-                                        {check.matchedItems && check.matchedItems.length > 0 && (
-                                          <span class="nrc-tag nrc-tag-synergy">
-                                            {t("loadout.matchedLabel", {
-                                              items: check.matchedItems.join(" + "),
-                                            })}
-                                          </span>
-                                        )}
-                                        {check.missingItems && check.missingItems.length > 0 && (
-                                          <span class="nrc-tag nrc-tag-timegate">
-                                            {t("loadout.missingLabel", {
-                                              items: check.missingItems.join(", "),
-                                            })}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {(check.kind === "forbidden_mod" ||
-                                      check.kind === "forbidden_gear") &&
-                                      check.offendingItems &&
-                                      check.offendingItems.length > 0 && (
-                                        <div class="nrc-tag-row">
-                                          <span class="nrc-tag nrc-tag-forbidden">
-                                            {t("loadout.unequipLabel", {
-                                              items: check.offendingItems.join(", "),
-                                            })}
-                                          </span>
-                                        </div>
-                                      )}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </details>
-                    )}{" "}
-                  </>
+                </p>
+                {availableCount > 0 && (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => onIncludeAvailableChange(true)}
+                  >
+                    {availableCount === 1
+                      ? tr(t, "raidPrep.showAvailableTaskSingle", "Show {count} Available Task", {
+                          count: availableCount,
+                        })
+                      : tr(t, "raidPrep.showAvailableTaskPlural", "Show {count} Available Tasks", {
+                          count: availableCount,
+                        })}
+                  </button>
                 )}
               </div>
             )}
-            <div class="nrc-raidprep-col nrc-raidprep-col-left">
-              {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
-              <div class="nrc-prep-card">
-                <h3 class="nrc-prep-card-title">
-                  Tasks on {activeMapName} ({raidPrep.actionChecklist.length})
-                </h3>
-                {raidPrep.actionChecklist.length === 0 ? (
-                  <p class="nrc-text-muted nrc-text-sm">{t("maps.noActionObjs")}</p>
-                ) : (
-                  <div class="nrc-checklist-groups">
-                    {raidPrep.actionChecklist.map((group) => {
-                      const expiry = group.isRepeatable
-                        ? formatUnlockCountdown(group.endTimeUnix)
-                        : "";
-                      const taskObj = !group.isRepeatable
-                        ? taskIndex.taskById.get(group.taskId)
-                        : undefined;
-                      const fork = taskObj
-                        ? getChoiceComparisonForTask(taskObj.taskId, choiceForkMap)
-                        : null;
-                      const derankRisks = taskObj
-                        ? collectTaskDerankRisks(taskObj, taskIndex, state.traderStatusById, fork)
-                        : [];
-                      const hasWarnings = Boolean(fork || derankRisks.length > 0);
-                      return (
-                        <div
-                          key={group.taskId}
-                          class={`nrc-checklist-task ${group.isRepeatable ? "is-repeatable" : ""}`}
-                        >
-                          <div class="nrc-checklist-task-head">
-                            {group.isRepeatable ? (
-                              group.traderId ? (
-                                <button
-                                  type="button"
-                                  class="nrc-link-chip nrc-trader-inline"
-                                  onClick={() =>
-                                    appStore.openOperationalTask(group.traderId, group.taskId)
-                                  }
-                                >
-                                  <span
-                                    class="nrc-trader-dot"
-                                    style={{ backgroundColor: group.traderColor }}
-                                  />
-                                  <strong>{group.title}</strong>
-                                </button>
-                              ) : (
-                                <span class="nrc-trader-inline">
-                                  <span
-                                    class="nrc-trader-dot"
-                                    style={{ backgroundColor: group.traderColor }}
-                                  />
-                                  <strong>{group.title}</strong>
-                                </span>
-                              )
-                            ) : (
-                              <button
-                                type="button"
-                                class="nrc-link-btn"
-                                onClick={() => appStore.openTaskDrawer(group.taskId)}
-                              >
-                                <span
-                                  class="nrc-trader-dot"
-                                  style={{ backgroundColor: group.traderColor }}
-                                />
-                                <strong>{group.title}</strong>
-                              </button>
-                            )}
-                            <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
-                            {group.isRepeatable && (
-                              <RepeatableCategoryBadge
-                                category={group.repeatableCategory}
-                                compact
-                              />
-                            )}
-                            {expiry && (
-                              <span class="nrc-timegate-pill">
-                                {t("repeatable.expiresIn", { duration: expiry })}
-                              </span>
-                            )}
-                            <TaskStatusBadge status={group.status} compact />
-                            <span class="nrc-checklist-pin">
-                              <PinTaskButton
-                                taskId={group.taskId}
-                                pinned={pinnedTaskIds.has(group.taskId)}
-                                compact
-                              />
-                            </span>
-                          </div>
-                          {hasWarnings && (
-                            <div class="nrc-task-warning-row">
-                              <ChoiceForkBadge taskId={group.taskId} fork={fork} compact />
-                              <DerankRiskBadge risks={derankRisks} compact />
-                            </div>
+            {unlockedHideoutLoot.length > 0 && (
+              <section
+                class="nrc-prep-card nrc-unlocked-hideout-card"
+                data-testid="raidprep-unlocked-hideout-loot"
+              >
+                <div class="nrc-story-briefing-head">
+                  <div class="nrc-unlocked-hideout-heading">
+                    <h3 class="nrc-prep-card-title">
+                      {tr(
+                        t,
+                        "raidPrep.unlockedHideoutLootHeading",
+                        "Unlocked Hideout Loot ({count})",
+                        {
+                          count: formatNumber(unlockedHideoutLoot.length, locale),
+                        }
+                      )}
+                    </h3>
+                    <span class="nrc-text-xs nrc-text-muted">
+                      {tr(
+                        t,
+                        "raidPrep.unlockedHideoutLootHint",
+                        "Items needed for your next unlocked Hideout upgrades"
+                      )}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => appStore.setDashboardTab("hideout")}
+                  >
+                    {t("dashboard.tabHideout")}
+                  </button>
+                </div>
+                <ul class="nrc-unlocked-hideout-grid">
+                  {unlockedHideoutLoot.map((item) => {
+                    const iconUrl = getHandbookIconUrl(handbookByLowerTpl, item.templateId);
+                    const stationTag =
+                      item.stationLabels.length > 1
+                        ? `${item.stationLabels[0]} +${item.stationLabels.length - 1}`
+                        : (item.stationLabels[0] ?? t("dashboard.sourceHideoutShort"));
+                    return (
+                      <li key={item.key} class="nrc-inraid-loot-row">
+                        <div class="nrc-global-loot-item-cell">
+                          {iconUrl && (
+                            <img class="nrc-item-icon" src={iconUrl} alt="" loading="lazy" />
                           )}
-                          <ul class="nrc-checklist-objs">
-                            {group.objectives.map((obj) => (
-                              <li key={obj.objectiveId} class="nrc-checklist-obj">
-                                <span class="nrc-tag">
-                                  {formatObjectiveTypeLabel(obj.taskType, locale)}
+                          <button
+                            type="button"
+                            class="nrc-link-btn nrc-global-loot-item-name"
+                            onClick={() => appStore.openItemInStash(item.templateId)}
+                          >
+                            {item.label}
+                          </button>
+                          {item.fir && <FirBadge />}
+                          <span class="nrc-tag" title={item.stationLabels.join(", ")}>
+                            {stationTag}
+                          </span>
+                        </div>
+                        <span class="nrc-shortage-badge nrc-mono">
+                          {t("dashboard.needCount", { count: formatNumber(item.need, locale) })}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+          </>
+        ) : (
+          (() => {
+            const hasRightPrepColumn =
+              raidPrep.requiredKeys.length > 0 || packItems.length > 0 || gearRules.length > 0;
+            const isCompactLoadoutReady = Boolean(
+              loadoutEval?.hasLoadoutData &&
+                !hasKeyOrExfilReadinessAlert &&
+                sortedLoadoutChecks.length > 0 &&
+                sortedLoadoutChecks.every((c) => c.status === "ready")
+            );
+            return (
+              <div
+                class={`nrc-raidprep-grid nrc-prep-columns${hasRightPrepColumn ? "" : " is-single-col"}`}
+              >
+                {/* Pre-Raid Loadout Checker */}
+                {loadoutEval &&
+                  (isCompactLoadoutReady ? (
+                    <details class="nrc-prep-card nrc-prep-card-wide nrc-loadout-checker is-compact-ready">
+                      <summary class="nrc-loadout-ready-summary">
+                        <span class="nrc-loadout-overall-pill is-ready">
+                          {t("loadout.overallReady")}
+                        </span>
+                        <span class="nrc-text-xs nrc-text-secondary">
+                          {tr(t, "raidPrep.loadoutReadySummary", "Loadout ready ({count})", {
+                            count: formatNumber(sortedLoadoutChecks.length, locale),
+                          })}
+                        </span>
+                      </summary>
+                      <div class="nrc-loadout-checks">
+                        {sortedLoadoutChecks.map((check) => (
+                          <div key={check.id} class="nrc-loadout-check-row is-ready">
+                            <span class="nrc-loadout-status-badge is-ready">
+                              {check.kind === "bring_item" || check.kind === "task_item"
+                                ? tr(t, "raidPrep.statusPacked", "Packed")
+                                : tr(t, "raidPrep.statusEquipped", "Equipped")}
+                            </span>
+                            <div class="nrc-loadout-check-body">
+                              <div class="nrc-loadout-check-top">
+                                <strong>{check.taskTitle}</strong>
+                                <span class="nrc-loadout-check-label">
+                                  {formatLoadoutCheckLabel(check, t)}
                                 </span>
-                                <div class="nrc-checklist-obj-body">
-                                  <span class="nrc-checklist-obj-text">{obj.text}</span>
-                                  <div class="nrc-obj-tags">
-                                    <RaidConstraintsPills
-                                      constraints={obj.raidConstraints}
-                                      daytimeFrom={obj.daytimeFrom}
-                                      daytimeTo={obj.daytimeTo}
-                                    />
-                                  </div>
-                                </div>
-                                {obj.required > 1 && (
-                                  <span class="nrc-mono nrc-text-muted">
-                                    {formatNumber(obj.current, locale)}/
-                                    {formatNumber(obj.required, locale)}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ) : (
+                    <div class="nrc-prep-card nrc-prep-card-wide nrc-loadout-checker">
+                      {(() => {
+                        const badge = overallLoadoutBadge(loadoutEval);
+                        const showMissingKeysChip =
+                          effectiveReadinessCounts.missingMandatoryKeyCount > 0 &&
+                          badge.coversAlert !== "missing_keys";
+                        const showStashKeysChip =
+                          effectiveReadinessCounts.stashMandatoryKeyCount > 0;
+                        const showBlockedExfilsChip =
+                          effectiveReadinessCounts.blockedRequiredExfilCount > 0 &&
+                          badge.coversAlert !== "blocked_exfils";
+                        const showStashExfilsChip =
+                          effectiveReadinessCounts.stashRequiredExfilCount > 0;
+                        const hasDistinctAlerts =
+                          showMissingKeysChip ||
+                          showStashKeysChip ||
+                          showBlockedExfilsChip ||
+                          showStashExfilsChip;
+                        return (
+                          <div class="nrc-loadout-head">
+                            <span class={`nrc-loadout-overall-pill ${badge.cssClass}`}>
+                              {badge.label}
+                            </span>
+                            {hasKeyOrExfilReadinessAlert && hasDistinctAlerts && (
+                              <div class="nrc-loadout-readiness-alerts nrc-tag-row">
+                                {showMissingKeysChip && (
+                                  <span class="nrc-tag nrc-key-status-badge is-missing">
+                                    {tr(
+                                      t,
+                                      "loadout.alertMissingKeys",
+                                      "Missing mandatory keys: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.missingMandatoryKeyCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
                                   </span>
                                 )}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              {/* Loot / Acquire In Raid */}
-              {totalLootCount > 0 && (
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">Grab In Raid ({totalLootCount}) </h3>
-                  <ul class="nrc-prep-list">
-                    {raidPrep.taskItemsToExtract.map((item) => (
-                      <li key={`qi-${item.key}`} class="nrc-prep-item">
-                        <div class="nrc-prep-item-top">
-                          <span class="nrc-prep-item-label">
-                            <strong class="nrc-mono">
-                              {formatNumber(item.totalNeeded, locale)}×
-                            </strong>{" "}
-                            {item.label}{" "}
-                            <span class="nrc-tag nrc-tag-kappa">{t("maps.questItemTag")}</span>
-                          </span>
-                        </div>
-                        <div class="nrc-prep-item-tasks">
-                          {item.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
-                        </div>
-                      </li>
-                    ))}
-                    {firLootItems.map((item) => (
-                      <li key={`fir-${item.key}`} class="nrc-prep-item">
-                        <div class="nrc-prep-item-top">
-                          <span class="nrc-prep-item-label">
-                            <strong class="nrc-mono">
-                              {formatNumber(item.totalNeeded, locale)}×
-                            </strong>{" "}
-                            {item.label}{" "}
-                            <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                              {t("maps.firLootTag")}
-                            </span>
-                          </span>
-                        </div>
-                        <div class="nrc-prep-item-tasks">
-                          {item.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {hasSynergyOrConflict && (
-                <div class="nrc-prep-card nrc-synergy-card">
-                  <h3 class="nrc-prep-card-title">{t("maps.synergiesTitle")}</h3>
+                                {showStashKeysChip && (
+                                  <span class="nrc-tag nrc-key-status-badge is-stash">
+                                    {tr(
+                                      t,
+                                      "loadout.alertStashKeys",
+                                      "Mandatory keys in stash: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.stashMandatoryKeyCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                                {showBlockedExfilsChip && (
+                                  <span class="nrc-tag nrc-exfil-status-badge is-blocked is-forbidden">
+                                    {tr(
+                                      t,
+                                      "loadout.alertBlockedExfils",
+                                      "Blocked/missing required exfils: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.blockedRequiredExfilCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                                {showStashExfilsChip && (
+                                  <span class="nrc-tag nrc-exfil-status-badge is-in_stash is-pack is-stash">
+                                    {tr(
+                                      t,
+                                      "loadout.alertStashExfils",
+                                      "Required exfil items in stash: {count}",
+                                      {
+                                        count: formatNumber(
+                                          effectiveReadinessCounts.stashRequiredExfilCount,
+                                          locale
+                                        ),
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
-                  {raidPrep.daytimeWindows.length > 0 && (
-                    <div
-                      class={`nrc-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
-                    >
-                      <span>
-                        {t("maps.timeWindowBanner", {
-                          windows: raidPrep.daytimeWindows
-                            .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
-                            .join(" · "),
+                      {!loadoutEval.hasLoadoutData ? (
+                        <p class="nrc-text-muted nrc-text-sm">{t("loadout.unavailableHint")}</p>
+                      ) : (
+                        <>
+                          <details>
+                            <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
+                              {tr(t, "raidPrep.equippedPmcGear", "Equipped PMC gear")}
+                            </summary>
+                            <div class="nrc-loadout-equipped-strip">
+                              <span class="nrc-loadout-strip-label">
+                                {t("loadout.equippedTitle")}
+                              </span>
+                              {loadoutEval.equippedWeapons.length === 0 &&
+                              loadoutEval.equippedGear.length === 0 ? (
+                                <span class="nrc-text-muted nrc-text-xs">
+                                  {t("loadout.noneEquipped")}
+                                </span>
+                              ) : (
+                                <div class="nrc-tag-row">
+                                  {loadoutEval.equippedWeapons.map((w) => (
+                                    <EquippedWeaponChip
+                                      key={w.slotId || w.templateId}
+                                      weapon={w}
+                                      locale={locale}
+                                      t={t}
+                                    />
+                                  ))}
+                                  {loadoutEval.equippedGear.map((g, idx) => (
+                                    <span
+                                      key={`${g.slotId ?? "gear"}-${g.templateId}-${idx}`}
+                                      class="nrc-tag"
+                                      title={g.slotId ?? undefined}
+                                    >
+                                      {g.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </details>{" "}
+                          {sortedLoadoutChecks.length > 0 && (
+                            <details open={sortedLoadoutChecks.some((c) => c.status !== "ready")}>
+                              <summary class="nrc-text-xs" style={{ cursor: "pointer" }}>
+                                {tr(t, "raidPrep.loadoutChecksCount", "Loadout checks ({count})", {
+                                  count: sortedLoadoutChecks.length,
+                                })}
+                              </summary>
+                              <div class="nrc-loadout-checks">
+                                {sortedLoadoutChecks.map((check) => {
+                                  const badge = checkStatusBadge(check.status);
+                                  const canOpenTask = taskIndex.taskById.has(check.taskId);
+                                  const repTask = !canOpenTask
+                                    ? repeatableById.get(check.taskId)
+                                    : undefined;
+                                  const isCountCheck =
+                                    check.kind === "bring_item" || check.kind === "task_item";
+
+                                  return (
+                                    <div
+                                      key={check.id}
+                                      class={`nrc-loadout-check-row is-${check.status}`}
+                                    >
+                                      <span class={`nrc-loadout-status-badge ${badge.cssClass}`}>
+                                        {check.status === "ready"
+                                          ? isCountCheck
+                                            ? "Packed"
+                                            : "Equipped"
+                                          : badge.label}
+                                      </span>
+
+                                      <div class="nrc-loadout-check-body">
+                                        <div class="nrc-loadout-check-top">
+                                          {canOpenTask ? (
+                                            <button
+                                              type="button"
+                                              class="nrc-link-btn"
+                                              onClick={() => appStore.openTaskDrawer(check.taskId)}
+                                            >
+                                              <strong>{check.taskTitle}</strong>
+                                            </button>
+                                          ) : repTask?.traderId ? (
+                                            <button
+                                              type="button"
+                                              class="nrc-link-chip"
+                                              onClick={() =>
+                                                appStore.openOperationalTask(
+                                                  repTask.traderId,
+                                                  repTask.taskId
+                                                )
+                                              }
+                                            >
+                                              <strong>{check.taskTitle}</strong>
+                                            </button>
+                                          ) : (
+                                            <strong>{check.taskTitle}</strong>
+                                          )}
+                                          <span class="nrc-text-muted nrc-text-xs">
+                                            {check.traderName}
+                                          </span>
+                                          <span class="nrc-loadout-check-label">
+                                            {formatLoadoutCheckLabel(check, t)}
+                                          </span>
+                                        </div>
+
+                                        <div class="nrc-loadout-check-meta">
+                                          <span class="nrc-text-secondary nrc-text-xs">
+                                            {formatLoadoutCheckGuidance(check, t, locale)}
+                                          </span>
+
+                                          {isCountCheck &&
+                                            typeof check.neededCount === "number" && (
+                                              <div class="nrc-tag-row nrc-mono">
+                                                <span class="nrc-tag">
+                                                  {t("loadout.packedCount", {
+                                                    packed: formatNumber(
+                                                      check.packedCount ?? 0,
+                                                      locale
+                                                    ),
+                                                    needed: formatNumber(check.neededCount, locale),
+                                                  })}
+                                                </span>
+                                                {(check.inSecuredContainerCount ?? 0) > 0 && (
+                                                  <span class="nrc-tag nrc-tag-synergy">
+                                                    {t("loadout.securedCount", {
+                                                      count: formatNumber(
+                                                        check.inSecuredContainerCount ?? 0,
+                                                        locale
+                                                      ),
+                                                    })}
+                                                  </span>
+                                                )}
+                                                {(check.inStashCount ?? 0) > 0 && (
+                                                  <span class="nrc-tag">
+                                                    {t("loadout.inStashCount", {
+                                                      count: formatNumber(
+                                                        check.inStashCount ?? 0,
+                                                        locale
+                                                      ),
+                                                    })}
+                                                  </span>
+                                                )}
+                                                {(check.inTaskStashCount ?? 0) > 0 && (
+                                                  <span class="nrc-tag">
+                                                    {t("loadout.inQuestStashCount", {
+                                                      count: formatNumber(
+                                                        check.inTaskStashCount ?? 0,
+                                                        locale
+                                                      ),
+                                                    })}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            )}
+
+                                          {(check.kind === "weapon_mod" ||
+                                            check.kind === "equipment" ||
+                                            check.kind === "weapon") && (
+                                            <div class="nrc-tag-row">
+                                              {check.matchedItems &&
+                                                check.matchedItems.length > 0 && (
+                                                  <span class="nrc-tag nrc-tag-synergy">
+                                                    {t("loadout.matchedLabel", {
+                                                      items: check.matchedItems.join(" + "),
+                                                    })}
+                                                  </span>
+                                                )}
+                                              {check.missingItems &&
+                                                check.missingItems.length > 0 &&
+                                                !(
+                                                  check.kind === "weapon" &&
+                                                  check.missingItems.length === 1 &&
+                                                  check.missingItems[0] === check.label
+                                                ) && (
+                                                  <span class="nrc-tag nrc-tag-delay">
+                                                    {t("loadout.missingLabel", {
+                                                      items: check.missingItems.join(", "),
+                                                    })}
+                                                  </span>
+                                                )}
+                                            </div>
+                                          )}
+
+                                          {check.acceptedAlternatives &&
+                                            check.acceptedAlternatives.length > 2 && (
+                                              <details class="nrc-loadout-alts-details">
+                                                <summary class="nrc-loadout-alts-summary nrc-text-xs nrc-text-muted">
+                                                  {t("dashboard.acceptedShowAll", {
+                                                    count: formatNumber(
+                                                      check.acceptedAlternatives.length,
+                                                      locale
+                                                    ),
+                                                  })}
+                                                </summary>
+                                                <ul class="nrc-loadout-alts-list">
+                                                  {check.acceptedAlternatives.map((alt) => (
+                                                    <li key={alt}>{alt}</li>
+                                                  ))}
+                                                </ul>
+                                              </details>
+                                            )}
+
+                                          {(check.kind === "forbidden_mod" ||
+                                            check.kind === "forbidden_gear") &&
+                                            check.offendingItems &&
+                                            check.offendingItems.length > 0 && (
+                                              <div class="nrc-tag-row">
+                                                <span class="nrc-tag nrc-tag-forbidden">
+                                                  {t("loadout.unequipLabel", {
+                                                    items: check.offendingItems.join(", "),
+                                                  })}
+                                                </span>
+                                              </div>
+                                            )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </details>
+                          )}{" "}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                <div class="nrc-raidprep-col nrc-raidprep-col-left">
+                  {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
+                  <div class="nrc-prep-card">
+                    <h3 class="nrc-prep-card-title">
+                      {t("maps.questsOnMap", {
+                        map: activeMapName,
+                        count: raidPrep.actionChecklist.length,
+                      })}
+                    </h3>
+                    {raidPrep.actionChecklist.length === 0 ? (
+                      <p class="nrc-text-muted nrc-text-sm">{t("maps.noActionObjs")}</p>
+                    ) : (
+                      <div class="nrc-checklist-groups">
+                        {raidPrep.actionChecklist.map((group) => {
+                          const expiry = group.isRepeatable
+                            ? formatUnlockCountdown(group.endTimeUnix)
+                            : "";
+                          const taskObj = !group.isRepeatable
+                            ? taskIndex.taskById.get(group.taskId)
+                            : undefined;
+                          const fork = taskObj
+                            ? getChoiceComparisonForTask(taskObj.taskId, choiceForkMap)
+                            : null;
+                          const derankRisks = taskObj
+                            ? collectTaskDerankRisks(
+                                taskObj,
+                                taskIndex,
+                                state.traderStatusById,
+                                fork
+                              )
+                            : [];
+                          const hasWarnings = Boolean(fork || derankRisks.length > 0);
+                          return (
+                            <div
+                              key={group.taskId}
+                              class={`nrc-checklist-task ${group.isRepeatable ? "is-repeatable" : ""}`}
+                            >
+                              <div class="nrc-checklist-task-head">
+                                <div class="nrc-checklist-task-identity">
+                                  {group.isRepeatable ? (
+                                    group.traderId ? (
+                                      <button
+                                        type="button"
+                                        class="nrc-link-chip nrc-trader-inline"
+                                        onClick={() =>
+                                          appStore.openOperationalTask(group.traderId, group.taskId)
+                                        }
+                                      >
+                                        <span
+                                          class="nrc-trader-dot"
+                                          style={{ backgroundColor: group.traderColor }}
+                                        />
+                                        <strong>{group.title}</strong>
+                                      </button>
+                                    ) : (
+                                      <span class="nrc-trader-inline">
+                                        <span
+                                          class="nrc-trader-dot"
+                                          style={{ backgroundColor: group.traderColor }}
+                                        />
+                                        <strong>{group.title}</strong>
+                                      </span>
+                                    )
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      class="nrc-link-btn"
+                                      onClick={() => appStore.openTaskDrawer(group.taskId)}
+                                    >
+                                      <span
+                                        class="nrc-trader-dot"
+                                        style={{ backgroundColor: group.traderColor }}
+                                      />
+                                      <strong>{group.title}</strong>
+                                    </button>
+                                  )}
+                                  <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
+                                  {group.isRepeatable && (
+                                    <RepeatableCategoryBadge
+                                      category={group.repeatableCategory}
+                                      compact
+                                    />
+                                  )}
+                                  {expiry && (
+                                    <span class="nrc-delay-pill">
+                                      {t("repeatable.expiresIn", { duration: expiry })}
+                                    </span>
+                                  )}
+                                </div>
+                                <span class="nrc-checklist-task-actions">
+                                  <TaskStatusBadge status={group.status} compact />
+                                  <span class="nrc-checklist-pin">
+                                    <PinTaskButton
+                                      taskId={group.taskId}
+                                      pinned={pinnedTaskIds.has(group.taskId)}
+                                      compact
+                                    />
+                                  </span>
+                                </span>
+                              </div>
+                              {hasWarnings && (
+                                <div class="nrc-task-warning-row">
+                                  <ChoiceForkBadge taskId={group.taskId} fork={fork} compact />
+                                  <DerankRiskBadge risks={derankRisks} compact />
+                                </div>
+                              )}
+                              <ul class="nrc-checklist-objs">
+                                {group.objectives.map((obj) => (
+                                  <li key={obj.objectiveId} class="nrc-checklist-obj">
+                                    <span class="nrc-tag">
+                                      {formatObjectiveTypeLabel(obj.taskType, locale)}
+                                    </span>
+                                    <div class="nrc-checklist-obj-body">
+                                      <span class="nrc-checklist-obj-text">{obj.text}</span>
+                                      <div class="nrc-obj-tags">
+                                        <RaidConstraintsPills
+                                          constraints={obj.raidConstraints}
+                                          daytimeFrom={obj.daytimeFrom}
+                                          daytimeTo={obj.daytimeTo}
+                                        />
+                                      </div>
+                                    </div>
+                                    {obj.required > 1 && (
+                                      <span class="nrc-mono nrc-text-muted">
+                                        {formatNumber(obj.current, locale)}/
+                                        {formatNumber(obj.required, locale)}
+                                      </span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
                         })}
-                      </span>
-                      {raidPrep.hasTimeWindowConflict && (
-                        <span class="nrc-warn-text nrc-mono">
-                          {t("maps.timeWindowConflictBanner")}
-                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {/* Loot / Acquire In Raid */}
+                  {totalLootCount > 0 && (
+                    <div class="nrc-prep-card">
+                      <h3 class="nrc-prep-card-title">
+                        {tr(t, "raidPrep.grabInRaid", "Grab In Raid ({count})", {
+                          count: totalLootCount,
+                        })}
+                      </h3>
+                      <ul class="nrc-prep-list">
+                        {raidPrep.taskItemsToExtract.map((item) => (
+                          <li key={`qi-${item.key}`} class="nrc-prep-item">
+                            <div class="nrc-prep-item-top">
+                              <span class="nrc-prep-item-label">
+                                <strong class="nrc-mono">
+                                  {formatNumber(item.totalNeeded, locale)}×
+                                </strong>{" "}
+                                {item.label}{" "}
+                                <span class="nrc-tag nrc-tag-kappa">{t("maps.questItemTag")}</span>
+                              </span>
+                            </div>
+                            <div class="nrc-prep-item-tasks">
+                              {item.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
+                            </div>
+                          </li>
+                        ))}
+                        {firLootItems.map((item) => (
+                          <li key={`fir-${item.key}`} class="nrc-prep-item">
+                            <div class="nrc-prep-item-top">
+                              <span class="nrc-prep-item-label">
+                                <strong class="nrc-mono">
+                                  {formatNumber(item.totalNeeded, locale)}×
+                                </strong>{" "}
+                                {item.label} <FirBadge />
+                              </span>
+                            </div>
+                            <div class="nrc-prep-item-tasks">
+                              {item.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {hasSynergyOrConflict && (
+                    <div class="nrc-prep-card nrc-synergy-card">
+                      <h3 class="nrc-prep-card-title">{t("maps.synergiesTitle")}</h3>
+
+                      {raidPrep.daytimeWindows.length > 0 && (
+                        <div
+                          class={`nrc-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
+                        >
+                          <span>
+                            {t("maps.timeWindowBanner", {
+                              windows: raidPrep.daytimeWindows
+                                .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
+                                .join(" · "),
+                            })}
+                          </span>
+                          {raidPrep.hasTimeWindowConflict && (
+                            <span class="nrc-warn-text nrc-mono">
+                              {t("maps.timeWindowConflictBanner")}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {raidPrep.loadoutConflicts.length > 0 && (
+                        <div class="nrc-synergy-list">
+                          {raidPrep.loadoutConflicts.map((conflict, idx) => (
+                            <div key={`${conflict.kind}-${idx}`} class="nrc-conflict-row">
+                              <span class="nrc-tag nrc-tag-derank">{t("maps.conflictBadge")}</span>
+                              <span>{conflict.summary}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {raidPrep.synergyClusters.length > 0 && (
+                        <div class="nrc-synergy-list">
+                          {raidPrep.synergyClusters.map((cluster) => (
+                            <div key={cluster.id} class="nrc-synergy-row">
+                              <span class="nrc-tag nrc-tag-synergy">{t("maps.synergyBadge")}</span>
+                              <strong>{cluster.summary}</strong>
+                              <span class="nrc-text-muted nrc-text-xs">
+                                {cluster.taskTitles.join(" · ")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}
-
-                  {raidPrep.loadoutConflicts.length > 0 && (
-                    <div class="nrc-synergy-list">
-                      {raidPrep.loadoutConflicts.map((conflict, idx) => (
-                        <div key={`${conflict.kind}-${idx}`} class="nrc-conflict-row">
-                          <span class="nrc-tag nrc-tag-derank">{t("maps.conflictBadge")}</span>
-                          <span>{conflict.summary}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {raidPrep.synergyClusters.length > 0 && (
-                    <div class="nrc-synergy-list">
-                      {raidPrep.synergyClusters.map((cluster) => (
-                        <div key={cluster.id} class="nrc-synergy-row">
-                          <span class="nrc-tag nrc-tag-synergy">{t("maps.synergyBadge")}</span>
-                          <strong>{cluster.summary}</strong>
-                          <span class="nrc-text-muted nrc-text-xs">
-                            {cluster.taskTitles.join(" · ")}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
-              )}
-            </div>
-            <div class="nrc-raidprep-col nrc-raidprep-col-right">
-              {/* Keys to Bring */}
-              {raidPrep.requiredKeys.length > 0 && (
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("keys.title", { count: raidPrep.requiredKeys.length })}
-                  </h3>
-                  <ul class="nrc-prep-list nrc-keys-list">
-                    {raidPrep.requiredKeys.map((req) => {
-                      const keyIconUrl = getHandbookIconUrl(
-                        state.meta?.itemHandbook,
-                        req.templateId
-                      );
-                      const keyOffers =
-                        req.status === "missing"
-                          ? evaluateTraderOffersForTpls([req.templateId], {
-                              traderOffers: state.meta?.traderOffers,
-                              taskIndex,
-                              statusMaps,
-                              traderStatusById: state.traderStatusById,
-                              inventoryStacks,
-                              cashBalances: state.cashBalances,
-                              localeCode: locale,
-                            })
-                          : [];
-                      const statusPill = formatKeyStatusPill(req, t, locale);
+                {hasRightPrepColumn && (
+                  <div class="nrc-raidprep-col nrc-raidprep-col-right">
+                    {/* Keys to Bring */}
+                    {raidPrep.requiredKeys.length > 0 && (
+                      <div class="nrc-prep-card">
+                        <h3 class="nrc-prep-card-title">
+                          {t("keys.title", { count: raidPrep.requiredKeys.length })}
+                        </h3>
+                        <ul class="nrc-prep-list nrc-keys-list">
+                          {raidPrep.requiredKeys.map((req) => {
+                            const keyIconUrl = getHandbookIconUrl(
+                              handbookByLowerTpl,
+                              req.templateId
+                            );
+                            const keyOffers =
+                              req.status === "missing"
+                                ? evaluateTraderOffersForTpls([req.templateId], {
+                                    traderOffers: state.meta?.traderOffers,
+                                    taskIndex,
+                                    statusMaps,
+                                    traderStatusById: state.traderStatusById,
+                                    inventoryStacks,
+                                    cashBalances: state.cashBalances,
+                                    localeCode: locale,
+                                  })
+                                : [];
+                            const statusPill = formatKeyStatusPill(req, t, locale);
 
-                      return (
-                        <li key={req.templateId} class="nrc-prep-item">
-                          <div class="nrc-prep-item-top">
-                            <span class="nrc-prep-item-label">
-                              {keyIconUrl && (
-                                <img
-                                  class="nrc-item-icon"
-                                  src={keyIconUrl}
-                                  alt=""
-                                  loading="lazy"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                                  }}
-                                />
-                              )}
-                              <span>{req.label}</span>
-                              {req.room && (
-                                <span class="nrc-text-muted nrc-text-xs"> · {req.room}</span>
-                              )}
-                              {req.optional && <span class="nrc-tag">{t("keys.optional")}</span>}
-                            </span>
-                            <div class="nrc-tag-row">
-                              {!req.isExhaustedOnly &&
-                                req.remainingUses !== null &&
-                                req.maxUses !== null && (
-                                  <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                    {t("keys.usesRemaining", {
-                                      remaining: formatNumber(req.remainingUses, locale),
-                                      max: formatNumber(req.maxUses, locale),
-                                    })}
+                            return (
+                              <li key={req.templateId} class="nrc-prep-item">
+                                <div class="nrc-prep-item-top">
+                                  <span class="nrc-prep-item-label">
+                                    {keyIconUrl && (
+                                      <img
+                                        class="nrc-item-icon"
+                                        src={keyIconUrl}
+                                        alt=""
+                                        loading="lazy"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).style.display =
+                                            "none";
+                                        }}
+                                      />
+                                    )}
+                                    <span>{req.label}</span>
+                                    {req.room && (
+                                      <span class="nrc-text-muted nrc-text-xs"> · {req.room}</span>
+                                    )}
+                                    {req.optional && (
+                                      <span class="nrc-tag">{t("keys.optional")}</span>
+                                    )}
                                   </span>
+                                  <div class="nrc-tag-row">
+                                    {!req.isExhaustedOnly &&
+                                      req.remainingUses !== null &&
+                                      req.maxUses !== null && (
+                                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                          {t("keys.usesRemaining", {
+                                            remaining: formatNumber(req.remainingUses, locale),
+                                            max: formatNumber(req.maxUses, locale),
+                                          })}
+                                        </span>
+                                      )}
+                                    <span
+                                      class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}
+                                    >
+                                      {statusPill.text}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div class="nrc-prep-item-tasks">
+                                  {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
+                                </div>
+                                {keyOffers.length > 0 && (
+                                  <div class="nrc-prep-item-offers">
+                                    <TraderOffersBadge
+                                      offers={keyOffers}
+                                      cashBalances={state.cashBalances}
+                                      compact
+                                    />
+                                  </div>
                                 )}
-                              <span class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}>
-                                {statusPill.text}
-                              </span>
-                            </div>
-                          </div>
-                          <div class="nrc-prep-item-tasks">
-                            {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
-                          </div>
-                          {keyOffers.length > 0 && (
-                            <div class="nrc-prep-item-offers">
-                              <TraderOffersBadge
-                                offers={keyOffers}
-                                cashBalances={state.cashBalances}
-                                compact
-                              />
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
 
-              {/* Bring Into Raid */}
-              {packItems.length > 0 && (
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">Pack Before Raid ({packItems.length})</h3>
-                  <ul class="nrc-prep-list">
-                    {packItems.map((item) => {
-                      const itemIconUrl = getHandbookIconUrl(state.meta?.itemHandbook, item.tpl);
-                      const itemOffers = item.tpl
-                        ? evaluateTraderOffersForTpls([item.tpl], {
-                            traderOffers: state.meta?.traderOffers,
-                            taskIndex,
-                            statusMaps,
-                            traderStatusById: state.traderStatusById,
-                            inventoryStacks,
-                            cashBalances: state.cashBalances,
-                            localeCode: locale,
-                          })
-                        : [];
-                      return (
-                        <li key={item.key} class="nrc-prep-item">
-                          <div class="nrc-prep-item-top">
-                            <span class="nrc-prep-item-label">
-                              {itemIconUrl && (
-                                <img
-                                  class="nrc-item-icon"
-                                  src={itemIconUrl}
-                                  alt=""
-                                  loading="lazy"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                                  }}
-                                />
-                              )}
-                              <strong class="nrc-mono">
-                                {formatNumber(item.totalNeeded, locale)}×
-                              </strong>{" "}
-                              {item.label}
-                              {item.isSpecialItem && (
-                                <span class="nrc-tag nrc-tag-event is-event">
-                                  {t("event.special")}
+                    {/* Bring Into Raid */}
+                    {packItems.length > 0 && (
+                      <div class="nrc-prep-card">
+                        <h3 class="nrc-prep-card-title">
+                          {tr(t, "raidPrep.packBeforeRaid", "Pack Before Raid ({count})", {
+                            count: packItems.length,
+                          })}
+                        </h3>
+                        <ul class="nrc-prep-list">
+                          {packItems.map((item) => {
+                            const itemIconUrl = getHandbookIconUrl(handbookByLowerTpl, item.tpl);
+                            const itemOffers = item.tpl
+                              ? evaluateTraderOffersForTpls([item.tpl], {
+                                  traderOffers: state.meta?.traderOffers,
+                                  taskIndex,
+                                  statusMaps,
+                                  traderStatusById: state.traderStatusById,
+                                  inventoryStacks,
+                                  cashBalances: state.cashBalances,
+                                  localeCode: locale,
+                                })
+                              : [];
+                            return (
+                              <li key={item.key} class="nrc-prep-item">
+                                <div class="nrc-prep-item-top">
+                                  <span class="nrc-prep-item-label">
+                                    {itemIconUrl && (
+                                      <img
+                                        class="nrc-item-icon"
+                                        src={itemIconUrl}
+                                        alt=""
+                                        loading="lazy"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).style.display =
+                                            "none";
+                                        }}
+                                      />
+                                    )}
+                                    <strong class="nrc-mono">
+                                      {formatNumber(item.totalNeeded, locale)}×
+                                    </strong>{" "}
+                                    {item.label}
+                                    {item.isSpecialItem && (
+                                      <span class="nrc-tag nrc-tag-event is-event">
+                                        {t("event.special")}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {item.tpl && (
+                                    <span
+                                      class={`nrc-mono nrc-text-xs ${item.inStashCount >= item.totalNeeded ? "nrc-ok-text" : "nrc-warn-text"}`}
+                                    >
+                                      {t("maps.stashCount", {
+                                        count: formatNumber(item.inStashCount, locale),
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <div class="nrc-prep-item-tasks">
+                                  {item.tasks.map((q) =>
+                                    renderPrepTaskChip(
+                                      q.taskId,
+                                      `${q.title} (${formatNumber(q.count, locale)}×)`
+                                    )
+                                  )}
+                                </div>
+                                {itemOffers.length > 0 && (
+                                  <div class="nrc-prep-item-offers">
+                                    <TraderOffersBadge
+                                      offers={itemOffers}
+                                      cashBalances={state.cashBalances}
+                                      compact
+                                    />
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Required Gear & Weapons / Loadout Rules */}
+                    {gearRules.length > 0 && (
+                      <div class="nrc-prep-card">
+                        <h3 class="nrc-prep-card-title">
+                          {t("maps.requiredGear", { count: gearRules.length })}
+                        </h3>
+                        <ul class="nrc-prep-list">
+                          {gearRules.map((req, idx) => (
+                            <li key={`${req.kind}-${idx}`} class="nrc-prep-item">
+                              <div class="nrc-prep-item-top">
+                                <span class="nrc-prep-item-label">
+                                  <span class="nrc-tag">{constraintKindLabel(req.kind)}</span>{" "}
+                                  <span>{req.summary}</span>
                                 </span>
-                              )}
-                            </span>
-                            {item.tpl && (
-                              <span
-                                class={`nrc-mono nrc-text-xs ${item.inStashCount >= item.totalNeeded ? "nrc-ok-text" : "nrc-warn-text"}`}
-                              >
-                                {t("maps.stashCount", {
-                                  count: formatNumber(item.inStashCount, locale),
-                                })}
-                              </span>
-                            )}
-                          </div>
-                          <div class="nrc-prep-item-tasks">
-                            {item.tasks.map((q) =>
-                              renderPrepTaskChip(
-                                q.taskId,
-                                `${q.title} (${formatNumber(q.count, locale)}×)`
-                              )
-                            )}
-                          </div>
-                          {itemOffers.length > 0 && (
-                            <div class="nrc-prep-item-offers">
-                              <TraderOffersBadge
-                                offers={itemOffers}
-                                cashBalances={state.cashBalances}
-                                compact
-                              />
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {/* Required Gear & Weapons / Loadout Rules */}
-              {gearRules.length > 0 && (
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("maps.requiredGear", { count: gearRules.length })}
-                  </h3>
-                  <ul class="nrc-prep-list">
-                    {gearRules.map((req, idx) => (
-                      <li key={`${req.kind}-${idx}`} class="nrc-prep-item">
-                        <div class="nrc-prep-item-top">
-                          <span class="nrc-prep-item-label">
-                            <span class="nrc-tag">{constraintKindLabel(req.kind)}</span>{" "}
-                            <span>{req.summary}</span>
-                          </span>
-                        </div>
-                        <div class="nrc-prep-item-tasks">
-                          {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
+                              </div>
+                              <div class="nrc-prep-item-tasks">
+                                {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()
         )}
       </div>
     </section>

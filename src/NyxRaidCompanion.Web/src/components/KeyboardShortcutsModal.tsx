@@ -7,6 +7,7 @@ import { IconClose } from "./Icons";
 
 interface KeyboardShortcutsModalProps {
   open: boolean;
+  hasStory?: boolean;
   onClose: () => void;
 }
 
@@ -22,7 +23,26 @@ export interface ShortcutGroupSpec {
   rows: ShortcutRowSpec[];
 }
 
-export function buildKeyboardShortcutGroups(t: Translator): ShortcutGroupSpec[] {
+export function buildKeyboardShortcutGroups(t: Translator, hasStory = true): ShortcutGroupSpec[] {
+  const viewRows: ShortcutRowSpec[] = hasStory
+    ? [
+        { id: "view-raid-prep", keys: ["1"], label: t("topbar.navRaidPrep") },
+        { id: "view-story", keys: ["2"], label: t("topbar.navStory") },
+        { id: "view-tasks", keys: ["3"], label: t("topbar.navTasks") },
+        { id: "view-tree", keys: ["4"], label: t("topbar.navTree") },
+        { id: "view-stash", keys: ["5"], label: t("topbar.navStashHideout") },
+        { id: "view-dossier", keys: ["6"], label: t("topbar.navDossier") },
+        { id: "view-settings", keys: ["7"], label: t("topbar.navSettings") },
+      ]
+    : [
+        { id: "view-raid-prep", keys: ["1"], label: t("topbar.navRaidPrep") },
+        { id: "view-tasks", keys: ["2"], label: t("topbar.navTasks") },
+        { id: "view-tree", keys: ["3"], label: t("topbar.navTree") },
+        { id: "view-stash", keys: ["4"], label: t("topbar.navStashHideout") },
+        { id: "view-dossier", keys: ["5"], label: t("topbar.navDossier") },
+        { id: "view-settings", keys: ["6"], label: t("topbar.navSettings") },
+      ];
+
   return [
     {
       id: "global",
@@ -36,14 +56,7 @@ export function buildKeyboardShortcutGroups(t: Translator): ShortcutGroupSpec[] 
     {
       id: "views",
       heading: t("topbar.navLabel"),
-      rows: [
-        { id: "view-raid-prep", keys: ["1"], label: t("topbar.navRaidPrep") },
-        { id: "view-tasks", keys: ["2"], label: t("topbar.navTasks") },
-        { id: "view-tree", keys: ["3"], label: t("topbar.navTree") },
-        { id: "view-stash", keys: ["4"], label: t("topbar.navStashHideout") },
-        { id: "view-dossier", keys: ["5"], label: t("topbar.navDossier") },
-        { id: "view-settings", keys: ["6"], label: t("topbar.navSettings") },
-      ],
+      rows: viewRows,
     },
     {
       id: "search",
@@ -73,6 +86,7 @@ export function buildKeyboardShortcutGroups(t: Translator): ShortcutGroupSpec[] 
 
 export function KeyboardShortcutsModal({
   open,
+  hasStory = true,
   onClose,
 }: KeyboardShortcutsModalProps): JSX.Element | null {
   const { t } = useTranslation();
@@ -97,7 +111,7 @@ export function KeyboardShortcutsModal({
 
   if (!open) return null;
 
-  const groups = buildKeyboardShortcutGroups(t);
+  const groups = buildKeyboardShortcutGroups(t, hasStory);
 
   return (
     <div

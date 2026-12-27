@@ -75,8 +75,21 @@ public sealed class SptTaskConfigProvider
             ToTaskIdSet(_taskConfig.BearOnlyQuests),
             _taskConfig.ShowNonSeasonalEventQuests,
             whitelist,
-            blacklist);
+            blacklist)
+        {
+            WithheldTaskIds = ToTaskIdSet(_taskConfig.WithheldQuests),
+            RetiredTaskIds = ToTaskIdSet(_taskConfig.RetiredQuests),
+            HiddenVariableGates = (_taskConfig.HiddenVariableGates ?? []).ToDictionary(
+                pair => pair.Key.ToString(), pair => pair.Value, StringComparer.OrdinalIgnoreCase),
+            SharedAssortUnlocks = (_taskConfig.SharedAssortUnlocks ?? []).ToDictionary(
+                pair => pair.Key.ToString(), pair => (IReadOnlySet<string>)ToTaskIdSet(pair.Value), StringComparer.OrdinalIgnoreCase),
+            QuestLocationUnlocks = (_taskConfig.QuestLocationUnlocks ?? []).ToDictionary(
+                pair => pair.Key.ToString(), pair => pair.Value, StringComparer.OrdinalIgnoreCase),
+            FixedRepeatableQuests = _taskConfig.FixedRepeatableQuests?.ToArray() ?? [],
+        };
     }
+
+    public bool ShowNonSeasonalEventTasks => _taskConfig.ShowNonSeasonalEventQuests;
 
     internal IReadOnlyList<EventTaskGateDefinition> ReadEventTaskGates()
         => ProjectEventTaskGates(_taskConfig.EventQuests);
@@ -135,6 +148,13 @@ public sealed class SptTaskConfigProvider
         IReadOnlyDictionary<string, IReadOnlySet<string>>? ProfileWhitelist = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? ProfileBlacklist = null)
     {
+        public IReadOnlySet<string> WithheldTaskIds { get; init; } = new HashSet<string>();
+        public IReadOnlySet<string> RetiredTaskIds { get; init; } = new HashSet<string>();
+        public IReadOnlyDictionary<string, HiddenVariableGate> HiddenVariableGates { get; init; } = new Dictionary<string, HiddenVariableGate>();
+        public IReadOnlyDictionary<string, IReadOnlySet<string>> SharedAssortUnlocks { get; init; } = new Dictionary<string, IReadOnlySet<string>>();
+        public IReadOnlyDictionary<string, string> QuestLocationUnlocks { get; init; } = new Dictionary<string, string>();
+        public IReadOnlyList<FixedRepeatableQuestConfig> FixedRepeatableQuests { get; init; } = [];
+
         public static TaskConfigSnapshot Empty => new(
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),

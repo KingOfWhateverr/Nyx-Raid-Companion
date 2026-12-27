@@ -8,6 +8,8 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Maps;
 
+// Merge map variants into one list per Raid Board map. Keep the highest chance per boss
+// because alternative spawn rows do not represent cumulative odds.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptMapBossCatalog(LocationTable locationTable)
 {
@@ -26,6 +28,16 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
         ["sectantPriest"] = "Cultists",
         ["bossZryachiy"] = "Zryachiy",
         ["pmcBot"] = "Raiders",
+        ["exUsecFree"] = "Rogues",
+        ["bossTagillaAgro"] = "Shadow of Tagilla",
+        ["bossKillaAgro"] = "Vengeful Killa",
+        ["blackDivision"] = "Black Division",
+        ["bossBullyBlackDiv"] = "Black Division",
+        ["pmcBotBlackDiv"] = "Black Division",
+        ["bossWedge"] = "Wedge",
+        ["bossWedgeLab"] = "Wedge",
+        ["vsRF"] = "RUAF",
+        ["vsRFSniper"] = "RUAF",
         ["exUsec"] = "Rogues",
     };
 
@@ -34,13 +46,23 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
         var maps = new Dictionary<string, Dictionary<string, MapBossSpawnDto>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, location) in locationTable.GetDictionary())
         {
-            if (location?.Base?.BossLocationSpawn is not { Count: > 0 } spawns)
+            if (SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(key)
+                || SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(key)
+                || key.Equals("sandbox_start", StringComparison.OrdinalIgnoreCase)
+                || location?.Base?.BossLocationSpawn is not { Count: > 0 } spawns
+                || SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(location.Base.Id ?? "")
+                || SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(location.Base.Id ?? "")
+                || string.Equals(location.Base.Id, "sandbox_start", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             var id = MapIdentityRegistry.TryResolveCanonicalId(location.Base.Id)
                 ?? MapIdentityRegistry.TryResolveCanonicalId(key) ?? key.ToLowerInvariant();
+            if (SptLocationMapSignalCatalog.SideTaskExcludedLocationIds.Contains(id))
+            {
+                continue;
+            }
             var night = id is "factory4_night" or "factory4night";
             var map = id switch
             {
@@ -66,17 +88,18 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
                 var chance = (int)Math.Round(Math.Min(100, spawn.BossChance.Value), MidpointRounding.AwayFromZero);
                 var nightOnly = night || boss.Equals("sectantPriest", StringComparison.OrdinalIgnoreCase);
                 var zone = string.IsNullOrWhiteSpace(spawn.BossZone) ? null : spawn.BossZone.Trim();
-                if (bosses.TryGetValue(boss, out var previous))
+                if (bosses.TryGetValue(name, out var previous))
                 {
+                    // Any daytime spawn rules out night-only status, even if its chance is lower.
                     nightOnly &= previous.IsNightOnly;
                     if (previous.SpawnChance >= chance)
                     {
-                        bosses[boss] = previous with { IsNightOnly = nightOnly };
+                        bosses[name] = previous with { IsNightOnly = nightOnly };
                         continue;
                     }
                 }
 
-                bosses[boss] = new MapBossSpawnDto(boss, name, chance, nightOnly, zone);
+                bosses[name] = new MapBossSpawnDto(boss, name, chance, nightOnly, zone);
             }
         }
 

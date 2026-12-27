@@ -39,7 +39,7 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## Verification checks
 
-- C# formatting and analyzers: `dotnet format --verify-no-changes` and `dotnet build`
+- C# formatting and analyzers: `dotnet format whitespace --verify-no-changes` and `dotnet build`
 - Web SPA lint, typecheck, and tests: Biome (`npm run lint` / `npm run format`), `npm run typecheck`, `npm test`
 - PowerShell, i18n, and Markdown: `scripts/tasks.ps1 -Task lint` (`Parser::ParseFile`, optional `PSScriptAnalyzer`,
   `scripts/check-i18n-consistency.ps1`, `markdownlint-cli2`)
@@ -52,9 +52,5 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## Change delivery
 
-Prefer either:
-
-- a focused patch zip with the modified files in place, or
-- small replacement snippets when only a file or two changed
-
-Avoid full-repo rewrites unless the task explicitly asks for them.
+Keep changes focused, well-scoped, and easy to review in standard commits or pull requests. Avoid full-repo rewrites
+unless the task explicitly asks for them.

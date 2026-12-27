@@ -43,11 +43,11 @@ public sealed class ObjectiveMapTables
         string? zoneId,
         string taskId,
         string conditionId,
-        string? preferredCanonicalMapId = null)
+        string? preferredMapId = null)
     {
         if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredMapId), MapSource.ZoneId);
         }
 
         var token = zoneId?.Trim();
@@ -58,17 +58,17 @@ public sealed class ObjectiveMapTables
 
         if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredMapId), MapSource.ZoneId);
         }
 
         if (_signals.TryGetMapsForCustomZone(token, out var customZoneMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(customZoneMaps, preferredCanonicalMapId), MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(customZoneMaps, preferredMapId), MapSource.ZoneId);
         }
 
         if (_signals.TryGetMapsForTaskItemTpl(token, out var lootMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(lootMaps, preferredCanonicalMapId), MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(lootMaps, preferredMapId), MapSource.ZoneId);
         }
 
         return Unresolved();
@@ -101,11 +101,11 @@ public sealed class ObjectiveMapTables
     }
 
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
-        => ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null, taskId: null, conditionId: null);
+        => ResolveExfilId(exfilIdOrName, preferredMapId: null, taskId: null, conditionId: null);
 
     public MapRefDto ResolveExfilId(
         string? exfilIdOrName,
-        string? preferredCanonicalMapId,
+        string? preferredMapId,
         string? taskId = null,
         string? conditionId = null)
     {
@@ -113,7 +113,7 @@ public sealed class ObjectiveMapTables
             !string.IsNullOrWhiteSpace(conditionId) &&
             _overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ExitName);
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredMapId), MapSource.ExitName);
         }
 
         var token = exfilIdOrName?.Trim();
@@ -124,12 +124,12 @@ public sealed class ObjectiveMapTables
 
         if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ExitName);
+            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredMapId), MapSource.ExitName);
         }
 
         if (_signals.TryGetMapsForExtract(token, out var extractMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(extractMaps, preferredCanonicalMapId), MapSource.ExitName);
+            return ResolveCandidateMaps(NarrowWithPreferred(extractMaps, preferredMapId), MapSource.ExitName);
         }
 
         return Unresolved();
@@ -191,11 +191,11 @@ public sealed class ObjectiveMapTables
         IReadOnlyList<string>? botRoles,
         string taskId,
         string conditionId,
-        string? preferredCanonicalMapId = null)
+        string? preferredMapId = null)
     {
         if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
-            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredMapId), MapSource.ZoneId);
         }
 
         if (botRoles is null || botRoles.Count == 0)
@@ -231,7 +231,7 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
-        return ResolveCandidateMaps(NarrowWithPreferred(candidates, preferredCanonicalMapId), MapSource.ZoneId);
+        return ResolveCandidateMaps(NarrowWithPreferred(candidates, preferredMapId), MapSource.ZoneId);
     }
 
     internal MapRefDto ResolveCandidateMaps(IReadOnlyList<string> candidateMapIds, MapSource singleSource)
@@ -249,10 +249,10 @@ public sealed class ObjectiveMapTables
                 continue;
             }
 
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
-            if (!string.IsNullOrWhiteSpace(canonical) && !ids.Contains(canonical, StringComparer.OrdinalIgnoreCase))
+            var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
+            if (!string.IsNullOrWhiteSpace(resolvedMapId) && !ids.Contains(resolvedMapId, StringComparer.OrdinalIgnoreCase))
             {
-                ids.Add(canonical);
+                ids.Add(resolvedMapId);
             }
         }
 
@@ -274,17 +274,17 @@ public sealed class ObjectiveMapTables
 
     private static IReadOnlyList<string> NarrowWithPreferred(
         IReadOnlyList<string> candidates,
-        string? preferredCanonicalMapId)
+        string? preferredMapId)
     {
-        if (candidates.Count <= 1 || string.IsNullOrWhiteSpace(preferredCanonicalMapId))
+        if (candidates.Count <= 1 || string.IsNullOrWhiteSpace(preferredMapId))
         {
             return candidates;
         }
 
-        var canonicalPreferred = MapIdentityRegistry.TryResolveCanonicalId(preferredCanonicalMapId) ?? preferredCanonicalMapId.Trim();
+        var resolvedPreferred = MapIdentityRegistry.TryResolveCanonicalId(preferredMapId) ?? preferredMapId.Trim();
         foreach (var candidate in candidates)
         {
-            if (string.Equals(candidate, canonicalPreferred, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(candidate, resolvedPreferred, StringComparison.OrdinalIgnoreCase))
             {
                 return new[] { candidate };
             }

@@ -1,9 +1,11 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { IconLock } from "../../components/Icons";
+import { IconLock, IconPin } from "../../components/Icons";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
-import { computeKappaRemainingTaskIds } from "../../domain/progressionIntel";
+import { FENCE_TRADER_ID } from "../../domain/eftIds";
+import { lookupMapCI } from "../../domain/lookup";
+import { computeKappaReadiness } from "../../domain/progressionIntel";
 import {
   type BuiltTaskIndex,
   getTaskDisplayTitle,
@@ -12,7 +14,7 @@ import {
   isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
-import type { Translator } from "../../i18n";
+import { type Translator, translateWithFallback as tr } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import type {
   RaidBoardMetaTraderDto,
@@ -43,8 +45,18 @@ export function TradersKappaTab({
 
   const [selectedTraderFilter, setSelectedTraderFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [showLocked, setShowLocked] = useState(false);
+  const [showLocked, setShowLocked] = useState<boolean | null>(null);
+  const [showCollectorItems, setShowCollectorItems] = useState(false);
+  const [collectorItemsMissingOnly, setCollectorItemsMissingOnly] = useState(false);
   const query = search.trim().toLowerCase();
+  const pinnedItemTplsLower = useMemo(() => {
+    const set = new Set<string>();
+    for (const tpl of state.pinnedItemTpls) {
+      const norm = tpl.trim().toLowerCase();
+      if (norm) set.add(norm);
+    }
+    return set;
+  }, [state.pinnedItemTpls]);
   const traderMetaById = useMemo(() => {
     const map = new Map<string, RaidBoardMetaTraderDto>();
     for (const metaTrader of taskIndex.traders) {
@@ -72,21 +84,48 @@ export function TradersKappaTab({
         kappaCount++;
       }
 
-      const tb = map.get(q.traderId);
+      const tb = lookupMapCI(map, q.traderId);
       if (tb) {
         tb.total++;
         if (isDone) tb.complete++;
         else if (isTaskActiveStatus(status)) tb.active++;
       }
-      qMap.get(q.traderId)?.push(q);
+      lookupMapCI(qMap, q.traderId)?.push(q);
     }
 
     return { byTrader: map, tasksByTraderId: qMap, kappaTotal: kappaCount };
   }, [taskIndex, statusMaps]);
 
-  const kappaRemainingIds = useMemo(
-    () => computeKappaRemainingTaskIds(taskIndex, statusMaps),
-    [taskIndex, statusMaps]
+  const kappaReadiness = useMemo(
+    () =>
+      computeKappaReadiness(
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        playerLevel,
+        state.inventoryStacks
+      ),
+    [taskIndex, statusMaps, traderStatusById, playerLevel, state.inventoryStacks]
+  );
+
+  const kappaRemainingIds = kappaReadiness.remainingTaskIds;
+  const fenceCollectorStandingReq = useMemo(() => {
+    const match = kappaReadiness.traderRequirements.find(
+      (req) => req.traderId.toLowerCase() === FENCE_TRADER_ID && req.kind === "standing"
+    );
+    if (match) return match.requiredValue;
+    return kappaReadiness.isModernCollector ? 3.0 : null;
+  }, [kappaReadiness.traderRequirements, kappaReadiness.isModernCollector]);
+  const showCollectorRequirementsCard =
+    kappaReadiness.isModernCollector || kappaReadiness.levelRequired !== null;
+  const effectiveShowLocked = showLocked ?? (kappaReadiness.isModernCollector || kappaTotal <= 25);
+  const collectorItemEntries = kappaReadiness.collectorItems.entries ?? [];
+  const visibleCollectorItems = useMemo(
+    () =>
+      collectorItemsMissingOnly
+        ? collectorItemEntries.filter((entry) => !entry.isComplete && !entry.isReady)
+        : collectorItemEntries,
+    [collectorItemEntries, collectorItemsMissingOnly]
   );
 
   const collectorTasks = useMemo(
@@ -115,10 +154,10 @@ export function TradersKappaTab({
       }
     }
     playable.sort((a, b) => {
-      const sA = getTaskStatus(a.taskId, statusMaps);
-      const sB = getTaskStatus(b.taskId, statusMaps);
-      const actA = isTaskActiveStatus(sA) ? 0 : 1;
-      const actB = isTaskActiveStatus(sB) ? 0 : 1;
+      const statusA = getTaskStatus(a.taskId, statusMaps);
+      const statusB = getTaskStatus(b.taskId, statusMaps);
+      const actA = isTaskActiveStatus(statusA) ? 0 : 1;
+      const actB = isTaskActiveStatus(statusB) ? 0 : 1;
       if (actA !== actB) return actA - actB;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
@@ -127,8 +166,8 @@ export function TradersKappaTab({
   }, [collectorTasks, kappaRemainingIds, statusMaps]);
 
   const renderKappaCard = (task: TaskBranchDto, isPlayable: boolean) => {
-    const trader = taskIndex.traderById.get(task.traderId);
-    const color = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
+    const trader = lookupMapCI(taskIndex.traderById, task.traderId);
+    const color = lookupMapCI(taskIndex.traderColorById, task.traderId) ?? "#64748b";
     const status = getTaskStatus(task.taskId, statusMaps);
     const isPinned = Boolean(pinnedTaskIds?.has(task.taskId));
     return (
@@ -186,25 +225,31 @@ export function TradersKappaTab({
     <div class="nrc-overview-tab">
       {/* Per-Trader Progress Grid */}
       <section class="nrc-section-block">
-        <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+        <div class="nrc-section-bar">
+          <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+          <span class="nrc-text-xs nrc-text-muted">
+            {tr(t, "kappa.clickTraderHint", "Click a trader to filter")}
+          </span>
+        </div>
         <div class="nrc-trader-progress-grid">
           {taskIndex.traders.map((trader) => {
-            const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
-            const stats = byTrader.get(trader.traderId) ?? {
+            const color = lookupMapCI(taskIndex.traderColorById, trader.traderId) ?? "#64748b";
+            const stats = lookupMapCI(byTrader, trader.traderId) ?? {
               total: 0,
               complete: 0,
               active: 0,
             };
             const pct = clampPercent(stats.complete, stats.total);
-            const info = traderStatusById.get(trader.traderId);
-            const traderMeta = traderMetaById.get(trader.traderId) ?? trader;
+            const info = lookupMapCI(traderStatusById, trader.traderId);
+            const traderMeta = lookupMapCI(traderMetaById, trader.traderId) ?? trader;
             const access = getTraderAccessState(
               trader.traderId,
-              tasksByTraderId.get(trader.traderId) ?? [],
+              lookupMapCI(tasksByTraderId, trader.traderId) ?? [],
               taskIndex,
               statusMaps,
               traderStatusById,
-              playerLevel
+              playerLevel,
+              state.storyIndex
             );
             const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
             const loyaltyGap = !accessDisplay.isHardLocked
@@ -219,7 +264,6 @@ export function TradersKappaTab({
                 type="button"
                 class={`nrc-trader-prog-card ${selected ? "is-active" : ""} ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
                 aria-pressed={selected}
-                style={selected ? { borderColor: "var(--gold, #d8b56c)" } : undefined}
                 onClick={() => setSelectedTraderFilter(selected ? null : trader.traderId)}
               >
                 <div class="nrc-trader-prog-head">
@@ -262,58 +306,77 @@ export function TradersKappaTab({
                     style={{ width: `${pct}%`, backgroundColor: color }}
                   />
                 </div>
-                {trader.traderId === "579dc571d53a0658a154fbec" ? (
-                  <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">Max Rep: 6.00</div>
-                ) : (
-                  loyaltyGap &&
-                  info && (
-                    <div
-                      class="nrc-trader-ll-gap nrc-mono nrc-text-xs"
-                      title={
-                        loyaltyGap.isMaxLevel
-                          ? t("dashboard.llMax")
-                          : t("dashboard.nextLoyaltyTooltip", {
-                              level: loyaltyGap.nextLoyaltyLevel,
-                              reqLevel: loyaltyGap.requiredLevel,
-                              curLevel: playerLevel,
-                              reqSales: formatTraderSalesCompact(
-                                loyaltyGap.requiredSalesSum,
-                                salesCurrencyKey
-                              ),
-                              curSales: formatTraderSalesCompact(info.salesSum, salesCurrencyKey),
-                              reqRep: loyaltyGap.requiredStanding.toFixed(2),
-                              curRep: info.standing.toFixed(2),
-                            })
-                      }
-                    >
-                      {loyaltyGap.isMaxLevel ? (
-                        <span class="nrc-ok-text">{t("dashboard.nextLoyaltyMax")}</span>
-                      ) : (
-                        <>
-                          <span class="nrc-text-muted">
-                            {t("dashboard.nextLoyaltyLine", { level: loyaltyGap.nextLoyaltyLevel })}
-                          </span>{" "}
-                          <span class={loyaltyGap.levelMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}
-                          </span>
-                          {" · "}
-                          <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {formatTraderSalesCompact(
-                              loyaltyGap.requiredSalesSum,
-                              salesCurrencyKey
+                {trader.traderId.trim().toLowerCase() === FENCE_TRADER_ID
+                  ? fenceCollectorStandingReq !== null && (
+                      <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
+                        <span
+                          class={
+                            info && info.standing >= fenceCollectorStandingReq - 1e-6
+                              ? "nrc-ok-text"
+                              : "nrc-gold-text"
+                          }
+                        >
+                          {t("dashboard.collectorFenceNote", {
+                            required: fenceCollectorStandingReq.toFixed(2),
+                            max: "6.00",
+                          })}
+                        </span>
+                      </div>
+                    )
+                  : loyaltyGap &&
+                    info && (
+                      <div
+                        class="nrc-trader-ll-gap nrc-mono nrc-text-xs"
+                        title={
+                          loyaltyGap.isMaxLevel
+                            ? t("dashboard.llMax")
+                            : t("dashboard.nextLoyaltyTooltip", {
+                                level: loyaltyGap.nextLoyaltyLevel,
+                                reqLevel: loyaltyGap.requiredLevel,
+                                curLevel: playerLevel,
+                                reqSales: formatTraderSalesCompact(
+                                  loyaltyGap.requiredSalesSum,
+                                  salesCurrencyKey
+                                ),
+                                curSales: formatTraderSalesCompact(info.salesSum, salesCurrencyKey),
+                                reqRep: loyaltyGap.requiredStanding.toFixed(2),
+                                curRep: info.standing.toFixed(2),
+                              })
+                        }
+                      >
+                        {loyaltyGap.isMaxLevel ? (
+                          <span class="nrc-ok-text">{t("dashboard.nextLoyaltyMax")}</span>
+                        ) : (
+                          <>
+                            <span class="nrc-text-muted">
+                              {t("dashboard.nextLoyaltyLine", {
+                                level: loyaltyGap.nextLoyaltyLevel,
+                              })}
+                            </span>{" "}
+                            <span class={loyaltyGap.levelMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                              {t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}
+                            </span>
+                            {loyaltyGap.requiredSalesSum > 0 && (
+                              <>
+                                {" · "}
+                                <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                                  {formatTraderSalesCompact(
+                                    loyaltyGap.requiredSalesSum,
+                                    salesCurrencyKey
+                                  )}
+                                </span>
+                              </>
                             )}
-                          </span>
-                          {" · "}
-                          <span class={loyaltyGap.standingMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {t("dashboard.nextLoyaltyRep", {
-                              rep: loyaltyGap.requiredStanding.toFixed(2),
-                            })}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  )
-                )}
+                            {" · "}
+                            <span class={loyaltyGap.standingMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                              {t("dashboard.nextLoyaltyRep", {
+                                rep: loyaltyGap.requiredStanding.toFixed(2),
+                              })}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
                 <div class="nrc-trader-prog-foot nrc-mono">
                   <span>
                     {t("dashboard.completedRatio", {
@@ -337,6 +400,180 @@ export function TradersKappaTab({
         </div>
       </section>
 
+      {/* Collector Requirements Checklist (EFT 1.0+ non-task requirements) */}
+      {showCollectorRequirementsCard && (
+        <section class="nrc-forecast-card nrc-collector-reqs-card">
+          <div class="nrc-forecast-head">
+            <h3 class="nrc-section-heading">{t("dashboard.collectorRequirementsTitle")}</h3>
+            <div class="nrc-tag-row">
+              {taskIndex.taskById.has(kappaReadiness.collectorTaskId) && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => appStore.openTaskDrawer(kappaReadiness.collectorTaskId)}
+                >
+                  {t("tree.presetKappa")}
+                </button>
+              )}
+              <span class="nrc-mono nrc-text-sm">
+                {kappaReadiness.totalCriteriaMet} / {kappaReadiness.totalCriteria}{" "}
+                <span class="nrc-text-muted">({kappaReadiness.progressPercent}%)</span>
+              </span>
+            </div>
+          </div>
+          <div class="nrc-progress-track is-thin">
+            <div
+              class={`nrc-progress-fill ${kappaReadiness.progressPercent === 100 ? "is-complete" : "is-gold"}`}
+              style={{ width: `${kappaReadiness.progressPercent}%` }}
+            />
+          </div>
+          <div class="nrc-tag-row nrc-collector-reqs-chips">
+            {kappaReadiness.levelRequired !== null && (
+              <span
+                class={`nrc-tag nrc-mono ${kappaReadiness.levelMet ? "nrc-tag-synergy" : "nrc-tag-delay"}`}
+              >
+                {kappaReadiness.levelMet ? "✓ " : "○ "}
+                {kappaReadiness.levelMet
+                  ? t("dashboard.collectorLevelMet", {
+                      required: kappaReadiness.levelRequired,
+                    })
+                  : t("dashboard.collectorLevelReq", {
+                      current: kappaReadiness.playerLevel,
+                      required: kappaReadiness.levelRequired,
+                    })}
+              </span>
+            )}
+            {kappaReadiness.traderRequirements.map((req) => (
+              <span
+                key={`${req.traderId}-${req.kind}`}
+                class={`nrc-tag nrc-mono ${req.isMet ? "nrc-tag-synergy" : "nrc-tag-delay"}`}
+              >
+                {req.isMet ? "✓ " : "○ "}
+                {req.kind === "loyalty"
+                  ? req.isMet
+                    ? t("dashboard.collectorTraderLlMet", {
+                        trader: req.traderName,
+                        required: req.requiredValue,
+                      })
+                    : t("dashboard.collectorTraderLlReq", {
+                        trader: req.traderName,
+                        current: req.currentValue,
+                        required: req.requiredValue,
+                      })
+                  : t("dashboard.collectorTraderRepReq", {
+                      trader: req.traderName,
+                      current: req.currentValue.toFixed(2),
+                      required: req.requiredValue.toFixed(2),
+                    })}
+              </span>
+            ))}
+            {kappaReadiness.collectorItems.total > 0 &&
+              (collectorItemEntries.length > 0 ? (
+                <button
+                  type="button"
+                  class={`nrc-tag nrc-mono nrc-collector-items-toggle ${
+                    kappaReadiness.collectorItems.readyOrCompleted >=
+                    kappaReadiness.collectorItems.total
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa"
+                  }`}
+                  aria-expanded={showCollectorItems}
+                  onClick={() => setShowCollectorItems((prev) => !prev)}
+                >
+                  {showCollectorItems ? "▾ " : "▸ "}
+                  {t("dashboard.collectorItemsCount", {
+                    ready: kappaReadiness.collectorItems.readyOrCompleted,
+                    total: kappaReadiness.collectorItems.total,
+                  })}
+                </button>
+              ) : (
+                <span
+                  class={`nrc-tag nrc-mono ${
+                    kappaReadiness.collectorItems.readyOrCompleted >=
+                    kappaReadiness.collectorItems.total
+                      ? "nrc-tag-synergy"
+                      : "nrc-tag-kappa"
+                  }`}
+                >
+                  {t("dashboard.collectorItemsCount", {
+                    ready: kappaReadiness.collectorItems.readyOrCompleted,
+                    total: kappaReadiness.collectorItems.total,
+                  })}
+                </span>
+              ))}
+          </div>
+          {showCollectorItems && collectorItemEntries.length > 0 && (
+            <div class="nrc-collector-items-panel">
+              <div class="nrc-collector-items-bar">
+                <span class="nrc-text-xs nrc-text-muted nrc-mono">
+                  {kappaReadiness.collectorItems.readyOrCompleted} /{" "}
+                  {kappaReadiness.collectorItems.total} FIR
+                </span>
+                {kappaReadiness.collectorItems.readyOrCompleted > 0 &&
+                  kappaReadiness.collectorItems.readyOrCompleted <
+                    kappaReadiness.collectorItems.total && (
+                    <label class="nrc-toggle-chip">
+                      <input
+                        type="checkbox"
+                        checked={collectorItemsMissingOnly}
+                        onChange={(e) => setCollectorItemsMissingOnly(e.currentTarget.checked)}
+                      />
+                      <span>{t("dashboard.remaining")}</span>
+                    </label>
+                  )}
+              </div>
+              <div class="nrc-collector-items-grid">
+                {visibleCollectorItems.map((entry) => {
+                  const isPinned =
+                    entry.tpl.length > 0 && pinnedItemTplsLower.has(entry.tpl.toLowerCase());
+                  const statusText = entry.isComplete
+                    ? t("status.completed")
+                    : entry.isReady
+                      ? "FIR"
+                      : `${entry.handedIn + entry.ownedFir}/${entry.required}`;
+                  return (
+                    <div
+                      key={entry.objectiveId}
+                      class={`nrc-collector-item-row ${entry.isComplete || entry.isReady ? "is-ready" : "is-missing"}`}
+                    >
+                      <span class="nrc-collector-item-check" aria-hidden="true">
+                        {entry.isComplete || entry.isReady ? "✓" : "○"}
+                      </span>
+                      <span class="nrc-collector-item-name" title={entry.label}>
+                        {entry.label}
+                      </span>
+                      <span class="nrc-mono nrc-text-xs nrc-collector-item-status">
+                        {statusText}
+                      </span>
+                      {entry.tpl && !entry.isComplete && (
+                        <button
+                          type="button"
+                          class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                          aria-pressed={isPinned}
+                          aria-label={
+                            isPinned
+                              ? tr(t, "pin.unpinItemTitle", "Unpin item")
+                              : tr(t, "pin.pinItemTitle", "Pin item to watchlist")
+                          }
+                          title={
+                            isPinned
+                              ? tr(t, "pin.unpinItemTitle", "Unpin item")
+                              : tr(t, "pin.pinItemTitle", "Pin item to watchlist")
+                          }
+                          onClick={() => appStore.togglePinnedItem(entry.tpl)}
+                        >
+                          <IconPin size={11} filled={isPinned} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Collector Checklist */}
       <section class="nrc-section-block">
         <div class="nrc-section-bar">
@@ -345,51 +582,53 @@ export function TradersKappaTab({
               ? t("dashboard.kappaRequiredQuestsRemaining", { count: collectorTasks.length })
               : t("dashboard.kappaRequiredQuests", { count: collectorTasks.length })}
           </h3>
-          <div class="nrc-segmented" role="group" aria-label={t("dashboard.kappaChain")}>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${kappaFilter === "remaining" ? "is-active" : ""}`}
-              aria-pressed={kappaFilter === "remaining"}
-              onClick={() => setKappaFilter("remaining")}
-            >
-              {t("dashboard.remaining")}
-            </button>
-            <button
-              type="button"
-              class={`nrc-seg-btn ${kappaFilter === "all" ? "is-active" : ""}`}
-              aria-pressed={kappaFilter === "all"}
-              onClick={() => setKappaFilter("all")}
-            >
-              {t("tree.allWithCount", { count: kappaTotal })}
-            </button>
+          <div class="nrc-kappa-section-controls">
+            <input
+              type="search"
+              class="nrc-input nrc-kappa-search-input"
+              aria-label={tr(t, "kappa.searchTasks", "Search Kappa tasks")}
+              placeholder={tr(t, "kappa.searchTasks", "Search Kappa tasks")}
+              value={search}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+            {selectedTraderFilter && (
+              <button
+                type="button"
+                class="nrc-link-chip"
+                onClick={() => setSelectedTraderFilter(null)}
+              >
+                {tr(t, "kappa.showingTrader", "Showing: {trader} ×", {
+                  trader:
+                    lookupMapCI(taskIndex.traderById, selectedTraderFilter)?.name ??
+                    selectedTraderFilter,
+                })}
+              </button>
+            )}
+            <div class="nrc-segmented" role="group" aria-label={t("dashboard.kappaChain")}>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${kappaFilter === "remaining" ? "is-active" : ""}`}
+                aria-pressed={kappaFilter === "remaining"}
+                onClick={() => setKappaFilter("remaining")}
+              >
+                {t("dashboard.remaining")}
+              </button>
+              <button
+                type="button"
+                class={`nrc-seg-btn ${kappaFilter === "all" ? "is-active" : ""}`}
+                aria-pressed={kappaFilter === "all"}
+                onClick={() => setKappaFilter("all")}
+              >
+                {t("tree.allWithCount", { count: kappaTotal })}
+              </button>
+            </div>
           </div>
-        </div>
-
-        <div class="nrc-tag-row">
-          <input
-            type="search"
-            class="nrc-input"
-            aria-label="Search Kappa tasks"
-            placeholder="Search Kappa tasks"
-            value={search}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-          />
-          {selectedTraderFilter && (
-            <button
-              type="button"
-              class="nrc-link-chip"
-              onClick={() => setSelectedTraderFilter(null)}
-            >
-              Showing:{" "}
-              {taskIndex.traderById.get(selectedTraderFilter)?.name ?? selectedTraderFilter} ×
-            </button>
-          )}
         </div>
         {collectorTasks.length === 0 ? (
           <div class="nrc-empty-state">
             <strong>
               {query || selectedTraderFilter
-                ? "No matching Kappa tasks"
+                ? tr(t, "kappa.noMatchingTasks", "No matching Kappa tasks")
                 : t("dashboard.allKappaDone")}
             </strong>
           </div>
@@ -409,14 +648,16 @@ export function TradersKappaTab({
               <div class="nrc-kappa-group">
                 <button
                   type="button"
-                  class="nrc-btn nrc-kappa-group-head"
-                  aria-expanded={showLocked}
-                  onClick={() => setShowLocked(!showLocked)}
+                  class="nrc-btn nrc-kappa-group-head nrc-kappa-locked-toggle"
+                  aria-expanded={effectiveShowLocked}
+                  onClick={() => setShowLocked(!effectiveShowLocked)}
                 >
-                  {showLocked ? "Hide Locked / Upcoming" : "Show Locked Tasks"} (
-                  {lockedKappaTasks.length})
+                  {effectiveShowLocked
+                    ? tr(t, "kappa.hideLocked", "Hide Locked / Upcoming")
+                    : tr(t, "kappa.showLocked", "Show Locked Tasks")}{" "}
+                  ({lockedKappaTasks.length})
                 </button>
-                {showLocked && (
+                {effectiveShowLocked && (
                   <div class="nrc-kappa-grid">
                     {lockedKappaTasks.map((task) => renderKappaCard(task, false))}
                   </div>
@@ -425,7 +666,11 @@ export function TradersKappaTab({
             )}
             {completed.length > 0 && (
               <div class="nrc-kappa-group">
-                <h4 class="nrc-kappa-group-head">Completed ({completed.length})</h4>
+                <h4 class="nrc-kappa-group-head">
+                  {tr(t, "kappa.completedCount", "Completed ({count})", {
+                    count: completed.length,
+                  })}
+                </h4>
                 <div class="nrc-kappa-grid">
                   {completed.map((task) => renderKappaCard(task, false))}
                 </div>

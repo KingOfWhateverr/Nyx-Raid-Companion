@@ -1,9 +1,13 @@
 <Project>
   <PropertyGroup>
     <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
-    <NyxModVersion>1.0.0-beta.1</NyxModVersion>
-    <NyxSptVersion>4.1.6</NyxSptVersion>
-    <NyxSptVersionRange>~4.1.6</NyxSptVersionRange>
+    <NyxModVersion>2.0.0</NyxModVersion>
+    <NyxSptVersion>5.0.0</NyxSptVersion>
+    <NyxSptVersionRange>~5.0.0</NyxSptVersionRange>
+
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildThisFileDirectory)=/_/</PathMap>
 
     <!-- Enable code-style enforcement during builds (respects .editorconfig). -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
@@ -14,10 +18,6 @@
     <!-- Enable modern C# defaults across the solution. -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Deterministic>true</Deterministic>
-    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
-    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
-    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
 
     <!-- Keep analyzer coverage focused on determinism/readability rather than broad performance churn. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

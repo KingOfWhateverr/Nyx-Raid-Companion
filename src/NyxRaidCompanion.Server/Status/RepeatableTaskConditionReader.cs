@@ -47,7 +47,8 @@ internal static class RepeatableTaskConditionReader
         }
 
         var trimmed = groupName.Trim();
-        if (string.Equals(trimmed, "Daily", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(trimmed, "Daily", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Daily_icebreaker", StringComparison.OrdinalIgnoreCase))
         {
             return "daily";
         }

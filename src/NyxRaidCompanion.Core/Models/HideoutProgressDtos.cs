@@ -11,7 +11,16 @@ public sealed record HideoutProgressResponseDto(
     [property: JsonPropertyName("areas")] IReadOnlyList<HideoutAreaProgressDto> Areas,
     [property: JsonPropertyName("hideoutFirPolicy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HideoutFirPolicy = null,
     [property: JsonPropertyName("craftRecipes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutCraftRecipeDto>? CraftRecipes = null,
-    [property: JsonPropertyName("activeCrafts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutActiveCraftDto>? ActiveCrafts = null);
+    [property: JsonPropertyName("activeCrafts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutActiveCraftDto>? ActiveCrafts = null,
+    [property: JsonPropertyName("generator"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HideoutGeneratorStatusDto? Generator = null);
+
+public sealed record HideoutGeneratorStatusDto(
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("isActive")] bool IsActive,
+    [property: JsonPropertyName("fuelSlotsFilled")] int FuelSlotsFilled,
+    [property: JsonPropertyName("fuelSlotsTotal")] int FuelSlotsTotal,
+    [property: JsonPropertyName("fuelRemainingPercent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FuelRemainingPercent = null,
+    [property: JsonPropertyName("fuelRemainingSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FuelRemainingSeconds = null);
 
 public sealed record HideoutProgressVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,

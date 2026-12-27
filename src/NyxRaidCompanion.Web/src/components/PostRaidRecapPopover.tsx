@@ -2,16 +2,11 @@ import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import type { PostRaidRecapEvent } from "../domain/liveLoadout";
 import type { BuiltTaskIndex } from "../domain/taskIndex";
-import { formatNumber, formatTime, type Translator } from "../i18n";
+import { formatNumber, formatTime, type Translator, translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { useDialogFocusTrap } from "./focusTrap";
 import { IconClose } from "./Icons";
-
-function tr(t: Translator, key: string, fallback: string) {
-  const value = t(key as Parameters<Translator>[0]);
-  return value && value !== key ? value : fallback;
-}
 
 function sourceLabel(event: PostRaidRecapEvent, t: Translator) {
   const source =

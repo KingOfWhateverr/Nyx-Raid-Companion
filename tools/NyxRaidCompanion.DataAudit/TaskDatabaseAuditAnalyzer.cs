@@ -8,6 +8,7 @@ using System.Text.Json;
 using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Traders;
 
 namespace NyxRaidCompanion.DataAudit;
 
@@ -16,7 +17,7 @@ namespace NyxRaidCompanion.DataAudit;
 /// Harvests live location DB signals (extracts, bosses, loose-loot task items), validates
 /// flat map overrides, and emits a compatibility report without SPT runtime dependencies.
 /// </summary>
-public static class TaskDatabaseAuditAnalyzer
+public static partial class TaskDatabaseAuditAnalyzer
 {
     private static readonly IReadOnlySet<string> s_nonPlayableLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -24,7 +25,6 @@ public static class TaskDatabaseAuditAnalyzer
         "hideout",
         "privatearea",
         "suburbs",
-        "terminal",
         "town"
     };
 
@@ -48,6 +48,7 @@ public static class TaskDatabaseAuditAnalyzer
 
     private static readonly ISet<string> s_knownRewardTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
+        "GlobalVariable", "LocationUnlock", "TraderDialogueUnlock",
         "Achievement",
         "AssortmentUnlock",
         "Customization",
@@ -74,7 +75,9 @@ public static class TaskDatabaseAuditAnalyzer
     public static TaskDatabaseAuditResult Analyze(
         string databasePath,
         TaskMapOverrideFileDto? overridesCatalog = null,
-        EventTaskCatalogFileDto? eventCatalog = null)
+        EventTaskCatalogFileDto? eventCatalog = null,
+        string? assetsPath = null,
+        bool checkBanners = false)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
         {
@@ -113,6 +116,11 @@ public static class TaskDatabaseAuditAnalyzer
         var dbTaskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var objectiveDiagnostics = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        var issues = new List<string>();
+        var counts = new Dictionary<string, int>();
+        var chapters = InspectStory(fullDbPath, counts, issues);
+        var storyIds = new HashSet<string>(chapters, StringComparer.OrdinalIgnoreCase);
+
         using (var tasksDoc = ParseJsonFile(tasksPath))
         {
             ExpandEventTaskClosure(tasksDoc.RootElement, knownEventTaskIds);
@@ -130,7 +138,24 @@ public static class TaskDatabaseAuditAnalyzer
                 taskId = taskId.Trim();
                 dbTaskIds.Add(taskId);
 
-                var taskName = ResolveTaskTitle(taskId, taskObj, enLocales);
+                if (TryGetBool(taskObj, "isStoryQuest") == true
+                    || TryGetString(taskObj, "traderId") == TraderIdentityRegistry.StorySystem)
+                {
+                    storyIds.Add(taskId);
+                }
+
+                var taskLocales = enLocales;
+                if (TryGetObject(taskObj, "localization", out var locales) && TryGetObject(locales, "en", out var english))
+                {
+                    taskLocales = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in english.EnumerateObject())
+                    {
+                        if (entry.Value.ValueKind == JsonValueKind.String && entry.Value.GetString() is { Length: > 0 } text)
+                            taskLocales[entry.Name] = text;
+                    }
+                }
+
+                var taskName = ResolveTaskTitle(taskId, taskObj, taskLocales);
                 var taskConcreteMap = ResolveConcreteMapId(TryGetString(taskObj, "location"));
 
                 InspectRewards(taskObj, unknownRewardTypes);
@@ -145,6 +170,12 @@ public static class TaskDatabaseAuditAnalyzer
                 if (!TryGetArray(conditionsObj, "AvailableForFinish", out var finishArray))
                 {
                     continue;
+                }
+
+                if (chapters.Contains(taskId))
+                {
+                    foreach (var edge in finishArray.EnumerateArray())
+                        if (TryGetString(edge, "target") is { } target) storyIds.Add(target);
                 }
 
                 var roots = finishArray.EnumerateArray().ToList();
@@ -176,6 +207,7 @@ public static class TaskDatabaseAuditAnalyzer
                             taskConcreteMap,
                             leaf,
                             taskItemTpls,
+                            taskLocales,
                             enLocales,
                             locationSignals,
                             scopedOverrides,
@@ -186,6 +218,10 @@ public static class TaskDatabaseAuditAnalyzer
                 }
             }
         }
+
+        storyIds.IntersectWith(dbTaskIds);
+        InspectCatalogs(assetsPath, dbTaskIds, chapters, counts, issues);
+        InspectMaps(fullDbPath, checkBanners, locationSignals, counts, issues);
 
         var sortedUnknownConditions = unknownConditionTypes
             .OrderByDescending(kv => kv.Value)
@@ -198,10 +234,19 @@ public static class TaskDatabaseAuditAnalyzer
             .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
 
         var orderedUnresolved = unresolvedZones
+            .Select(z => z with { IsStoryline = storyIds.Contains(z.TaskId) })
             .OrderBy(z => z.ZoneType, StringComparer.OrdinalIgnoreCase)
             .ThenBy(z => z.ZoneId, StringComparer.OrdinalIgnoreCase)
             .ThenBy(z => z.TaskId, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        TaskAuditResolutionDto Resolution(bool story, int total)
+        {
+            var rows = orderedUnresolved.Where(z => z.IsStoryline == story).ToList();
+            var items = rows.Count(z => z.IsTaskItem);
+            var extracts = rows.Count(z => z.ZoneType == "extract");
+            return new(total, rows.Count - items - extracts, items, extracts);
+        }
 
         var report = new TaskDatabaseAuditReportDto(
             DatabasePath: fullDbPath,
@@ -223,10 +268,14 @@ public static class TaskDatabaseAuditAnalyzer
                 .OrderBy(e => e.TaskId, StringComparer.OrdinalIgnoreCase)
                 .ToList())
         {
+            SideTasks = Resolution(false, dbTaskIds.Count - storyIds.Count),
+            Storyline = Resolution(true, storyIds.Count),
+            IntegrityCounts = counts,
+            IntegrityIssues = issues,
             Warnings = configuredEventTaskIds
                 .Where(id => !dbTaskIds.Contains(id))
                 .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .Select(id => $"Seasonal event task '{id}' from configs/quest.json is missing in templates/quests.json.")
+                .Select(id => $"Seasonal event task '{id}' is missing from the task database.")
                 .ToArray(),
         };
 
@@ -249,6 +298,19 @@ public static class TaskDatabaseAuditAnalyzer
         sb.Append("- DB loose-loot task item signals: **").Append(report.TaskItemSignalCount).AppendLine("**");
         sb.Append("- Flat map overrides loaded: **").Append(report.OverrideEntryCount).AppendLine("**");
         sb.Append("- Unresolved zone/item/extract occurrences: **").Append(report.UnresolvedZoneCount).AppendLine("**");
+        sb.AppendLine();
+
+        sb.AppendLine("| Task group | Scanned | Unresolved zones | Items | Extracts |");
+        sb.AppendLine("| --- | ---: | ---: | ---: | ---: |");
+        void Row(string group, TaskAuditResolutionDto r) =>
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {group} | {r.Tasks} | {r.Zones} | {r.Items} | {r.Extracts} |");
+        Row("Side tasks", report.SideTasks);
+        Row("Storyline", report.Storyline);
+        sb.AppendLine();
+        AppendCountDictionary(sb, "Integrity checks", report.IntegrityCounts);
+        sb.AppendLine("## Integrity issues").AppendLine();
+        if (report.IntegrityIssues.Count == 0) sb.AppendLine("None.");
+        foreach (var issue in report.IntegrityIssues) sb.Append("- ").AppendLine(issue);
         sb.AppendLine();
 
         AppendCountDictionary(sb, "Unknown Condition Types", report.UnknownConditionTypes);
@@ -293,7 +355,7 @@ public static class TaskDatabaseAuditAnalyzer
         {
             foreach (var z in report.UnresolvedZones)
             {
-                sb.Append("- `").Append(z.ZoneId).Append("` (`").Append(z.ZoneType).Append("`")
+                sb.Append(z.IsStoryline ? "- Storyline `" : "- Side task `").Append(z.ZoneId).Append("` (`").Append(z.ZoneType).Append("`")
                     .Append(z.IsTaskItem ? ", taskItem" : string.Empty)
                     .Append(") — Task `").Append(z.TaskId).Append("` (").Append(z.TaskName)
                     .Append("), Condition `").Append(z.ConditionId).AppendLine("`");
@@ -324,6 +386,7 @@ public static class TaskDatabaseAuditAnalyzer
         string? taskConcreteMap,
         TaskIndexObjectiveLeafDto leaf,
         HashSet<string> taskItemTpls,
+        Dictionary<string, string> taskLocales,
         Dictionary<string, string> enLocales,
         TaskAuditLocationSignalsDto signals,
         HashSet<string> scopedOverrides,
@@ -333,8 +396,9 @@ public static class TaskDatabaseAuditAnalyzer
     {
         var leafMap = ResolveLeafExplicitMap(leaf.LocationId) ?? taskConcreteMap;
         var hasScopedOverride = scopedOverrides.Contains($"{taskId}:{leaf.ConditionId}");
-        var objectiveText = TryResolveConditionText(leaf, enLocales);
-        var hasLocaleHint = MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out _);
+        var objectiveText = TryResolveConditionText(leaf, taskLocales) ?? TryResolveConditionText(leaf, enLocales);
+        var hasLocaleHint = MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out _)
+            || HasExplicitMapAlternatives(objectiveText);
 
         void ConsiderToken(string token, string zoneType, bool isTaskItem, bool checkExtractSignals, bool checkTaskItemSignals)
         {
@@ -416,6 +480,22 @@ public static class TaskDatabaseAuditAnalyzer
                 }
             }
         }
+    }
+
+    // Only accept an explicit list of alternatives. A route between two maps is ambiguous.
+    private static bool HasExplicitMapAlternatives(string? text)
+    {
+        if (text == null || text.Contains("any location", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("excluding", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("except", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var start = text.LastIndexOf(" on ", StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return false;
+        var list = text[(start + 4)..].TrimEnd('.');
+        if (!list.Contains(" or ", StringComparison.Ordinal)) return false;
+        var parts = list.Replace(" or ", ",", StringComparison.Ordinal)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 1 && parts.All(part => MapLocaleTextMatcher.TryMatchSingleCanonicalMap(part, out _));
     }
 
     private static string? TryResolveConditionText(TaskIndexObjectiveLeafDto leaf, Dictionary<string, string> enLocales)
@@ -524,6 +604,7 @@ public static class TaskDatabaseAuditAnalyzer
 
             HarvestExtractsFromArrayProperty(root, "exits", mapId, extractSets);
             HarvestExtractsFromArrayProperty(root, "secretExits", mapId, extractSets);
+            HarvestExtractsFromArrayProperty(root, "transits", mapId, extractSets);
             HarvestAllExtractsFile(Path.Combine(dir, "allExtracts.json"), mapId, extractSets);
             HarvestBossSpawns(root, mapId, bossSets);
             HarvestLooseLootTaskItems(Path.Combine(dir, "looseLoot.json"), mapId, taskItemTpls, itemSets);
@@ -548,7 +629,7 @@ public static class TaskDatabaseAuditAnalyzer
 
         foreach (var exitObj in exitsArray.EnumerateArray())
         {
-            var exitName = TryGetString(exitObj, "Name");
+            var exitName = TryGetString(exitObj, "Name") ?? TryGetString(exitObj, "name");
             if (!string.IsNullOrWhiteSpace(exitName))
             {
                 AddSignal(extractSets, exitName.Trim(), mapId);
@@ -1050,14 +1131,14 @@ public static class TaskDatabaseAuditAnalyzer
             return;
         }
 
-        foreach (var phaseProp in rewardsObj.EnumerateObject())
+        foreach (var stageProp in rewardsObj.EnumerateObject())
         {
-            if (phaseProp.Value.ValueKind != JsonValueKind.Array)
+            if (stageProp.Value.ValueKind != JsonValueKind.Array)
             {
                 continue;
             }
 
-            foreach (var reward in phaseProp.Value.EnumerateArray())
+            foreach (var reward in stageProp.Value.EnumerateArray())
             {
                 var rewardType = TryGetString(reward, "type");
                 if (string.IsNullOrWhiteSpace(rewardType))
@@ -1113,13 +1194,13 @@ public static class TaskDatabaseAuditAnalyzer
             return null;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(rawLocation.Trim());
-        if (canonical is null)
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(rawLocation.Trim());
+        if (resolvedMapId is null)
         {
             return null;
         }
 
-        return s_concreteRaidMapIds.Contains(canonical) ? canonical : null;
+        return s_concreteRaidMapIds.Contains(resolvedMapId) ? resolvedMapId : null;
     }
 
     private static string DeriveZoneTypeFromConditionType(string? conditionType)

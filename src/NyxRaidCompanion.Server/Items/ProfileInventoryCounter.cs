@@ -14,6 +14,9 @@ namespace NyxRaidCompanion.Server.Items;
 [Injectable(InjectionType.Singleton)]
 public sealed class ProfileInventoryCounter
 {
+    private const string BearDogtagTemplateId = "59f32bb586f774757e1e8442";
+    private const string UsecDogtagTemplateId = "59f32c3b86f77472a31742f0";
+
     private readonly SptItemTemplateCatalog? _itemTemplateCatalog;
 
     private readonly TemplateTable? _templates;
@@ -121,12 +124,12 @@ public sealed class ProfileInventoryCounter
 
     private static string? ResolveDogtagSide(string templateId, object? dogtag, SptItemTemplateCatalog? templates)
     {
-        if (templateId.Equals("59f32bb586f774757e1e8442", StringComparison.OrdinalIgnoreCase))
+        if (templateId.Equals(BearDogtagTemplateId, StringComparison.OrdinalIgnoreCase))
         {
             return "BEAR";
         }
 
-        if (templateId.Equals("59f32c3b86f77472a31742f0", StringComparison.OrdinalIgnoreCase))
+        if (templateId.Equals(UsecDogtagTemplateId, StringComparison.OrdinalIgnoreCase))
         {
             return "USEC";
         }

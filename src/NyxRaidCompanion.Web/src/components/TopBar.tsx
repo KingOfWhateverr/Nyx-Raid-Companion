@@ -1,16 +1,23 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { normalizeMapBucketId } from "../domain/taskIndex";
-import { formatNumber, getBcp47LocaleTag, type TranslationKey, type Translator } from "../i18n";
-import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
+import {
+  formatNumber,
+  getBcp47LocaleTag,
+  type TranslationKey,
+  type Translator,
+  translateWithFallback as tr,
+} from "../i18n";
+import { useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
-import { type AppStoreState, appStore } from "../state/store";
+import { type AppStoreState, appStore, type SyncHealth } from "../state/store";
 import {
   IconActivity,
   IconCrosshair,
   IconDashboard,
   IconSearch,
   IconSettings,
+  IconStory,
   IconTasks,
   IconTree,
   IconTrophy,
@@ -38,6 +45,11 @@ const NAV_ITEMS: Array<{
     labelKey: "topbar.navRaidPrep",
     renderIcon: () => <IconCrosshair size={15} />,
   },
+  {
+    view: "story",
+    labelKey: "topbar.navStory",
+    renderIcon: () => <IconStory size={15} />,
+  },
   { view: "tasks", labelKey: "topbar.navTasks", renderIcon: () => <IconTasks size={15} /> },
   { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
   {
@@ -50,32 +62,20 @@ const NAV_ITEMS: Array<{
     labelKey: "topbar.navDossier",
     renderIcon: () => <IconTrophy size={15} />,
   },
-  {
-    view: "settings",
-    labelKey: "topbar.navSettings",
-    renderIcon: () => <IconSettings size={15} />,
-  },
 ];
 
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
+function resolveSyncLabel(isRebuilding: boolean, syncHealth: SyncHealth, t: Translator): string {
+  if (isRebuilding) return t("topbar.syncRebuilding");
+  switch (syncHealth) {
+    case "live":
+      return t("topbar.syncLive");
+    case "syncing":
+      return t("topbar.syncSyncing");
+    case "paused":
+      return t("topbar.syncPaused");
+    default:
+      return t("topbar.syncRetrying");
   }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
 }
 
 function formatSyncTime(value: string, localeCode: string): string {
@@ -100,7 +100,6 @@ export function TopBar({
   const { route, profiles, selectedProfileId, activeProfile, syncHealth, rebuildState } = state;
   const isRebuilding = rebuildState?.state === "Building";
   const activityLabel = tr(t, "recap.triggerLabel", "Activity");
-  const languages = getAvailableLanguageOptions(state.localeSettings);
   const [localRecapOpen, setLocalRecapOpen] = useState(false);
   const recapOpen = controlledRecapOpen !== undefined ? controlledRecapOpen : localRecapOpen;
   const setRecapOpen = (next: boolean | ((prev: boolean) => boolean)) => {
@@ -129,6 +128,8 @@ export function TopBar({
         setRecapOpen(false);
       }
     };
+    // Capture-phase Escape gives the recap popover precedence over underlying drawers/views,
+    // while `suppressRecapEscape` yields to higher-priority modals (search, shortcuts).
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("mousedown", onPointerDown);
     return () => {
@@ -137,15 +138,7 @@ export function TopBar({
     };
   }, [recapOpen, suppressRecapEscape]);
 
-  const syncLabel = isRebuilding
-    ? t("topbar.syncRebuilding")
-    : syncHealth === "live"
-      ? t("topbar.syncLive")
-      : syncHealth === "syncing"
-        ? t("topbar.syncSyncing")
-        : syncHealth === "paused"
-          ? t("topbar.syncPaused")
-          : t("topbar.syncRetrying");
+  const syncLabel = resolveSyncLabel(isRebuilding, syncHealth, t);
 
   const formattedSyncTime = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt, locale) : "";
   const rawSideLower = (activeProfile?.side || "").trim().toLowerCase();
@@ -161,6 +154,10 @@ export function TopBar({
     setCrestFailed(false);
   }, [crestUrl]);
 
+  const isInRaidHudActive = Boolean(state.inRaidHudOpen);
+  const hasStory = (state.storyIndex?.chapters.length ?? 0) > 0;
+  const visibleNavItems = hasStory ? NAV_ITEMS : NAV_ITEMS.filter((item) => item.view !== "story");
+
   return (
     <header class="nrc-topbar">
       <div class="nrc-topbar-inner">
@@ -168,7 +165,7 @@ export function TopBar({
           <button
             type="button"
             class="nrc-brand-btn"
-            onClick={() => appStore.setView("raid-prep")}
+            onClick={() => appStore.selectPrimaryNavTab("raid-prep")}
             title={t("topbar.brandTitle")}
           >
             <span class="nrc-brand-mark">NRC</span>
@@ -176,15 +173,15 @@ export function TopBar({
           </button>
 
           <nav class="nrc-nav" aria-label={t("topbar.navLabel")}>
-            {NAV_ITEMS.map((item) => {
-              const active = route.view === item.view;
+            {visibleNavItems.map((item) => {
+              const active = !isInRaidHudActive && route.view === item.view;
               return (
                 <button
                   key={item.view}
                   type="button"
                   class={`nrc-nav-tab ${active ? "is-active" : ""}`}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => appStore.setView(item.view)}
+                  onClick={() => appStore.selectPrimaryNavTab(item.view)}
                 >
                   {item.renderIcon()}
                   <span>{t(item.labelKey)}</span>
@@ -223,10 +220,22 @@ export function TopBar({
             </button>
           )}
 
+          <button
+            type="button"
+            class={`nrc-icon-btn nrc-settings-trigger ${!isInRaidHudActive && route.view === "settings" ? "is-active" : ""}`}
+            aria-current={!isInRaidHudActive && route.view === "settings" ? "page" : undefined}
+            aria-label={t("topbar.navSettings")}
+            title={t("topbar.navSettings")}
+            onClick={() => appStore.setView("settings")}
+          >
+            <IconSettings size={15} />
+          </button>
+
           <div class="nrc-profile-box">
             <select
               class="nrc-select nrc-profile-select"
               aria-label={t("topbar.profileAria")}
+              title={activeProfile?.nickname || selectedProfileId || undefined}
               value={selectedProfileId}
               onChange={(e) => {
                 const target = e.currentTarget;
@@ -243,68 +252,61 @@ export function TopBar({
                 ))
               )}
             </select>
-            <TarkovClockPill selectedMapId={route.map} meta={state.meta} />
             {state.inRaid && (
               <button
                 type="button"
-                class="nrc-btn nrc-btn-xs nrc-in-raid-badge"
-                disabled={!raidMapId}
-                onClick={() => appStore.jumpToActiveRaid()}
+                class={`nrc-btn nrc-btn-xs nrc-in-raid-badge ${state.inRaidHudOpen ? "is-active" : ""}`}
+                aria-pressed={state.inRaidHudOpen}
+                onClick={() => appStore.toggleInRaidHud()}
               >
-                In Raid{state.inRaidCharacter === "scav" && " (Scav)"}
+                {tr(t, "inRaid.modeTitle", "In Raid")}
+                {state.inRaidCharacter === "scav" && ` (${tr(t, "inRaid.scavBadge", "Scav")})`}
                 {raidMapName && `: ${raidMapName}`}
               </button>
             )}
-            {activeProfile && (
-              <div class="nrc-profile-pill">
-                {crestUrl && !crestFailed && (
-                  <img
-                    class="nrc-profile-faction-crest"
-                    src={crestUrl}
-                    alt={activeProfile.side}
-                    onError={() => setCrestFailed(true)}
-                  />
-                )}
-                <span class="nrc-profile-side">{(activeProfile.side || "PMC").toUpperCase()}</span>
-                <span class="nrc-profile-lvl">
-                  {t("common.levelShort", { level: activeProfile.level })}
-                </span>
-                {(activeProfile.prestigeLevel ?? 0) > 0 && (
-                  <span class="nrc-tag nrc-gold-text">P{activeProfile.prestigeLevel}</span>
-                )}
-              </div>
-            )}
-            {state.cashBalances !== null && (
-              <div
-                class="nrc-profile-cash-strip nrc-mono"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
-                <span>${formatNumber(state.cashBalances.usd, locale)}</span>
-                <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
-              </div>
-            )}
+            <div class="nrc-topbar-status">
+              {activeProfile && (
+                <div class="nrc-profile-pill">
+                  {crestUrl && !crestFailed && (
+                    <img
+                      class="nrc-profile-faction-crest"
+                      src={crestUrl}
+                      alt={activeProfile.side}
+                      onError={() => setCrestFailed(true)}
+                    />
+                  )}
+                  <span class="nrc-profile-side">
+                    {(activeProfile.side || "PMC").toUpperCase()}
+                  </span>
+                  <span class="nrc-profile-lvl">
+                    {t("common.levelShort", { level: activeProfile.level })}
+                  </span>
+                  {(activeProfile.prestigeLevel ?? 0) > 0 && (
+                    <span class="nrc-tag nrc-gold-text">P{activeProfile.prestigeLevel}</span>
+                  )}
+                </div>
+              )}
+              {activeProfile && state.cashBalances !== null && (
+                <span class="nrc-topbar-divider nrc-topbar-cash-divider" aria-hidden="true" />
+              )}
+              {state.cashBalances !== null && (
+                <div
+                  class="nrc-profile-cash-strip nrc-mono"
+                  style={{ fontVariantNumeric: "tabular-nums" }}
+                >
+                  <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
+                  <span>${formatNumber(state.cashBalances.usd, locale)}</span>
+                  <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
+                </div>
+              )}
+              {(activeProfile || state.cashBalances !== null) && (
+                <span class="nrc-topbar-divider" aria-hidden="true" />
+              )}
+              <TarkovClockPill selectedMapId={route.map} meta={state.meta} />
+            </div>
           </div>
 
-          <select
-            class="nrc-select nrc-lang-select nrc-topbar-locale-select"
-            style={{ maxWidth: "76px" }}
-            aria-label={t("topbar.languageAria")}
-            title={t("topbar.languageAria")}
-            value={locale}
-            disabled={state.isUpdatingSettings || isRebuilding}
-            onChange={(e) => {
-              void appStore.selectLocale(e.currentTarget.value);
-            }}
-          >
-            {languages.map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.code.toLowerCase() === locale.toLowerCase()
-                  ? lang.code.toUpperCase()
-                  : `${lang.code.toUpperCase()} · ${lang.name}`}
-              </option>
-            ))}
-          </select>
+          <span class="nrc-topbar-divider" aria-hidden="true" />
 
           <div class="nrc-recap-wrap" ref={recapRef}>
             <button
@@ -324,9 +326,7 @@ export function TopBar({
               }}
             >
               <IconActivity size={14} />
-              <span class="nrc-recap-trigger-label">
-                {activityLabel === "Recap" ? "Activity" : activityLabel}
-              </span>
+              <span class="nrc-recap-trigger-label">{activityLabel}</span>
               {state.unreadRecapCount > 0 && (
                 <span class="nrc-recap-badge nrc-mono">{state.unreadRecapCount}</span>
               )}

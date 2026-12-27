@@ -258,7 +258,9 @@ public static partial class ConditionFlattener
             || conditionType.Equals("PlaceItem", StringComparison.OrdinalIgnoreCase)
             || conditionType.Equals("Plant", StringComparison.OrdinalIgnoreCase)
             || conditionType.Equals("LaunchFlare", StringComparison.OrdinalIgnoreCase)
-            || conditionType.Equals("UseItem", StringComparison.OrdinalIgnoreCase))
+            || conditionType.Equals("UseItem", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("LocationTrigger", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("SearchAndDestroy", StringComparison.OrdinalIgnoreCase))
         {
             return 2;
         }

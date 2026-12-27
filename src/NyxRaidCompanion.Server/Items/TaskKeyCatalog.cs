@@ -6,10 +6,10 @@ using System.Linq;
 using System.Text.Json;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
-using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.IO;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -317,7 +317,7 @@ public sealed class TaskKeyCatalog
                 var rawMap = rawEntry.MapId?.Trim() ?? string.Empty;
                 var mapId = string.IsNullOrWhiteSpace(rawMap)
                     ? string.Empty
-                    : (MapIdentityRegistry.TryResolveCanonicalId(rawMap) ?? rawMap);
+                    : (RaidBoardUiMetadataHelper.NormalizeMapBucketId(rawMap) ?? rawMap);
 
                 normalizedEntries.Add(new TaskKeyFileEntryDto
                 {

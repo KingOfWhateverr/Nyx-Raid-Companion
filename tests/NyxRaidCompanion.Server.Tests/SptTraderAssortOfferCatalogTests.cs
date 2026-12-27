@@ -1,5 +1,4 @@
-using System.Reflection;
-using System.Text;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +11,6 @@ using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
-using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
@@ -25,10 +23,14 @@ using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class SptTraderAssortOfferCatalogTests
 {
     private const string PraporId = "54cb50c76803fa8b248b4571";
@@ -107,6 +109,15 @@ public sealed class SptTraderAssortOfferCatalogTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
         };
         var handbook = new SptTraderAssortOfferCatalog(traders, static id => id, static id => id, templates: templates);
         var normalized = handbook.GetOffersByTemplateIds(new HashSet<string> { TargetItemTpl })[TargetItemTpl];
@@ -115,12 +126,8 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
-    public void CatalogIsRegisteredAsSingletonAndMapsCashBarterDogtagsLoyaltyAndTaskAssort()
+    public void CatalogMapsCashBarterDogtagsLoyaltyAndTaskAssort()
     {
-        var injectable = typeof(SptTraderAssortOfferCatalog).GetCustomAttribute<Injectable>();
-        Assert.NotNull(injectable);
-        Assert.Equal(InjectionType.Singleton, injectable.InjectionType);
-
         const string roublesAssortId = "600000000000000000000001";
         const string dollarsAssortId = "600000000000000000000002";
         const string eurosAssortId = "600000000000000000000003";
@@ -386,7 +393,7 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
-    public void CatalogDeduplicatesSortsDeterministicallyAndCapsTopSixOffersPerTemplate()
+    public void CatalogDeduplicatesSortsConsistentlyAndCapsTopSixOffersPerTemplate()
     {
         var traders = new TradersTable();
         var items = new List<Item>();
@@ -557,6 +564,27 @@ public sealed class SptTraderAssortOfferCatalogTests
     }
 
     [Fact]
+    public void StockRevisionRefreshesProjectedOffers()
+    {
+        var (locale, names, traders) = CreateLocalizationAndTraderContext();
+        var catalog = new SptTraderAssortOfferCatalog(TestLoggerFactory.Create<NyxRaidCompanionMod>(), new TraderLocaleResolver(locale), names, traders);
+        var tree = BuildSampleTree();
+        int Loyalty() => JsonSerializer.SerializeToElement(RaidBoardUiMetadataHelper.BuildMetaPayload(
+            "stock-test", tree, new("Ready", null, null, null), new MapLocaleResolver(locale),
+            new TraderLocaleResolver(locale), new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil()),
+            names, traderAssortOffers: catalog), RaidBoardEndpointUtilities.JsonOptions)
+            .GetProperty("traderOffers").GetProperty(TargetItemTpl)[0].GetProperty("loyaltyLevel").GetInt32();
+
+        Assert.Equal(1, Loyalty());
+        var revision = catalog.StockRevision;
+        var assort = traders[new MongoId(PraporId)].Assort;
+        assort.LoyalLevelItems[assort.Items[0].Id] = 4;
+        assort.NextResupply = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        Assert.Equal(4, Loyalty());
+        Assert.NotEqual(revision, catalog.StockRevision);
+    }
+
+    [Fact]
     public async Task MetaPayloadAndEndpointsIncludeTrackedTraderOffersAndInvalidateOnRebuildAndLocaleChange()
     {
         var (localeCatalog, displayNameResolver, tradersTable) = CreateLocalizationAndTraderContext();
@@ -566,52 +594,43 @@ public sealed class SptTraderAssortOfferCatalogTests
             displayNameResolver,
             tradersTable);
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
+        var stage = (Stage)RuntimeHelpers.GetUninitializedObject(typeof(Stage));
+        stage.Requirements =
+        [
+            new StageRequirement
+            {
+                Type = "Item",
+                TemplateId = new MongoId(HideoutUpgradeItemTpl),
+                Count = 2,
+            },
+        ];
+
+        var area = (HideoutArea)RuntimeHelpers.GetUninitializedObject(typeof(HideoutArea));
+        area.Id = new MongoId("640000000000000000000001");
+        area.Type = HideoutAreas.Workbench;
+        area.Stages = new Dictionary<string, Stage> { ["1"] = stage };
+
+        var recipe = (HideoutProduction)RuntimeHelpers.GetUninitializedObject(typeof(HideoutProduction));
+        recipe.Id = new MongoId("640000000000000000000002");
+        recipe.AreaType = HideoutAreas.Workbench;
+        recipe.EndProduct = new MongoId(CraftEndProductTpl);
+        recipe.Count = 1;
+        recipe.ProductionTime = 600;
+        recipe.Requirements =
+        [
+            new Requirement { Type = "Item", TemplateId = new MongoId(CraftIngredientTpl), Count = 1 },
+            new Requirement { Type = "Tool", TemplateId = new MongoId(CraftToolTpl) },
+        ];
+
         var hideoutTable = new HideoutTable
         {
-            Areas =
-            [
-                new HideoutArea
-                {
-                    Id = new MongoId("640000000000000000000001"),
-                    Type = HideoutAreas.Workbench,
-                    Stages = new Dictionary<string, Stage>
-                    {
-                        ["1"] = new Stage
-                        {
-                            Requirements =
-                            [
-                                new StageRequirement
-                                {
-                                    Type = "Item",
-                                    TemplateId = new MongoId(HideoutUpgradeItemTpl),
-                                    Count = 2,
-                                },
-                            ],
-                        },
-                    },
-                },
-            ],
+            Areas = [area],
             CustomAreas = [],
             Customisation = null!,
             Production = new HideoutProductionData
             {
-                Recipes =
-                [
-                    new HideoutProduction
-                    {
-                        Id = new MongoId("640000000000000000000002"),
-                        AreaType = HideoutAreas.Workbench,
-                        EndProduct = new MongoId(CraftEndProductTpl),
-                        Count = 1,
-                        ProductionTime = 600,
-                        Requirements =
-                        [
-                            new Requirement { Type = "Item", TemplateId = new MongoId(CraftIngredientTpl), Count = 1 },
-                            new Requirement { Type = "Tool", TemplateId = new MongoId(CraftToolTpl) },
-                        ],
-                    },
-                ],
+                Recipes = [recipe],
                 ScavRecipes = [],
                 CultistRecipes = [],
             },
@@ -695,8 +714,7 @@ public sealed class SptTraderAssortOfferCatalogTests
 
         try
         {
-            var rebuildContext = new DefaultHttpContext { RequestServices = provider };
-            rebuildContext.Response.Body = new MemoryStream();
+            var rebuildContext = CreateHttpContext(provider, HttpMethods.Post, "");
             await RaidBoardAdminEndpoints.HandleManualRebuildAsync(rebuildContext, logger);
 
             Assert.Equal(StatusCodes.Status202Accepted, rebuildContext.Response.StatusCode);
@@ -832,61 +850,12 @@ public sealed class SptTraderAssortOfferCatalogTests
             },
         };
 
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
         var dict = new GlobalLocaleDictionary
         {
             [$"{RoublesTpl} Name"] = "Roubles",
             [$"{PraporId} Nickname"] = "Prapor",
         };
-        var localeTable = new LocaleTable
-        {
-            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => dict, cacheValue: true),
-            },
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
-        };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                localeServiceLogger,
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                }));
-        var templates = new SptItemTemplateCatalog(new TemplateTable
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-        });
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNames = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        var (localeCatalog, displayNames) = CreateLocalizationStack(dict, traders: tradersTable);
 
         return (localeCatalog, displayNames, tradersTable);
     }
@@ -965,34 +934,9 @@ public sealed class SptTraderAssortOfferCatalogTests
                 },
             };
 
-            var templatesTable = new TemplateTable
-            {
-                Character = [],
-                CustomisationStorage = [],
-                Items = [],
-                Prestige = null!,
-                Quests = [],
-                RepeatableQuests = null!,
-                Handbook = null!,
-                Customization = [],
-                Dialogue = null!,
-                Profiles = [],
-                Prices = [],
-                DefaultEquipmentPresets = [],
-                Achievements = [],
-                CustomAchievements = [],
-                LocationServices = null!,
-            };
+            var templatesTable = CreateEmptyTemplateTable();
             var itemTemplates = new SptItemTemplateCatalog(templatesTable);
-            var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-            var displayNameResolver = new SptDisplayNameResolver(
-                localeCatalog,
-                taskLocale,
-                new ItemDisplayNameResolver(localeCatalog, itemTemplates),
-                new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-                new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback));
+            var displayNameResolver = CreateDisplayNames(localeCatalog, itemTemplates, tradersTable);
 
             var phraseCatalog = new ServerPhraseCatalog(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
@@ -1007,15 +951,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             Assert.Equal("Prapor", initialOffer.TraderName);
             Assert.Equal("Roubles", initialOffer.Costs[0].Label);
 
-            var hideout = new HideoutTable
-            {
-                Areas = [],
-                CustomAreas = [],
-                Customisation = null!,
-                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-                Settings = null!,
-                Qte = [],
-            };
+            var hideout = CreateHideoutTable();
 
             var services = new ServiceCollection();
             services.AddSingleton(settingsStore);
@@ -1023,19 +959,13 @@ public sealed class SptTraderAssortOfferCatalogTests
             services.AddSingleton(localeCatalog);
             services.AddSingleton(new TraderTaskAssortUnlockIndex(logger, traderLocale, displayNameResolver, tradersTable, templatesTable, phraseCatalog));
             services.AddSingleton(new TraderTaskServiceUnlockIndex(logger, new TraderServiceCatalog(tradersTable), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNameResolver, phraseCatalog));
-            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
+            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
             services.AddSingleton(new RaidBoardSnapshotCache());
             services.AddSingleton(taskIndexProvider);
             services.AddSingleton(offerCatalog);
             using var provider = services.BuildServiceProvider();
 
-            var bytes = Encoding.UTF8.GetBytes("""{"localeCode":"ru"}""");
-            var context = new DefaultHttpContext { RequestServices = provider };
-            context.Request.Method = HttpMethods.Post;
-            context.Request.ContentType = "application/json";
-            context.Request.ContentLength = bytes.Length;
-            context.Request.Body = new MemoryStream(bytes);
-            context.Response.Body = new MemoryStream();
+            var context = CreateJsonPostContext(provider, """{"localeCode":"ru"}""");
 
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(context, logger);
             await taskIndexProvider.CurrentBackgroundWork;
@@ -1054,5 +984,82 @@ public sealed class SptTraderAssortOfferCatalogTests
                 Directory.Delete(tempDirectory, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void CatalogResolvesRequiredTaskTitleEventFlagAndTracksLiveAssortChanges()
+    {
+        const string eventAssortId = "600000000000000000000091";
+        const string extraAssortId = "600000000000000000000092";
+        const string eventTaskId = "6abbae9ee591db528505e3e9";
+
+        var assort = new TraderAssort
+        {
+            Items =
+            [
+                new Item
+                {
+                    Id = new MongoId(eventAssortId),
+                    Template = new MongoId(TargetItemTpl),
+                    ParentId = "hideout",
+                },
+            ],
+            BarterScheme = new Dictionary<MongoId, List<List<BarterScheme>>>
+            {
+                [new MongoId(eventAssortId)] =
+                [
+                    [new BarterScheme { Template = new MongoId(RoublesTpl), Count = 12000 }],
+                ],
+            },
+            LoyalLevelItems = new Dictionary<MongoId, int> { [new MongoId(eventAssortId)] = 2 },
+        };
+
+        var traders = new TradersTable
+        {
+            [new MongoId(SkierId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(SkierId), Nickname = "Skier" },
+                Dialogue = [],
+                QuestAssort = new Dictionary<string, Dictionary<MongoId, MongoId>>
+                {
+                    ["success"] = new Dictionary<MongoId, MongoId>
+                    {
+                        [new MongoId(eventAssortId)] = new MongoId(eventTaskId),
+                    },
+                },
+                Assort = assort,
+            },
+        };
+
+        var catalog = new SptTraderAssortOfferCatalog(
+            traders,
+            static id => id == SkierId ? "Skier" : id,
+            static tpl => tpl == RoublesTpl ? "Roubles" : tpl,
+            taskNameResolver: static id => id == eventTaskId ? "Halloween: Prototyping" : id,
+            isEventTaskResolver: static id => id == eventTaskId);
+
+        var revBefore = catalog.StockRevision;
+        var initialOffer = Assert.Single(catalog.GetOffersByTemplateIds()[TargetItemTpl]);
+        Assert.Equal("Halloween: Prototyping", initialOffer.RequiredTaskTitle);
+        Assert.True(initialOffer.RequiredTaskIsEvent);
+        Assert.Equal(revBefore, catalog.StockRevision);
+
+        // Live assort mutation on a standard trader (not just Fence) bumps StockRevision and refreshes offers
+        assort.Items.Add(
+            new Item
+            {
+                Id = new MongoId(extraAssortId),
+                Template = new MongoId(GunsmithModTpl),
+                ParentId = "hideout",
+            });
+        assort.BarterScheme[new MongoId(extraAssortId)] =
+        [
+            [new BarterScheme { Template = new MongoId(RoublesTpl), Count = 7500 }],
+        ];
+        assort.LoyalLevelItems[new MongoId(extraAssortId)] = 1;
+
+        var refreshed = catalog.GetOffersByTemplateIds();
+        Assert.True(catalog.StockRevision > revBefore);
+        Assert.True(refreshed.ContainsKey(GunsmithModTpl));
     }
 }

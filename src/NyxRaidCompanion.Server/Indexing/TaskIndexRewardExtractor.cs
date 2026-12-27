@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using NyxRaidCompanion.Core.Localization;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Localization;
@@ -27,6 +28,7 @@ public sealed class TaskIndexRewardExtractor
     }
 
     private readonly SptDisplayNameResolver _displayNameResolver;
+    private readonly MapLocaleResolver? _mapLocale;
     private readonly TraderLocaleResolver _traderLocale;
     private readonly HideoutLocaleResolver _hideoutLocale;
     private readonly SkillDisplayNameResolver _skillDisplayNames;
@@ -39,9 +41,11 @@ public sealed class TaskIndexRewardExtractor
         HideoutLocaleResolver hideoutLocale,
         SkillDisplayNameResolver skillDisplayNames,
         ServerPhraseCatalog? phraseCatalog = null,
-        TraderTaskAssortUnlockIndex? assortUnlocks = null)
+        TraderTaskAssortUnlockIndex? assortUnlocks = null,
+        MapLocaleResolver? mapLocale = null)
     {
         _displayNameResolver = displayNameResolver;
+        _mapLocale = mapLocale;
         _traderLocale = traderLocale;
         _hideoutLocale = hideoutLocale;
         _skillDisplayNames = skillDisplayNames;
@@ -440,7 +444,8 @@ public sealed class TaskIndexRewardExtractor
         IReadOnlyList<string> popupSummaries,
         Dictionary<(string Tpl, bool FoundInRaid), int> itemIndexByKey)
     {
-        if (rewardType.Equals("Stub", StringComparison.OrdinalIgnoreCase))
+        if (rewardType.Equals("Stub", StringComparison.OrdinalIgnoreCase)
+            || rewardType.Equals("GlobalVariable", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -452,6 +457,18 @@ public sealed class TaskIndexRewardExtractor
                 AddItemRewards(results, reward, itemIndexByKey);
             }
 
+            return;
+        }
+
+        if (rewardType.Equals("LocationUnlock", StringComparison.OrdinalIgnoreCase))
+        {
+            results.Add(LocationUnlock(TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")));
+            return;
+        }
+
+        if (rewardType.Equals("TraderDialogueUnlock", StringComparison.OrdinalIgnoreCase))
+        {
+            // Dialogue unlocks duplicate trader/story progression and add clutter to task reward lists.
             return;
         }
 
@@ -596,13 +613,17 @@ public sealed class TaskIndexRewardExtractor
     {
         var skillId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
             ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "skillName");
-        var skillName = _skillDisplayNames.Resolve(skillId);
         var amount = TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")
             ?? TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
-        var label = string.IsNullOrWhiteSpace(skillName)
+        return new TaskRewardDto("Skill", SkillRewardLabel(skillId), amount);
+    }
+
+    internal string SkillRewardLabel(string? skillId)
+    {
+        var skillName = _skillDisplayNames.Resolve(skillId);
+        return string.IsNullOrWhiteSpace(skillName)
             ? GetPhrase("reward.skill_exp_fallback")
             : FormatPhrase("reward.skill_exp_named", skillName);
-        return new TaskRewardDto("Skill", label, amount);
     }
 
     private void AddItemRewards(
@@ -736,6 +757,13 @@ public sealed class TaskIndexRewardExtractor
         return new TaskRewardDto("AssortmentUnlock", label, null, sourceItemTpl: itemTpl);
     }
 
+    internal TaskRewardDto LocationUnlock(string? target)
+    {
+        var name = _mapLocale?.GetDisplayName(target)
+            ?? (EnglishFallbacks.TryGetMapName(target, out var english) ? english : target);
+        return new TaskRewardDto("LocationUnlock", string.IsNullOrWhiteSpace(name) ? "New location" : $"Access to {name}", null);
+    }
+
     private TaskRewardDto BuildTraderUnlockReward(JsonElement reward, string? defaultTraderId)
     {
         var unlockTraderId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
@@ -796,18 +824,28 @@ public sealed class TaskIndexRewardExtractor
         return new TaskRewardDto(isOffer ? "CustomizationOffer" : "CustomizationDirect", label, null);
     }
 
+    internal TaskRewardDto BuildAchievementRewardById(string achievementId)
+    {
+        var trimmed = achievementId?.Trim() ?? string.Empty;
+        var achievementName = string.IsNullOrWhiteSpace(trimmed)
+            ? null
+            : _displayNameResolver.AchievementNameOrId(trimmed);
+        var label = string.IsNullOrWhiteSpace(achievementName)
+            ? GetPhrase("reward.achievement_fallback")
+            : FormatPhrase("reward.achievement_named", achievementName);
+        return new TaskRewardDto(
+            "Achievement",
+            label,
+            null,
+            sourceItemTpl: string.IsNullOrWhiteSpace(trimmed) ? null : trimmed);
+    }
+
     private TaskRewardDto BuildAchievementReward(JsonElement reward)
     {
         var achievementId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
             ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
             ?? string.Empty;
-        var achievementName = string.IsNullOrWhiteSpace(achievementId)
-            ? null
-            : _displayNameResolver.AchievementNameOrId(achievementId);
-        var label = string.IsNullOrWhiteSpace(achievementName)
-            ? GetPhrase("reward.achievement_fallback")
-            : FormatPhrase("reward.achievement_named", achievementName);
-        return new TaskRewardDto("Achievement", label, null);
+        return BuildAchievementRewardById(achievementId);
     }
 
     private TaskRewardDto BuildWebPromoCodeReward(IReadOnlyList<string> popupSummaries)

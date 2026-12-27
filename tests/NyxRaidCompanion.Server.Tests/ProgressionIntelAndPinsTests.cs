@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +15,6 @@ using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Common.Models.Logging;
-using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -25,14 +23,15 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 using SPTarkov.Server.Core.Models.Utils;
-using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
-using SPTarkov.Server.Core.Services.Locales;
-using SPTarkov.Server.Core.Services.Profile;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
+using static NyxRaidCompanion.Server.Tests.TestSupport.LocalizationTestStack;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 using IOPath = System.IO.Path;
 using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
 using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
@@ -40,6 +39,7 @@ using SptQuestStatus = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus
 
 namespace NyxRaidCompanion.Server.Tests;
 
+[Collection("MetadataCache")]
 public sealed class ProgressionIntelAndPinsTests
 {
     private const string PraporId = "54cb50c76803fa8b248b4571";
@@ -52,12 +52,12 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public void PinnedTasksStoreIsolatesProfilesNormalizesAndReloadsFromDisk()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-store");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             var store = new PinnedTasksStore(logger, filePath);
 
             var savedA = store.SetPinnedTaskIds(
@@ -85,24 +85,20 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Empty(reloadedAfterClear.GetPinnedTaskIds("profile-a"));
             Assert.Equal(["q3", "q4"], reloadedAfterClear.GetPinnedTaskIds("profile-b"));
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public async Task HandlePinsGetAndPostSupportPerProfileStorageFallbackAndRejectInvalidBodies()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-ep");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             var store = new PinnedTasksStore(logger, filePath);
-            var (profileResolver, _) = CreateProfileResolver(
-                logger,
+            var profileResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDirectory, "profileResolver.json"),
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20),
                 CreateProfile(ProfileBId, "Bravo", "Bear", 15));
 
@@ -174,58 +170,40 @@ public sealed class ProgressionIntelAndPinsTests
             }
 
             // Omitted profileId falls back to SelectedPmcProfileResolver when profiles exist.
-            var assemblyDir = IOPath.GetDirectoryName(typeof(NyxRaidCompanionMod).Assembly.Location) ?? AppContext.BaseDirectory;
-            var selectionFilePath = IOPath.Combine(assemblyDir, "data", "profile-selection.json");
-            var selectionExistedBefore = File.Exists(selectionFilePath);
-            var previousSelectionBytes = selectionExistedBefore ? File.ReadAllBytes(selectionFilePath) : null;
-            try
+            var fallbackResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDirectory, "fallbackResolver.json"),
+                CreateProfile(ProfileAId, "Alpha", "Usec", 20));
+            var fallbackServices = new ServiceCollection();
+            fallbackServices.AddSingleton(store);
+            fallbackServices.AddSingleton(fallbackResolver);
+            using var fallbackProvider = fallbackServices.BuildServiceProvider();
+
+            var fallbackPostContext = CreateJsonPostContext(
+                fallbackProvider,
+                """{"pinnedTaskIds":["q-fallback"]}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(fallbackPostContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, fallbackPostContext.Response.StatusCode);
+            using (var fallbackPostDoc = ReadResponseJson(fallbackPostContext))
             {
-                var (fallbackResolver, _) = CreateProfileResolver(
-                    logger,
-                    CreateProfile(ProfileAId, "Alpha", "Usec", 20));
-                var fallbackServices = new ServiceCollection();
-                fallbackServices.AddSingleton(store);
-                fallbackServices.AddSingleton(fallbackResolver);
-                using var fallbackProvider = fallbackServices.BuildServiceProvider();
-
-                var fallbackPostContext = CreateJsonPostContext(
-                    fallbackProvider,
-                    """{"pinnedTaskIds":["q-fallback"]}""");
-                await RaidBoardSettingsEndpoints.HandlePinsPostAsync(fallbackPostContext, logger);
-                Assert.Equal(StatusCodes.Status200OK, fallbackPostContext.Response.StatusCode);
-                using (var fallbackPostDoc = ReadResponseJson(fallbackPostContext))
-                {
-                    Assert.Equal(ProfileAId, fallbackPostDoc.RootElement.GetProperty("profileId").GetString());
-                    Assert.Equal(
-                        ["q-fallback"],
-                        fallbackPostDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
-                }
-
-                var fallbackGetContext = CreateGetContext(fallbackProvider);
-                await RaidBoardSettingsEndpoints.HandlePinsGetAsync(fallbackGetContext, logger);
-                Assert.Equal(StatusCodes.Status200OK, fallbackGetContext.Response.StatusCode);
-                using (var fallbackGetDoc = ReadResponseJson(fallbackGetContext))
-                {
-                    Assert.Equal(ProfileAId, fallbackGetDoc.RootElement.GetProperty("profileId").GetString());
-                    Assert.Equal(
-                        ["q-fallback"],
-                        fallbackGetDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
-                }
+                Assert.Equal(ProfileAId, fallbackPostDoc.RootElement.GetProperty("profileId").GetString());
+                Assert.Equal(
+                    ["q-fallback"],
+                    fallbackPostDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
-            finally
+
+            var fallbackGetContext = CreateGetContext(fallbackProvider);
+            await RaidBoardSettingsEndpoints.HandlePinsGetAsync(fallbackGetContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, fallbackGetContext.Response.StatusCode);
+            using (var fallbackGetDoc = ReadResponseJson(fallbackGetContext))
             {
-                if (selectionExistedBefore && previousSelectionBytes is not null)
-                {
-                    File.WriteAllBytes(selectionFilePath, previousSelectionBytes);
-                }
-                else if (!selectionExistedBefore && File.Exists(selectionFilePath))
-                {
-                    File.Delete(selectionFilePath);
-                }
+                Assert.Equal(ProfileAId, fallbackGetDoc.RootElement.GetProperty("profileId").GetString());
+                Assert.Equal(
+                    ["q-fallback"],
+                    fallbackGetDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
             // Omitted profileId with no profiles available returns 400 no_profile_selected.
-            var (emptyResolver, _) = CreateProfileResolver(logger);
+            var emptyResolver = CreateProfileResolver(logger, IOPath.Combine(tempDirectory, "emptyResolver.json"));
             var emptyServices = new ServiceCollection();
             emptyServices.AddSingleton(store);
             emptyServices.AddSingleton(emptyResolver);
@@ -237,21 +215,17 @@ public sealed class ProgressionIntelAndPinsTests
             using var noProfileDoc = ReadResponseJson(noProfileContext);
             Assert.Equal("no_profile_selected", noProfileDoc.RootElement.GetProperty("error").GetString());
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public void PinnedTasksStoreNormalizesHideoutTargetsAndPreservesBothPinTypes()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-hideout-store");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             // Legacy pins.json without hideoutByProfileId must load cleanly.
             File.WriteAllText(
                 filePath,
@@ -289,21 +263,17 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(["q10"], reloaded.GetPinnedTaskIds("profile-b"));
             Assert.Equal(["5:1"], reloaded.GetPinnedHideoutTargets("profile-b"));
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public void PinnedTasksStoreEnforcesMax500CapPerPinTypeAfterNormalizationAndDedup()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-cap");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             var store = new PinnedTasksStore(logger, filePath);
 
             var taskInputs = new List<string> { "  ", "task-0", "TASK-0" };
@@ -328,24 +298,20 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedTaskIds(ProfileAId).Count);
             Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedHideoutTargets(ProfileAId).Count);
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public async Task HandlePinsEndpointsSupportPartialHideoutUpdatesAndValidation()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-hideout-ep");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             var store = new PinnedTasksStore(logger, filePath);
-            var (profileResolver, _) = CreateProfileResolver(
-                logger,
+            var profileResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDirectory, "profileResolver.json"),
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20));
 
             var services = new ServiceCollection();
@@ -436,21 +402,17 @@ public sealed class ProgressionIntelAndPinsTests
                 Assert.Equal("invalid_pinned_hideout_targets", badDoc.RootElement.GetProperty("error").GetString());
             }
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public void PinnedTasksStoreSupportsCraftPinsPartialUpdatesAndLegacyJsonWithoutCraftsByProfileId()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-crafts-store");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             // Legacy pins.json without craftsByProfileId must load cleanly.
             File.WriteAllText(
                 filePath,
@@ -503,24 +465,20 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(["craft-1", "craft-2"], reloaded.GetPinnedCraftIds("profile-a"));
             Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedCraftIds("profile-b").Count);
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
     public async Task HandlePinsEndpointsSupportCraftPinsPartialUpdatesAndValidation()
     {
-        var tempDirectory = CreateTempDirectory("nrc-pins-crafts-ep");
-        var filePath = IOPath.Combine(tempDirectory, "pins.json");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var filePath = IOPath.Combine(tempDirectory, "pins.json");
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+
             var store = new PinnedTasksStore(logger, filePath);
-            var (profileResolver, _) = CreateProfileResolver(
-                logger,
+            var profileResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDirectory, "profileResolver.json"),
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20));
 
             var services = new ServiceCollection();
@@ -594,10 +552,6 @@ public sealed class ProgressionIntelAndPinsTests
                 Assert.Equal("invalid_pinned_craft_ids", badDoc.RootElement.GetProperty("error").GetString());
             }
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
@@ -614,10 +568,10 @@ public sealed class ProgressionIntelAndPinsTests
                     Nickname = "Prapor",
                     LoyaltyLevels =
                     [
-                        new TraderLoyaltyLevel { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0 },
-                        new TraderLoyaltyLevel { MinLevel = 15, MinSalesSum = 750_000, MinStanding = 0.2 },
-                        new TraderLoyaltyLevel { MinLevel = 26, MinSalesSum = 1_500_000, MinStanding = 0.35 },
-                        new TraderLoyaltyLevel { MinLevel = 36, MinSalesSum = 2_300_000, MinStanding = 0.5 },
+                        CreateLoyaltyLevel(1, 0, 0.0),
+                        CreateLoyaltyLevel(15, 750_000, 0.2),
+                        CreateLoyaltyLevel(26, 1_500_000, 0.35),
+                        CreateLoyaltyLevel(36, 2_300_000, 0.5),
                     ]
                 },
                 Assort = new TraderAssort(),
@@ -632,8 +586,8 @@ public sealed class ProgressionIntelAndPinsTests
                     Nickname = "Therapist",
                     LoyaltyLevels =
                     [
-                        new TraderLoyaltyLevel { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0 },
-                        new TraderLoyaltyLevel { MinLevel = 13, MinSalesSum = 400_000, MinStanding = 0.15 },
+                        CreateLoyaltyLevel(1, 0, 0.0),
+                        CreateLoyaltyLevel(13, 400_000, 0.15),
                     ]
                 },
                 Assort = new TraderAssort(),
@@ -654,7 +608,7 @@ public sealed class ProgressionIntelAndPinsTests
         Assert.Empty(progressionMetadata.GetTraderLoyaltyThresholds("not-a-mongo-id"));
         Assert.Empty(progressionMetadata.GetTraderLoyaltyThresholds("999999999999999999999999"));
 
-        var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders);
+        var (localeCatalog, displayNameResolver) = CreateLocalizationStack(traders);
         var traderAvatars = new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil());
         var tree = new TaskTreeIndexResponseDto(
             ApiVersion: "1.1.0",
@@ -709,7 +663,7 @@ public sealed class ProgressionIntelAndPinsTests
             [new MongoId(PraporId)] = new Trader { Base = new TraderBase { Id = new MongoId(PraporId), Nickname = "Prapor" }, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] },
             [new MongoId(TherapistId)] = new Trader { Base = new TraderBase { Id = new MongoId(TherapistId), Nickname = "Therapist" }, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] },
         };
-        var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders);
+        var (localeCatalog, displayNameResolver) = CreateLocalizationStack(traders);
         var traderLocale = new TraderLocaleResolver(localeCatalog);
         var rewardExtractor = new TaskIndexRewardExtractor(
             displayNameResolver,
@@ -752,26 +706,26 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public void StatusSnapshotExtractsExperienceAvailableAfterAndRepeatableTasks()
     {
-        var tempDirectory = CreateTempDirectory("nrc-status-snapshot");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-
-        const string directTaskId = "aaaaaaaaaaaaaaaaaaaaaaa1";
-        const string prereqOneId = "aaaaaaaaaaaaaaaaaaaaaaa2";
-        const string prereqTwoId = "aaaaaaaaaaaaaaaaaaaaaaa3";
-        const string derivedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa4";
-        const string startedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa5";
-        const string dailyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb1";
-        const string weeklyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb2";
-        const string scavTaskId = "bbbbbbbbbbbbbbbbbbbbbbb3";
-        const string dailyCounterId = "ccccccccccccccccccccccc1";
-        const string dailyKillLeafId = "ccccccccccccccccccccccc2";
-        const string dailyLocationId = "ccccccccccccccccccccccc3";
-        const string weeklyHandoverId = "ddddddddddddddddddddddd1";
-        const string scavExitId = "eeeeeeeeeeeeeeeeeeeeeee1";
-
-        try
+        using (var temp = new TempTestDirectory())
         {
+            var tempDirectory = temp.FullName;
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var jsonUtil = CreateJsonUtil();
+
+            const string directTaskId = "aaaaaaaaaaaaaaaaaaaaaaa1";
+            const string prereqOneId = "aaaaaaaaaaaaaaaaaaaaaaa2";
+            const string prereqTwoId = "aaaaaaaaaaaaaaaaaaaaaaa3";
+            const string derivedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa4";
+            const string startedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa5";
+            const string dailyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb1";
+            const string weeklyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb2";
+            const string scavTaskId = "bbbbbbbbbbbbbbbbbbbbbbb3";
+            const string dailyCounterId = "ccccccccccccccccccccccc1";
+            const string dailyKillLeafId = "ccccccccccccccccccccccc2";
+            const string dailyLocationId = "ccccccccccccccccccccccc3";
+            const string weeklyHandoverId = "ddddddddddddddddddddddd1";
+            const string scavExitId = "eeeeeeeeeeeeeeeeeeeeeee1";
+
             var traders = new TradersTable
             {
                 [new MongoId(PraporId)] = new Trader { Base = new TraderBase { Id = new MongoId(PraporId), Nickname = "Prapor" }, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] },
@@ -788,7 +742,7 @@ public sealed class ProgressionIntelAndPinsTests
                     [$"{ItemTplB} Name"] = "Tushonka",
                 }
             };
-            var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders, localesByCode);
+            var (localeCatalog, displayNameResolver) = CreateLocalizationStack(traders, localesByCode);
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
@@ -818,15 +772,15 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(directTaskId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.AvailableAfter,
-                        AvailableAfter = 1_700_005_000.8d,
+                        AvailableAfter = 1_700_005_000L,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(prereqOneId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Success,
                         StatusTimers = new Dictionary<QuestStatusEnum, double>
                         {
@@ -837,7 +791,7 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(prereqTwoId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Success,
                         StatusTimers = new Dictionary<QuestStatusEnum, double>
                         {
@@ -848,7 +802,7 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(derivedTaskId),
-                        StartTime = 0d,
+                        StartTime = 0L,
                         Status = QuestStatusEnum.AvailableAfter,
                         AvailableAfter = null,
                         StatusTimers = [],
@@ -856,22 +810,22 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(startedTaskId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
-                        AvailableAfter = 1_700_009_000d,
+                        AvailableAfter = 1_700_009_000L,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(dailyTaskId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(weeklyTaskId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         CompletedConditions = [weeklyHandoverId],
                         StatusTimers = [],
@@ -1033,8 +987,8 @@ public sealed class ProgressionIntelAndPinsTests
                         ])
                 ]);
 
-            var (profileResolver, _) = CreateProfileResolver(
-                logger,
+            var profileResolver = CreateProfileResolver(
+                logger, IOPath.Combine(tempDirectory, "profileResolver.json"),
                 CreateProfile(ProfileAId, pmc));
             var taskIndexProvider = CreatePrepopulatedTaskIndexProvider(
                 tree,
@@ -1110,10 +1064,6 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(MapConstants.AnyLocationId, scavObj.Map?.Id);
             Assert.Equal(ObjectiveProgressState.InProgress, scavObj.State);
         }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
-        }
     }
 
     [Fact]
@@ -1187,12 +1137,12 @@ public sealed class ProgressionIntelAndPinsTests
         const string selfCycleId = "500000000000000000000006";
 
         var templates = CreateEmptyTemplateTable();
-        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(leafItemId)] = new TemplateItem { Id = new MongoId(leafItemId), Parent = new MongoId(subCategoryId) };
-        templates.Items[new MongoId(cycleAId)] = new TemplateItem { Id = new MongoId(cycleAId), Parent = new MongoId(cycleBId) };
-        templates.Items[new MongoId(cycleBId)] = new TemplateItem { Id = new MongoId(cycleBId), Parent = new MongoId(cycleAId) };
-        templates.Items[new MongoId(selfCycleId)] = new TemplateItem { Id = new MongoId(selfCycleId), Parent = new MongoId(selfCycleId) };
+        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(leafItemId)] = new TemplateItem { Id = new MongoId(leafItemId), Parent = new MongoId(subCategoryId), Properties = null! };
+        templates.Items[new MongoId(cycleAId)] = new TemplateItem { Id = new MongoId(cycleAId), Parent = new MongoId(cycleBId), Properties = null! };
+        templates.Items[new MongoId(cycleBId)] = new TemplateItem { Id = new MongoId(cycleBId), Parent = new MongoId(cycleAId), Properties = null! };
+        templates.Items[new MongoId(selfCycleId)] = new TemplateItem { Id = new MongoId(selfCycleId), Parent = new MongoId(selfCycleId), Properties = null! };
 
         var catalog = new SptItemTemplateCatalog(templates);
 
@@ -1235,13 +1185,13 @@ public sealed class ProgressionIntelAndPinsTests
         const string inactiveRepTpl = "630000000000000000000004";
 
         var templates = CreateEmptyTemplateTable();
-        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(emptyCategoryId)] = new TemplateItem { Id = new MongoId(emptyCategoryId) };
-        templates.Items[new MongoId(otherCategoryId)] = new TemplateItem { Id = new MongoId(otherCategoryId) };
-        templates.Items[new MongoId(childItemA)] = new TemplateItem { Id = new MongoId(childItemA), Parent = new MongoId(subCategoryId) };
-        templates.Items[new MongoId(childItemB)] = new TemplateItem { Id = new MongoId(childItemB), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(unrelatedItem)] = new TemplateItem { Id = new MongoId(unrelatedItem), Parent = new MongoId(otherCategoryId) };
+        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(emptyCategoryId)] = new TemplateItem { Id = new MongoId(emptyCategoryId), Properties = null! };
+        templates.Items[new MongoId(otherCategoryId)] = new TemplateItem { Id = new MongoId(otherCategoryId), Properties = null! };
+        templates.Items[new MongoId(childItemA)] = new TemplateItem { Id = new MongoId(childItemA), Parent = new MongoId(subCategoryId), Properties = null! };
+        templates.Items[new MongoId(childItemB)] = new TemplateItem { Id = new MongoId(childItemB), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(unrelatedItem)] = new TemplateItem { Id = new MongoId(unrelatedItem), Parent = new MongoId(otherCategoryId), Properties = null! };
 
         var itemCatalog = new SptItemTemplateCatalog(templates);
 
@@ -1327,7 +1277,7 @@ public sealed class ProgressionIntelAndPinsTests
             [rootCategoryId, emptyCategoryId],
             requiredCategories.OrderBy(static id => id, StringComparer.OrdinalIgnoreCase));
 
-        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var jsonUtil = CreateJsonUtil();
         var pmc = new PmcData
         {
             Info = new SptInfo { Nickname = "Nyx", Side = "Usec", Level = 15, Experience = 50_000 },
@@ -1433,11 +1383,11 @@ public sealed class ProgressionIntelAndPinsTests
         Assert.NotEqual(versionBefore, versionAfter);
 
         // End-to-end provider build verifies active repeatable tracking + categoryCounts inclusion.
-        var tempDirectory = CreateTempDirectory("nrc-req-items-e2e");
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        try
+        using (var temp = new TempTestDirectory())
         {
-            var (_, displayNameResolver, localeCatalog) = CreateLocalizationStack(new TradersTable());
+            var tempDirectory = temp.FullName;
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var (localeCatalog, displayNameResolver) = CreateLocalizationStack(new TradersTable());
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
@@ -1463,16 +1413,8 @@ public sealed class ProgressionIntelAndPinsTests
                 rewardExtractor,
                 displayNameResolver,
                 logger);
-            var (profileResolver, _) = CreateProfileResolver(logger, CreateProfile(ProfileAId, pmc));
-            var hideout = new HideoutTable
-            {
-                Areas = [],
-                CustomAreas = [],
-                Customisation = null!,
-                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-                Settings = null!,
-                Qte = []
-            };
+            var profileResolver = CreateProfileResolver(logger, IOPath.Combine(tempDirectory, "profileResolver.json"), CreateProfile(ProfileAId, pmc));
+            var hideout = CreateHideoutTable();
             var snapshotProvider = new ProfileRequiredItemInventorySnapshotProvider(
                 profileResolver,
                 taskIndexProvider,
@@ -1487,10 +1429,6 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.NotNull(response.CategoryCounts);
             Assert.Equal(new RequiredItemCategoryCountDto(0, 0), response.CategoryCounts![rootCategoryId]);
             Assert.Equal(new RequiredItemCategoryCountDto(0, 0), response.CategoryCounts[emptyCategoryId]);
-        }
-        finally
-        {
-            DeleteDirectoryIfExists(tempDirectory);
         }
     }
 
@@ -1561,7 +1499,7 @@ public sealed class ProgressionIntelAndPinsTests
             seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
             taskConfig: null!,
             objectiveMapAssigner: assigner,
-            eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(CreateEmptyTaskConfig())),
+            eventTaskCatalogFile: CreateEventTaskCatalogFileService(logger, CreateEmptyQuestConfig(), tempDirectory),
             mapLocale: mapLocale,
             traderLocale: traderLocale,
             taskAssortUnlockIndex: null!,
@@ -1592,46 +1530,6 @@ public sealed class ProgressionIntelAndPinsTests
         runtimeState.StoreTree(tree, contentHash: tree.IndexVersion);
 
         return provider;
-    }
-
-    private static (SelectedPmcProfileResolver Resolver, SaveServer SaveServer) CreateProfileResolver(
-        ISptLogger<NyxRaidCompanionMod> logger,
-        params SptProfile[] profiles)
-    {
-        var saveServer = new SaveServer(
-            fileUtil: null!,
-            saveLoadRouters: [],
-            jsonUtil: null!,
-            hashUtil: null!,
-            profileValidatorService: null!,
-            backupService: null!,
-            logger: TestLoggerFactory.Create<SaveServer>(),
-            coreConfig: null!);
-
-        foreach (var profile in profiles)
-        {
-            saveServer.AddProfile(profile);
-        }
-
-        var profileHelper = new ProfileHelper(
-            logger: TestLoggerFactory.Create<ProfileHelper>(),
-            templateTable: null!,
-            globalTable: null!,
-            cloner: null!,
-            saveServer: saveServer,
-            watermark: null!,
-            timeUtil: new TimeUtil(),
-            serverLocalisationService: null!,
-            inventoryConfig: null!);
-
-        var activityService = new ProfileActivityService(new TimeUtil());
-        var activeTracker = new ActiveProfileTracker(activityService);
-        var selectionService = new ProfileSelectionService(
-            profileHelper,
-            activeTracker,
-            new SelectedProfileStore(logger));
-
-        return (new SelectedPmcProfileResolver(selectionService), saveServer);
     }
 
     private static SptProfile CreateProfile(string profileId, string nickname, string side, int level, int experience = 0)
@@ -1704,13 +1602,28 @@ public sealed class ProgressionIntelAndPinsTests
                 Fail = [],
             },
             Description = string.Empty,
+            FailMessageText = string.Empty,
             Name = name,
+            Note = string.Empty,
             TraderId = new MongoId(traderId),
             Location = location,
             Image = string.Empty,
             Type = taskType,
+            IsKey = false,
             Restartable = true,
+            InstantComplete = false,
+            SecretQuest = false,
+            StartedMessageText = string.Empty,
+            SuccessMessageText = string.Empty,
+            DeclinePlayerMessage = string.Empty,
+            CompletePlayerMessage = string.Empty,
+            Status = (QuestStatusEnum)0,
+            ChangeQuestMessageText = string.Empty,
             Side = "Pmc",
+            ProgressSource = "eft",
+            RankingModes = [],
+            GameModes = [],
+            ArenaLocations = [],
             ChangeCost = [],
             Rewards = new Dictionary<string, List<Reward>>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1719,74 +1632,63 @@ public sealed class ProgressionIntelAndPinsTests
             SptStatus = sptStatus,
         };
 
-    private static (SptLocaleCatalog LocaleCatalog, SptDisplayNameResolver DisplayNameResolver, SptLocaleCatalog RawCatalog) CreateLocalizationStack(
-        TradersTable traders,
-        Dictionary<string, Dictionary<string, string>>? localesByCode = null)
-    {
-        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
-
-        var global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase);
-        if (localesByCode is not null)
+    private static TraderLoyaltyLevel CreateLoyaltyLevel(int minLevel, long minSalesSum, double minStanding)
+        => new()
         {
-            foreach (var (code, entries) in localesByCode)
-            {
-                var dict = new GlobalLocaleDictionary();
-                foreach (var (k, v) in entries)
-                {
-                    dict[k] = v;
-                }
-
-                global[code] = new LazyLoad<GlobalLocaleDictionary>(() => dict, cacheValue: true);
-            }
-        }
-
-        var localeTable = new LocaleTable
-        {
-            Global = global,
-            Menu = [],
-            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" }
+            BuyPriceCoefficient = 1d,
+            ExchangePriceCoefficient = 1d,
+            HealPriceCoefficient = 1d,
+            InsurancePriceCoefficient = 1d,
+            MinLevel = minLevel,
+            MinSalesSum = minSalesSum,
+            MinStanding = minStanding,
+            RepairPriceCoefficient = 1d,
         };
-        var localeCatalog = new SptLocaleCatalog(
-            logger,
-            new LocaleService(
-                localeServiceLogger,
-                localeTable,
-                new LocaleConfig
-                {
-                    GameLocale = "en",
-                    ServerLocale = "en",
-                    ServerSupportedLocales = ["en"],
-                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                }));
-        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            taskLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
-
-        return (localeCatalog, displayNameResolver, localeCatalog);
-    }
 
     private static GlobalTable CreateGlobalTable(params int[] expDeltas)
         => new()
         {
             Configuration = new GlobalConfig
             {
+                MaxMatchingTimeInSeconds = 0,
                 Mastering = [],
                 ArenaEftTransferSettings = null!,
+                Health = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
-                Exp = new Exp
+                RepairSettings = null!,
+                CoopSettings = null!,
+                PveSettings = null!,
+                ExtensionsSettings = null!,
+                BattlePassUniversalDocument = null!,
+                FinalConsequenceSettings = [],
+                FinalMissionSettings = null!,
+                KolotunSettings = null!,
+                MatchMakerEstimateSettings = null!,
+                PasscodeSettings = null!,
+                SteamStatusSettings = null!,
+                Tutorial = null!,
+                WishlistSettings = null!,
+                GroupQuestSetting = null!,
+                Exp = new ExpGlobals
                 {
-                    Level = new Level
+                    ExperienceByGameEditionMultiplier = [],
+                    ExperienceForLevelOneDogtag = 0,
+                    ExperienceForLockedDoorBreach = 0,
+                    ExperienceForLockedDoorOpen = 0,
+                    Heal = null!,
+                    Kill = null!,
+                    LootAttempts = [],
+                    MatchEnd = null!,
+                    TriggerMult = 1d,
+                    Level = new ExperienceLevel
                     {
-                        ExperienceTable = expDeltas.Select(static xp => new ExpTable { Experience = xp }).ToArray(),
+                        ClanLevel = 0,
+                        Mastering1 = 0,
+                        Mastering2 = 0,
+                        SavageLevel = 0,
+                        TradeLevel = 0,
+                        ExperienceTable = expDeltas.Select(static xp => new ExperienceTable { Experience = xp }).ToArray(),
                     }
                 }
             },
@@ -1794,88 +1696,8 @@ public sealed class ProgressionIntelAndPinsTests
             BotPresets = [],
             BotWeaponScatterings = [],
             ItemPresets = [],
+            InventoryTarcoinMigrationProdAllowedAids = [],
         };
-
-    private static TemplateTable CreateEmptyTemplateTable()
-        => new()
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!
-        };
-
-    private static QuestConfig CreateEmptyTaskConfig()
-        => new()
-        {
-            MailRedeemTimeHours = [],
-            UsecOnlyQuests = [],
-            BearOnlyQuests = [],
-            ProfileBlacklist = [],
-            ProfileWhitelist = [],
-            RepeatableQuestTemplates = null!,
-            ShowNonSeasonalEventQuests = false,
-            EventQuests = [],
-            RepeatableQuests = [],
-            LocationIdMap = []
-        };
-
-    private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
-    {
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Get;
-        if (!string.IsNullOrEmpty(queryString))
-        {
-            context.Request.QueryString = new QueryString(queryString);
-        }
-
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static DefaultHttpContext CreateJsonPostContext(IServiceProvider services, string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Method = HttpMethods.Post;
-        context.Request.ContentType = "application/json";
-        context.Request.ContentLength = bytes.Length;
-        context.Request.Body = new MemoryStream(bytes);
-        context.Response.Body = new MemoryStream();
-        return context;
-    }
-
-    private static JsonDocument ReadResponseJson(HttpContext context)
-    {
-        context.Response.Body.Position = 0;
-        return JsonDocument.Parse(context.Response.Body);
-    }
-
-    private static string CreateTempDirectory(string prefix)
-    {
-        var path = IOPath.Combine(IOPath.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(path);
-        return path;
-    }
-
-    private static void DeleteDirectoryIfExists(string path)
-    {
-        if (Directory.Exists(path))
-        {
-            Directory.Delete(path, recursive: true);
-        }
-    }
 
     private sealed class TestInventoryItem
     {

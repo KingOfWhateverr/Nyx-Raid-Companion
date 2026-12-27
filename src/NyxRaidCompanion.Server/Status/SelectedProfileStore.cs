@@ -17,6 +17,7 @@ public sealed class SelectedProfileStore
     private const string FileName = "profile-selection.json";
 
     private bool _loaded;
+    private long _retryAfter;
     private string? _selectedProfileId;
 
     public SelectedProfileStore(ISptLogger<NyxRaidCompanionMod> logger)
@@ -40,6 +41,9 @@ public sealed class SelectedProfileStore
             return _selectedProfileId;
         }
     }
+
+    internal void WarnSaveFailure(Exception error)
+        => _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Could not persist automatic profile selection: {error.Message}");
 
     public void SaveSelectedProfileId(string profileId)
     {
@@ -67,7 +71,7 @@ public sealed class SelectedProfileStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded && !forWrite)
+        if (!forWrite && (_loaded || Environment.TickCount64 < _retryAfter))
         {
             return;
         }
@@ -75,6 +79,7 @@ public sealed class SelectedProfileStore
         var path = ResolvePath();
         var result = JsonFileBackedStore.Load<SelectionDto>(
             path, RaidBoardVersions.Schemas.ProfileSelection, Sanitize, LogLoadFailure);
+        _retryAfter = result.CanCache ? 0 : Environment.TickCount64 + 5000;
         _loaded = result.CanCache;
         if (forWrite)
         {

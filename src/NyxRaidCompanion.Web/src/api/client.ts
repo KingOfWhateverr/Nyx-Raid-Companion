@@ -13,6 +13,8 @@ import type {
   SetLocaleResponseDto,
   SetProfileResponseDto,
   SkillProgressApiResponse,
+  StoryIndexResponseDto,
+  StoryStatusApiResponse,
   TaskNotesResponseDto,
   TaskStatusApiResponse,
   TaskTreeIndexResponseDto,
@@ -52,7 +54,7 @@ export class ApiError extends Error {
 
   get isWarmingUp(): boolean {
     return (
-      this.status === 503 ||
+      (this.status === 503 && this.errorCode !== "settings_store_unavailable") ||
       this.errorCode === "index_unavailable_building" ||
       this.indexState?.state === "Building"
     );
@@ -192,6 +194,35 @@ export function fetchAchievements(
   );
 }
 
+export async function fetchStoryIndex(profileId?: string): Promise<StoryIndexResponseDto | null> {
+  try {
+    return await requestJson<StoryIndexResponseDto>(
+      withProfileQuery("/api/story/index", { profileId })
+    );
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function fetchStoryStatus(
+  profileId?: string,
+  knownStoryStatusVersion?: string
+): Promise<StoryStatusApiResponse | null> {
+  try {
+    return await requestJson<StoryStatusApiResponse>(
+      withProfileQuery("/api/story/status", { profileId, knownStoryStatusVersion })
+    );
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export function fetchTaskVisibility(): Promise<TaskVisibilitySettingsDto> {
   return requestJson<TaskVisibilitySettingsDto>("/api/settings/task-visibility");
 }
@@ -234,7 +265,10 @@ export interface UpdatePinsPayload {
   pinnedTaskIds?: readonly string[];
   pinnedHideoutTargets?: readonly string[];
   pinnedCraftIds?: readonly string[];
+  pinnedCraftUnlockIds?: readonly string[];
   pinnedItemTpls?: readonly string[];
+  pinnedAchievementIds?: readonly string[];
+  pinnedEndingId?: string | null;
   profileId?: string;
 }
 
@@ -252,8 +286,17 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedTasksRespo
   if (payload.pinnedItemTpls !== undefined) {
     body.pinnedItemTpls = Array.from(payload.pinnedItemTpls);
   }
+  if (payload.pinnedAchievementIds !== undefined) {
+    body.pinnedAchievementIds = Array.from(payload.pinnedAchievementIds);
+  }
+  if (payload.pinnedEndingId !== undefined) {
+    body.pinnedEndingId = payload.pinnedEndingId;
+  }
   if (payload.pinnedCraftIds !== undefined) {
     body.pinnedCraftIds = Array.from(payload.pinnedCraftIds);
+  }
+  if (payload.pinnedCraftUnlockIds !== undefined) {
+    body.pinnedCraftUnlockIds = Array.from(payload.pinnedCraftUnlockIds);
   }
   return requestJson<PinnedTasksResponseDto>("/api/settings/pins", {
     method: "POST",

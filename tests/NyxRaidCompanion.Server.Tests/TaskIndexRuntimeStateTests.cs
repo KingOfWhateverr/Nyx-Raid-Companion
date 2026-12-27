@@ -125,4 +125,22 @@ public sealed class TaskIndexRuntimeStateTests
             Stats: new TaskTreeIndexStatsDto(0, 0, 0, 0),
             Traders: []);
     }
+
+    [Fact]
+    public void SeventeenthFilterEvictsLeastRecentlyReadIndexAndTree()
+    {
+        var state = new TaskIndexRuntimeState();
+        for (int i = 0; i < 16; i++)
+        {
+            var key = $"filter-{i}";
+            state.StoreSuccessfulBuild(CreateIndex(key), key, key);
+            state.StoreTree(key, key, CreateTree(key));
+        }
+        Assert.True(state.TryGetCachedIndex("filter-0", out _));
+        state.StoreSuccessfulBuild(CreateIndex("new"), "new", "new");
+        Assert.Equal(16, state.GetCachedFilterSignatures().Count);
+        Assert.True(state.TryGetCachedTreeForFilter("filter-0", out _));
+        Assert.False(state.TryGetCachedIndex("filter-1", out _));
+        Assert.False(state.TryGetCachedTreeForFilter("filter-1", out _));
+    }
 }

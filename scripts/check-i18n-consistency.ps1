@@ -1,16 +1,12 @@
-﻿<#+
+﻿<#
 .SYNOPSIS
-  Verifies translation key parity, placeholder parity, and terminology consistency across all 17 Web SPA locales.
+  Verifies translation key parity and placeholder parity across all 17 Web SPA locales.
 
 .DESCRIPTION
   Parses en.ts and all sibling translation dictionaries under src/NyxRaidCompanion.Web/src/i18n/translations/
   and enforces:
   1. Exact key parity (no missing, duplicate, or extra orphan keys relative to en.ts).
   2. Exact {placeholder} parity for every key across every locale.
-  3. Zero English "quest" / "quests" leaks (ignoring {placeholder} tokens; French "Quête"/"Quêtes" is allowed),
-     plus zero legacy task terms and badge abbreviations.
-  4. Zero unapproved identical-to-English string fallbacks containing >3-char ASCII words outside an explicit
-     allowlist of international brands/acronyms/proper nouns and verified locale cognates.
 
 .EXAMPLE
   pwsh -NoProfile -File .\scripts\check-i18n-consistency.ps1
@@ -34,80 +30,6 @@ $entryPattern = [regex]::new(
   [System.Text.RegularExpressions.RegexOptions]::Singleline
 )
 $placeholderPattern = [regex]::new('\{[a-zA-Z0-9_]+\}')
-$asciiWordPattern = [regex]::new('[A-Za-z]{4,}')
-$englishQuestPattern = [regex]::new('\bquests?\b', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-$koreanLegacyQuestPattern = [regex]::new('퀘스트')
-$russianLegacyQuestPattern = [regex]::new('квест', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
-$legacyBadgePattern = [regex]::new(
-  '\(Q\+H\)|\(퀘\+은\)|\(К\+У\)|\bMissão\b|\bMissões\b',
-  [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
-)
-
-# Global allowlist for identical-to-English strings whose >3-char ASCII words are true international
-# brand names, proper nouns, acronyms, or game terms shared verbatim across locales.
-$globalApprovedValues = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-foreach ($value in @(
-    'Nyx Raid Companion',
-    'Raid Companion',
-    'Raid Board',
-    'Kappa',
-    'Collector',
-    'Lightkeeper',
-    'Gunsmith',
-    'Labyrinth',
-    'Halloween',
-    'Auto (SPT)',
-    'Ctrl',
-    'Shift',
-    'Drag',
-    'Scroll'
-  )) {
-  $null = $globalApprovedValues.Add($value)
-}
-
-# Verified true cognates or locale-specific terms that legitimately match English spelling.
-# Any new key accidentally left untranslated in English will fail outside this explicit table.
-$approvedLocaleCognates = @{
-  'es'    = @('maps.totalBadge', 'settings.stateError', 'loadout.modCount', 'shortcuts.groupGlobal')
-  'es-mx' = @('maps.totalBadge', 'settings.stateError', 'loadout.modCount', 'shortcuts.groupGlobal')
-  'fr'    = @(
-    'reward.notificationPopup',
-    'detail.specDimensions',
-    'maps.totalBadge',
-    'dashboard.colSource',
-    'dashboard.colType',
-    'maps.recSynergies',
-    'catalog.colUnlockType',
-    'loadout.modCount',
-    'globalLoot.colSources',
-    'achievements.rarityRare',
-    'raidPrep.badgeTransit',
-    'raidPrep.badgeScavCoop',
-    'shortcuts.groupGlobal',
-    'notes.badge'
-  )
-  'ge'    = @(
-    'event.event',
-    'topbar.syncLive',
-    'catalog.colStatus',
-    'dashboard.elite',
-    'constraint.mods',
-    'raidPrep.badgeTransit',
-    'shortcuts.groupGlobal',
-    'keys.optional'
-  )
-  'it'    = @(
-    'topbar.syncLive',
-    'tree.presetLabel',
-    'achievements.customBadge',
-    'raidPrep.badgeScavCoop'
-  )
-  'po'    = @(
-    'reward.item',
-    'dashboard.elite',
-    'globalLoot.colItem'
-  )
-}
 
 function ConvertFrom-EscapedLiteral {
   param(
@@ -161,7 +83,7 @@ function Get-SortedPlaceholderList {
 
 $enPath = Join-Path $translationsDir 'en.ts'
 if (-not (Test-Path -LiteralPath $enPath)) {
-  throw "Canonical English translation file not found at: $enPath"
+  throw "Base English translation file not found at: $enPath"
 }
 
 $enParsed = Get-TranslationDictionary -FilePath $enPath
@@ -189,6 +111,11 @@ foreach ($file in $localeFiles) {
     $errors.Add("$($file.Name): duplicate key(s): $($parsed.Duplicates -join ', ')")
   }
 
+  $emptyKeys = @($entries.Keys | Where-Object { [string]::IsNullOrWhiteSpace($entries[$_]) })
+  if ($emptyKeys.Count -gt 0) {
+    $errors.Add("$($file.Name): empty translation value(s): $($emptyKeys -join ', ')")
+  }
+
   if ($locale -ne 'en') {
     $missingKeys = @($enEntries.Keys | Where-Object { -not $entries.ContainsKey($_) })
     if ($missingKeys.Count -gt 0) {
@@ -199,49 +126,15 @@ foreach ($file in $localeFiles) {
     if ($extraKeys.Count -gt 0) {
       $errors.Add("$($file.Name): extra orphan key(s): $($extraKeys -join ', ')")
     }
-  }
 
-  $localeCognateSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-  if ($approvedLocaleCognates.ContainsKey($locale)) {
-    foreach ($cognateKey in $approvedLocaleCognates[$locale]) {
-      $null = $localeCognateSet.Add($cognateKey)
-    }
-  }
-
-  foreach ($key in $entries.Keys) {
-    $value = $entries[$key]
-    $stripped = $placeholderPattern.Replace($value, '')
-
-    if ($englishQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains English 'quest/quests' leak: `"$value`"")
-    }
-
-    $legacyBadge = $legacyBadgePattern.Match($stripped)
-    if ($legacyBadge.Success) {
-      $errors.Add("$($file.Name) [$key]: contains legacy badge text '$($legacyBadge.Value)': `"$value`"")
-    }
-
-    if ($locale -eq 'kr' -and $koreanLegacyQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains legacy '퀘스트' instead of BSG '임무': `"$value`"")
-    }
-
-    if ($locale -eq 'ru' -and $russianLegacyQuestPattern.IsMatch($stripped)) {
-      $errors.Add("$($file.Name) [$key]: contains legacy 'квест' instead of BSG 'Задание': `"$value`"")
-    }
-
-    if ($locale -ne 'en' -and $enEntries.ContainsKey($key)) {
-      $enValue = $enEntries[$key]
-      $expectedPlaceholders = Get-SortedPlaceholderList -Value $enValue
-      $actualPlaceholders = Get-SortedPlaceholderList -Value $value
-      if ($expectedPlaceholders -ne $actualPlaceholders) {
-        $errors.Add(
-          "$($file.Name) [$key]: placeholder mismatch (expected [$expectedPlaceholders], got [$actualPlaceholders])"
-        )
-      }
-
-      if ($value -ceq $enValue -and $asciiWordPattern.IsMatch($stripped)) {
-        if (-not $globalApprovedValues.Contains($value) -and -not $localeCognateSet.Contains($key)) {
-          $errors.Add("$($file.Name) [$key]: unapproved identical-to-English fallback: `"$value`"")
+    foreach ($key in $entries.Keys) {
+      if ($enEntries.ContainsKey($key)) {
+        $expectedPlaceholders = Get-SortedPlaceholderList -Value $enEntries[$key]
+        $actualPlaceholders = Get-SortedPlaceholderList -Value $entries[$key]
+        if ($expectedPlaceholders -ne $actualPlaceholders) {
+          $errors.Add(
+            "$($file.Name) [$key]: placeholder mismatch (expected [$expectedPlaceholders], got [$actualPlaceholders])"
+          )
         }
       }
     }

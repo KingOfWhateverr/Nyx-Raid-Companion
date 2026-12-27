@@ -23,9 +23,10 @@ public static class MapIdentityRegistry
         "laboratory",      // The Lab
         "sandbox",         // Ground Zero (collapsed)
 
-        // Less-common / future content.
+        // EFT 1.0 storyline and special locations.
         "terminal",
         "labyrinth",
+        "icebreaker",
     ]);
 
     private static readonly IReadOnlyDictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
@@ -48,9 +49,13 @@ public static class MapIdentityRegistry
 
             // Collapse rules
             ["sandbox_high"] = "sandbox",
+            ["sandbox_start"] = "sandbox",
+            ["laboratory_dark"] = "laboratory",
+            ["terminal_ui"] = "terminal",
 
             // Name-alike / common tokens
             ["labyrinth"] = "labyrinth",
+            ["icebreaker"] = "icebreaker",
         });
 
     // Exposed so server-side catalogs can reuse this alias table without copying it.
@@ -72,10 +77,15 @@ public static class MapIdentityRegistry
             ["5714dc692459777137212e12"] = "tarkovstreets",
             ["653e6760052c01c1c805532f"] = "sandbox",
             ["65b8d6f5cdde2479cb2a3125"] = "sandbox",
+            ["68236e8153654e8c1200798a"] = "sandbox",
             ["5b0fc42d86f7744a585f9105"] = "laboratory",
+            ["6a294a5b5eb5f9a1700417b7"] = "laboratory",
 
-            // Labyrinth
+            // EFT 1.0+ locations
             ["6733700029c367a3d40b02af"] = "labyrinth",
+            ["65cc8f81a9aac3e77d0cfd3e"] = "terminal",
+            ["6925a2c38bdebd9e2302692e"] = "terminal",
+            ["69af492a4819ea4ba10a69c5"] = "icebreaker",
         });
 
     // Exposed so server-side catalogs can reuse this location-id table without copying it.
@@ -91,8 +101,10 @@ public static class MapIdentityRegistry
             //   "Sandbox_high": "Ground Zero"
             ["sandbox"] = "Sandbox",
 
-            // Labyrinth
+            // Labyrinth & EFT 1.0 locations
             ["labyrinth"] = "Labyrinth",
+            ["terminal"] = "Terminal",
+            ["icebreaker"] = "Icebreaker",
         });
 
     public static string? TryResolveCanonicalId(string? mapIdOrAlias)
@@ -104,7 +116,7 @@ public static class MapIdentityRegistry
 
         var token = mapIdOrAlias.Trim();
 
-        // Direct canonical id.
+        // Direct known map ID.
         if (s_uiOrderIndex.TryGetValue(token, out var canonicalIdx) &&
             canonicalIdx >= 0 &&
             canonicalIdx < CanonicalIdsInUiOrder.Count)

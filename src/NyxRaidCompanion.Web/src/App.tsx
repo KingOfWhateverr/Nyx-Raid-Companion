@@ -2,21 +2,35 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
 import { IconClose } from "./components/Icons";
+import { InRaidHudView } from "./components/InRaidHudView";
 import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { BootScreen } from "./components/StatusViews";
 import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
-import type { Translator } from "./i18n";
+import { useMinWidth } from "./components/useMinWidth";
+import { DOCKED_TREE_INSPECTOR_MIN_WIDTH } from "./domain/breakpoints";
+import { translateWithFallback as tr } from "./i18n";
 import { useTranslation } from "./i18n/useTranslation";
 import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
 import { DashboardView } from "./views/DashboardView";
 import { SettingsView } from "./views/SettingsView";
+import { StoryView } from "./views/StoryView";
 import { TasksView } from "./views/TasksView";
 import { TaskTreeView } from "./views/TaskTreeView";
 
-const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
+const NUMERIC_VIEW_HOTKEYS_WITH_STORY: Record<string, AppView> = {
+  "1": "raid-prep",
+  "2": "story",
+  "3": "tasks",
+  "4": "tree",
+  "5": "stash",
+  "6": "dossier",
+  "7": "settings",
+};
+
+const NUMERIC_VIEW_HOTKEYS_NO_STORY: Record<string, AppView> = {
   "1": "raid-prep",
   "2": "tasks",
   "3": "tree",
@@ -25,37 +39,23 @@ const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
   "6": "settings",
 };
 
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
-}
-
 export function App(): JSX.Element {
   const { t } = useTranslation();
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const isDesktopTreeWidth = useMinWidth(DOCKED_TREE_INSPECTOR_MIN_WIDTH);
+  const hasStory = (state.storyIndex?.chapters.length ?? 0) > 0;
   const activeDrawerTaskId = state.route.task;
   const hasOpenDrawer = Boolean(
     activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
   );
+  const isInRaidHudActive = Boolean(state.inRaidHudOpen);
+  const isTreeInspectorDocked = Boolean(
+    !isInRaidHudActive && state.route.view === "tree" && isDesktopTreeWidth && hasOpenDrawer
+  );
+  const hasModalDrawer = hasOpenDrawer && !isTreeInspectorDocked;
 
   useEffect(() => {
     appStore.start();
@@ -74,7 +74,13 @@ export function App(): JSX.Element {
     }
   }, [activeDrawerTaskId]);
 
-  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'6' (Views)
+  useEffect(() => {
+    if (state.bootStage === "ready" && !hasStory && state.route.view === "story") {
+      appStore.setView("raid-prep");
+    }
+  }, [state.bootStage, hasStory, state.route.view]);
+
+  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'7' (Views)
   useEffect(() => {
     const isEditableTarget = (target: HTMLElement | null) =>
       Boolean(
@@ -127,11 +133,12 @@ export function App(): JSX.Element {
         return;
       }
 
-      if (recapOpen || hasOpenDrawer) {
+      if (recapOpen || hasModalDrawer) {
         return;
       }
 
-      const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
+      const hotkeys = hasStory ? NUMERIC_VIEW_HOTKEYS_WITH_STORY : NUMERIC_VIEW_HOTKEYS_NO_STORY;
+      const targetView = hotkeys[e.key];
       if (targetView) {
         e.preventDefault();
         appStore.setView(targetView);
@@ -139,9 +146,9 @@ export function App(): JSX.Element {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, shortcutsOpen, recapOpen, hasOpenDrawer]);
+  }, [searchOpen, shortcutsOpen, recapOpen, hasModalDrawer, hasStory]);
 
-  if (state.bootPhase !== "ready" || !state.taskIndex) {
+  if (state.bootStage !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
   }
 
@@ -168,7 +175,7 @@ export function App(): JSX.Element {
         shortcutsOpen={shortcutsOpen}
         recapOpen={recapOpen}
         onRecapOpenChange={setRecapOpen}
-        suppressRecapEscape={searchOpen || shortcutsOpen || hasOpenDrawer}
+        suppressRecapEscape={searchOpen || shortcutsOpen || hasModalDrawer}
       />
       {waitingForPmcProfile && (
         <div class="nrc-onboarding-banner" role="status">
@@ -210,61 +217,84 @@ export function App(): JSX.Element {
           </button>
         </div>
       )}
-      {route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
+      {!isInRaidHudActive && route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
 
-      <main class={`nrc-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
-        {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
-          <DashboardView
-            mode={route.view}
-            tab={route.tab}
+      <main
+        class={`nrc-app-main ${!isInRaidHudActive && route.view === "tree" ? "is-tree" : ""} ${isInRaidHudActive ? "is-in-raid-hud" : ""}`}
+      >
+        {isInRaidHudActive ? (
+          <InRaidHudView
             taskIndex={taskIndex}
             statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
             inventoryStacks={state.inventoryStacks}
             hideoutProgress={state.hideoutProgress}
-            skillGroups={state.skillGroups}
           />
-        )}
+        ) : (
+          <>
+            {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
+              <DashboardView
+                mode={route.view}
+                tab={route.tab}
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                traderStatusById={state.traderStatusById}
+                inventoryStacks={state.inventoryStacks}
+                hideoutProgress={state.hideoutProgress}
+                skillGroups={state.skillGroups}
+              />
+            )}
 
-        {route.view === "tasks" && (
-          <TasksView
-            mode={route.mode}
-            taskIndex={taskIndex}
-            statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
-            selectedTraderId={route.trader}
-            selectedMapId={route.map}
-          />
-        )}
+            {route.view === "story" && hasStory && (
+              <StoryView
+                storyTab={route.storyTab}
+                selectedChapterId={route.chapter}
+                taskIndex={taskIndex}
+              />
+            )}
 
-        {route.view === "tree" && (
-          <TaskTreeView
-            taskIndex={taskIndex}
-            statusMaps={statusMaps}
-            selectedTraderId={route.trader}
-            focusTaskId={route.focus}
-            selectedDrawerTaskId={route.task}
-            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
-            onOpenSearch={() => {
-              setShortcutsOpen(false);
-              setSearchOpen(true);
-            }}
-          />
-        )}
+            {route.view === "tasks" && (
+              <TasksView
+                mode={route.mode}
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                traderStatusById={state.traderStatusById}
+                selectedTraderId={route.trader}
+                selectedMapId={route.map}
+              />
+            )}
 
-        {route.view === "settings" && (
-          <SettingsView
-            state={state}
-            onOpenShortcuts={() => {
-              setSearchOpen(false);
-              setShortcutsOpen(true);
-            }}
-          />
+            {route.view === "tree" && (
+              <TaskTreeView
+                taskIndex={taskIndex}
+                statusMaps={statusMaps}
+                selectedTraderId={route.trader}
+                focusTaskId={route.focus}
+                selectedDrawerTaskId={route.task}
+                dockedInspector={isDesktopTreeWidth}
+                suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasModalDrawer}
+                suppressInspectorEscape={searchOpen || recapOpen || shortcutsOpen}
+                onOpenSearch={() => {
+                  setShortcutsOpen(false);
+                  setSearchOpen(true);
+                }}
+              />
+            )}
+
+            {route.view === "settings" && (
+              <SettingsView
+                state={state}
+                onOpenShortcuts={() => {
+                  setSearchOpen(false);
+                  setShortcutsOpen(true);
+                }}
+              />
+            )}
+          </>
         )}
       </main>
 
       <TaskDetailDrawer
-        taskId={route.task}
+        taskId={isTreeInspectorDocked ? null : route.task}
         taskIndex={taskIndex}
         statusMaps={statusMaps}
         suppressEscape={searchOpen || shortcutsOpen}
@@ -277,7 +307,11 @@ export function App(): JSX.Element {
         onClose={() => setSearchOpen(false)}
       />
 
-      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        hasStory={hasStory}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }

@@ -7,6 +7,8 @@ using NyxRaidCompanion.Server.Web.Endpoints;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
 
+// SPT's ModValidator rejects loose .js and .ts files in mod folders.
+// Serve the SPA bundles from EmbeddedResource entries in the server DLL.
 internal static class EmbeddedWebAssets
 {
     private const string CssResourceName = "NyxRaidCompanion.Web.app.css";
@@ -82,11 +84,11 @@ internal static class EmbeddedWebAssets
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>Nyx Raid Companion — Raid Board</title>
             <link rel="icon" type="image/svg+xml" href="{{InlineFaviconHref}}" />
-            <style>html,body{margin:0;background:#0c0d0c;color:#e8e4d8;}</style>
+            <style>html,body{margin:0;height:100%;background:#0d1218;color:#ece7dc;font-family:system-ui,sans-serif}.nrc-ib{height:100%;display:grid;place-items:center;padding:24px}.nrc-ic{display:flex;align-items:center;gap:12px;padding:18px 22px;border:1px solid #2c3745;border-radius:6px;background:#1a212b}.nrc-im{padding:7px 9px;border-radius:4px;border:1px solid #6b5b3a;color:#e8d39f;font:800 12px monospace}</style>
             <link rel="stylesheet" href="{{RaidBoardRoutes.UiRoot}}/assets/app.css?v={{cssVersion}}" />
             </head>
             <body>
-            <div id="app"></div>
+            <div id="app"><div class="nrc-ib" role="status"><div class="nrc-ic"><span class="nrc-im">NRC</span><div><b>Nyx Raid Companion</b><div style="font-size:12px;color:#bbb5a8">Loading Raid Board…</div></div></div></div></div>
             <noscript>Enable JavaScript to use Nyx Raid Companion.</noscript>
             <script defer src="{{RaidBoardRoutes.UiRoot}}/assets/app.js?v={{jsVersion}}"></script>
             </body>

@@ -86,11 +86,68 @@ public sealed partial class TaskIndexBuilder
 
     internal static List<TaskIndexTaskDto> ApplyInferredMinLevels(
         List<TaskIndexTaskDto> tasks,
-        IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<string>>>? prerequisiteGroupsByTaskId)
+        IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<string>>>? prerequisiteGroupsByTaskId,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, int>>? traderLoyaltyMinLevels = null)
     {
         if (tasks.Count == 0)
         {
             return tasks;
+        }
+
+        int ResolveTraderLoyaltyMinLevel(string? traderId, int loyaltyLevel)
+        {
+            if (traderLoyaltyMinLevels is null || string.IsNullOrWhiteSpace(traderId) || loyaltyLevel < 1)
+            {
+                return 1;
+            }
+
+            if (traderLoyaltyMinLevels.TryGetValue(traderId.Trim(), out var byLevel)
+                && byLevel.TryGetValue(loyaltyLevel, out var minLvl)
+                && minLvl > 1)
+            {
+                return minLvl;
+            }
+
+            return 1;
+        }
+
+        int ComputeTaskBaseMinLevel(TaskIndexTaskDto q)
+        {
+            var level = q.MinLevel ?? 1;
+
+            if (q.QuestPool is { LoyaltyLevel: > 1 } pool)
+            {
+                level = Math.Max(level, ResolveTraderLoyaltyMinLevel(pool.TraderId, pool.LoyaltyLevel));
+            }
+
+            if (q.StartRequirements is not null)
+            {
+                foreach (var req in q.StartRequirements)
+                {
+                    if (!string.Equals(req.Kind, "TraderLoyalty", StringComparison.OrdinalIgnoreCase)
+                        || string.IsNullOrWhiteSpace(req.TraderId)
+                        || !req.Value.HasValue)
+                    {
+                        continue;
+                    }
+
+                    var op = (req.CompareMethod ?? ">=").Trim();
+                    if (op is "<" or "<=" or "!=")
+                    {
+                        continue;
+                    }
+
+                    var requiredLl = op == ">"
+                        ? (int)Math.Floor(req.Value.Value) + 1
+                        : (int)Math.Ceiling(req.Value.Value);
+                    if (requiredLl > 1)
+                    {
+                        level = Math.Max(level, ResolveTraderLoyaltyMinLevel(req.TraderId, requiredLl));
+                    }
+                }
+            }
+
+            return level;
         }
 
         // Build conjunctive (AND) lists of disjunctive (OR) prerequisite groups per task.
@@ -135,13 +192,16 @@ public sealed partial class TaskIndexBuilder
             prereqGroups[q.TaskId] = singletonGroups;
         }
 
-        // Fixpoint compute effective min levels (monotonic non-decreasing from explicit level or 1).
+        // Propagate inferred minimum player levels across prerequisites until values stabilize.
+        var baseLevels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var effective = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var q in tasks)
         {
             if (!string.IsNullOrWhiteSpace(q.TaskId))
             {
-                effective[q.TaskId] = q.MinLevel ?? 1;
+                var b = ComputeTaskBaseMinLevel(q);
+                baseLevels[q.TaskId] = b;
+                effective[q.TaskId] = b;
             }
         }
 
@@ -183,7 +243,7 @@ public sealed partial class TaskIndexBuilder
                     }
                 }
 
-                var baseLevel = q.MinLevel ?? 1;
+                var baseLevel = baseLevels.TryGetValue(id, out var bLvl) ? bLvl : (q.MinLevel ?? 1);
                 var next = prereqMax.HasValue ? Math.Max(baseLevel, prereqMax.Value) : baseLevel;
 
                 if (effective.TryGetValue(id, out var cur) && cur == next)

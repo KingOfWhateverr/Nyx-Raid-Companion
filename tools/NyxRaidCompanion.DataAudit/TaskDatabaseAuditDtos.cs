@@ -20,9 +20,16 @@ public sealed record TaskDatabaseAuditReportDto(
     [property: JsonPropertyName("unclassifiedEventCandidates")] IReadOnlyList<TaskAuditEventCandidateDto> UnclassifiedEventCandidates
 )
 {
+    public TaskAuditResolutionDto SideTasks { get; init; } = new(0, 0, 0, 0);
+    public TaskAuditResolutionDto Storyline { get; init; } = new(0, 0, 0, 0);
+    public IReadOnlyDictionary<string, int> IntegrityCounts { get; init; } = new Dictionary<string, int>();
+    public IReadOnlyList<string> IntegrityIssues { get; init; } = [];
+
     [JsonPropertyName("warnings")]
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
+
+public sealed record TaskAuditResolutionDto(int Tasks, int Zones, int Items, int Extracts);
 
 public sealed record TaskAuditConditionErrorDto(
     [property: JsonPropertyName("taskId")] string TaskId,
@@ -39,7 +46,10 @@ public sealed record TaskAuditUnresolvedZoneDto(
     [property: JsonPropertyName("taskId")] string TaskId,
     [property: JsonPropertyName("taskName")] string TaskName,
     [property: JsonPropertyName("conditionId")] string ConditionId
-);
+)
+{
+    public bool IsStoryline { get; init; }
+}
 
 public sealed record TaskAuditEventCandidateDto(
     [property: JsonPropertyName("taskId")] string TaskId,

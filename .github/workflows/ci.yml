@@ -5,25 +5,30 @@ on:
     branches:
       - main
       - spt-4.1
+      - development-5.0
   push:
     branches:
       - main
       - spt-4.1
+      - development-5.0
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
           cache: true
@@ -35,9 +40,9 @@ jobs:
             tools/NyxRaidCompanion.DataAudit/packages.lock.json
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: src/NyxRaidCompanion.Web/package-lock.json
 
@@ -50,17 +55,75 @@ jobs:
         shell: pwsh
         run: pwsh -File .\scripts\check-doc-contract.ps1 -BaseRef "origin/$env:GITHUB_BASE_REF"
 
-      - name: Package drop-in SPT mod zip on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Package and validate drop-in SPT mod zip
         shell: pwsh
         run: pwsh -File .\scripts\package-mod.ps1 -Configuration Release
 
       - name: Upload packaged mod zip artifact on main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NyxRaidCompanion-main
           path: |
             dist/*.zip
             dist/*.sha256
           if-no-files-found: error
+
+      - name: Write CI summary
+        shell: pwsh
+        env:
+          NYX_REF_NAME: ${{ github.ref_name }}
+          NYX_SHA: ${{ github.sha }}
+        run: |
+          $zip = Get-ChildItem -Path dist -Filter '*.zip' -File | Select-Object -First 1
+          $shaFile = Get-ChildItem -Path dist -Filter '*.sha256' -File | Select-Object -First 1
+          $zipName = if ($zip) { $zip.Name } else { 'n/a' }
+          $shaValue = if ($shaFile) { (Get-Content -Raw -LiteralPath $shaFile.FullName).Trim() } else { 'n/a' }
+          @(
+            '### CI Summary'
+            ''
+            '| Field | Value |'
+            '| --- | --- |'
+            ('| Branch / Ref | `{0}` |' -f $env:NYX_REF_NAME)
+            ('| Commit | `{0}` |' -f $env:NYX_SHA)
+            ('| Package | `{0}` |' -f $zipName)
+            ('| SHA-256 | `{0}` |' -f $shaValue)
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+  linux-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            src/NyxRaidCompanion.Core/packages.lock.json
+            src/NyxRaidCompanion.Server/packages.lock.json
+            tests/NyxRaidCompanion.Core.Tests/packages.lock.json
+            tests/NyxRaidCompanion.Server.Tests/packages.lock.json
+            tools/NyxRaidCompanion.DataAudit/packages.lock.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: src/NyxRaidCompanion.Web/package-lock.json
+
+      - name: Run Web SPA tests and build bundle
+        working-directory: src/NyxRaidCompanion.Web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build:bundle
+
+      - name: Run .NET tests on Linux
+        run: |
+          dotnet restore NyxRaidCompanion.sln --locked-mode
+          dotnet test NyxRaidCompanion.sln -c Release -p:NyxAutoDeploy=false -p:NyxSkipWebBuild=true -p:TreatWarningsAsErrors=true --no-restore

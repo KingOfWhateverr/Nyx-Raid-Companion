@@ -23,19 +23,35 @@
   font-weight: 600;
 }
 .nrc-item-row-head {
-  /* biome-ignore lint/complexity/noImportantStyles: RequiredItemsTab sets flex-wrap inline. */
-  flex-wrap: nowrap !important;
+  flex-wrap: nowrap;
   min-width: 0;
 }
-.nrc-item-row-head > .nrc-task-row-title {
+.nrc-item-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+.nrc-item-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nrc-item-row-badges {
+  gap: 4px;
 }
 .nrc-item-row-head .nrc-item-icon {
   flex-shrink: 0;
 }
-.nrc-item-row-head > .nrc-tag-row {
-  flex: 0 1 auto;
-  justify-content: flex-end;
+.nrc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .nrc-item-row-metrics {
   display: flex;
@@ -289,7 +305,8 @@
   min-width: 0;
   max-width: 100%;
   border-radius: var(--nrc-radius-lg);
-  border: 1px solid var(--nrc-gold-border);
+  border: 1px solid var(--nrc-border-subtle);
+  border-top: 2px solid var(--nrc-gold-border);
   background: var(--nrc-bg-surface);
   overflow: hidden;
 }
@@ -300,7 +317,7 @@
   gap: 10px;
   padding: 10px 14px;
   background: var(--nrc-bg-elevated);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
   flex-wrap: wrap;
 }
 .nrc-global-loot-body {
@@ -369,19 +386,59 @@
   background: var(--nrc-status-failed-bg);
   color: var(--nrc-status-failed-fg);
 }
-.nrc-global-loot-table tr.is-satisfied td {
-  color: var(--nrc-text-secondary);
+.nrc-pinned-loot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.nrc-pinned-loot-row {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-base);
+}
+.nrc-pinned-loot-row.is-satisfied {
+  opacity: 0.72;
+}
+.nrc-pinned-loot-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-pinned-loot-row-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.nrc-pinned-loot-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .nrc-global-loot-item-cell {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .nrc-global-loot-item-name {
+  display: block;
   font-weight: 600;
   color: var(--nrc-text-heading);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nrc-link-chip.is-hideout {
   border-color: var(--nrc-gold-border);
@@ -403,14 +460,28 @@
 }
 .nrc-hideout-top-bar {
   flex: 0 0 auto;
-  max-height: 35dvh;
+  max-height: 32dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   background: var(--nrc-bg-base);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
+}
+.nrc-hideout-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-active-crafts-summary-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 .nrc-hideout-policy-pill {
   display: inline-flex;
@@ -477,21 +548,25 @@
   color: var(--nrc-text-heading);
 }
 .nrc-hideout-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
   padding: 8px 10px;
   background: var(--nrc-bg-surface);
-  border-bottom: 1px solid var(--nrc-border-default);
+  border-bottom: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-filter-btn {
-  padding: 3px 8px;
+  padding: 4px 6px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-default);
   background: var(--nrc-bg-canvas);
   color: var(--nrc-text-secondary);
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 .nrc-hideout-filter-btn:hover {
   border-color: var(--nrc-border-strong);
@@ -503,17 +578,9 @@
   color: var(--nrc-gold-bright);
   font-weight: 600;
 }
-.nrc-hideout-cards > div > .nrc-pin-btn.is-compact {
-  flex: 0 0 auto;
-  min-width: 30px;
-  min-height: 30px;
-  border-color: var(--nrc-border-default);
-  border-radius: var(--nrc-radius-sm);
-  background: var(--nrc-bg-elevated);
-}
-.nrc-hideout-cards > div > .nrc-pin-btn.is-compact:hover {
-  border-color: var(--nrc-gold);
-  background: var(--nrc-gold-dim);
+.nrc-hideout-station-tabs {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 .nrc-hideout-card.is-ready {
   border-color: var(--nrc-status-complete-border);
@@ -541,7 +608,7 @@
   min-width: 0;
   margin-top: 4px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   overflow: hidden;
 }
@@ -563,7 +630,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-hideout-chain-body > div {
   min-width: 0;
@@ -579,11 +646,10 @@
 
 /* Required Items Verdict Banner & Search Verdict Pill */
 .nrc-item-intel-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  align-items: start;
   gap: 12px;
-  flex-wrap: wrap;
   margin-bottom: 14px;
 }
 .nrc-verdict-banner {
@@ -593,7 +659,7 @@
   gap: 4px;
   padding: 10px 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-verdict-banner.is-keep {
@@ -783,32 +849,143 @@
   gap: 1px;
 }
 
-/* Required Items Overhaul & Accepted Items */
-.nrc-items-scope-tabs {
-  gap: 4px;
-  padding: 3px;
+/* Required Items Scope Header & Lookahead Slider */
+.nrc-items-scope-header {
+  padding: 10px 12px 8px;
+  background: var(--nrc-bg-surface);
+  border-bottom: 1px solid var(--nrc-border-subtle);
+  flex: 0 0 auto;
 }
-.nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab) {
+.nrc-items-lookahead {
+  display: grid;
+  gap: 6px;
+}
+.nrc-items-lookahead-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-items-lookahead-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.nrc-items-lookahead-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nrc-text-secondary);
+}
+.nrc-items-lookahead-value {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--nrc-gold-bright);
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-xs);
+  background: var(--nrc-gold-dim);
+  border: 1px solid var(--nrc-gold-border);
+}
+.nrc-items-pinned-btn {
+  flex: 0 0 auto;
+}
+.nrc-lookahead-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--nrc-gold) 0%,
+    var(--nrc-gold) var(--nrc-slider-pct, 0%),
+    var(--nrc-bg-elevated) var(--nrc-slider-pct, 0%),
+    var(--nrc-bg-elevated) 100%
+  );
+  border: 1px solid var(--nrc-border-default);
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+.nrc-items-lookahead.is-pinned-override .nrc-lookahead-slider {
+  opacity: 0.45;
+}
+.nrc-lookahead-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--nrc-gold-bright);
+  border: 2px solid var(--nrc-bg-surface);
+  box-shadow: 0 0 0 1px var(--nrc-gold);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.nrc-lookahead-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+.nrc-lookahead-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--nrc-gold-bright);
+  border: 2px solid var(--nrc-bg-surface);
+  box-shadow: 0 0 0 1px var(--nrc-gold);
+  cursor: pointer;
+}
+.nrc-items-lookahead-ticks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.nrc-lookahead-tick {
+  padding: 2px 3px;
   border: 1px solid transparent;
   border-radius: var(--nrc-radius-xs);
+  background: transparent;
+  color: var(--nrc-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    color 120ms ease,
+    background 120ms ease,
+    border-color 120ms ease;
 }
-.nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab).is-active {
-  background: var(--nrc-gold);
-  border-color: var(--nrc-gold);
-  color: var(--nrc-bg-canvas);
-  font-weight: 700;
+.nrc-lookahead-tick:hover {
+  color: var(--nrc-text-heading);
+  background: var(--nrc-bg-elevated);
 }
-.nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab):focus-visible {
-  outline-offset: -2px;
+.nrc-lookahead-tick.is-active {
+  color: var(--nrc-gold-bright);
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
 }
-.nrc-items-scope-tabs > :is(.nrc-seg-btn, .nrc-scope-tab).is-active:focus-visible {
-  outline-color: var(--nrc-bg-canvas);
+.nrc-items-lookahead-hint {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--nrc-text-muted);
+}
+.nrc-items-search-input {
+  flex: 1 1 220px;
+  min-width: 160px;
+}
+.nrc-items-filters-drawer {
+  padding-top: 6px;
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-items-list-pane .nrc-detail-section:has(> .nrc-task-row-top > button[aria-expanded]) {
   display: grid;
   gap: 6px;
   padding: 10px;
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   border-radius: var(--nrc-radius-md);
   background: var(--nrc-bg-surface);
 }
@@ -846,7 +1023,7 @@
   padding: 10px 12px;
   margin-bottom: 14px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-accepted-items-head {
@@ -911,7 +1088,7 @@
   gap: 10px;
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
 }
 .nrc-station-crafts-toolbar {
   display: flex;
@@ -926,6 +1103,8 @@
 }
 .nrc-station-crafts-list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  align-items: start;
   gap: 8px;
 }
 .nrc-station-craft-card {
@@ -933,7 +1112,7 @@
   gap: 7px;
   padding: 10px 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-station-craft-card.is-ready {
@@ -977,7 +1156,7 @@
 /* Gunsmith 2-Section Build Sheet */
 .nrc-gunsmith-list-footer {
   padding: 7px 10px;
-  border-top: 1px solid var(--nrc-border-default);
+  border-top: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
   text-align: center;
 }
@@ -995,14 +1174,77 @@
 }
 .nrc-gunsmith-sheet {
   display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.nrc-gunsmith-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 340px);
+  align-items: start;
   gap: 14px;
+  min-width: 0;
+}
+.nrc-gunsmith-specs-col {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.nrc-gunsmith-specs-col .nrc-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+@container task-detail (max-width: 780px) {
+  .nrc-gunsmith-workbench {
+    grid-template-columns: 1fr;
+  }
+  .nrc-gunsmith-specs-col {
+    position: static;
+  }
+}
+.nrc-gunsmith-offers-details {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+.nrc-gunsmith-offers-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-gold-bright);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.nrc-gunsmith-offers-summary::-webkit-details-marker {
+  display: none;
+}
+.nrc-gunsmith-offers-summary::after {
+  content: "▸";
+  font-size: 10px;
+}
+.nrc-gunsmith-offers-details[open] > .nrc-gunsmith-offers-summary::after {
+  content: "▾";
+}
+.nrc-gunsmith-check-offers {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
 }
 .nrc-gunsmith-section {
   display: grid;
   gap: 8px;
+  min-width: 0;
   padding: 12px;
   border-radius: var(--nrc-radius-md);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-surface);
 }
 .nrc-gunsmith-checklist {
@@ -1055,7 +1297,7 @@
 }
 .nrc-gunsmith-specs-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
   gap: 8px;
 }
 .nrc-gunsmith-spec-card {
@@ -1063,6 +1305,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   padding: 7px 10px;
   border-radius: var(--nrc-radius-sm);
   border: 1px solid var(--nrc-border-subtle);
@@ -1075,7 +1318,7 @@
   gap: 5px;
   padding: 7px 9px;
   border-radius: var(--nrc-radius-sm);
-  border: 1px solid var(--nrc-border-default);
+  border: 1px solid var(--nrc-border-subtle);
   background: var(--nrc-bg-elevated);
   min-width: 0;
   max-width: 100%;
@@ -1324,4 +1567,165 @@
   border-radius: var(--nrc-radius-md);
   padding: 2px 7px;
   font-weight: 700;
+}
+
+/* Dedicated Crafting Tab */
+.nrc-crafting-workspace {
+  padding: 16px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1760px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.nrc-crafting-top-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .nrc-crafting-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nrc-generator-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nrc-active-crafts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px;
+}
+
+.nrc-active-craft-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+
+.nrc-active-craft-pill.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+
+.nrc-active-craft-pill.is-paused {
+  border-color: var(--nrc-status-active-border);
+}
+
+.nrc-active-craft-pill-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.nrc-crafting-unlocks-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-gold-border);
+  background: color-mix(in srgb, var(--nrc-bg-surface) 92%, var(--nrc-gold-dim));
+}
+
+.nrc-crafting-unlocks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-crafting-unlock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+
+.nrc-crafting-unlock-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nrc-crafting-unlock-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-crafting-unlock-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nrc-crafting-unlock-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-crafting-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nrc-crafting-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nrc-crafting-search {
+  flex: 1 1 240px;
+  min-width: 180px;
+  max-width: 380px;
+}
+
+.nrc-crafting-station-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-crafting-recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+  gap: 10px;
+}
+
+.nrc-station-craft-card.is-locked-recipe {
+  border-style: dashed;
+}
+
+/* Cap Prestige Ladder scroll height so it stays sleek without expanding the row */
+.nrc-prestige-tier-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
 }

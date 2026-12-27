@@ -18,6 +18,7 @@ internal sealed class TaskIndexDtoAssembler
     {
         return new TaskIndexTaskDto(
             TaskId: definition.TaskId,
+            TaskType: definition.Task.Type.ToString(),
             TaskName: definition.InternalTaskName,
             NameLocaleKey: definition.NameLocaleKey,
             Name: definition.DisplayTaskName,

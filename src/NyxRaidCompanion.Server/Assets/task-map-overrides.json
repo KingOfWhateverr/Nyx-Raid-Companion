@@ -26,6 +26,246 @@
     ]
   },
   "tokenOverrides": {
+    "Ticket_fish_house": [
+      "shoreline"
+    ],
+    "chapter_labyrinth_workshop_visit": [
+      "labyrinth"
+    ],
+    "chapter_labyrinth_commander_corpse_visit": [
+      "labyrinth"
+    ],
+    "chapter_labyrinth_provisor_room_visit": [
+      "labyrinth"
+    ],
+    "engine_room_led": [
+      "icebreaker"
+    ],
+    "roof_engine_room_led": [
+      "icebreaker"
+    ],
+    "enter_roof_engine_room_led": [
+      "icebreaker"
+    ],
+    "enter_up_zone": [
+      "icebreaker"
+    ],
+    "explore_up_zone": [
+      "icebreaker"
+    ],
+    "find_c-1": [
+      "icebreaker"
+    ],
+    "enter_c-1": [
+      "icebreaker"
+    ],
+    "find_capitan_bridge": [
+      "icebreaker"
+    ],
+    "find_more_capitan_bridge": [
+      "icebreaker"
+    ],
+    "story_led_scientist_01": [
+      "icebreaker"
+    ],
+    "taah_7_2_visit": [
+      "lighthouse"
+    ],
+    "taah_7_3_visit": [
+      "lighthouse"
+    ],
+    "taah_6_2_place": [
+      "shoreline"
+    ],
+    "taah_10_1_visit": [
+      "interchange"
+    ],
+    "taah_10_2_place": [
+      "interchange"
+    ],
+    "Enable_Panel_Switch_01": [
+      "interchange"
+    ],
+    "Enable_Switch_Light_01": [
+      "interchange"
+    ],
+    "679b98e429acd1f2f60985a3": [
+      "sandbox"
+    ],
+    "6ac64a82d614fb7b2f0516a1": [
+      "sandbox"
+    ],
+    "664fce7a90294949fe2d81cb": [
+      "bigmap"
+    ],
+    "customs_unlock_lightkeeper_flare": [
+      "bigmap"
+    ],
+    "6acc4ab371e6deed2d0e5afa": [
+      "lighthouse"
+    ],
+    "6a898d53c891636d94044435": [
+      "lighthouse"
+    ],
+    "light_fog1": [
+      "lighthouse"
+    ],
+    "light_fog2": [
+      "lighthouse"
+    ],
+    "light_fog_view1": [
+      "lighthouse"
+    ],
+    "lighthouse_btr_stop_01": [
+      "lighthouse"
+    ],
+    "lighthouse_btr_stop_02": [
+      "lighthouse"
+    ],
+    "lighthouse_btr_stop_03": [
+      "lighthouse"
+    ],
+    "terapevt_tier_03_group_03_quest_03_01": [
+      "lighthouse"
+    ],
+    "terapevt_tier_03_group_03_quest_03_02": [
+      "lighthouse"
+    ],
+    "terapevt_tier_03_group_03_quest_03_03": [
+      "lighthouse"
+    ],
+    "light_prap1": [
+      "lighthouse"
+    ],
+    "lighthouse_flare_house": [
+      "lighthouse"
+    ],
+    "lighthouse_leaveitem_platform_02": [
+      "lighthouse"
+    ],
+    "lighthouse_leaveitem_platform_03": [
+      "lighthouse"
+    ],
+    "lighthouse_leaveitem_transit_woods": [
+      "lighthouse"
+    ],
+    "lighthouse_ms_cache_01": [
+      "lighthouse"
+    ],
+    "lighthouse_ms_cache_02": [
+      "lighthouse"
+    ],
+    "lighthouse_ms_cache_03": [
+      "lighthouse"
+    ],
+    "6a919148d1f99fb50b0f3113": [
+      "laboratory"
+    ],
+    "Tour_10_transition_from_factory": [
+      "factory4_day"
+    ],
+    "6acc4988059559342f0830d8": [
+      "factory4_day",
+      "laboratory"
+    ],
+    "shop_biz_hide": [
+      "interchange"
+    ],
+    "shop_idea_9_hide": [
+      "interchange"
+    ],
+    "shop_oli_78_hide": [
+      "interchange"
+    ],
+    "streets_police_leave_item": [
+      "tarkovstreets"
+    ],
+    "streets_unlock_lightkeeper_leave_mark_room": [
+      "tarkovstreets"
+    ],
+    "arena_champ_room": [
+      "bigmap"
+    ],
+    "customs_unlock_lightkeeper_leave_item_magazine": [
+      "bigmap"
+    ],
+    "customs_kord_leave_item_314": [
+      "bigmap"
+    ],
+    "customs_unlock_lightkeeper_leave_item_boxes": [
+      "bigmap"
+    ],
+    "Customs_vaсcine_leave_item": [
+      "bigmap"
+    ],
+    "woods_place_transit": [
+      "woods"
+    ],
+    "6a898f9486c2a3db7e01ab25": [
+      "woods"
+    ],
+    "6a899014c891636d94044439": [
+      "woods"
+    ],
+    "q14_8_2": [
+      "woods"
+    ],
+    "customs_unlock_lightkeeper_leave_item_shack": [
+      "woods"
+    ],
+    "lighthouse_place_transit": [
+      "lighthouse"
+    ],
+    "t3_ural_crate1": [
+      "lighthouse"
+    ],
+    "Lighthouse_find_signal_visit_place": [
+      "lighthouse"
+    ],
+    "meh_50_visit_area_check_1": [
+      "lighthouse"
+    ],
+    "t3_ural_crate2": [
+      "rezervbase"
+    ],
+    "rezerve_unlock_lightkeeper_leave_mark_room": [
+      "rezervbase"
+    ],
+    "install_device": [
+      "icebreaker"
+    ],
+    "fix_element_one": [
+      "icebreaker"
+    ],
+    "fix_element_02": [
+      "icebreaker"
+    ],
+    "fix_element_03": [
+      "icebreaker"
+    ],
+    "69bb42b9ce2b96840302b92b": [
+      "icebreaker"
+    ],
+    "shoreline_unlock_lightkeeper_leave_item_admin": [
+      "shoreline"
+    ],
+    "labs_leave_item_deza": [
+      "laboratory"
+    ],
+    "infected_labs_visit_place": [
+      "laboratory"
+    ],
+    "Infected_factory_visit_place": [
+      "factory4_day"
+    ],
+    "infected_bots_visit_place": [
+      "factory4_day",
+      "laboratory"
+    ],
+    "exstract_blood": [
+      "factory4_day",
+      "laboratory"
+    ],
     "tadeush_bmp2_area_mark_12": [
       "rezervbase"
     ],

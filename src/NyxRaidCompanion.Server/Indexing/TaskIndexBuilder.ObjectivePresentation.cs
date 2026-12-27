@@ -426,6 +426,24 @@ public sealed partial class TaskIndexBuilder
 
         return role.Trim() switch
         {
+            "exUsecFree" => "Rogues",
+            "bossTagillaAgro" => "Shadow of Tagilla",
+            "bossKillaAgro" => "Vengeful Killa",
+            "blackDivision" => "Black Division",
+            "bossBullyBlackDiv" => "Black Division",
+            "pmcBotBlackDiv" => "Black Division",
+            "bossWedge" => "Wedge",
+            "bossWedgeLab" => "Wedge",
+            "followerWedgeLab" => "Wedge Guard",
+            "followerTagilla" => "Tagilla Guard",
+            "vsRF" => "RUAF",
+            "vsRFSniper" => "RUAF",
+            "infectedTagilla" => "Infected Tagilla",
+            "infectedPmc" => "Infected PMC",
+            "infectedAssault" => "Infected Scav",
+            "infectedCivil" => "Infected Civilian",
+            "infectedLaborant" => "Infected Scientist",
+            "infectedScreamer" => "Infected Screamer",
             "bossSanitar" => "Sanitar",
             "bossKilla" => "Killa",
             "bossGluhar" => "Glukhar",
@@ -454,7 +472,13 @@ public sealed partial class TaskIndexBuilder
         for (var i = 0; i < value.Length; i++)
         {
             var ch = value[i];
-            if (i > 0 && char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
+            if (i == 0)
+            {
+                sb.Append(char.ToUpperInvariant(ch));
+                continue;
+            }
+
+            if (char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
             {
                 sb.Append(' ');
             }
@@ -580,9 +604,11 @@ public sealed partial class TaskIndexBuilder
         }
 
         IReadOnlyList<string>? weaponLabels = null;
+        string? weaponCategoryLabel = null;
         if (raidConstraints.WeaponTpls is { Count: > 0 })
         {
             weaponLabels = LocalizeDistinctLabels(raidConstraints.WeaponTpls, displayNameResolver);
+            weaponCategoryLabel = displayNameResolver.WeaponCategorySummaryOrNull(raidConstraints.WeaponTpls);
         }
 
         var weaponModGroupLabels = LocalizeGroupLabels(raidConstraints.WeaponModGroups, displayNameResolver);
@@ -591,6 +617,7 @@ public sealed partial class TaskIndexBuilder
         var equipmentExclusiveGroupLabels = LocalizeGroupLabels(raidConstraints.EquipmentExclusiveGroups, displayNameResolver);
 
         if (weaponLabels is null
+            && weaponCategoryLabel is null
             && weaponModGroupLabels is null
             && weaponModExclusiveGroupLabels is null
             && equipmentGroupLabels is null
@@ -602,6 +629,7 @@ public sealed partial class TaskIndexBuilder
         return raidConstraints with
         {
             WeaponLabels = weaponLabels ?? raidConstraints.WeaponLabels,
+            WeaponCategoryLabel = weaponCategoryLabel ?? raidConstraints.WeaponCategoryLabel,
             WeaponModGroupLabels = weaponModGroupLabels ?? raidConstraints.WeaponModGroupLabels,
             WeaponModExclusiveGroupLabels = weaponModExclusiveGroupLabels ?? raidConstraints.WeaponModExclusiveGroupLabels,
             EquipmentGroupLabels = equipmentGroupLabels ?? raidConstraints.EquipmentGroupLabels,

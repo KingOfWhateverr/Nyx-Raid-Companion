@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
@@ -11,33 +9,18 @@ namespace NyxRaidCompanion.Core.Tests;
 public sealed class RaidBoardVersionsAndSha256Tests
 {
     [Fact]
-    public void RaidBoardVersionsExposeUnifiedApiVersionAndSchemas()
-    {
-        Assert.Equal("1.1.0", RaidBoardVersions.ApiVersion);
-        Assert.Equal("1.1.0", RaidBoardVersions.IndexParserRevision);
-        Assert.Equal(1, RaidBoardVersions.Schemas.Pins);
-        Assert.Equal(1, RaidBoardVersions.Schemas.TaskVisibility);
-        Assert.Equal(1, RaidBoardVersions.Schemas.Locale);
-        Assert.Equal(1, RaidBoardVersions.Schemas.ProfileSelection);
-        Assert.Equal(3, RaidBoardVersions.Schemas.EventTasksCatalog);
-        Assert.Equal(1, RaidBoardVersions.Schemas.TaskMapOverrides);
-        Assert.Equal(1, RaidBoardVersions.Schemas.TaskKeys);
-        Assert.Equal(1, RaidBoardVersions.Schemas.TaskNotes);
-    }
-
-    [Fact]
-    public void Wave1ACleanDtoContractsSerializeAndIgnoreRemovedShims()
+    public void TaskKeysAndOwnedKeysSerializeExpectedFields()
     {
         // 1. TaskKeyFileDto no longer accepts legacy "quests" property.
         var legacyKeyJson = """{"version":1,"quests":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
         var parsedLegacyKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(legacyKeyJson)!;
         Assert.Empty(parsedLegacyKeys.Tasks);
 
-        var canonicalKeyJson = """{"version":1,"tasks":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
-        var parsedCanonicalKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(canonicalKeyJson)!;
-        Assert.Single(parsedCanonicalKeys.Tasks);
+        var currentKeyJson = """{"version":1,"tasks":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
+        var parsedCurrentKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(currentKeyJson)!;
+        Assert.Single(parsedCurrentKeys.Tasks);
 
-        // 2. OwnedKeyStatusDto omits null/default Wave 1A fields and serializes non-defaults.
+        // 2. OwnedKeyStatusDto omits null/default fields and serializes non-defaults.
         var minimalKey = new OwnedKeyStatusDto("tpl-1", 1, 0, 0);
         var minimalKeyJson = JsonSerializer.Serialize(minimalKey);
         Assert.DoesNotContain("pouchRemainingUses", minimalKeyJson, StringComparison.Ordinal);

@@ -9,6 +9,8 @@ using SPTarkov.Server.Core.Services.Locales;
 
 namespace NyxRaidCompanion.Server.Localization;
 
+// Publish the active locale and English fallback together so lookups see one generation.
+// Throttle retries while SPT's locale data is unavailable at startup.
 [Injectable(InjectionType.Singleton)]
 public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 {
@@ -20,12 +22,12 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
     private readonly LocaleService _localeService;
     private readonly LocaleSettingsStore? _localeSettings;
 
-    private bool _loaded;
-    private string _loadedLocaleCode = string.Empty;
+    private sealed record Snapshot(string Code, IReadOnlyDictionary<string, string> English,
+        IReadOnlyDictionary<string, string> Active, long Generation);
+    private volatile Snapshot _snapshot = new(string.Empty, new Dictionary<string, string>(), new Dictionary<string, string>(), 0);
+    public long LoadGeneration => _snapshot.Generation;
     private string _lastAttemptLocaleCode = string.Empty;
     private long _lastLoadAttemptMilliseconds;
-    private IReadOnlyDictionary<string, string> _englishLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyDictionary<string, string> _activeLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public SptLocaleCatalog(
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -41,8 +43,7 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 
     public bool TryGetGlobalLocaleValue(string key, out string value)
     {
-        EnsureLoaded();
-        return _activeLocale.TryGetValue(key, out value!);
+        return EnsureLoaded().Active.TryGetValue(key, out value!);
     }
 
     public bool TryGet(string key, out string value)
@@ -50,8 +51,7 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 
     public bool TryGetEnglishGlobalLocaleValue(string key, out string value)
     {
-        EnsureLoaded();
-        return _englishLocale.TryGetValue(key, out value!);
+        return EnsureLoaded().English.TryGetValue(key, out value!);
     }
 
     public void Refresh()
@@ -74,23 +74,24 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
             : configured.Trim();
     }
 
-    private void EnsureLoaded()
+    private Snapshot EnsureLoaded()
     {
         var targetLocale = ResolveConfiguredLocaleCode();
+        var snapshot = _snapshot;
+        if (string.Equals(snapshot.Code, targetLocale, StringComparison.OrdinalIgnoreCase))
+        {
+            return snapshot;
+        }
+
         lock (_gate)
         {
-            if (_loaded && string.Equals(_loadedLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(_snapshot.Code, targetLocale, StringComparison.OrdinalIgnoreCase)
+                && (!string.Equals(_lastAttemptLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase)
+                    || Environment.TickCount64 - _lastLoadAttemptMilliseconds >= RetryDelayMilliseconds))
             {
-                return;
+                TryLoadSnapshotUnsafe(targetLocale);
             }
-
-            if (string.Equals(_lastAttemptLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase)
-                && Environment.TickCount64 - _lastLoadAttemptMilliseconds < RetryDelayMilliseconds)
-            {
-                return;
-            }
-
-            TryLoadSnapshotUnsafe(targetLocale);
+            return _snapshot;
         }
     }
 
@@ -133,10 +134,7 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
                 }
             }
 
-            _englishLocale = english;
-            _activeLocale = active;
-            _loadedLocaleCode = loadedLocaleCode;
-            _loaded = true;
+            _snapshot = new Snapshot(loadedLocaleCode, english, active, _snapshot.Generation + 1);
         }
         catch (Exception ex)
         {

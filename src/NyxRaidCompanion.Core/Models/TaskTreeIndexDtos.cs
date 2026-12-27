@@ -66,7 +66,12 @@ public sealed record TaskBranchDto(
     [property: JsonPropertyName("event")] TaskEventMetadataDto? Event = null,
     [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false,
     [property: JsonPropertyName("requiredKeys"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskKeyRequirementDto>? RequiredKeys = null,
-    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null
+    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null,
+    [property: JsonPropertyName("taskType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaskType = null,
+    [property: JsonPropertyName("chainId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainId = null,
+    [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null,
+    [property: JsonPropertyName("storyImpacts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StorySideTaskImpactDto>? StoryImpacts = null,
+    [property: JsonPropertyName("questPool"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskQuestPoolDto? QuestPool = null
 );
 
 public sealed record TaskConditionNodeDto(
@@ -194,8 +199,37 @@ public sealed record TaskRewardDto
     }
 }
 
+public sealed record IndexBuildStateSnapshotDto(
+    [property: JsonPropertyName("state")] string State,
+    [property: JsonPropertyName("startedUtc")] string? StartedUtc,
+    [property: JsonPropertyName("completedUtc")] string? CompletedUtc,
+    [property: JsonPropertyName("lastError")] string? LastError);
+
+public sealed record RaidBoardTraderDto(string TraderId, string Name, string Slug, int Order,
+    string? AvatarUrl, IReadOnlyList<TraderLoyaltyThresholdDto> LoyaltyThresholds);
+
+public sealed record RaidBoardMapDto(string MapId, string Name, int Order, string? BannerUrl,
+    bool IsSynthetic, IReadOnlyList<MapExfilDto> Exfils);
+
+public sealed record RaidBoardHandbookItemDto(string? Icon, string? IconUrl, double PriceRub);
+
 public sealed record RaidBoardMetaDto(
-    [property: JsonPropertyName("traderPurchasesAreFir")] bool TraderPurchasesAreFir = false,
-    [property: JsonPropertyName("tarkovTimeAcceleration")] double TarkovTimeAcceleration = 7,
-    [property: JsonPropertyName("serverTimeUtcMs")] long ServerTimeUtcMs = 0,
-    [property: JsonPropertyName("mapBossSpawns")] IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns = null);
+    string ModVersion,
+    string IndexVersion,
+    string LocaleCode,
+    IndexBuildStateSnapshotDto IndexState,
+    string CollectorTaskId,
+    int FleaMarketMinLevel,
+    bool TraderPurchasesAreFoundInRaid,
+    IReadOnlyList<long> PmcLevelCumulativeXp,
+    IReadOnlyList<RaidBoardTraderDto> Traders,
+    IReadOnlyList<RaidBoardMapDto> Maps,
+    IReadOnlyList<string> SpecialItemTpls,
+    IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> TraderOffers,
+    IReadOnlyDictionary<string, RaidBoardHandbookItemDto> ItemHandbook)
+{
+    public bool TraderPurchasesAreFir => TraderPurchasesAreFoundInRaid;
+    public double TarkovTimeAcceleration { get; init; } = 7;
+    public IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns { get; init; }
+    public long ServerTimeUtcMs { get; init; }
+}

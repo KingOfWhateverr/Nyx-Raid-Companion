@@ -8,7 +8,7 @@ import {
   isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, translateWithFallback as tr } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -193,10 +193,14 @@ export function UnlocksView({ taskIndex, statusMaps }: UnlocksViewProps): JSX.El
         </label>
 
         <span class="nrc-catalog-count nrc-mono nrc-text-muted">
-          {t("catalog.unlocksCountReadout", {
-            shown: formatNumber(visibleUnlocks.length, locale),
-            total: formatNumber(filteredUnlocks.length, locale),
-          })}
+          {visibleUnlocks.length < filteredUnlocks.length
+            ? t("catalog.unlocksCountReadout", {
+                shown: formatNumber(visibleUnlocks.length, locale),
+                total: formatNumber(filteredUnlocks.length, locale),
+              })
+            : tr(t, "catalog.unlocksTotalReadout", "{total} unlocks", {
+                total: formatNumber(filteredUnlocks.length, locale),
+              })}
         </span>
       </div>
 

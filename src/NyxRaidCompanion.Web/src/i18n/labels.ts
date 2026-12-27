@@ -2,16 +2,16 @@ import type { TaskEventMetadataDto, TaskRewardDto } from "../types/api";
 import { t } from "./index";
 import type { TranslationKey } from "./types";
 
-export type CanonicalEventCategory = "christmas" | "halloween" | "mortarStrikes" | "event";
+export type EventCategory = "christmas" | "halloween" | "mortarStrikes" | "event";
 
 export interface EventBadgeDisplay {
-  primaryCategory: CanonicalEventCategory;
+  primaryCategory: EventCategory;
   cssClass: string;
   label: string;
-  categories: CanonicalEventCategory[];
+  categories: EventCategory[];
 }
 
-function normalizeEventCategory(raw: string | null | undefined): CanonicalEventCategory {
+function normalizeEventCategory(raw: string | null | undefined): EventCategory {
   const token = (raw ?? "")
     .trim()
     .toLowerCase()
@@ -24,7 +24,7 @@ function normalizeEventCategory(raw: string | null | undefined): CanonicalEventC
   return "event";
 }
 
-function getEventCategoryCssClass(category: CanonicalEventCategory): string {
+function getEventCategoryCssClass(category: EventCategory): string {
   switch (category) {
     case "christmas":
       return "is-christmas";
@@ -37,10 +37,7 @@ function getEventCategoryCssClass(category: CanonicalEventCategory): string {
   }
 }
 
-function getEventCategoryLabel(
-  category: CanonicalEventCategory,
-  localeCode?: string | null
-): string {
+function getEventCategoryLabel(category: EventCategory, localeCode?: string | null): string {
   switch (category) {
     case "christmas":
       return t(localeCode, "event.christmas");
@@ -53,13 +50,11 @@ function getEventCategoryLabel(
   }
 }
 
-function getTaskEventCategories(
-  event: TaskEventMetadataDto | null | undefined
-): CanonicalEventCategory[] {
+function getTaskEventCategories(event: TaskEventMetadataDto | null | undefined): EventCategory[] {
   if (!event) return [];
   const raw = event.categories ?? [];
-  const normalized: CanonicalEventCategory[] = [];
-  const seen = new Set<CanonicalEventCategory>();
+  const normalized: EventCategory[] = [];
+  const seen = new Set<EventCategory>();
   for (const entry of raw) {
     const cat = normalizeEventCategory(entry);
     if (!seen.has(cat)) {
@@ -102,6 +97,8 @@ const REWARD_TYPE_KEYS: Record<string, TranslationKey> = {
   traderstandingrestore: "reward.traderStandingRestore",
   traderstandingreset: "reward.traderStandingReset",
   traderunlock: "reward.traderUnlock",
+  locationunlock: "reward.locationUnlock",
+  traderdialogueunlock: "reward.traderDialogueUnlock",
   customizationunlock: "reward.customizationUnlock",
   customizationdirect: "objectiveType.hideout",
   pockets: "reward.pockets",
@@ -190,6 +187,12 @@ const OBJECTIVE_TYPE_KEYS: Record<string, TranslationKey> = {
   shots: "objectiveType.shots",
   hideout: "objectiveType.hideout",
   hideoutarea: "objectiveType.hideout",
+  completableitem: "objectiveType.completableItem",
+  locationtrigger: "objectiveType.locationTrigger",
+  hasitem: "objectiveType.hasItem",
+  searchanddestroy: "objectiveType.searchAndDestroy",
+  prestigelevel: "objectiveType.prestigeLevel",
+  globalvariablevalue: "objectiveType.globalVariable",
 };
 
 export function formatObjectiveTypeLabel(

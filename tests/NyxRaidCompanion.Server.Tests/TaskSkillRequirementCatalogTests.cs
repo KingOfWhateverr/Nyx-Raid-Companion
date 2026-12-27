@@ -2,10 +2,9 @@ using System.Text.Json;
 using NyxRaidCompanion.Server.Skills;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -17,7 +16,7 @@ public sealed class TaskSkillRequirementCatalogTests
     [Fact]
     public void CatalogReadsTopLevelCounterAndChildrenSkillConditionsFromLiveTemplates()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         templates.Quests[new MongoId(TaskId)] = CreateTask(
             TaskId,
             new QuestCondition
@@ -71,7 +70,7 @@ public sealed class TaskSkillRequirementCatalogTests
     [Fact]
     public void CatalogObservesMutationsToTheInjectedTaskTableAndUpdatesItsVersion()
     {
-        var templates = CreateTemplateTable();
+        var templates = CreateEmptyTemplateTable();
         var condition = new QuestCondition
         {
             Id = new MongoId("111111111111111111111111"),
@@ -121,7 +120,7 @@ public sealed class TaskSkillRequirementCatalogTests
         Assert.Equal("AvailableForStart", requirement.ConditionSection);
     }
 
-    private static Quest CreateTask(string taskId, params QuestCondition[] conditions)
+    internal static Quest CreateTask(string taskId, params QuestCondition[] conditions)
         => new()
         {
             Id = new MongoId(taskId),
@@ -142,7 +141,22 @@ public sealed class TaskSkillRequirementCatalogTests
             Type = default,
             Restartable = false,
             Side = "Pmc",
-            Rewards = []
+            Rewards = [],
+            ArenaLocations = [],
+            ChangeQuestMessageText = string.Empty,
+            CompletePlayerMessage = string.Empty,
+            DeclinePlayerMessage = string.Empty,
+            FailMessageText = string.Empty,
+            GameModes = [],
+            InstantComplete = false,
+            IsKey = false,
+            Note = string.Empty,
+            ProgressSource = string.Empty,
+            RankingModes = [],
+            SecretQuest = false,
+            StartedMessageText = string.Empty,
+            Status = default,
+            SuccessMessageText = string.Empty
         };
 
     private static ListOrT<string> SingleTarget(string value)
@@ -153,27 +167,20 @@ public sealed class TaskSkillRequirementCatalogTests
         using var document = JsonDocument.Parse(json);
         return document.RootElement.Clone();
     }
-
-    private static JsonUtil CreateJsonUtil()
-        => new([new SptJsonConverterRegistrator()]);
-
-    private static TemplateTable CreateTemplateTable()
-        => new()
+    [Fact]
+    public void SkillCatalogReadsListTargets()
+    {
+        const string id = "68d82af444abe9f4e6f8fbaf";
+        var task = TaskSkillRequirementCatalogTests.CreateTask(id, new SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition
         {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!
-        };
+            Id = new("111111111111111111111111"),
+            DynamicLocale = false,
+            ConditionType = "Skill",
+            Target = new(["", "Strength"], null!),
+            Value = 5d
+        });
+        var templates = CreateEmptyTemplateTable();
+        templates.Quests[new(id)] = task;
+        Assert.Equal("Strength", Assert.Single(new TaskSkillRequirementCatalog(templates, CreateJsonUtil()).LoadAll()).SkillId);
+    }
 }

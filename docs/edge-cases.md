@@ -42,7 +42,7 @@ hand-in and can apply negative `TraderStanding` deltas. `evaluateTraderDerankRis
 
 ### Item durability and qualifiers
 
-SPT 4.1 serializes `isEncoded: false` on ordinary item conditions; that default is treated as no encoded constraint.
+SPT serializes `isEncoded: false` on ordinary item conditions; that default is treated as no encoded constraint.
 Item durability percentages normalize `upd.Repairable.Durability` against template max durability
 (`SptItemTemplateCatalog.TryGetTemplateMaxDurability` from `Properties.MaxDurability` / `Properties.Durability`) before
 falling back to `upd.Repairable.MaxDurability`, clamped to `[0, 100]`.

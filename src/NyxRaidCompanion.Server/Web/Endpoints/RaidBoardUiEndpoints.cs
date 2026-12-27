@@ -1,7 +1,5 @@
 using System;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,11 +10,14 @@ using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Prestige;
 using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Story;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 
@@ -81,7 +82,7 @@ internal static class RaidBoardUiEndpoints
     internal static async Task WriteMapBannerAsync(HttpContext context)
     {
         var mapId = context.Request.RouteValues["bannerFile"]?.ToString();
-        if (!RaidBoardUiMetadataHelper.TryResolveMapBannerAsset(mapId, out var asset) || asset is null)
+        if (!RaidBoardUiMetadataHelper.TryResolveMapBannerAsset(mapId, out var asset, context.RequestServices.GetService<LocationTable>()) || asset is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -121,6 +122,19 @@ internal static class RaidBoardUiEndpoints
         }
 
         await WriteCachedImageAssetAsync(context, asset);
+    }
+
+    internal static Task WritePrestigeIconAsync(HttpContext context)
+    {
+        var prestigeId = context.Request.RouteValues["prestigeId"]?.ToString();
+        var prestigeIcons = context.RequestServices.GetService<PrestigeIconResolver>();
+        string? filePath = null;
+        if (prestigeIcons is not null)
+        {
+            prestigeIcons.TryGetIconFilePath(prestigeId, out filePath);
+        }
+
+        return WriteResolvedImageAssetAsync(context, filePath);
     }
 
     internal static Task WriteTaskImageAsync(HttpContext context)
@@ -203,6 +217,7 @@ internal static class RaidBoardUiEndpoints
             var handbookCatalog = context.RequestServices.GetService<HandbookAssetAndPriceCatalog>();
             var itemTemplateCatalog = context.RequestServices.GetService<SptItemTemplateCatalog>();
             var jsonUtil = context.RequestServices.GetService<JsonUtil>();
+            var storyIndex = context.RequestServices.GetService<StoryIndexProvider>()?.Get();
 
             var indexState = provider.GetIndexBuildStateSnapshot();
             var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
@@ -223,20 +238,19 @@ internal static class RaidBoardUiEndpoints
                 handbookCatalog: handbookCatalog,
                 selectedPmc: resolved?.PmcData,
                 itemTemplateCatalog: itemTemplateCatalog,
-                jsonUtil: jsonUtil);
+                jsonUtil: jsonUtil,
+                locations: context.RequestServices.GetService<LocationTable>(),
+                storyIndex: storyIndex);
 
-            var traderConfig = context.RequestServices.GetService<TraderConfig>();
-            var weatherConfig = context.RequestServices.GetService<WeatherConfig>();
-            var mapBossCatalog = context.RequestServices.GetService<SptMapBossCatalog>();
-            var jsonOptions = RaidBoardEndpointUtilities.JsonOptions;
-            var response = (JsonObject)JsonSerializer.SerializeToNode(payload, jsonOptions)!;
-            response["traderPurchasesAreFir"] = traderConfig?.PurchasesAreFoundInRaid ?? false;
-            response["tarkovTimeAcceleration"] = weatherConfig?.Acceleration ?? 7;
-            response["mapBossSpawns"] = JsonSerializer.SerializeToNode(mapBossCatalog?.GetBossSpawnsByMap(), jsonOptions);
-            response["serverTimeUtcMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var response = payload with
+            {
+                TarkovTimeAcceleration = context.RequestServices.GetService<WeatherConfig>()?.Acceleration ?? 7,
+                MapBossSpawns = context.RequestServices.GetService<SptMapBossCatalog>()?.GetBossSpawnsByMap(),
+                ServerTimeUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
 
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(response, jsonOptions);
+            await context.Response.WriteAsJsonAsync(response, RaidBoardEndpointUtilities.JsonOptions);
         }
         catch (Exception ex)
         {

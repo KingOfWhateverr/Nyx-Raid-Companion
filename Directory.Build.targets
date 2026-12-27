@@ -4,8 +4,8 @@
       Auto-deploy the built server/core DLLs into a local SPT install after Build.
 
       NYX_SPT_ROOT may point at either:
-      - the install root (for example C:\SPT-Dev41), or
-      - the server root that already contains user\mods (for example C:\SPT-Dev41\SPT_Runtime)
+      - the install root (for example C:\SPT), or
+      - the server root that already contains user\mods (for example C:\SPT\SPT_Runtime)
 
       Disable with:
         dotnet build -p:NyxAutoDeploy=false
@@ -15,10 +15,10 @@
     <NyxAutoDeploy Condition="'$(NyxAutoDeploy)' == ''">true</NyxAutoDeploy>
 
     <NyxSptInstallRoot Condition="'$(NyxSptInstallRoot)' == ''">$(NYX_SPT_ROOT)</NyxSptInstallRoot>
-    <NyxModFolder Condition="'$(NyxModFolder)' == ''">$(NYX_SPT_MODFOLDER)</NyxModFolder>
+    <NyxModFolder Condition="'$(NyxModFolder)' == '' AND '$(NYX_SPT_MODFOLDER)' != 'NyxsQuestTracker'">$(NYX_SPT_MODFOLDER)</NyxModFolder>
     <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxRaidCompanion</NyxModFolder>
 
-    <!-- Accept 4.1 install-root, legacy 4.0 install-root, or server-root input. -->
+    <!-- Accept SPT 5.0 install-root, legacy install-root, or server-root input. -->
     <NyxSptServerRoot Condition="'$(NyxSptInstallRoot)' != '' AND Exists('$(NyxSptInstallRoot)\user\mods')">$(NyxSptInstallRoot)</NyxSptServerRoot>
     <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND Exists('$(NyxSptInstallRoot)\SPT_Runtime\user\mods')">$(NyxSptInstallRoot)\SPT_Runtime</NyxSptServerRoot>
     <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND Exists('$(NyxSptInstallRoot)\SPT\user\mods')">$(NyxSptInstallRoot)\SPT</NyxSptServerRoot>
@@ -55,6 +55,8 @@
                             Condition="Exists('$(TargetDir)Assets\event-tasks.master.json')" />
       <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-keys.json"
                             Condition="Exists('$(TargetDir)Assets\task-keys.json')" />
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\storyline-advisories.json"
+                            Condition="Exists('$(TargetDir)Assets\storyline-advisories.json')" />
       <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-map-overrides.json"
                             Condition="Exists('$(TargetDir)Assets\task-map-overrides.json')" />
     </ItemGroup>

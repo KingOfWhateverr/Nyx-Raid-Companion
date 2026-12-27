@@ -7,7 +7,12 @@ import {
   parseSettingsBackupJson,
   type RaidBoardBackupPayload,
 } from "../domain/settingsBackup";
-import { formatNumber, getBcp47LocaleTag, type TranslationKey } from "../i18n";
+import {
+  formatNumber,
+  getBcp47LocaleTag,
+  type TranslationKey,
+  translateWithFallback as tr,
+} from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore } from "../state/store";
 import type {
@@ -37,6 +42,20 @@ function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVis
     return mode;
   }
   return "auto";
+}
+
+const HOME_DIR_PATTERNS: readonly RegExp[] = [
+  /[A-Za-z]:\\Users\\(?:[^\\/:*?"<>|\r\n]+(?=\\)|[^\\/\s"']+)/gi,
+  /\/Users\/(?:[^/\r\n"']+(?=\/)|[^/\s"']+)/gi,
+  /\/home\/[^/\s"']+/gi,
+];
+
+function scrubLocalUserPaths(text: string): string {
+  let scrubbed = text;
+  for (const pattern of HOME_DIR_PATTERNS) {
+    scrubbed = scrubbed.replace(pattern, "<redacted-path>");
+  }
+  return scrubbed;
 }
 
 export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
@@ -77,7 +96,7 @@ export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
     `Event Visibility: ${visSummary}`,
   ];
   if (rebuild?.lastError) {
-    lines.push(`Last Error: ${rebuild.lastError}`);
+    lines.push(`Last Error: ${scrubLocalUserPaths(rebuild.lastError)}`);
   }
   return lines.join("\n");
 }
@@ -142,8 +161,17 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
   const taskPinCount = state.pinnedTaskIds.size;
   const hideoutPinCount = state.pinnedHideoutTargets.size;
-  const craftPinCount = state.pinnedCraftIds.size;
-  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount;
+  const craftPinCount = state.pinnedCraftIds.size + state.pinnedCraftUnlockIds.size;
+  const itemPinCount = state.pinnedItemTpls.size;
+  const achievementPinCount = state.pinnedAchievementIds.size;
+  const endingPinCount = state.pinnedEndingId ? 1 : 0;
+  const totalPinCount =
+    taskPinCount +
+    hideoutPinCount +
+    craftPinCount +
+    itemPinCount +
+    achievementPinCount +
+    endingPinCount;
 
   const handleExportBackup = () => {
     const payload = buildSettingsBackupPayload(state);
@@ -183,6 +211,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const applyParsedBackup = async (payload: RaidBoardBackupPayload, targetProfileId?: string) => {
     const result = await appStore.importSettingsBackup(payload, targetProfileId);
     if (!result.ok) {
+      if (result.error === "save_failed") {
+        setBackupFeedback({
+          kind: "error",
+          text: t("settings.importErrorFailed", {
+            error: t("settings.stateError"),
+          }),
+        });
+        return;
+      }
       const errorKey =
         result.error === "invalid_json"
           ? "settings.importErrorInvalidJson"
@@ -302,30 +339,47 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     },
   ];
 
+  const hasActiveOrOverriddenEvents = eventControls.some(
+    (ctrl) => ctrl.mode !== "auto" || ctrl.sptActive === true
+  );
+  const hasEventTasksInCatalog = Boolean(
+    state.taskIndex?.allTasks.some((q) =>
+      Boolean(q.event && (q.event.isOfferGate || q.event.categories.length > 0))
+    )
+  );
+  const expandSeasonalByDefault = hasActiveOrOverriddenEvents || hasEventTasksInCatalog;
+  const archivedAchievementCount = (state.achievementsProgress?.achievements ?? []).filter(
+    (a) => a.isUnobtainable && !a.isUnlocked
+  ).length;
+  const showArchivedAchievementsControl =
+    archivedAchievementCount > 0 || state.showArchivedAchievements;
+
+  const buildStateRaw = rebuild?.state ?? "Ready";
   const buildStateLabel = (() => {
-    const raw = rebuild?.state ?? "Ready";
-    if (raw === "Building") return t("settings.stateBuilding");
-    if (raw === "Error") return t("settings.stateError");
-    if (raw === "Ready") return t("settings.stateReady");
-    return raw;
+    if (buildStateRaw === "NotStarted") return t("settings.stateNotStarted");
+    if (buildStateRaw === "Building") return t("settings.stateBuilding");
+    if (buildStateRaw === "Failed" || buildStateRaw === "Error") return t("settings.stateError");
+    if (buildStateRaw === "Ready") return t("settings.stateReady");
+    return buildStateRaw;
   })();
+  const isBuildFailed =
+    rebuild?.state === "Failed" || rebuild?.state === "Error" || Boolean(rebuild?.lastError);
+  const buildStateBadgeClass = isBuilding
+    ? "is-active"
+    : isBuildFailed
+      ? "is-failed"
+      : buildStateRaw === "Ready"
+        ? "is-complete"
+        : "is-locked";
 
   return (
     <div class="nrc-settings-view">
-      <div
-        class="nrc-settings-grid nrc-settings-layout"
-        style={{
-          maxWidth: 1080,
-          marginInline: "auto",
-          alignItems: "start",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(400px, 100%), 1fr))",
-        }}
-      >
+      <div class="nrc-settings-grid nrc-settings-layout">
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Appearance &amp; General</h2>
+          <h2 class="nrc-settings-title">{t("settings.appearanceTitle")}</h2>
           <div class="nrc-form-row">
             <span class="nrc-label" id="nrc-theme-label">
-              Theme
+              {t("settings.themeLabel")}
             </span>
             <div class="nrc-segmented" role="group" aria-labelledby="nrc-theme-label">
               {(["dark", "light", "system"] as const).map((theme) => (
@@ -336,7 +390,13 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                   aria-pressed={state.theme === theme}
                   onClick={() => appStore.setTheme(theme)}
                 >
-                  {{ dark: "Dark", light: "Light", system: "System" }[theme]}
+                  {t(
+                    {
+                      dark: "settings.themeDark",
+                      light: "settings.themeLight",
+                      system: "settings.themeSystem",
+                    }[theme] as TranslationKey
+                  )}
                 </button>
               ))}
             </div>
@@ -352,11 +412,17 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               disabled={controlsDisabled}
               onChange={(e) => void appStore.selectLocale(e.currentTarget.value)}
             >
-              {languages.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.code.toUpperCase()} · {lang.name}
-                </option>
-              ))}
+              {languages.map((lang) => {
+                const displayName =
+                  lang.code.toLowerCase() === "po" && lang.name.toLowerCase() === "portugal"
+                    ? "Português"
+                    : lang.name;
+                return (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.code.toUpperCase()} · {displayName}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div class="nrc-form-row">
@@ -385,56 +451,43 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           <label class="nrc-checkbox-row">
             <input
               type="checkbox"
-              checked={state.showInternalIds}
-              onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
+              checked={state.autoFocusRaidMap}
+              onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
             />
-            <span>Show internal IDs</span>
+            <span>{t("settings.autoFocusRaidMap")}</span>
           </label>
           <label class="nrc-checkbox-row">
             <input
               type="checkbox"
-              checked={state.autoFocusRaidMap}
-              onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
+              checked={state.autoInRaidHud}
+              onChange={(e) => appStore.setAutoInRaidHud(e.currentTarget.checked)}
             />
-            <span>Auto-switch to active raid map</span>
+            <span>
+              {tr(t, "settings.autoInRaidHud", "Switch to In-Raid View when a raid starts")}
+            </span>
           </label>
+          <label class="nrc-checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.autoUnpinCompleted}
+              onChange={(e) => appStore.setAutoUnpinCompleted(e.currentTarget.checked)}
+            />
+            <span>{tr(t, "settings.autoUnpinCompleted", "Auto-unpin completed objectives")}</span>
+          </label>
+          <div class="nrc-settings-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
+            >
+              {t("settings.viewKeyboardShortcuts")}
+            </button>
+          </div>
         </section>
 
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Task Visibility</h2>
+          <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
           <div class="nrc-visibility-stack">
-            {eventControls.map((ctrl) => (
-              <div key={ctrl.modeKey} class="nrc-visibility-row">
-                <div class="nrc-visibility-info">
-                  <label class="nrc-label" for={`nrc-vis-${ctrl.modeKey}`}>
-                    {t(ctrl.labelKey)}
-                  </label>
-                  {ctrl.mode === "auto" && ctrl.sptActive !== undefined && (
-                    <span
-                      class={`nrc-visibility-hint ${ctrl.sptActive ? "is-active" : "is-hidden"}`}
-                    >
-                      {ctrl.sptActive ? t("settings.sptActiveHint") : t("settings.sptHiddenHint")}
-                    </span>
-                  )}
-                </div>
-                <select
-                  id={`nrc-vis-${ctrl.modeKey}`}
-                  class="nrc-select nrc-mode-select"
-                  value={ctrl.mode}
-                  disabled={controlsDisabled}
-                  onChange={(e) =>
-                    updateVisibility({
-                      [ctrl.modeKey]: e.currentTarget.value as EventVisibilityMode,
-                    })
-                  }
-                >
-                  <option value="auto">{t("settings.modeAuto")}</option>
-                  <option value="show">{t("settings.modeShow")}</option>
-                  <option value="hide">{t("settings.modeHide")}</option>
-                </select>
-              </div>
-            ))}
-
             <label class="nrc-checkbox-row">
               <input
                 type="checkbox"
@@ -444,6 +497,63 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               />
               <span>{t("settings.visArena")}</span>
             </label>
+
+            {showArchivedAchievementsControl && (
+              <label class="nrc-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={state.showArchivedAchievements}
+                  onChange={(e) => appStore.setShowArchivedAchievements(e.currentTarget.checked)}
+                />
+                <span>
+                  {tr(t, "settings.visArchivedAchievements", "Show Archived Event Achievements")}
+                  {archivedAchievementCount > 0 ? ` (${archivedAchievementCount})` : ""}
+                </span>
+              </label>
+            )}
+
+            <details class="nrc-visibility-seasonal" open={expandSeasonalByDefault}>
+              <summary class="nrc-label" style={{ cursor: "pointer", padding: "4px 0" }}>
+                {tr(t, "settings.seasonalEventsSummary", "Seasonal & Event Tasks ({count})", {
+                  count: eventControls.length,
+                })}
+              </summary>
+              <div class="nrc-visibility-stack" style={{ marginTop: "8px" }}>
+                {eventControls.map((ctrl) => (
+                  <div key={ctrl.modeKey} class="nrc-visibility-row">
+                    <div class="nrc-visibility-info">
+                      <label class="nrc-label" for={`nrc-vis-${ctrl.modeKey}`}>
+                        {t(ctrl.labelKey)}
+                      </label>
+                      {ctrl.mode === "auto" && ctrl.sptActive !== undefined && (
+                        <span
+                          class={`nrc-visibility-hint ${ctrl.sptActive ? "is-active" : "is-hidden"}`}
+                        >
+                          {ctrl.sptActive
+                            ? t("settings.sptActiveHint")
+                            : t("settings.sptHiddenHint")}
+                        </span>
+                      )}
+                    </div>
+                    <select
+                      id={`nrc-vis-${ctrl.modeKey}`}
+                      class="nrc-select nrc-mode-select"
+                      value={ctrl.mode}
+                      disabled={controlsDisabled}
+                      onChange={(e) =>
+                        updateVisibility({
+                          [ctrl.modeKey]: e.currentTarget.value as EventVisibilityMode,
+                        })
+                      }
+                    >
+                      <option value="auto">{t("settings.modeAuto")}</option>
+                      <option value="show">{t("settings.modeShow")}</option>
+                      <option value="hide">{t("settings.modeHide")}</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </details>
           </div>
           {visibilityError && (
             <div class="nrc-backup-feedback is-error" role="alert">
@@ -452,154 +562,175 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           )}
         </section>
 
-        <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">Backup &amp; Pins</h2>
+        <details class="nrc-settings-advanced nrc-settings-card" style={{ display: "block" }}>
+          <summary class="nrc-settings-title" style={{ cursor: "pointer" }}>
+            {t("settings.advancedDiagnosticsTitle")}
+          </summary>
+          <div style={{ display: "grid", gap: 14, marginTop: 12, overflowWrap: "anywhere" }}>
+            <div style={{ display: "grid", gap: 8 }}>
+              <h3 class="nrc-settings-title" style={{ margin: 0, fontSize: "13px" }}>
+                {t("settings.backupTitle")}
+              </h3>
 
-          <div class="nrc-backup-pin-summary nrc-mono">
-            {t("settings.pinCounts", {
-              quests: formatNumber(taskPinCount, locale),
-              hideout: formatNumber(hideoutPinCount, locale),
-              crafts: formatNumber(craftPinCount, locale),
-            })}
-          </div>
-
-          <div class="nrc-settings-actions">
-            <button type="button" class="nrc-btn nrc-btn-primary" onClick={handleExportBackup}>
-              {t("settings.exportBackup")}
-            </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              class="nrc-file-input-hidden"
-              aria-label={t("settings.importBackup")}
-              onChange={(e) => void handleImportFileChange(e)}
-            />
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-secondary"
-              disabled={isImportingBackup || controlsDisabled}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {t("settings.importBackup")}
-            </button>
-
-            {!confirmClearPins ? (
-              <button
-                type="button"
-                class="nrc-btn nrc-btn-secondary"
-                disabled={totalPinCount === 0 || isImportingBackup}
-                onClick={() => setConfirmClearPins(true)}
-              >
-                {t("settings.clearAllPins")}
-              </button>
-            ) : (
-              <div class="nrc-confirm-inline">
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-danger"
-                  onClick={() => {
-                    appStore.clearAllPinsForActiveProfile();
-                    setConfirmClearPins(false);
-                    setBackupFeedback({ kind: "success", text: t("settings.pinsCleared") });
-                  }}
-                >
-                  {t("settings.confirmClearAllPins")}
-                </button>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => setConfirmClearPins(false)}
-                >
-                  {t("settings.cancelClearPins")}
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
-            >
-              View Keyboard Shortcuts (?)
-            </button>
-          </div>
-
-          {pendingCrossProfileBackup && (
-            <div class="nrc-backup-feedback is-error" role="alert">
-              <div>
-                {t(
-                  pendingCrossProfileBackup.payload.notes !== undefined
-                    ? "settings.importCrossProfileWarningWithNotes"
-                    : "settings.importCrossProfileWarning",
-                  {
-                    source:
-                      pendingCrossProfileBackup.payload.profileNickname ||
-                      (state.showInternalIds
-                        ? pendingCrossProfileBackup.payload.profileId
-                        : "Backup profile"),
-                    target:
-                      state.activeProfile?.nickname ||
-                      (state.showInternalIds
-                        ? pendingCrossProfileBackup.targetProfileId
-                        : "Active PMC"),
-                  }
+              <div class="nrc-backup-pin-summary nrc-mono">
+                {t("settings.pinCounts", {
+                  quests: formatNumber(taskPinCount, locale),
+                  hideout: formatNumber(hideoutPinCount, locale),
+                  crafts: formatNumber(craftPinCount, locale),
+                  items: formatNumber(itemPinCount, locale),
+                })}
+                {" · "}
+                {formatNumber(achievementPinCount, locale)} {t("dashboard.tabAchievements")}
+                {((state.storyIndex?.chapters.length ?? 0) > 0 || endingPinCount > 0) && (
+                  <>
+                    {" · "}
+                    {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
+                  </>
                 )}
               </div>
-              <div class="nrc-confirm-inline" style={{ marginTop: "8px" }}>
+
+              <div class="nrc-settings-actions">
+                <button type="button" class="nrc-btn nrc-btn-primary" onClick={handleExportBackup}>
+                  {t("settings.exportBackup")}
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  class="nrc-file-input-hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(e) => void handleImportFileChange(e)}
+                />
                 <button
                   type="button"
-                  class="nrc-btn nrc-btn-danger nrc-btn-xs"
-                  disabled={isImportingBackup}
-                  onClick={() => {
-                    const pending = pendingCrossProfileBackup;
-                    setIsImportingBackup(true);
-                    void applyParsedBackup(pending.payload, pending.targetProfileId)
-                      .catch((err) => {
-                        setBackupFeedback({
-                          kind: "error",
-                          text: t("settings.importErrorFailed", {
-                            error:
-                              err instanceof Error && err.message
-                                ? err.message
-                                : t("settings.stateError"),
-                          }),
-                        });
-                      })
-                      .finally(() => {
-                        setIsImportingBackup(false);
-                      });
-                  }}
+                  class="nrc-btn nrc-btn-secondary"
+                  disabled={isImportingBackup || controlsDisabled}
+                  onClick={() => fileInputRef.current?.click()}
                 >
                   {t("settings.importBackup")}
                 </button>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  disabled={isImportingBackup}
-                  onClick={() => setPendingCrossProfileBackup(null)}
-                >
-                  {t("settings.cancelClearPins")}
-                </button>
+
+                {!confirmClearPins ? (
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-danger-outline nrc-settings-clear-btn"
+                    disabled={totalPinCount === 0 || isImportingBackup}
+                    onClick={() => setConfirmClearPins(true)}
+                  >
+                    {t("settings.clearAllPins")}
+                  </button>
+                ) : (
+                  <div class="nrc-confirm-inline">
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-danger"
+                      onClick={() => {
+                        appStore.clearAllPinsForActiveProfile();
+                        setConfirmClearPins(false);
+                        setBackupFeedback({ kind: "success", text: t("settings.pinsCleared") });
+                      }}
+                    >
+                      {t("settings.confirmClearAllPins")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      onClick={() => setConfirmClearPins(false)}
+                    >
+                      {t("settings.cancelClearPins")}
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
 
-          {backupFeedback && (
-            <div
-              class={`nrc-backup-feedback ${backupFeedback.kind === "success" ? "is-success" : "is-error"}`}
-              role="status"
-            >
-              {backupFeedback.text}
-            </div>
-          )}
-        </section>
+              {pendingCrossProfileBackup && (
+                <div class="nrc-backup-feedback is-error" role="alert">
+                  <div>
+                    {t(
+                      pendingCrossProfileBackup.payload.notes !== undefined
+                        ? "settings.importCrossProfileWarningWithNotes"
+                        : "settings.importCrossProfileWarning",
+                      {
+                        source:
+                          pendingCrossProfileBackup.payload.profileNickname ||
+                          (state.showInternalIds
+                            ? pendingCrossProfileBackup.payload.profileId
+                            : t("settings.backupProfileFallback")),
+                        target:
+                          state.activeProfile?.nickname ||
+                          (state.showInternalIds
+                            ? pendingCrossProfileBackup.targetProfileId
+                            : t("settings.activePmcFallback")),
+                      }
+                    )}
+                  </div>
+                  <div class="nrc-confirm-inline" style={{ marginTop: "8px" }}>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-danger nrc-btn-xs"
+                      disabled={isImportingBackup}
+                      onClick={() => {
+                        const pending = pendingCrossProfileBackup;
+                        setIsImportingBackup(true);
+                        void applyParsedBackup(pending.payload, pending.targetProfileId)
+                          .catch((err) => {
+                            setBackupFeedback({
+                              kind: "error",
+                              text: t("settings.importErrorFailed", {
+                                error:
+                                  err instanceof Error && err.message
+                                    ? err.message
+                                    : t("settings.stateError"),
+                              }),
+                            });
+                          })
+                          .finally(() => {
+                            setIsImportingBackup(false);
+                          });
+                      }}
+                    >
+                      {t("settings.importBackup")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-xs"
+                      disabled={isImportingBackup}
+                      onClick={() => setPendingCrossProfileBackup(null)}
+                    >
+                      {t("settings.cancelClearPins")}
+                    </button>
+                  </div>
+                </div>
+              )}
 
-        <details class="nrc-settings-advanced nrc-settings-card" style={{ display: "block" }}>
-          <summary class="nrc-settings-title" style={{ cursor: "pointer" }}>
-            Advanced &amp; Diagnostics
-          </summary>
-          <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
+              {backupFeedback && (
+                <div
+                  class={`nrc-backup-feedback ${backupFeedback.kind === "success" ? "is-success" : "is-error"}`}
+                  role="status"
+                >
+                  {backupFeedback.text}
+                </div>
+              )}
+            </div>
+
+            <hr
+              style={{
+                border: 0,
+                borderTop: "1px solid var(--nrc-border-subtle)",
+                margin: "2px 0",
+              }}
+            />
+
+            <label class="nrc-checkbox-row nrc-settings-internal-ids-row">
+              <input
+                type="checkbox"
+                checked={state.showInternalIds}
+                onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
+              />
+              <span>{t("settings.showInternalIds")}</span>
+            </label>
             <div class="nrc-settings-kv">
               <div>
                 <span class="nrc-text-muted">{t("settings.activeLocale")}</span>
@@ -629,17 +760,24 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.buildState")}</span>
-                <span
-                  class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : rebuild?.lastError ? "is-failed" : "is-complete"}`}
-                >
+                <span class={`nrc-status-badge is-compact ${buildStateBadgeClass}`}>
                   {buildStateLabel}
                 </span>
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.indexVersion")}</span>
-                <span class="nrc-mono">
-                  {state.meta?.indexVersion ?? state.tree?.indexVersion ?? "—"}
-                </span>
+                {(() => {
+                  const rawVer = state.meta?.indexVersion ?? state.tree?.indexVersion ?? "—";
+                  const shortVer =
+                    !state.showInternalIds && rawVer.length > 16
+                      ? `${rawVer.slice(0, 12)}…`
+                      : rawVer;
+                  return (
+                    <span class="nrc-mono" title={rawVer !== "—" ? rawVer : undefined}>
+                      {shortVer}
+                    </span>
+                  );
+                })()}
               </div>
               <div>
                 <span class="nrc-text-muted">{t("settings.completedUtc")}</span>

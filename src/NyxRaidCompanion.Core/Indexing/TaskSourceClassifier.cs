@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using NyxRaidCompanion.Core.Traders;
 
 namespace NyxRaidCompanion.Core.Indexing;
 
 public sealed record TaskSourceClassification(bool IsModded, string Reason);
 
 /// <summary>
-/// Clean-room heuristic classifier distinguishing vanilla EFT tasks from modded tasks.
+/// Classifies tasks as vanilla EFT or modded based on trader ID and task ID shape.
 /// </summary>
 public static class TaskSourceClassifier
 {
@@ -28,7 +29,9 @@ public static class TaskSourceClassifier
     public static TaskSourceClassification Classify(string? taskId, string? traderId)
     {
         var normalizedTraderId = traderId?.Trim();
-        if (!string.IsNullOrEmpty(normalizedTraderId) && !VanillaTraderIds.Contains(normalizedTraderId))
+        if (!string.IsNullOrEmpty(normalizedTraderId)
+            && !VanillaTraderIds.Contains(normalizedTraderId)
+            && !TraderIdentityRegistry.IsStoryOnlyNpc(normalizedTraderId))
         {
             return new TaskSourceClassification(IsModded: true, Reason: "custom_trader");
         }
@@ -39,7 +42,7 @@ public static class TaskSourceClassifier
             return new TaskSourceClassification(IsModded: true, Reason: "non_standard_id");
         }
 
-        return new TaskSourceClassification(IsModded: false, Reason: "vanilla_heuristic");
+        return new TaskSourceClassification(IsModded: false, Reason: "vanilla");
     }
 
     private static bool IsStandardMongoId(string? value)

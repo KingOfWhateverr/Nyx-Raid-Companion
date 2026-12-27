@@ -47,9 +47,9 @@ public sealed class SptGlobalLocaleDiscovery
             .Select(entry => entry.Code)
             .ToList();
 
-    public bool TryResolveSupportedLocaleCode(string? input, out string canonical)
+    public bool TryResolveSupportedLocaleCode(string? input, out string localeCode)
     {
-        canonical = string.Empty;
+        localeCode = string.Empty;
         if (string.IsNullOrWhiteSpace(input))
         {
             return false;
@@ -61,7 +61,7 @@ public sealed class SptGlobalLocaleDiscovery
         {
             if (string.Equals(trimmed, "en", StringComparison.OrdinalIgnoreCase))
             {
-                canonical = "en";
+                localeCode = "en";
                 return true;
             }
 
@@ -73,7 +73,7 @@ public sealed class SptGlobalLocaleDiscovery
             if (!string.IsNullOrWhiteSpace(rawCode)
                 && string.Equals(rawCode.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
             {
-                canonical = rawCode.Trim();
+                localeCode = rawCode.Trim();
                 return true;
             }
         }

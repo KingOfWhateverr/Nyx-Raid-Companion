@@ -10,8 +10,8 @@ using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
-using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using static NyxRaidCompanion.Server.Tests.TestSupport.SptTestFixtures;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -119,7 +119,7 @@ public sealed class EventTaskPipelineIntegrationTests
             FinishConditions: [],
             FailConditions: []);
 
-    private static TaskIndexTaskDto CreateIndexTask(TaskEventMetadataDto? eventMetadata)
+    internal static TaskIndexTaskDto CreateIndexTask(TaskEventMetadataDto? eventMetadata)
         => new(
             TaskId: "event-descendant",
             TaskName: "event-descendant",
@@ -146,29 +146,12 @@ public sealed class EventTaskPipelineIntegrationTests
             FailRules: [],
             Event: eventMetadata);
 
-    private static TaskIndexTreeBuilder CreateTreeBuilder()
+    internal static TaskIndexTreeBuilder CreateTreeBuilder(Story.StoryIndexProvider? story = null)
     {
         var traders = new TradersTable();
         var assortUnlocks = new TraderTaskAssortUnlockIndex(
             traders,
-            new TemplateTable
-            {
-                Character = [],
-                CustomisationStorage = [],
-                Items = [],
-                Prestige = null!,
-                Quests = [],
-                RepeatableQuests = null!,
-                Handbook = null!,
-                Customization = [],
-                Dialogue = null!,
-                Profiles = [],
-                Prices = [],
-                DefaultEquipmentPresets = [],
-                Achievements = [],
-                CustomAchievements = [],
-                LocationServices = null!
-            },
+            CreateEmptyTemplateTable(),
             static _ => "Trader",
             static id => id,
             static id => id);
@@ -177,19 +160,11 @@ public sealed class EventTaskPipelineIntegrationTests
             static _ => "Trader",
             static (service, _) => service);
 
-        var hideout = new HideoutTable
-        {
-            Areas = [],
-            CustomAreas = [],
-            Customisation = null!,
-            Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
-            Settings = null!,
-            Qte = []
-        };
+        var hideout = CreateHideoutTable();
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var productionUnlocks = new HideoutTaskProductionUnlockIndex(
             logger,
-            new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
+            new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()),
             null!,
             null!);
 
@@ -197,6 +172,6 @@ public sealed class EventTaskPipelineIntegrationTests
             new TaskIndexRewardExtractor(null!, null!, null!, null!),
             assortUnlocks,
             serviceUnlocks,
-            productionUnlocks);
+            productionUnlocks, story: story);
     }
 }

@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
+import { DOLLARS_TPL, EUROS_TPL, ROUBLES_TPL } from "../domain/eftIds";
 import {
   compareEvaluatedOffers,
   type EvaluatedTraderOffer,
@@ -7,14 +8,10 @@ import {
   evaluateTraderOffersForTpls,
   type TraderOfferReadiness,
 } from "../domain/traderOffers";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, type Translator, translateWithFallback as tr } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type { CashBalancesDto } from "../types/api";
-
-const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
-const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
-const EUROS_TPL = "569668774bdc2da2298b4568";
 
 export interface TraderOffersBadgeProps {
   offers?: readonly EvaluatedTraderOffer[];
@@ -25,27 +22,6 @@ export interface TraderOffersBadgeProps {
   compact?: boolean;
   maxVisible?: number;
   onOpenTask?: (taskId: string) => void;
-}
-
-function tr(
-  t: Translator,
-  key: string,
-  englishFallback: string,
-  params?: Record<string, string | number>
-): string {
-  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
-    key,
-    params
-  );
-  if (res !== key) {
-    return res;
-  }
-  if (!params) {
-    return englishFallback;
-  }
-  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
-    Object.hasOwn(params, k) ? String(params[k]) : full
-  );
 }
 
 function resolveCurrencyBalance(
@@ -224,7 +200,7 @@ export function TraderOffersBadge({
   onOpenTask,
 }: TraderOffersBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
-  const { meta } = useAppStore();
+  const { meta, taskIndex } = useAppStore();
   const traderPurchasesAreFir =
     meta?.traderPurchasesAreFir === true || meta?.traderPurchasesAreFoundInRaid === true;
   const [expanded, setExpanded] = useState(false);
@@ -286,11 +262,6 @@ export function TraderOffersBadge({
                 <span class="nrc-trader-offer-trader">
                   <span class="nrc-trader-dot" style={{ backgroundColor: item.traderColor }} />
                   <strong>{offer.traderName}</strong>
-                  {offer.isRotatingStock && (
-                    <span class="nrc-tag nrc-text-xs">
-                      {tr(t, "traderOffer.liveStock", "Live Stock")}
-                    </span>
-                  )}
                   <span
                     class={`nrc-trader-offer-ll nrc-mono ${item.loyaltyMet ? "is-met" : "is-unmet"}`}
                   >
@@ -323,27 +294,33 @@ export function TraderOffersBadge({
                   </span>
                 )}
 
-                {!item.taskMet && reqTaskId && (
-                  <button
-                    type="button"
-                    class="nrc-link-chip nrc-trader-offer-task"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                {!item.taskMet &&
+                  reqTaskId &&
+                  (onOpenTask || !taskIndex || taskIndex.taskById.has(reqTaskId) ? (
+                    <button
+                      type="button"
+                      class="nrc-link-chip nrc-trader-offer-task"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.stopPropagation();
+                        }
+                      }}
+                      onClick={(e) => {
                         e.stopPropagation();
-                      }
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onOpenTask) {
-                        onOpenTask(reqTaskId);
-                      } else {
-                        appStore.openTaskDrawer(reqTaskId);
-                      }
-                    }}
-                  >
-                    {item.requiredTaskTitle ?? reqTaskId}
-                  </button>
-                )}
+                        if (onOpenTask) {
+                          onOpenTask(reqTaskId);
+                        } else {
+                          appStore.openTaskDrawer(reqTaskId);
+                        }
+                      }}
+                    >
+                      {item.requiredTaskTitle ?? reqTaskId}
+                    </button>
+                  ) : (
+                    <span class="nrc-tag nrc-trader-offer-task">
+                      {item.requiredTaskTitle ?? reqTaskId}
+                    </span>
+                  ))}
               </div>
 
               {!compact && offer.isBarter && item.costSummaries.length > 0 && (

@@ -35,7 +35,7 @@ public static class CatalogFileProvisioner
 
         if (!string.IsNullOrWhiteSpace(masterPath) && File.Exists(masterPath))
         {
-            File.Copy(masterPath, runtimePath, overwrite: false);
+            IO.AtomicFileWriter.WriteAllBytes(runtimePath, File.ReadAllBytes(masterPath), overwrite: false);
             return Result.CopiedFromMaster;
         }
 

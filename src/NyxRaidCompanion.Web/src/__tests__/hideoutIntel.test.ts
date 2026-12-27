@@ -1,20 +1,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updatePinnedTasks, updatePins } from "../api/client";
+import { resolveSearchItemKeepVerdict } from "../components/CommandSearchModal";
 import {
   buildDashboardCraftingAvailability,
   buildGlobalPinnedLootList,
+  buildUnlockedHideoutLootList,
+  computeHideoutStageDistance,
   computeHideoutUpgradeChain,
+  evaluateCraftReadiness,
   evaluateGroupKeepVerdict,
   evaluateItemKeepVerdict,
+  filterHideoutProgressByLookahead,
   findCraftSuggestionsForItem,
+  findCraftSuggestionsForTpls,
+  getAvailableCraftIngredientCount,
+  hasKeepVerdictDemandForTpl,
+  hasKeepVerdictStashForTpl,
+  isHideoutNextStageAvailable,
   makeHideoutPinKey,
   parseHideoutPinKey,
+  prepareKeepVerdictReservation,
+  projectGroupKeepVerdict,
+  projectItemKeepVerdict,
 } from "../domain/hideoutIntel";
 import { buildItemAllocations } from "../domain/itemAllocation";
 import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import { appStore } from "../state/store";
 import type {
+  HideoutAreaProgressDto,
+  HideoutCraftRecipeDto,
   HideoutProgressResponseDto,
+  HideoutRequirementDto,
   RaidBoardMetaDto,
   RepeatableTaskDto,
   RequiredItemInventoryStackDto,
@@ -22,6 +38,16 @@ import type {
   TaskTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
+import {
+  makeCraftRecipe,
+  makeHandoverObjective,
+  makeHideoutArea,
+  makeHideoutSnapshot,
+  makeObjective,
+  makeTask as makeSharedTask,
+  makeTestIndex as makeSharedTestIndex,
+  TEST_TRADER_IDS,
+} from "./helpers/fixtures";
 
 const THERAPIST_ID = "54cb57776803fa99248b456e";
 const MECHANIC_ID = "5a7c2eca46aef81a7ca2145d";
@@ -1490,8 +1516,8 @@ describe("hideoutIntel domain engine", () => {
       pinnedHideoutTargets: ["10:2"],
     });
 
-    // F-45: Hideout pin mutations are intentionally a no-op before a PMC profile is hydrated
-    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+    // Hideout pin mutations are intentionally a no-op before a PMC profile is hydrated
+    appStore.applyTestState({
       selectedProfileId: "",
       activeProfile: null,
       pinnedHideoutTargets: new Set<string>(),
@@ -1500,7 +1526,7 @@ describe("hideoutIntel domain engine", () => {
     expect(appStore.getState().pinnedHideoutTargets.has("10:2")).toBe(false);
 
     // Seed an active PMC profile and exercise appStore dual pin methods
-    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+    appStore.applyTestState({
       selectedProfileId: "pmc-test",
       activeProfile: {
         profileId: "pmc-test",
@@ -1522,7 +1548,7 @@ describe("hideoutIntel domain engine", () => {
 
     appStore.clearPinnedHideoutTargets();
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
-    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+    appStore.applyTestState({
       selectedProfileId: "",
       activeProfile: null,
     });
@@ -2161,5 +2187,982 @@ describe("hideoutIntel domain engine", () => {
     expect(tool.needed).toBe(1);
     expect(tool.inStash).toBe(1);
     expect(tool.shortage).toBe(0);
+  });
+
+  it("matches evaluateItemKeepVerdict and evaluateGroupKeepVerdict with two-stage reservation projections across AnyOf, FIR, qualifiers, equipped, raid gear, and zero-demand items", () => {
+    const TPL_IFAK = "590c678286f77426c9660122";
+    const TPL_DOGTAG = "59f32c3b86f77472a31742f0";
+    const TPL_GEAR = "5b432b965acfc47a8774094e";
+    const TPL_UNUSED = "unused_junk_tpl";
+
+    const tAnyOf = makeSharedTask({
+      taskId: "t-meds-anyof",
+      title: "Med Choice",
+      objectives: [
+        makeHandoverObjective(
+          "t-meds-anyof",
+          0,
+          [SALEWA_TPL, TPL_IFAK],
+          ["Salewa", "IFAK"],
+          2,
+          true
+        ),
+      ],
+    });
+    const tStrictSalewa = makeSharedTask({
+      taskId: "t-salewa-only",
+      title: "Shortage",
+      objectives: [makeHandoverObjective("t-salewa-only", 0, [SALEWA_TPL], ["Salewa"], 1, false)],
+    });
+    const tDogtag = makeSharedTask({
+      taskId: "t-dogtag",
+      title: "Punisher Tags",
+      objectives: [
+        makeObjective({
+          objectiveId: "o3",
+          conditionId: "c3",
+          taskId: "t-dogtag",
+          taskType: "HandoverItem",
+          conditionText: "Hand over Lv15+ dogtags",
+          requiredItems: [
+            {
+              targetItemTpls: [TPL_DOGTAG],
+              targetItemLabels: ["USEC Dogtag"],
+              quantity: 1,
+              foundInRaid: true,
+              targetMatch: "Exact",
+              dogtagLevel: 15,
+            },
+          ],
+        }),
+      ],
+    });
+    const tGear = makeSharedTask({
+      taskId: "t-gear",
+      title: "Setup Gear",
+      objectives: [
+        makeObjective({
+          objectiveId: "o4",
+          conditionId: "c4",
+          taskId: "t-gear",
+          taskType: "Kill",
+          conditionText: "Eliminate PMCs wearing Ushanka",
+          raidConstraints: {
+            equipmentGroups: [[TPL_GEAR]],
+            equipmentGroupLabels: [["Ushanka"]],
+          },
+        }),
+      ],
+    });
+
+    const { built } = makeSharedTestIndex([tAnyOf, tStrictSalewa, tDogtag, tGear]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "t-meds-anyof",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "t-salewa-only",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      { taskId: "t-dogtag", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "t-gear", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const inventory: RequiredItemInventoryStackDto[] = [
+      { templateId: SALEWA_TPL, count: 2, foundInRaid: true },
+      { templateId: SALEWA_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
+      { templateId: TPL_IFAK, count: 3, foundInRaid: true },
+      { templateId: TPL_DOGTAG, count: 1, foundInRaid: true, dogtagLevel: 20 },
+      { templateId: TPL_DOGTAG, count: 2, foundInRaid: true, dogtagLevel: 5 },
+      { templateId: TPL_GEAR, count: 2, foundInRaid: false },
+      { templateId: TPL_UNUSED, count: 4, foundInRaid: false },
+    ];
+
+    const alloc = buildItemAllocations(built, statusMaps, inventory, null);
+
+    for (const hideoutLoaded of [true, false]) {
+      const prepared = prepareKeepVerdictReservation(alloc, inventory, { hideoutLoaded });
+      for (const tpl of [SALEWA_TPL, TPL_IFAK, TPL_DOGTAG, TPL_GEAR, TPL_UNUSED, "missing_tpl"]) {
+        const expected = evaluateItemKeepVerdict(tpl, alloc, inventory, { hideoutLoaded });
+        const projected = projectItemKeepVerdict(prepared, tpl);
+        const viaSearch = resolveSearchItemKeepVerdict(
+          tpl,
+          tpl,
+          alloc,
+          inventory,
+          { hideoutLoaded },
+          prepared
+        );
+
+        expect(projected).toEqual(expected);
+        expect(viaSearch).toEqual(expected);
+        expect(hasKeepVerdictDemandForTpl(prepared, tpl.toLowerCase())).toBe(
+          expected.totalNeeded > 0
+        );
+        expect(hasKeepVerdictStashForTpl(prepared, tpl.toLowerCase())).toBe(
+          expected.inStashTotal > 0
+        );
+      }
+
+      for (const group of alloc.groups) {
+        expect(projectGroupKeepVerdict(prepared, group)).toEqual(
+          evaluateGroupKeepVerdict(group, alloc, inventory, { hideoutLoaded })
+        );
+      }
+    }
+  });
+
+  it("protects equipped-on-PMC items from sell advice, clamps over-equipped counts, and tracks group equipped totals", () => {
+    const armorTpl = "5c0e530286f7747fa1419862";
+    const { built: emptyBuilt } = makeSharedTestIndex([]);
+    const emptyStatus = buildLiveStatusMaps([]);
+
+    // Single equipped copy (0 task need) -> protected as "keep"
+    const singleStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: armorTpl, count: 1, foundInRaid: false, equippedCount: 1 },
+    ];
+    const singleVerdict = evaluateItemKeepVerdict(
+      armorTpl,
+      buildItemAllocations(emptyBuilt, emptyStatus, singleStacks, null),
+      singleStacks
+    );
+    expect(singleVerdict).toMatchObject({
+      surplusTotal: 0,
+      surplusFir: 0,
+      surplusNonFir: 0,
+      equippedTotal: 1,
+      equippedProtected: 1,
+      verdict: "keep",
+    });
+
+    // count=2, equippedCount=1 -> only the 1 unequipped extra is surplus vs 2 safe_to_sell when unequipped
+    const twoStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: armorTpl, count: 2, foundInRaid: false, equippedCount: 1 },
+    ];
+    expect(
+      evaluateItemKeepVerdict(
+        armorTpl,
+        buildItemAllocations(emptyBuilt, emptyStatus, twoStacks, null),
+        twoStacks
+      )
+    ).toMatchObject({ inStashTotal: 2, surplusTotal: 1, equippedProtected: 1, verdict: "surplus" });
+
+    const unequippedStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: armorTpl, count: 2, foundInRaid: false, equippedCount: 0 },
+    ];
+    expect(
+      evaluateItemKeepVerdict(
+        armorTpl,
+        buildItemAllocations(emptyBuilt, emptyStatus, unequippedStacks, null),
+        unequippedStacks
+      )
+    ).toMatchObject({ surplusTotal: 2, equippedProtected: 0, verdict: "safe_to_sell" });
+
+    // Task demand + equipped non-FIR extra + over-equipped clamping guard
+    const qGasan = makeSharedTask({
+      taskId: "q-gasan",
+      title: "Sanitary Standards",
+      traderId: THERAPIST_ID,
+      objectives: [makeHandoverObjective("q-gasan", 0, [GASAN_TPL], ["Gas analyzer"], 1, true)],
+    });
+    const { built } = makeSharedTestIndex([qGasan]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-gasan", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const gasanStacks: RequiredItemInventoryStackDto[] = [
+      { templateId: GASAN_TPL, count: 1, foundInRaid: true },
+      { templateId: GASAN_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
+    ];
+    const alloc = buildItemAllocations(built, statusMaps, gasanStacks, null);
+    expect(alloc.groups[0]).toMatchObject({ equippedTotal: 1, equippedFir: 0 });
+    expect(evaluateGroupKeepVerdict(alloc.groups[0], alloc, gasanStacks)).toMatchObject({
+      totalNeeded: 1,
+      inStashTotal: 2,
+      equippedProtected: 1,
+      surplusTotal: 0,
+      verdict: "keep",
+    });
+
+    const overEquipped: RequiredItemInventoryStackDto[] = [
+      { templateId: BOLTS_TPL, count: 1, foundInRaid: false, equippedCount: 4 },
+    ];
+    expect(evaluateItemKeepVerdict(BOLTS_TPL, alloc, overEquipped)).toMatchObject({
+      equippedTotal: 1,
+      equippedProtected: 1,
+      surplusTotal: 0,
+      verdict: "keep",
+    });
+  });
+
+  it("checks Hideout station availability prerequisites and 0-requirement upgrade chains", () => {
+    const unmetReq = (
+      kind: string,
+      display: string,
+      required: number,
+      current: number
+    ): HideoutRequirementDto => ({
+      kind,
+      display,
+      required,
+      current,
+      isMet: false,
+      requiresFoundInRaid: false,
+    });
+    const makeNextArea = (
+      type: number,
+      name: string,
+      currentLevel: number,
+      requirements: HideoutRequirementDto[] = []
+    ): HideoutAreaProgressDto =>
+      makeHideoutArea({
+        type,
+        name,
+        currentLevel,
+        nextStage: { level: currentLevel + 1, description: "", requirements },
+      });
+
+    // Vents Lv.2 is blocked when Skill or TraderLoyalty prerequisites are unmet,
+    // and becomes available once non-item prerequisites are met (item shortages do not block it).
+    const ventsBlocked = makeNextArea(0, "Vents", 1, [
+      unmetReq("skill", "Strength", 2, 0),
+      unmetReq("trader", "Mechanic loyalty", 2, 1),
+    ]);
+    expect(isHideoutNextStageAvailable(ventsBlocked, [ventsBlocked])).toBe(false);
+
+    const ventsReady = makeNextArea(0, "Vents", 1, [
+      { ...unmetReq("skill", "Strength", 2, 2), isMet: true },
+      { ...unmetReq("trader", "Mechanic loyalty", 2, 2), isMet: true },
+      { ...unmetReq("Item", "Wires", 14, 0), templateId: "tpl-wires" },
+    ]);
+    expect(isHideoutNextStageAvailable(ventsReady, [ventsReady])).toBe(true);
+
+    // Multi-station DAG distance & lookahead filtering:
+    // Illumination Lv.3 (dist 1) -> Security Lv.3 (dist 2) -> Generator Lv.3 (dist 3) -> Solar Power Lv.1 (dist 4)
+    const illumArea = makeHideoutArea({
+      type: 5,
+      name: "Illumination",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Item", "Lamp", 12, 0), templateId: "tpl-lamp" }],
+      },
+    });
+    const secArea = makeHideoutArea({
+      type: 1,
+      name: "Security",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Illumination", 3, 2), areaType: 5 }],
+      },
+    });
+    const genArea = makeHideoutArea({
+      type: 4,
+      name: "Generator",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Security", 3, 2), areaType: 1 }],
+      },
+    });
+    const solarArea = makeHideoutArea({
+      type: 18,
+      name: "Solar Power",
+      currentLevel: 0,
+      maxLevel: 1,
+      nextStage: {
+        level: 1,
+        description: "",
+        requirements: [{ ...unmetReq("Area", "Generator", 3, 2), areaType: 4 }],
+      },
+    });
+    const medstationSkillBlocked = makeHideoutArea({
+      type: 7,
+      name: "Medstation",
+      currentLevel: 2,
+      maxLevel: 3,
+      nextStage: {
+        level: 3,
+        description: "",
+        requirements: [unmetReq("Skill", "Vitality Lv.3", 3, 1)],
+      },
+    });
+    const gearRackLlBlocked = makeHideoutArea({
+      type: 26,
+      name: "Gear Rack",
+      currentLevel: 1,
+      maxLevel: 3,
+      upcomingStages: [
+        {
+          level: 2,
+          description: "",
+          requirements: [unmetReq("TraderLoyalty", "Ragman LL3", 3, 2)],
+        },
+        {
+          level: 3,
+          description: "",
+          requirements: [unmetReq("TraderLoyalty", "Ragman LL4", 4, 2)],
+        },
+      ],
+      nextStage: {
+        level: 2,
+        description: "",
+        requirements: [unmetReq("TraderLoyalty", "Ragman LL3", 3, 2)],
+      },
+    });
+    const dagSnap = makeHideoutSnapshot({
+      areas: [illumArea, secArea, genArea, solarArea, medstationSkillBlocked, gearRackLlBlocked],
+    });
+
+    expect(computeHideoutStageDistance(5, 3, dagSnap)).toBe(1);
+    expect(computeHideoutStageDistance(1, 3, dagSnap)).toBe(2);
+    expect(computeHideoutStageDistance(4, 3, dagSnap)).toBe(3);
+    expect(computeHideoutStageDistance(18, 1, dagSnap)).toBe(4);
+    expect(computeHideoutStageDistance(7, 3, dagSnap)).toBe(2); // Skill gap = 2 -> dist 2
+    expect(computeHideoutStageDistance(26, 2, dagSnap)).toBe(2); // 1 LL gap -> dist 2
+    expect(computeHideoutStageDistance(26, 3, dagSnap)).toBe(3); // 2 LL gap + prev Lv.2 dist 2 -> dist 3
+
+    const keptLevels = (steps: number) => {
+      const filtered = filterHideoutProgressByLookahead(dagSnap, { lookaheadSteps: steps })!;
+      return filtered.areas.flatMap((a) => {
+        const stages =
+          a.upcomingStages && a.upcomingStages.length > 0
+            ? a.upcomingStages
+            : a.nextStage
+              ? [a.nextStage]
+              : [];
+        return stages.map((s) => `${a.name}:${s.level}`);
+      });
+    };
+    expect(keptLevels(1)).toEqual(["Illumination:3"]);
+    expect(keptLevels(2)).toEqual(["Illumination:3", "Security:3", "Medstation:3", "Gear Rack:2"]);
+    expect(keptLevels(3)).toEqual([
+      "Illumination:3",
+      "Security:3",
+      "Generator:3",
+      "Medstation:3",
+      "Gear Rack:2",
+      "Gear Rack:3",
+    ]);
+    expect(keptLevels(4)).toContain("Solar Power:1");
+
+    // Solar Power requires both Generator Lv.3 and Workbench Lv.3 (verify server PascalCase "Area" too)
+    const generator = makeNextArea(4, "Generator", 2);
+    const workbench = makeNextArea(10, "Workbench", 2);
+    const solar = makeNextArea(18, "Solar Power", 0, [
+      { ...unmetReq("Area", "Generator", 3, 2), areaType: 4 },
+      { ...unmetReq("area", "Workbench", 3, 2), areaType: 10 },
+    ]);
+    const gen3 = { ...generator, currentLevel: 3 };
+    const wb3 = { ...workbench, currentLevel: 3 };
+    expect(isHideoutNextStageAvailable(solar, [solar, generator, workbench])).toBe(false);
+    expect(isHideoutNextStageAvailable(solar, [solar, gen3, workbench])).toBe(false);
+    expect(isHideoutNextStageAvailable(solar, [solar, generator, wb3])).toBe(false);
+    expect(isHideoutNextStageAvailable(solar, [solar, gen3, wb3])).toBe(true);
+
+    // Unmet GameVersion or PrestigeLevel requirements block availability
+    const prestigeArea = makeNextArea(28, "Prestige Stash", 0, [
+      unmetReq("PrestigeLevel", "Prestige level", 1, 0),
+    ]);
+    expect(isHideoutNextStageAvailable(prestigeArea, [prestigeArea])).toBe(false);
+
+    // buildUnlockedHideoutLootList surfaces only unlocked non-currency items, multi-station first
+    const emptyIdx = makeTestIndex([]);
+    const emptyStatus = buildLiveStatusMaps([]);
+    const starterHideout = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 10,
+          name: "Workbench",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Item",
+                display: "Bolts",
+                templateId: "57347c5b245977448d35f6e1",
+                current: 0,
+                required: 2,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Roubles",
+                templateId: "5449016a4bdc2d6f028b456f",
+                current: 0,
+                required: 25000,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Bolts",
+                  templateId: "57347c5b245977448d35f6e1",
+                  current: 0,
+                  required: 2,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Roubles",
+                  templateId: "5449016a4bdc2d6f028b456f",
+                  current: 0,
+                  required: 25000,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+        makeHideoutArea({
+          type: 6,
+          name: "Water Collector",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Item",
+                display: "Bolts",
+                templateId: "57347c5b245977448d35f6e1",
+                current: 0,
+                required: 5,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Duct tape",
+                templateId: "57347c1124597737fb1379e3",
+                current: 0,
+                required: 3,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Bolts",
+                  templateId: "57347c5b245977448d35f6e1",
+                  current: 0,
+                  required: 5,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Duct tape",
+                  templateId: "57347c1124597737fb1379e3",
+                  current: 0,
+                  required: 3,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+        makeHideoutArea({
+          type: 4,
+          name: "Generator",
+          currentLevel: 0,
+          maxLevel: 3,
+          nextStage: {
+            level: 1,
+            constructionTimeSeconds: 0,
+            description: "",
+            requirements: [
+              {
+                kind: "Area",
+                display: "Security Lv.1",
+                areaType: 1,
+                current: 0,
+                required: 1,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+              {
+                kind: "Item",
+                display: "Spark plug",
+                templateId: "590a3c0a86f774385a33c450",
+                current: 0,
+                required: 1,
+                isMet: false,
+                requiresFoundInRaid: false,
+              },
+            ],
+          },
+          upcomingStages: [
+            {
+              level: 1,
+              constructionTimeSeconds: 0,
+              description: "",
+              requirements: [
+                {
+                  kind: "Area",
+                  display: "Security Lv.1",
+                  areaType: 1,
+                  current: 0,
+                  required: 1,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+                {
+                  kind: "Item",
+                  display: "Spark plug",
+                  templateId: "590a3c0a86f774385a33c450",
+                  current: 0,
+                  required: 1,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+    const starterLoot = buildUnlockedHideoutLootList(emptyIdx, emptyStatus, [], starterHideout);
+    expect(starterLoot.map((i) => i.label)).toEqual(["Bolts", "Duct tape"]);
+    expect(starterLoot[0].need).toBe(7);
+    expect(starterLoot[0].stationLabels).toEqual(["Water Collector Lv.1", "Workbench Lv.1"]);
+
+    // 0-requirement next stage defaults canUpgradeNow: true when undefined, but respects explicit false
+    const chainSnapshot = makeHideoutSnapshot({
+      areas: [
+        makeHideoutArea({
+          type: 20,
+          name: "Cultist Circle",
+          maxLevel: 1,
+          canUpgradeNow: undefined,
+          upcomingStages: [
+            { level: 1, description: "Free", constructionTimeSeconds: 60, requirements: [] },
+          ],
+        }),
+        makeHideoutArea({
+          type: 21,
+          name: "Blocked Station",
+          maxLevel: 1,
+          canUpgradeNow: false,
+          upcomingStages: [
+            { level: 1, description: "Blocked", constructionTimeSeconds: 60, requirements: [] },
+          ],
+        }),
+      ],
+    });
+    expect(
+      computeHideoutUpgradeChain(20, 1, chainSnapshot, []).stagesToBuild[0].canUpgradeNow
+    ).toBe(true);
+    expect(
+      computeHideoutUpgradeChain(21, 1, chainSnapshot, []).stagesToBuild[0].canUpgradeNow
+    ).toBe(false);
+  });
+
+  it("reserves positive raidConstraints gear, reserves one AnyOf sibling, clamps hideoutLoaded=false to hideoutPending keep, and honors pinned craft materials", () => {
+    const mp153Tpl = "tpl-mp153";
+    const scavVestTpl = "tpl-scav-vest";
+    const forbiddenNvgTpl = "tpl-gpnvg18";
+    const medATpl = "tpl-med-a";
+    const medBTpl = "tpl-med-b";
+    const matTpl = "tpl-uhmwpe";
+    const unusedTpl = "tpl-unused";
+
+    const qSetup = makeSharedTask({
+      taskId: "q-setup",
+      title: "Setup",
+      traderId: TEST_TRADER_IDS.SKIER,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-setup",
+          conditionId: "c-setup",
+          taskId: "q-setup",
+          taskType: "Kills",
+          raidConstraints: {
+            weaponTpls: [mp153Tpl],
+            weaponLabels: ["MP-153"],
+            equipmentGroups: [[scavVestTpl]],
+            equipmentGroupLabels: [["Scav Vest"]],
+            equipmentExclusiveGroups: [[forbiddenNvgTpl]],
+            equipmentExclusiveGroupLabels: [["GPNVG-18"]],
+          },
+        }),
+      ],
+    });
+    const qAnyOf = makeSharedTask({
+      taskId: "q-anyof",
+      title: "Field Triage",
+      traderId: THERAPIST_ID,
+      objectives: [
+        makeHandoverObjective("q-anyof", 0, [medATpl, medBTpl], ["Med A", "Med B"], 1, false),
+      ],
+    });
+
+    const { built } = makeSharedTestIndex([qSetup, qAnyOf]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-setup", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-anyof", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: mp153Tpl, count: 1, foundInRaid: false },
+      { templateId: scavVestTpl, count: 2, foundInRaid: false },
+      { templateId: forbiddenNvgTpl, count: 1, foundInRaid: false },
+      { templateId: medATpl, count: 1, foundInRaid: false },
+      { templateId: medBTpl, count: 1, foundInRaid: false },
+      { templateId: matTpl, count: 1, foundInRaid: false },
+      { templateId: unusedTpl, count: 3, foundInRaid: true },
+    ];
+    const hideout = makeHideoutSnapshot({
+      craftRecipes: [
+        makeCraftRecipe({
+          recipeId: "craft-pinned-mat",
+          ingredients: [
+            {
+              templateId: matTpl,
+              label: "UHMWPE",
+              count: 2,
+              requiresFoundInRaid: false,
+              inStashCount: 1,
+              isTool: false,
+            },
+          ],
+        }),
+      ],
+    });
+    const pinnedCraftIds = new Set(["craft-pinned-mat"]);
+
+    const alloc = buildItemAllocations(built, statusMaps, stash, hideout, { pinnedCraftIds });
+
+    expect(evaluateItemKeepVerdict(mp153Tpl, alloc, stash)).toMatchObject({
+      verdict: "keep",
+      totalNeeded: 1,
+      surplusTotal: 0,
+    });
+    expect(evaluateItemKeepVerdict(mp153Tpl, alloc, stash).linkedNames).toContain("Setup");
+    expect(evaluateItemKeepVerdict(scavVestTpl, alloc, stash)).toMatchObject({
+      verdict: "surplus",
+      totalNeeded: 1,
+      surplusTotal: 1,
+    });
+    expect(evaluateItemKeepVerdict(forbiddenNvgTpl, alloc, stash)).toMatchObject({
+      verdict: "safe_to_sell",
+      totalNeeded: 0,
+      surplusTotal: 1,
+    });
+
+    // AnyOf {A, B} reserves primary sibling A and leaves at most 1 sibling sellable
+    const vA = evaluateItemKeepVerdict(medATpl, alloc, stash);
+    const vB = evaluateItemKeepVerdict(medBTpl, alloc, stash);
+    expect(vA).toMatchObject({ verdict: "keep", surplusTotal: 0 });
+    expect(vB).toMatchObject({ verdict: "surplus", surplusTotal: 1 });
+
+    // hideoutLoaded: false clamps safe_to_sell to hideoutPending keep
+    expect(evaluateItemKeepVerdict(unusedTpl, alloc, stash, { hideoutLoaded: true }).verdict).toBe(
+      "safe_to_sell"
+    );
+    expect(
+      evaluateItemKeepVerdict(unusedTpl, alloc, stash, { hideoutLoaded: false })
+    ).toMatchObject({
+      hideoutPending: true,
+      verdict: "keep",
+      surplusTotal: 0,
+    });
+    expect(
+      resolveSearchItemKeepVerdict(unusedTpl, "Unused", alloc, stash, { hideoutProgress: null })
+    ).toMatchObject({
+      hideoutPending: true,
+      verdict: "keep",
+    });
+
+    // Pinned craft consumable material is keep (not safe_to_sell)
+    expect(
+      resolveSearchItemKeepVerdict(matTpl, "UHMWPE", alloc, stash, {
+        pinnedCraftIds,
+        hideoutProgress: hideout,
+      })
+    ).toMatchObject({ verdict: "keep", totalNeeded: 2 });
+
+    // Unowned AnyOf alternative never attributes surplus copies
+    const singleBStash: RequiredItemInventoryStackDto[] = [
+      { templateId: medBTpl, count: 5, foundInRaid: false },
+    ];
+    const singleBAlloc = buildItemAllocations(built, statusMaps, singleBStash, null);
+    expect(
+      resolveSearchItemKeepVerdict(medATpl, "Med A", singleBAlloc, singleBStash)
+    ).toMatchObject({
+      inStashTotal: 0,
+      surplusTotal: 0,
+    });
+  });
+
+  it("matches evaluateGroupKeepVerdict for multi-TPL medicine non-FIR surplus and applies conservative multi-group fallback", () => {
+    const augmentinTpl = "5d1b3a5d86f774252167ba22";
+    const screwNutsTpl = "57347c77245977448d35f6e2";
+
+    const qMeds = makeSharedTask({
+      taskId: "q-meds",
+      title: "Medicine Supply",
+      traderId: THERAPIST_ID,
+      objectives: [
+        makeHandoverObjective(
+          "q-meds",
+          0,
+          [augmentinTpl, SALEWA_TPL],
+          ["Augmentin", "Salewa"],
+          3,
+          true
+        ),
+      ],
+    });
+    const qBolts = makeSharedTask({
+      taskId: "q-bolts",
+      title: "Need Bolts",
+      traderId: MECHANIC_ID,
+      objectives: [makeHandoverObjective("q-bolts", 0, [BOLTS_TPL], ["Bolts"], 4, true)],
+    });
+    const qBundle = makeSharedTask({
+      taskId: "q-bundle",
+      title: "Hardware Bundle",
+      traderId: MECHANIC_ID,
+      objectives: [
+        makeHandoverObjective(
+          "q-bundle",
+          0,
+          [BOLTS_TPL, screwNutsTpl],
+          ["Bolts", "Screw nuts"],
+          1,
+          false
+        ),
+      ],
+    });
+
+    const { built } = makeSharedTestIndex([qMeds, qBolts, qBundle]);
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-meds", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-bolts", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-bundle", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+    ]);
+    const stacks: RequiredItemInventoryStackDto[] = [
+      { templateId: augmentinTpl, count: 2, foundInRaid: false },
+      { templateId: BOLTS_TPL, count: 2, foundInRaid: true },
+      { templateId: screwNutsTpl, count: 6, foundInRaid: false },
+    ];
+    const alloc = buildItemAllocations(built, statusMaps, stacks, null);
+
+    const medGroup = alloc.itemGroups.find((g) => g.targetItemTpls.includes(augmentinTpl))!;
+    const groupVerdict = evaluateGroupKeepVerdict(medGroup, alloc, stacks);
+    const searchVerdict = resolveSearchItemKeepVerdict(augmentinTpl, "Augmentin", alloc, stacks);
+    expect(groupVerdict.verdict).toBe("surplus");
+    expect(searchVerdict).toEqual(groupVerdict);
+    expect(searchVerdict).toMatchObject({
+      totalNeeded: 3,
+      firNeeded: 3,
+      inStashNonFir: 2,
+      surplusTotal: 2,
+    });
+
+    // Multi-group conservative fallback: Bolts is keep (5 needed > 2 stash)
+    expect(resolveSearchItemKeepVerdict(BOLTS_TPL, "Bolts", alloc, stacks)).toMatchObject({
+      verdict: "keep",
+      surplusTotal: 0,
+    });
+  });
+
+  it("subtracts inActiveCraftCount for busy tools, unlocks quest-start schemes (isLocked && isUnlocked), and surfaces active/ready/shortage crafts in dashboard availability", () => {
+    const qStart = makeSharedTask({
+      taskId: "q-getting-acquainted",
+      title: "Getting Acquainted",
+      traderId: MECHANIC_ID,
+    });
+    const qShortage = makeSharedTask({
+      taskId: "q-need-wires",
+      title: "Need Wires",
+      traderId: MECHANIC_ID,
+      objectives: [makeHandoverObjective("q-need-wires", 0, [WIRES_TPL], ["Wires"], 2, true)],
+    });
+    const { built } = makeSharedTestIndex([qStart, qShortage]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-getting-acquainted",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-need-wires",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const busyToolRecipe: HideoutCraftRecipeDto = makeCraftRecipe({
+      recipeId: "craft-busy",
+      endProductTpl: "tpl-out-busy",
+      ingredients: [
+        {
+          templateId: TOOL_TPL,
+          label: "Multitool",
+          count: 1,
+          requiresFoundInRaid: false,
+          inStashCount: 1,
+          inActiveCraftCount: 1,
+          isTool: true,
+        },
+      ],
+    });
+    const questStartRecipe: HideoutCraftRecipeDto = makeCraftRecipe({
+      recipeId: "craft-quest-start",
+      areaType: 11,
+      areaName: "Intelligence Center",
+      requiredAreaLevel: 2,
+      requiredTaskIds: ["q-getting-acquainted"],
+      isLocked: true,
+      isUnlocked: true,
+      ingredients: [
+        {
+          templateId: BOLTS_TPL,
+          label: "Bolts",
+          count: 1,
+          requiresFoundInRaid: false,
+          inStashCount: 1,
+          isTool: false,
+        },
+      ],
+    });
+    const lockedRecipe: HideoutCraftRecipeDto = {
+      ...questStartRecipe,
+      recipeId: "craft-locked",
+      isUnlocked: false,
+    };
+    const shortageRecipe: HideoutCraftRecipeDto = makeCraftRecipe({
+      recipeId: "craft-shortage-wires",
+      areaType: 10,
+      requiredAreaLevel: 1,
+      endProductTpl: WIRES_TPL,
+      endProductLabel: "Wires",
+      count: 2,
+      ingredients: [
+        {
+          templateId: BOLTS_TPL,
+          label: "Bolts",
+          count: 1,
+          requiresFoundInRaid: false,
+          inStashCount: 5,
+          isTool: false,
+        },
+      ],
+    });
+
+    expect(getAvailableCraftIngredientCount(busyToolRecipe.ingredients[0])).toBe(0);
+    const areaLevels = new Map<number, number>([
+      [10, 1],
+      [11, 2],
+    ]);
+
+    expect(evaluateCraftReadiness(busyToolRecipe, areaLevels, built, statusMaps)).toMatchObject({
+      canCraftNow: false,
+      hasBusyToolBlock: true,
+      ingredientsReadyCount: 0,
+    });
+    expect(evaluateCraftReadiness(questStartRecipe, areaLevels, built, statusMaps)).toMatchObject({
+      taskUnlocked: true,
+      isLocked: false,
+      missingTaskIds: [],
+      canCraftNow: true,
+    });
+    expect(evaluateCraftReadiness(lockedRecipe, areaLevels, built, statusMaps)).toMatchObject({
+      taskUnlocked: false,
+      canCraftNow: false,
+    });
+
+    const nowUnix = 1_700_000_000;
+    const hideout = makeHideoutSnapshot({
+      areas: [makeHideoutArea({ type: 10, name: "Workbench", currentLevel: 1 })],
+      craftRecipes: [busyToolRecipe, shortageRecipe],
+      activeCrafts: [
+        {
+          recipeId: "active-1",
+          areaType: 10,
+          areaName: "Workbench",
+          endProductTpl: "tpl-a",
+          productLabel: "In Progress Item",
+          count: 1,
+          startTimestampUnix: nowUnix - 600,
+          productionTimeSeconds: 1800,
+          completeTimeUnix: nowUnix + 1200,
+          isReadyToCollect: false,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+        {
+          recipeId: "ready-1",
+          areaType: 10,
+          areaName: "Workbench",
+          endProductTpl: "tpl-b",
+          productLabel: "Ready Item",
+          count: 1,
+          startTimestampUnix: nowUnix - 2000,
+          productionTimeSeconds: 1200,
+          completeTimeUnix: nowUnix - 800,
+          isReadyToCollect: true,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+      ],
+    });
+
+    const suggestions = findCraftSuggestionsForTpls(["tpl-out-busy"], hideout, built, statusMaps);
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0]).toMatchObject({ canCraftNow: false, hasBusyToolBlock: true });
+
+    const avail = buildDashboardCraftingAvailability({
+      hideoutProgress: hideout,
+      taskIndex: built,
+      statusMaps,
+      inventoryStacks: [{ templateId: BOLTS_TPL, count: 5, foundInRaid: false }],
+      nowUnix,
+    });
+    expect(avail.inProgressCount).toBe(1);
+    expect(avail.readyToCollectCount).toBe(1);
+    expect(
+      avail.readyForNeeds.find((r) => r.recipeId === "craft-shortage-wires")?.shortageCount
+    ).toBeGreaterThan(0);
   });
 });

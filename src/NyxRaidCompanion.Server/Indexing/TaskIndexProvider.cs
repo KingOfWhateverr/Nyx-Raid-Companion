@@ -14,6 +14,7 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxRaidCompanion.Server.Indexing;
 
+// Run late in PostLoad so database and quest mods can finish editing SPT tables before warmup reads them.
 [Injectable(InjectionType.Singleton, TypePriority = OnLoadOrder.PostLoad + 100_000)]
 public sealed class TaskIndexProvider : IOnLoad
 {
@@ -59,15 +60,7 @@ public sealed class TaskIndexProvider : IOnLoad
     internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;
 
     public bool TryKickoffRebuildAsync(string trigger)
-    {
-        var kicked = _warmupService.TryKickoffRebuildAsync(trigger);
-        if (kicked)
-        {
-            InvalidateDependentStaticCaches();
-        }
-
-        return kicked;
-    }
+        => _warmupService.TryKickoffRebuildAsync(trigger);
 
     public void KickoffStartupWarmAsync()
         => _warmupService.KickoffStartupWarmAsync();

@@ -9,6 +9,7 @@ using System.Text.Json;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Status;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Skills;
@@ -23,6 +24,8 @@ using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Hideout;
 
+// Match the PMC's hideout progress to area and production requirements. Edition and side
+// can change the result, so check both before reusing a snapshot even without a cached tree.
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
@@ -153,7 +156,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         TaskTreeIndexResponseDto? tree = null)
     {
         var pmc = resolved.PmcData;
-        var profile = resolved.ProfileWithoutExperience;
+        var profile = resolved.ProfileWithoutExperience with
+        {
+            PrestigeLevel = ProfileValueReader.GetInt(ProfileValueReader.GetObject(pmc, "Info"), "PrestigeLevel")
+        };
         var definitions = _db.LoadPlayerFacingAreas(out var catalogVersion);
         var areaStateByType = ExtractAreaStates(pmc);
         var (traderLoyaltyById, traderStandingById) = PmcProfileReader.ExtractTraderProgress(pmc);
@@ -167,8 +173,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             : null;
         var (relevantIds, functionalIds) = GetRelevantTemplateIds(definitions, catalogVersion, recipes, productionCatalogVersion);
         var inventory = resolved.GetInventory();
-        var (allowedRoots, excludedRoots) = ExtractSpendableInventoryScope(inventory);
-        var (totalByTpl, firByTpl) = _fir.CountStacksByTpl(inventory, relevantIds, allowedRoots, excludedRoots);
+        var (totalByTpl, firByTpl) = _fir.CountStacksByTpl(inventory, relevantIds);
         IReadOnlyDictionary<string, int>? functionalTotalByTpl = null;
         IReadOnlyDictionary<string, int>? functionalFirByTpl = null;
         if (functionalIds.Count > 0)
@@ -176,8 +181,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             (functionalTotalByTpl, functionalFirByTpl) = CountFunctionalStacksByTpl(
                 inventory,
                 functionalIds,
-                allowedRoots,
-                excludedRoots,
                 _itemTemplateCatalog);
         }
 
@@ -190,6 +193,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
         var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var activeCrafts = ExtractActiveCrafts(pmc, recipes, nowUnix, needsFuelByAreaType);
+        var generatorStatus = ExtractGeneratorStatus(
+            ProfileValueReader.GetObject(pmc, "Hideout", "hideout"),
+            areaStateByType);
 
         var version = ComputeHideoutVersion(
             profile,
@@ -209,7 +215,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             activeCraftToolsByTpl,
             profileEdition,
             functionalTotalByTpl,
-            functionalFirByTpl);
+            functionalFirByTpl,
+            tree?.IndexVersion ?? string.Empty,
+            generatorStatus);
 
         var versionResponse = new HideoutProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -234,7 +242,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             profileEdition,
             tree,
             functionalTotalByTpl,
-            functionalFirByTpl);
+            functionalFirByTpl,
+            generatorStatus);
     }
 
     internal static HideoutProgressVersionResponseDto BuildVersion(PreparedHideoutProgressSnapshot prepared)
@@ -298,7 +307,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                         firByTpl,
                         prepared.CompletedTaskIds,
                         prepared.TraderUnlockedById,
-                        prepared.Tree),
+                        prepared.Tree, prepared.Version.Profile.PrestigeLevel, prepared.ProfileEdition),
                     ConstructionTimeSeconds: stage.ConstructionTimeSeconds));
             }
 
@@ -345,7 +354,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             Areas: areas,
             HideoutFirPolicy: hideoutFirPolicy,
             CraftRecipes: craftRecipes,
-            ActiveCrafts: prepared.ActiveCrafts);
+            ActiveCrafts: prepared.ActiveCrafts,
+            Generator: prepared.Generator);
     }
 
     internal static string ComputeHideoutVersion(
@@ -390,16 +400,20 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null,
         string? profileEdition = null,
         IReadOnlyDictionary<string, int>? functionalTotalByTpl = null,
-        IReadOnlyDictionary<string, int>? functionalFirByTpl = null)
+        IReadOnlyDictionary<string, int>? functionalFirByTpl = null,
+        string indexVersion = "",
+        HideoutGeneratorStatusDto? generator = null)
     {
-        var canonical = new StringBuilder(8 * 1024);
+        var hashInput = new StringBuilder(8 * 1024);
 
         void Add(string value)
         {
-            canonical.Append(value);
+            hashInput.Append(value);
         }
 
         Add("L|");
+        Add(indexVersion);
+        Add("|");
         Add(string.IsNullOrWhiteSpace(localeCode) ? ServerPhraseCatalog.FallbackLocaleCode : localeCode.Trim());
         Add("|");
         Add("P|");
@@ -410,6 +424,11 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         Add(profile.Side ?? string.Empty);
         Add("|");
         Add(profile.Level.ToString(CultureInfo.InvariantCulture));
+        if (profile.PrestigeLevel > 0)
+        {
+            Add("|prestige|");
+            Add(profile.PrestigeLevel.ToString(CultureInfo.InvariantCulture));
+        }
         Add("|");
 
         Add("E|");
@@ -482,6 +501,21 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             Add(skill.Key);
             Add("|");
             Add(skill.Value.ToString(CultureInfo.InvariantCulture));
+            Add(";");
+        }
+
+        if (generator is not null)
+        {
+            Add("GEN|");
+            Add(generator.Level.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(generator.IsActive ? "1" : "0");
+            Add("|");
+            Add(generator.FuelSlotsFilled.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(generator.FuelSlotsTotal.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(generator.FuelRemainingPercent?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
             Add(";");
         }
 
@@ -595,15 +629,15 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             }
         }
 
-        return HashCanonical(canonical);
+        return ComputeHash(hashInput);
     }
 
     private static string ComputeCatalogVersion(IReadOnlyList<HideoutAreaDefinition> definitions)
     {
-        var canonical = new StringBuilder(8 * 1024);
+        var hashInput = new StringBuilder(8 * 1024);
         foreach (var definition in definitions.OrderBy(x => x.Type))
         {
-            canonical.Append("D|")
+            hashInput.Append("D|")
                 .Append(definition.Type.ToString(CultureInfo.InvariantCulture))
                 .Append('|')
                 .Append(definition.MaxLevel.ToString(CultureInfo.InvariantCulture))
@@ -614,35 +648,55 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 .Append('|');
             foreach (var stage in definition.Stages.OrderBy(x => x.Key))
             {
-                canonical.Append(stage.Key.ToString(CultureInfo.InvariantCulture));
+                hashInput.Append(stage.Key.ToString(CultureInfo.InvariantCulture));
                 if (stage.Value.ConstructionTimeSeconds.HasValue)
                 {
-                    canonical.Append('@')
+                    hashInput.Append('@')
                         .Append(stage.Value.ConstructionTimeSeconds.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
-                canonical.Append(':');
+                hashInput.Append(':');
                 foreach (var requirement in stage.Value.Requirements)
                 {
-                    canonical.Append(requirement.Kind ?? string.Empty)
+                    hashInput.Append(requirement.Kind ?? string.Empty)
                         .Append('=')
                         .Append(requirement.Payload.GetRawText())
                         .Append(',');
                 }
 
-                canonical.Append(';');
+                hashInput.Append(';');
             }
 
-            canonical.Append(';');
+            hashInput.Append(';');
         }
 
-        return HashCanonical(canonical);
+        return ComputeHash(hashInput);
     }
 
-    private static string HashCanonical(StringBuilder canonical)
-        => Sha256Hex.Compute(canonical.ToString());
+    private static string ComputeHash(StringBuilder hashInput)
+        => Sha256Hex.Compute(hashInput.ToString());
 
-    private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
+    private static IEnumerable<string> ReadTokens(JsonElement payload, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(payload, key, out var value)) continue;
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in value.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String && entry.GetString()?.Trim() is { Length: > 0 } token)
+                        yield return token;
+                }
+            }
+            else if (value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text)
+            {
+                yield return text;
+            }
+        }
+    }
+
+    internal IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
         IReadOnlyList<HideoutRequirementRaw> raws,
         IReadOnlyDictionary<int, (int Level, bool IsConstructing, long? CompleteTimeUnix)> areaStateByType,
         IReadOnlyDictionary<string, int> traderLoyaltyById,
@@ -651,7 +705,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> firByTpl,
         IReadOnlySet<string>? completedTaskIds = null,
         IReadOnlySet<string>? traderUnlockedById = null,
-        TaskTreeIndexResponseDto? tree = null)
+        TaskTreeIndexResponseDto? tree = null, int prestigeLevel = 0, string? edition = null)
     {
         var activeLocale = _display.ActiveLocaleCode;
         var list = new List<HideoutRequirementDto>(raws.Count);
@@ -665,7 +719,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             if (kind.Equals("Area", StringComparison.OrdinalIgnoreCase))
             {
-                var areaType = ProfileValueReader.GetInt(raw.Payload, "areaType");
+                var areaType = HideoutCatalogFileService.TryGetInt(raw.Payload, "areaType");
                 var requiredLevel = ProfileValueReader.GetInt(raw.Payload, "requiredLevel");
                 if (areaType is null || requiredLevel is null)
                 {
@@ -685,10 +739,29 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 continue;
             }
 
-            if (kind.Equals("Item", StringComparison.OrdinalIgnoreCase))
+            if (kind.Equals("PrestigeLevel", StringComparison.OrdinalIgnoreCase))
             {
-                var tpl = (ProfileValueReader.GetString(raw.Payload, "templateId") ?? string.Empty).Trim();
-                var required = ProfileValueReader.GetInt(raw.Payload, "count") ?? 0;
+                var required = ProfileValueReader.GetInt(raw.Payload, "value", "requiredLevel", "prestigeLevel");
+                var met = required.HasValue && TaskLiveProgress.Evaluate(prestigeLevel, required.Value,
+                    ProfileValueReader.GetString(raw.Payload, "compareMethod")).IsComplete;
+                list.Add(new HideoutRequirementDto(kind, "Prestige level", required, prestigeLevel, met, false));
+                continue;
+            }
+
+            if (kind.Equals("GameVersion", StringComparison.OrdinalIgnoreCase))
+            {
+                var versions = ReadTokens(raw.Payload, "gameVersions", "gameVersion", "target", "value").ToArray();
+                var met = !string.IsNullOrWhiteSpace(edition) && versions.Any(version => string.Equals(edition,
+                    HideoutProductionCatalogFileService.NormalizeEdition(version), StringComparison.OrdinalIgnoreCase));
+                list.Add(new HideoutRequirementDto(kind, $"Game edition {string.Join(", ", versions)}".Trim(), null, null, met, false));
+                continue;
+            }
+
+            if (kind.Equals("Item", StringComparison.OrdinalIgnoreCase) || kind.Equals("HasItem", StringComparison.OrdinalIgnoreCase))
+            {
+                var tpl = ReadTokens(raw.Payload, "templateId", "target").FirstOrDefault() ?? string.Empty;
+                var required = ProfileValueReader.GetInt(raw.Payload, "count", "value")
+                    ?? (kind.Equals("HasItem", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
                 var requiresFir = ProfileValueReader.GetBool(
                     raw.Payload,
                     "isSpawnedInSession",
@@ -1491,13 +1564,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             var stageInputs = definitions.SelectMany(static area => area.Stages.Values)
                 .SelectMany(static stage => stage.Requirements)
-                .Select(static requirement => requirement.Payload);
+                .SelectMany(static requirement => ReadTokens(requirement.Payload, "templateId", "target"));
             var craftReqs = (recipes ?? []).SelectMany(static recipe => recipe.Requirements).ToArray();
-            var craftInputs = craftReqs.Select(static requirement => requirement.Payload);
+            var craftInputs = craftReqs.SelectMany(static requirement => ReadTokens(requirement.Payload, "templateId"));
             var ids = stageInputs.Concat(craftInputs)
-                .Select(static payload => ProfileValueReader.GetString(payload, "templateId")?.Trim())
-                .OfType<string>()
-                .Where(static id => id.Length > 0)
                 .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
             var functionalIds = craftReqs
                 .Where(static req => string.Equals(req.Kind, "Item", StringComparison.OrdinalIgnoreCase)
@@ -1514,8 +1584,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private static (IReadOnlyDictionary<string, int> TotalByTpl, IReadOnlyDictionary<string, int> FirByTpl) CountFunctionalStacksByTpl(
         ParsedPmcInventory inventory,
         FrozenSet<string> functionalTemplateIds,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds,
         SptItemTemplateCatalog? itemTemplateCatalog)
     {
         var totalByTpl = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1528,7 +1596,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 continue;
             }
 
-            if (!IsWithinSpendableScope(item, inventory, allowedRootIds, excludedRootIds))
+            if (!inventory.IsWithinSpendableScope(item))
             {
                 continue;
             }
@@ -1549,54 +1617,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return (totalByTpl, firByTpl);
-    }
-
-    private static bool IsWithinSpendableScope(
-        ParsedInventoryItem item,
-        ParsedPmcInventory inventory,
-        IReadOnlySet<string>? allowedRootIds,
-        IReadOnlySet<string>? excludedRootIds)
-    {
-        if (item.Id.Length > 0
-            && ((allowedRootIds is not null && allowedRootIds.Contains(item.Id))
-                || (excludedRootIds is not null && excludedRootIds.Contains(item.Id))))
-        {
-            return false;
-        }
-
-        var hasAllowedRoots = allowedRootIds is { Count: > 0 };
-        var currentParentId = item.ParentId;
-        HashSet<string>? visited = null;
-        for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(currentParentId); depth++)
-        {
-            if (excludedRootIds is not null && excludedRootIds.Contains(currentParentId))
-            {
-                return false;
-            }
-
-            if (hasAllowedRoots && allowedRootIds!.Contains(currentParentId))
-            {
-                return true;
-            }
-
-            if (!inventory.ItemsById.TryGetValue(currentParentId, out var parent))
-            {
-                break;
-            }
-
-            if (depth >= 8)
-            {
-                visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                if (!visited.Add(currentParentId))
-                {
-                    break;
-                }
-            }
-
-            currentParentId = parent.ParentId;
-        }
-
-        return !hasAllowedRoots;
     }
 
     private string ResolveTaskDisplayName(string taskId, string activeLocale, TaskTreeIndexResponseDto? tree)
@@ -1638,6 +1658,103 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return taskId;
+    }
+
+    private static HideoutGeneratorStatusDto? ExtractGeneratorStatus(
+        object? hideout,
+        IReadOnlyDictionary<int, (int Level, bool IsConstructing, long? CompleteTimeUnix)> areaStateByType)
+    {
+        var areas = ProfileValueReader.GetObject(hideout, "Areas", "areas");
+        object? generatorArea = null;
+        if (areas is IEnumerable enumerable)
+        {
+            foreach (var area in enumerable)
+            {
+                var type = ProfileValueReader.TryGetInt(area, "type", "Type");
+                if (type == (int)HideoutAreas.Generator)
+                {
+                    generatorArea = area;
+                    break;
+                }
+            }
+        }
+
+        if (generatorArea is null)
+        {
+            return areaStateByType.TryGetValue((int)HideoutAreas.Generator, out var fallbackState)
+                ? new HideoutGeneratorStatusDto(fallbackState.Level, false, 0, Math.Min(6, fallbackState.Level * 2))
+                : null;
+        }
+
+        var level = ProfileValueReader.TryGetInt(generatorArea, "Level", "level")
+            ?? (areaStateByType.TryGetValue((int)HideoutAreas.Generator, out var s) ? s.Level : 0);
+        var activeFlag = ProfileValueReader.TryGetBool(generatorArea, "Active", "active") ?? false;
+        var slotsObj = ProfileValueReader.GetObject(generatorArea, "Slots", "slots");
+
+        var totalSlots = 0;
+        var filledSlots = 0;
+        var totalFuelUnits = 0d;
+        var totalCapacityUnits = 0d;
+
+        if (slotsObj is IEnumerable slots)
+        {
+            foreach (var slot in slots)
+            {
+                if (slot is null) continue;
+                totalSlots++;
+                var itemsObj = ProfileValueReader.GetObject(slot, "Items", "items", "Item", "item");
+                if (itemsObj is not IEnumerable slotItems) continue;
+
+                foreach (var fuelItem in slotItems)
+                {
+                    if (fuelItem is null) continue;
+                    var tpl = ProfileValueReader.GetString(fuelItem, "Template", "_tpl", "Tpl", "tpl")?.Trim();
+                    // Expeditionary fuel tank (blue) = 60, Metal fuel tank (grey) = 100
+                    var maxCap = string.Equals(tpl, "5d1b371186f774253763a656", StringComparison.OrdinalIgnoreCase)
+                        ? 60d
+                        : 100d;
+                    var upd = ProfileValueReader.GetObject(fuelItem, "Upd", "upd");
+                    var resource = ProfileValueReader.GetObject(upd, "Resource", "resource");
+                    var remaining = resource is null
+                        ? maxCap
+                        : Math.Max(0d, ProfileValueReader.TryGetDouble(resource, "Value", "value") ?? 0d);
+                    totalCapacityUnits += maxCap;
+                    if (remaining > 0d)
+                    {
+                        filledSlots++;
+                        totalFuelUnits += Math.Min(remaining, maxCap);
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (totalSlots == 0 && level > 0)
+        {
+            totalSlots = Math.Min(6, level * 2);
+        }
+
+        var isPowered = level > 0 && activeFlag && (totalSlots == 0 || filledSlots > 0);
+        int? fuelPercent = totalCapacityUnits > 0d
+            ? (int)Math.Clamp(Math.Round((totalFuelUnits / totalCapacityUnits) * 100d), 0d, 100d)
+            : (level > 0 ? 0 : null);
+
+        // EFT base generator burn rate is ~0.0013194444 units/sec (100 units ~= 21h 3m); Solar Power Lv.1 halves burn rate.
+        int? fuelSeconds = null;
+        if (totalFuelUnits > 0d)
+        {
+            var hasSolar = areaStateByType.TryGetValue((int)HideoutAreas.SolarPower, out var solar) && solar.Level >= 1;
+            var burnRatePerSec = hasSolar ? 0.0006597222d : 0.0013194444d;
+            fuelSeconds = (int)Math.Max(0d, Math.Round(totalFuelUnits / burnRatePerSec));
+        }
+
+        return new HideoutGeneratorStatusDto(
+            Level: level,
+            IsActive: isPowered,
+            FuelSlotsFilled: filledSlots,
+            FuelSlotsTotal: totalSlots,
+            FuelRemainingPercent: fuelPercent,
+            FuelRemainingSeconds: fuelSeconds);
     }
 
     private static bool IsGeneratorPowered(object? hideout)
@@ -1729,39 +1846,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return active ?? true;
-    }
-
-    private static (IReadOnlySet<string>? AllowedRoots, IReadOnlySet<string>? ExcludedRoots) ExtractSpendableInventoryScope(
-        ParsedPmcInventory inventory)
-    {
-        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (inventory.StashRootId is { } stashId)
-        {
-            allowed.Add(stashId);
-        }
-
-        if (inventory.SortingTableRootId is { } sortingTableId)
-        {
-            allowed.Add(sortingTableId);
-        }
-
-        var excluded = new HashSet<string>(inventory.HideoutStashRootIds ?? (IEnumerable<string>)[], StringComparer.OrdinalIgnoreCase);
-        if (inventory.EquipmentRootId is { } equipmentId)
-        {
-            excluded.Add(equipmentId);
-        }
-
-        if (inventory.TaskRaidRootId is { } taskRaidId)
-        {
-            excluded.Add(taskRaidId);
-        }
-
-        if (inventory.TaskStashRootId is { } taskStashId)
-        {
-            excluded.Add(taskStashId);
-        }
-
-        return (allowed.Count > 0 ? allowed : null, excluded.Count > 0 ? excluded : null);
     }
 
     private static IReadOnlyDictionary<string, int> ExtractActiveCraftToolsByTpl(
@@ -1947,7 +2031,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             string? profileEdition = null,
             TaskTreeIndexResponseDto? tree = null,
             IReadOnlyDictionary<string, int>? functionalTotalByTpl = null,
-            IReadOnlyDictionary<string, int>? functionalFirByTpl = null)
+            IReadOnlyDictionary<string, int>? functionalFirByTpl = null,
+            HideoutGeneratorStatusDto? generator = null)
         {
             Definitions = definitions;
             AreaStateByType = areaStateByType;
@@ -1966,6 +2051,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             Tree = tree;
             FunctionalTotalByTpl = functionalTotalByTpl;
             FunctionalFirByTpl = functionalFirByTpl;
+            Generator = generator;
         }
 
         private static readonly IReadOnlySet<string> EmptyStringSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2004,5 +2090,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         internal IReadOnlyDictionary<string, int>? FunctionalTotalByTpl { get; }
 
         internal IReadOnlyDictionary<string, int>? FunctionalFirByTpl { get; }
+
+        internal HideoutGeneratorStatusDto? Generator { get; }
     }
 }

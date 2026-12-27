@@ -31,18 +31,18 @@ internal sealed class TaskObjectiveMapFinalizer
         // Preserve DB objective order across passes.
         var provisionalObjectives = BuildInitialProvisionalObjectives(taskId, dbLocation, objectives);
 
-        // Step 6: Parent / sibling / ExitStatus inference.
+        // Resolve parents first so their maps inform the allowlist for ExitStatus and sibling inference.
         RunParentIdPass(provisionalObjectives);
         var eligibleMapRef = CollectEligibleMapAllowList(provisionalObjectives);
         RunExitStatusAndSiblingPass(taskId, provisionalObjectives, eligibleMapRef);
 
-        // Step 7: Guarded unambiguous English objective-text fallback.
+        // An unambiguous English text hint can unlock ExitStatus or sibling matches on a second pass.
         if (RunLocaleHintPass(provisionalObjectives))
         {
             RunExitStatusAndSiblingPass(taskId, provisionalObjectives, eligibleMapRef);
         }
 
-        // Step 8: Fallback open objectives to AnyLocation while keeping unresolved spatial/task-item tokens visible.
+        // Apply AnyLocation last so unresolved spatial and task-item tokens remain visible.
         RunAnyLocationFallbackAndObserve(provisionalObjectives, counters, _owner.NormalizeMapRef);
 
         var finalized = new List<TaskIndexObjectiveDto>(provisionalObjectives.Count);
@@ -236,8 +236,8 @@ internal sealed class TaskObjectiveMapFinalizer
 
     private static void AddEligibleMapsFromCommaList(string commaList, List<string> sink, HashSet<string> sinkSet)
     {
-        var canonicalIds = new List<string>();
-        var canonicalIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resolvedMapIds = new List<string>();
+        var resolvedMapIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var raw in commaList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -247,18 +247,18 @@ internal sealed class TaskObjectiveMapFinalizer
             }
 
             var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
-            if (!string.IsNullOrWhiteSpace(c) && canonicalIdSet.Add(c))
+            if (!string.IsNullOrWhiteSpace(c) && resolvedMapIdSet.Add(c))
             {
-                canonicalIds.Add(c);
+                resolvedMapIds.Add(c);
             }
         }
 
-        if (canonicalIds.Count < 3)
+        if (resolvedMapIds.Count < 3)
         {
             return;
         }
 
-        foreach (var id in canonicalIds)
+        foreach (var id in resolvedMapIds)
         {
             if (sinkSet.Add(id))
             {
@@ -389,10 +389,10 @@ internal sealed class TaskObjectiveMapFinalizer
             return _owner.NormalizeMapRef(new MapRefDto(siblingResolvedMapIds[0], null, MapSource.SiblingInference));
         }
 
-        var gatedBy = leaf.VisibilityConditionTargets ?? Array.Empty<string>();
-        if (gatedBy.Count > 0)
+        var visibilityTargets = leaf.VisibilityConditionTargets ?? Array.Empty<string>();
+        if (visibilityTargets.Count > 0)
         {
-            var prerequisiteMap = ResolveUniquePrerequisiteMap(gatedBy, mapByConditionId);
+            var prerequisiteMap = ResolveUniquePrerequisiteMap(visibilityTargets, mapByConditionId);
             if (prerequisiteMap is not null)
             {
                 return prerequisiteMap.Source == MapSource.MultipleMaps
@@ -422,12 +422,12 @@ internal sealed class TaskObjectiveMapFinalizer
     }
 
     private static MapRefDto? ResolveUniquePrerequisiteMap(
-        IReadOnlyList<string> gatedBy,
+        IReadOnlyList<string> visibilityTargets,
         IReadOnlyDictionary<string, MapRefDto> mapByConditionId)
     {
         MapRefDto? candidate = null;
 
-        foreach (var targetId in gatedBy)
+        foreach (var targetId in visibilityTargets)
         {
             if (string.IsNullOrWhiteSpace(targetId) ||
                 !mapByConditionId.TryGetValue(targetId, out var targetMap) ||

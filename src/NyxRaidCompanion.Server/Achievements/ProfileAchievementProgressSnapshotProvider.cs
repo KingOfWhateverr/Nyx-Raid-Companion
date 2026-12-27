@@ -11,6 +11,7 @@ using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Achievements;
@@ -25,6 +26,7 @@ public sealed class ProfileAchievementProgressSnapshotProvider
     private readonly SptAchievementCatalog _achievementCatalog;
     private readonly AchievementIconResolver _iconResolver;
     private readonly SptDisplayNameResolver _displayNames;
+    private readonly TemplateTable? _templates;
     private readonly RaidBoardSnapshotCache _snapshotCache;
 
     public ProfileAchievementProgressSnapshotProvider(
@@ -32,13 +34,14 @@ public sealed class ProfileAchievementProgressSnapshotProvider
         SptAchievementCatalog achievementCatalog,
         AchievementIconResolver iconResolver,
         SptDisplayNameResolver displayNames,
-        RaidBoardSnapshotCache snapshotCache)
+        RaidBoardSnapshotCache snapshotCache, TemplateTable? templates = null)
     {
         _profileResolver = profileResolver;
         _achievementCatalog = achievementCatalog;
         _iconResolver = iconResolver;
         _displayNames = displayNames;
         _snapshotCache = snapshotCache;
+        _templates = templates;
     }
 
     public AchievementProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -76,7 +79,7 @@ public sealed class ProfileAchievementProgressSnapshotProvider
             taskStatuses[task.QId.ToString()] = (TaskStatus)(int)task.Status;
         }
 
-        var liveState = new PmcLiveConditionState(resolved, PmcProfileReader.ExtractTraderInfos(pmc), taskStatuses);
+        var liveState = new PmcLiveConditionState(resolved, PmcProfileReader.ExtractTraderInfos(pmc), taskStatuses, _templates);
         var liveProgress = new Dictionary<(string AchievementId, string ConditionId), TaskLiveProgress>();
         foreach (var entry in catalog)
         {
@@ -374,9 +377,9 @@ public sealed class ProfileAchievementProgressSnapshotProvider
         string? localeCode,
         IReadOnlyDictionary<(string AchievementId, string ConditionId), TaskLiveProgress> liveProgress)
     {
-        var canonical = new StringBuilder(4 * 1024);
+        var hashInput = new StringBuilder(4 * 1024);
 
-        canonical
+        hashInput
             .Append("L|").Append(localeCode ?? string.Empty).Append('|')
             .Append("CAT|").Append(catalogVersion ?? string.Empty).Append('|')
             .Append("P|").Append(profile.ProfileId ?? string.Empty).Append('|')
@@ -387,14 +390,14 @@ public sealed class ProfileAchievementProgressSnapshotProvider
 
         foreach (var unlocked in unlockedAtById.OrderBy(static x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            canonical
+            hashInput
                 .Append("U|").Append(unlocked.Key).Append('|')
                 .Append(unlocked.Value.ToString(CultureInfo.InvariantCulture)).Append(';');
         }
 
         foreach (var counter in countersByConditionId.OrderBy(static x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            canonical
+            hashInput
                 .Append("C|").Append(counter.Key).Append('|')
                 .Append(counter.Value.ToString("R", CultureInfo.InvariantCulture)).Append(';');
         }
@@ -402,11 +405,11 @@ public sealed class ProfileAchievementProgressSnapshotProvider
         foreach (var (key, live) in liveProgress.OrderBy(static entry => entry.Key.AchievementId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static entry => entry.Key.ConditionId, StringComparer.OrdinalIgnoreCase))
         {
-            canonical.Append(CultureInfo.InvariantCulture,
+            hashInput.Append(CultureInfo.InvariantCulture,
                 $"LIVE|{key.AchievementId}|{key.ConditionId}|{live.Current:R}|{live.Target:R}|{live.IsComplete};");
         }
 
-        return Sha256Hex.Compute(canonical.ToString());
+        return Sha256Hex.Compute(hashInput.ToString());
     }
 
     internal sealed class PreparedAchievementProgressSnapshot

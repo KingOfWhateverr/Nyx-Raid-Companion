@@ -15,6 +15,9 @@ internal enum ColdIndexOutcome
     BuildFailed = 2,
 }
 
+// Check the profile's filter signature, build the index on a miss, then reuse matching
+// content or cache the new index. Tree requests build from that index only on a tree cache miss
+// unless the caller forces a rebuild.
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskIndexBuildPipeline
 {
@@ -56,11 +59,15 @@ public sealed class TaskIndexBuildPipeline
     internal TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
         => GetOrBuildWithOutcome(forceRebuild, trigger, selected).Dto;
 
+    internal Func<bool, string?, (TaskIndexResponseDto, ColdIndexOutcome)>? BuildOverride { get; init; }
+
     internal (TaskIndexResponseDto Dto, ColdIndexOutcome Outcome) GetOrBuildWithOutcome(
         bool forceRebuild,
         string? trigger,
         SelectedPmcProfileResult? selected)
     {
+        if (BuildOverride is { } build) return build(forceRebuild, trigger);
+
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
         var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
 

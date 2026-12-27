@@ -1,18 +1,69 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Localization;
 
+// Quest-specific text takes precedence over global strings, with English filling missing keys.
+// Rebuild the merged lookup when the locale changes or the catalog reloads.
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskLocaleTextResolver
 {
     private readonly SptLocaleCatalog _catalog;
 
-    public TaskLocaleTextResolver(SptLocaleCatalog catalog)
+    private readonly TemplateTable? _templates;
+    private readonly object _gate = new();
+    private long _generation = -1;
+    private string? _locale;
+    private Dictionary<string, string> _questText = new(StringComparer.OrdinalIgnoreCase);
+
+    public TaskLocaleTextResolver(SptLocaleCatalog catalog, TemplateTable? templates = null)
     {
         _catalog = catalog;
+        _templates = templates;
     }
+
+    private string? Lookup(string key)
+    {
+        if (_templates?.Quests is { } quests)
+        {
+            var locale = _catalog.ActiveLocaleCode;
+            var generation = _catalog.LoadGeneration;
+            lock (_gate)
+            {
+                if (_generation != generation || _locale != locale)
+                {
+                    var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    void AddLocale(string code)
+                    {
+                        foreach (var quest in quests.Values)
+                        {
+                            if (quest?.Localization?.GetValueOrDefault(code) is not { } entries) continue;
+                            foreach (var (id, text) in entries)
+                            {
+                                if (!string.IsNullOrWhiteSpace(text)) merged.TryAdd(id, text);
+                            }
+                        }
+                    }
+
+                    AddLocale(locale);
+                    if (locale != "en") AddLocale("en");
+                    _questText = merged;
+                    _generation = generation;
+                    _locale = locale;
+                }
+
+                if (_questText.TryGetValue(key, out var text)) return text;
+            }
+        }
+
+        return _catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+    }
+
+    public string? TaskDescriptionOrNull(string taskId)
+        => string.IsNullOrWhiteSpace(taskId) ? null : Lookup($"{taskId} description")?.Trim();
 
     public string TaskNameOrId(string taskId, string? nameOrLocaleKey)
     {
@@ -21,13 +72,8 @@ public sealed class TaskLocaleTextResolver
             return taskId;
         }
 
-        if (string.IsNullOrWhiteSpace(nameOrLocaleKey))
-        {
-            return taskId;
-        }
-
-        var candidate = nameOrLocaleKey.Trim();
-        if (_catalog.TryGetGlobalLocaleValue(candidate, out var resolved) && !string.IsNullOrWhiteSpace(resolved))
+        var candidate = string.IsNullOrWhiteSpace(nameOrLocaleKey) ? taskId : nameOrLocaleKey.Trim();
+        if (Lookup(candidate) is { } resolved)
         {
             return resolved;
         }
@@ -42,9 +88,9 @@ public sealed class TaskLocaleTextResolver
 
         foreach (var key in keysToTry)
         {
-            if (_catalog.TryGetGlobalLocaleValue(key, out resolved) && !string.IsNullOrWhiteSpace(resolved))
+            if (Lookup(key) is { } name)
             {
-                return resolved;
+                return name;
             }
         }
 
@@ -57,17 +103,7 @@ public sealed class TaskLocaleTextResolver
     }
 
     public string? ObjectiveTextOrNull(string taskId, string? conditionId)
-    {
-        if (string.IsNullOrWhiteSpace(conditionId))
-        {
-            return null;
-        }
-
-        var id = conditionId.Trim();
-        return _catalog.TryGetGlobalLocaleValue(id, out var resolved) && !string.IsNullOrWhiteSpace(resolved)
-            ? resolved
-            : null;
-    }
+        => ResolveObjectiveLocale(taskId, conditionId).Text;
 
     public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string? conditionId)
     {
@@ -87,7 +123,7 @@ public sealed class TaskLocaleTextResolver
 
         foreach (var key in keysToTry)
         {
-            if (_catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+            if (Lookup(key) is { } value)
             {
                 return (key, value);
             }
@@ -104,9 +140,7 @@ public sealed class TaskLocaleTextResolver
         }
 
         var id = conditionId.Trim();
-        return _catalog.TryGetGlobalLocaleValue(id, out var resolved) && !string.IsNullOrWhiteSpace(resolved)
-            ? (id, resolved)
-            : (id, null);
+        return (id, Lookup(id));
     }
 
     private static bool LooksLikeLocaleKey(string s)

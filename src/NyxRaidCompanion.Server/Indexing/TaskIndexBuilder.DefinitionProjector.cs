@@ -1,3 +1,4 @@
+using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Status;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
@@ -12,6 +13,24 @@ internal sealed class TaskDefinitionProjector
         _owner = owner;
     }
 
+    // Hidden tasks still appear if named and assigned to a regular trader.
+    internal static bool IsSideTask(bool story, bool hidden, string? traderId, string? englishName, bool withheld)
+        => !story && !withheld && (!hidden || (!TraderIdentityRegistry.IsStoryOnlyNpc(traderId)
+            && !string.IsNullOrWhiteSpace(englishName)));
+
+    public bool Include(SptQuest task, SptTaskConfigProvider.TaskConfigSnapshot config)
+    {
+        var id = task.Id.ToString();
+        string? name = null;
+        if (task.NotDisplayedQuest == true)
+        {
+            _owner._displayNameResolver.TryGetEnglishGlobalLocaleValue($"{id} name", out name);
+        }
+
+        return IsSideTask(task.IsStoryQuest == true, task.NotDisplayedQuest == true,
+            task.TraderId.ToString(), name, config.WithheldTaskIds.Contains(id) || config.RetiredTaskIds.Contains(id));
+    }
+
     public TaskDefinitionBuildModel Project(
         SptQuest task,
         SptTaskConfigProvider.TaskConfigSnapshot taskConfig,
@@ -20,8 +39,9 @@ internal sealed class TaskDefinitionProjector
         var taskId = task.Id.ToString();
         var requiredSide = taskConfig.TryGetRequiredSideOverride(taskId) ?? TaskIndexBuilder.NormalizeRequiredSide(task.Side);
 
-        var internalTaskName = task.QuestName ?? taskId;
-        var nameLocaleKey = task.Name ?? task.QuestName ?? taskId;
+        var legacyTaskName = TaskIndexBuilder.TryGetLegacyQuestName(task);
+        var internalTaskName = legacyTaskName ?? task.Name ?? task.TemplateId ?? taskId;
+        var nameLocaleKey = task.Name ?? legacyTaskName ?? taskId;
         var displayTaskName = _owner._displayNameResolver.TaskNameOrId(taskId, nameLocaleKey);
 
         string? dbLocation;

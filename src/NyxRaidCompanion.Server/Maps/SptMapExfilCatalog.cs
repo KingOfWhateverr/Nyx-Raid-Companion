@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using NyxRaidCompanion.Core.Localization;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
@@ -48,12 +49,16 @@ public sealed class SptMapExfilCatalog
         _globalTable = null;
     }
 
+    private long _cacheEpoch;
+    public long CacheEpoch => System.Threading.Interlocked.Read(ref _cacheEpoch);
+
     public void Invalidate()
     {
         lock (_gate)
         {
             _cachedLocaleCode = null;
             _cachedByMapId = new Dictionary<string, IReadOnlyList<MapExfilDto>>(StringComparer.OrdinalIgnoreCase);
+            System.Threading.Interlocked.Increment(ref _cacheEpoch);
         }
     }
 
@@ -79,8 +84,8 @@ public sealed class SptMapExfilCatalog
                 return cached;
             }
 
-            var locationBase = ResolveLocationBase(_locationTable, normalizedKey);
-            var extracted = ExtractExfils(locationBase, _localeCatalog, _displayNameResolver, _globalTable);
+            var location = ResolveLocation(_locationTable, normalizedKey);
+            var extracted = ExtractExfils(location?.Base, _localeCatalog, _displayNameResolver, _globalTable, location?.AllExtracts);
 
             var locations = _locationTable.GetDictionary();
             if (locations is { Count: > 0 }
@@ -97,12 +102,49 @@ public sealed class SptMapExfilCatalog
         LocationBase? locationBase,
         SptLocaleCatalog? localeCatalog,
         SptDisplayNameResolver? displayNameResolver,
-        GlobalTable? globalTable = null)
+        GlobalTable? globalTable = null,
+        IEnumerable? allExtracts = null)
     {
         if (locationBase is null)
         {
             return Array.Empty<MapExfilDto>();
         }
+
+        var scavExitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pmcAllExtractNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var scavOnlyExtracts = new List<(string Name, string? PassageRequirement)>();
+        var hasAllExtracts = false;
+        if (allExtracts is not null)
+        {
+            foreach (var rawExtract in allExtracts)
+            {
+                if (rawExtract is null) continue;
+                var extName = ProfileValueReader.GetString(rawExtract, "Name", "name")?.Trim();
+                if (string.IsNullOrWhiteSpace(extName)) continue;
+                hasAllExtracts = true;
+                var side = ProfileValueReader.GetString(rawExtract, "Side", "side")?.Trim();
+                var req = ProfileValueReader.GetString(rawExtract, "PassageRequirement", "passageRequirement")?.Trim();
+                if (string.Equals(side, "Scav", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(side, "Coop", StringComparison.OrdinalIgnoreCase))
+                {
+                    scavExitNames.Add(extName);
+                    if (string.Equals(side, "Scav", StringComparison.OrdinalIgnoreCase))
+                    {
+                        scavOnlyExtracts.Add((extName, req));
+                    }
+                }
+                if (string.Equals(side, "Pmc", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(side, "Coop", StringComparison.OrdinalIgnoreCase))
+                {
+                    pmcAllExtractNames.Add(extName);
+                }
+            }
+        }
+
+        var secretExitNames = (locationBase.SecretExits ?? [])
+            .Select(static s => s?.Name?.Trim())
+            .Where(static n => !string.IsNullOrWhiteSpace(n))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)!;
 
         var combinedExits = Enumerable.Empty<Exit>();
         if (locationBase.Exits is not null)
@@ -190,9 +232,65 @@ public sealed class SptMapExfilCatalog
                     EligibleForPmc: eligibleForPmc);
             }
 
+            var isCoopExit = string.Equals(passageRequirement, "ScavCooperation", StringComparison.OrdinalIgnoreCase);
+            var isPaidVex = string.Equals(passageRequirement, "TransferItem", StringComparison.OrdinalIgnoreCase);
+            var isSecretExit = secretExitNames.Contains(exitName);
+            bool? eligibleForScav = isCoopExit
+                ? true
+                : isPaidVex || isSecretExit
+                    ? false
+                    : hasAllExtracts
+                        ? scavExitNames.Contains(exitName)
+                        : exitName.Contains("_scav_", StringComparison.OrdinalIgnoreCase)
+                            ? true
+                            : exitName.Contains("_pmc_", StringComparison.OrdinalIgnoreCase)
+                                ? false
+                                : null;
+
+            candidate = candidate with { EligibleForScav = eligibleForScav };
+
             byExitName[exitName] = byExitName.TryGetValue(exitName, out var existing)
                 ? MergeExitRequirements(existing, candidate)
                 : candidate;
+        }
+
+        foreach (var (scavExitName, scavPassageReq) in scavOnlyExtracts)
+        {
+            if (byExitName.ContainsKey(scavExitName))
+            {
+                continue;
+            }
+
+            var displayName = TryResolveLocaleString(localeCatalog, scavExitName) ?? scavExitName;
+            var passageReq = string.IsNullOrWhiteSpace(scavPassageReq) ? "None" : scavPassageReq;
+            var eligibleForPmc = pmcAllExtractNames.Contains(scavExitName);
+            byExitName[scavExitName] = new MapExfilDto(
+                ExitName: scavExitName,
+                DisplayName: displayName,
+                PassageRequirement: passageReq,
+                EligibleForPmc: eligibleForPmc,
+                EligibleForScav: true);
+        }
+
+        foreach (var transit in locationBase.Transits ?? [])
+        {
+            if (transit?.IsActive != true) continue;
+            var target = MapIdentityRegistry.TryResolveCanonicalId(transit.Location)
+                ?? MapIdentityRegistry.TryResolveCanonicalId(transit.Target);
+            if (target is null)
+            {
+                continue;
+            }
+
+            var targetName = TryResolveLocaleString(localeCatalog, MapIdentityRegistry.TryGetLocaleKey(target) ?? target)
+                ?? (EnglishFallbacks.TryGetMapName(target, out var english) ? english : target);
+            var name = transit.Name?.Trim();
+            var label = TryResolveLocaleString(localeCatalog, transit.Description)
+                ?? TryResolveLocaleString(localeCatalog, name)
+                ?? $"Transit to {targetName}";
+            var key = string.IsNullOrEmpty(name) ? $"transit-{transit.Id}-{target}" : name;
+            byExitName.TryAdd(key, new MapExfilDto(key, label, "None", EligibleForPmc: true,
+                IsTransit: true, TargetMapId: target, TargetMapName: targetName, EligibleForScav: true));
         }
 
         if (byExitName.Count == 0)
@@ -207,45 +305,50 @@ public sealed class SptMapExfilCatalog
             .ToArray();
     }
 
-    private static LocationBase? ResolveLocationBase(LocationTable locationTable, string mapId)
+    private static Location? ResolveLocation(LocationTable locationTable, string mapId)
     {
         var trimmed = mapId.Trim();
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
+        var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
 
-        var candidates = new List<string>(4) { trimmed };
-        AddCandidate(candidates, canonical);
-        if (string.Equals(canonical, "sandbox", StringComparison.OrdinalIgnoreCase))
+        var candidates = new List<string>(4);
+        if (trimmed.ToLowerInvariant() is "sandbox_start" or "laboratory_dark")
+        {
+            AddCandidate(candidates, resolvedMapId);
+        }
+        AddCandidate(candidates, trimmed);
+        AddCandidate(candidates, resolvedMapId);
+        if (string.Equals(resolvedMapId, "sandbox", StringComparison.OrdinalIgnoreCase))
         {
             AddCandidate(candidates, "sandbox_high");
         }
-        else if (string.Equals(canonical, "factory4_day", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(resolvedMapId, "factory4_day", StringComparison.OrdinalIgnoreCase))
         {
             AddCandidate(candidates, "factory4_night");
         }
 
         var locations = locationTable.GetDictionary();
-        LocationBase? fallbackBase = null;
+        Location? fallbackLocation = null;
 
         foreach (var candidate in candidates)
         {
-            var locationBase = TryFindLocationBase(locationTable, locations, candidate);
-            if (locationBase is null)
+            var location = TryFindLocation(locationTable, locations, candidate);
+            if (location?.Base is null)
             {
                 continue;
             }
 
-            if (HasAnyExits(locationBase))
+            if (HasAnyExits(location.Base))
             {
-                return locationBase;
+                return location;
             }
 
-            fallbackBase ??= locationBase;
+            fallbackLocation ??= location;
         }
 
-        return fallbackBase;
+        return fallbackLocation;
     }
 
-    private static LocationBase? TryFindLocationBase(
+    private static Location? TryFindLocation(
         LocationTable locationTable,
         IReadOnlyDictionary<string, Location>? locations,
         string candidate)
@@ -265,12 +368,12 @@ public sealed class SptMapExfilCatalog
                     || string.Equals(key, mappedKey, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(location.Base.Id?.Trim(), candidate, StringComparison.OrdinalIgnoreCase))
                 {
-                    return location.Base;
+                    return location;
                 }
             }
         }
 
-        return locationTable.GetLocation(candidate)?.Base;
+        return locationTable.GetLocation(candidate);
     }
 
     private static void AddCandidate(List<string> candidates, string value)
@@ -283,7 +386,8 @@ public sealed class SptMapExfilCatalog
     }
 
     private static bool HasAnyExits(LocationBase locationBase)
-        => (locationBase.Exits is not null && locationBase.Exits.Any())
+        => locationBase.Transits?.Any() == true
+           || (locationBase.Exits is not null && locationBase.Exits.Any())
            || (locationBase.SecretExits is not null && locationBase.SecretExits.Count > 0);
 
     private static string? TryResolveLocaleString(SptLocaleCatalog? localeCatalog, string? rawValue)
@@ -308,6 +412,17 @@ public sealed class SptMapExfilCatalog
         }
 
         if (localeCatalog.TryGetGlobalLocaleValue($"{trimmed}_PMC", out localized)
+            && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized.Trim();
+        }
+
+        // BSG ships Interchange's secret exit as "interchange_secret_extraction_quest" (and
+        // "interchange_secret_extraction" on Icebreaker) while the locale entry is keyed under
+        // "ex_interchange_secret_basement" ("Smugglers' Tunnel").
+        if ((trimmed.Equals("interchange_secret_extraction_quest", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals("interchange_secret_extraction", StringComparison.OrdinalIgnoreCase))
+            && localeCatalog.TryGetGlobalLocaleValue("ex_interchange_secret_basement", out localized)
             && !string.IsNullOrWhiteSpace(localized))
         {
             return localized.Trim();
@@ -385,6 +500,7 @@ public sealed class SptMapExfilCatalog
             RequiredSlot = primary.RequiredSlot ?? secondary.RequiredSlot,
             RequirementTip = primary.RequirementTip ?? secondary.RequirementTip,
             EligibleForPmc = secondary.EligibleForPmc == true ? true : primary.EligibleForPmc ?? secondary.EligibleForPmc,
+            EligibleForScav = secondary.EligibleForScav == true ? true : primary.EligibleForScav ?? secondary.EligibleForScav,
             Requirements = requirements.Length > 1 ? requirements : null,
         };
     }

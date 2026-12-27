@@ -183,7 +183,7 @@ public sealed class TaskMapOverrideCatalog
         IReadOnlyDictionary<string, IReadOnlyList<string>> scoped,
         IReadOnlyDictionary<string, IReadOnlyList<string>> tokens)
     {
-        var canonical = new
+        var normalizedPayload = new
         {
             scoped = scoped
                 .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
@@ -193,7 +193,7 @@ public sealed class TaskMapOverrideCatalog
                 .Select(kv => new { key = kv.Key, maps = kv.Value }),
         };
 
-        return Sha256Hex.Compute(JsonSerializer.Serialize(canonical, s_jsonOptions));
+        return Sha256Hex.Compute(JsonSerializer.Serialize(normalizedPayload, s_jsonOptions));
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> NormalizeDictionary(
@@ -235,10 +235,10 @@ public sealed class TaskMapOverrideCatalog
                 continue;
             }
 
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(rawMap.Trim());
-            if (!string.IsNullOrWhiteSpace(canonical) && seen.Add(canonical))
+            var resolvedMapId = MapIdentityRegistry.TryResolveCanonicalId(rawMap.Trim());
+            if (!string.IsNullOrWhiteSpace(resolvedMapId) && seen.Add(resolvedMapId))
             {
-                resolved.Add(canonical);
+                resolved.Add(resolvedMapId);
             }
         }
 

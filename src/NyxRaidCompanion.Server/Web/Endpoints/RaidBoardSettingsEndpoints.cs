@@ -33,6 +33,13 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(BuildVisibilityGetPayload(snapshot, includeLegacyKeys));
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility GET store unavailable", ex);
+            context.Response.StatusCode = 503;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility GET", ex);
@@ -117,12 +124,13 @@ internal static class RaidBoardSettingsEndpoints
             });
 
             var snapshot = seasonalResolver.Resolve(updated);
+            context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
             var kicked = provider.TryKickoffRebuildAsync("settings.task_visibility");
             var includeLegacyKeys = IsLegacyVisibilityRoute(context);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked, includeLegacyKeys));
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -153,8 +161,8 @@ internal static class RaidBoardSettingsEndpoints
             var enabled = available.ToList();
 
             var storedCode = store.Get().LocaleCode;
-            var current = discovery.TryResolveSupportedLocaleCode(storedCode, out var canonical)
-                ? canonical
+            var current = discovery.TryResolveSupportedLocaleCode(storedCode, out var localeCode)
+                ? localeCode
                 : (available.FirstOrDefault(code => string.Equals(code, "en", StringComparison.OrdinalIgnoreCase)) ?? available[0]);
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -166,6 +174,13 @@ internal static class RaidBoardSettingsEndpoints
                 enabledLocaleCodes = enabled,
                 languages = languages.Select(x => new { code = x.Code, name = x.Name }).ToArray()
             });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale GET store unavailable", ex);
+            context.Response.StatusCode = 503;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
         }
         catch (Exception ex)
         {
@@ -220,6 +235,7 @@ internal static class RaidBoardSettingsEndpoints
             serviceUnlockIndex.Invalidate();
             hideoutProductionUnlockIndex.Invalidate();
             context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
+            context.RequestServices.GetService<Story.StoryIndexProvider>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             snapshotCache.Clear();
 
@@ -227,7 +243,7 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied, kicked });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -291,7 +307,7 @@ internal static class RaidBoardSettingsEndpoints
                 }
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -317,7 +333,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized) = store.GetPinsSnapshotWithItems(profileId);
+            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedCraftUnlockIds, pinnedItemTpls, pinnedAchievementIds, pinnedEndingId, initialized) = store.GetFullPinsSnapshotComplete(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
@@ -326,11 +342,14 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedTaskIds,
                 pinnedHideoutTargets,
                 pinnedCraftIds,
+                pinnedCraftUnlockIds,
                 pinnedItemTpls,
+                pinnedAchievementIds,
+                pinnedEndingId,
                 initialized,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins GET", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -398,6 +417,14 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
+            if (!TryParseStringArray(root, "pinnedCraftUnlockIds", out var hasCraftUnlockIds, out var parsedCraftUnlockIds))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_craft_unlock_ids" });
+                return;
+            }
+
             if (!TryParseStringArray(root, "pinnedItemTpls", out var hasItemTpls, out var parsedItemTpls))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -406,7 +433,32 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls)
+            if (!TryParseStringArray(root, "pinnedAchievementIds", out var hasAchievementIds, out var parsedAchievementIds))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_achievement_ids" });
+                return;
+            }
+
+            var hasEndingId = TryGetPropertyIgnoreCase(root, "pinnedEndingId", out var endingProp);
+            string? parsedEndingId = null;
+            if (hasEndingId)
+            {
+                if (endingProp.ValueKind == JsonValueKind.String)
+                {
+                    parsedEndingId = endingProp.GetString();
+                }
+                else if (endingProp.ValueKind != JsonValueKind.Null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_ending_id" });
+                    return;
+                }
+            }
+
+            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasCraftUnlockIds && !hasItemTpls && !hasAchievementIds && !hasEndingId)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -428,7 +480,7 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls) = store.UpdateProfilePins(
+            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedCraftUnlockIds, savedItemTpls, savedAchievementIds, savedEndingId) = store.UpdateProfilePinsComplete(
                 profileId,
                 updateTasks: hasTaskIds,
                 taskIds: parsedTaskIds,
@@ -436,7 +488,12 @@ internal static class RaidBoardSettingsEndpoints
                 hideoutTargets: parsedHideoutTargets,
                 updateCrafts: hasCraftIds,
                 craftIds: parsedCraftIds,
-                itemTpls: hasItemTpls ? parsedItemTpls : null);
+                updateCraftUnlocks: hasCraftUnlockIds,
+                craftUnlockIds: parsedCraftUnlockIds,
+                itemTpls: hasItemTpls ? parsedItemTpls : null,
+                achievementIds: hasAchievementIds ? parsedAchievementIds : null,
+                updateEnding: hasEndingId,
+                endingId: parsedEndingId);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -446,11 +503,14 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedTaskIds = savedTaskIds,
                 pinnedHideoutTargets = savedHideoutTargets,
                 pinnedCraftIds = savedCraftIds,
+                pinnedCraftUnlockIds = savedCraftUnlockIds,
                 pinnedItemTpls = savedItemTpls,
+                pinnedAchievementIds = savedAchievementIds,
+                pinnedEndingId = savedEndingId,
                 initialized = true,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -486,7 +546,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes GET", ex);
             await WriteSettingsStoreUnavailableAsync(context);
@@ -625,7 +685,7 @@ internal static class RaidBoardSettingsEndpoints
                 initialized = true,
             });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
             await WriteSettingsStoreUnavailableAsync(context);

@@ -23,7 +23,7 @@ public static partial class ConditionFlattener
             }
         }
 
-        // Allow pascal-case fallbacks for callers that pass camelCase.
+        // Allow PascalCase fallbacks for callers that pass camelCase.
         var alt = propertyName.Length > 0
             ? char.ToUpperInvariant(propertyName[0]) + propertyName[1..]
             : propertyName;
@@ -77,7 +77,7 @@ public static partial class ConditionFlattener
             }
         }
 
-        // Allow pascal-case fallbacks for callers that pass camelCase.
+        // Allow PascalCase fallbacks for callers that pass camelCase.
         var alt = propertyName.Length > 0
             ? char.ToUpperInvariant(propertyName[0]) + propertyName[1..]
             : propertyName;
@@ -217,7 +217,7 @@ public static partial class ConditionFlattener
                         }
                     }
 
-                    // Paschal-case fallbacks.
+                    // PascalCase fallbacks.
                     var alt = k.Length > 0 ? char.ToUpperInvariant(k[0]) + k[1..] : k;
                     if (obj.TryGetProperty(alt, out v))
                     {

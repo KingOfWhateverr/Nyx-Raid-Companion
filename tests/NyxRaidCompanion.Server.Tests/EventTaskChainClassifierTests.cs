@@ -127,7 +127,7 @@ public sealed class EventTaskChainClassifierTests
     }
 
     [Fact]
-    public void ClassificationIsDeterministicAndCycleSafe()
+    public void ClassificationIsOrderIndependentAndCycleSafe()
     {
         var first = EventTaskChainClassifier.Classify(
             [Node("cycle-a", "cycle-b"), Node("cycle-b", "cycle-a"), Node("tail", "cycle-b")],

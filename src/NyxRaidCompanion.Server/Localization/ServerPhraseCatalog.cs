@@ -22,6 +22,10 @@ public sealed class ServerPhraseCatalog
 
     public static IReadOnlyCollection<string> SupportedLocaleCodes => s_translations.Keys;
 
+    internal static IReadOnlyCollection<string> Keys => s_english.Keys;
+
+    internal static IReadOnlyDictionary<string, string> GetLocalePhrases(string localeCode) => s_translations[localeCode];
+
     public string Get(string key) => Get(ActiveLocaleCode, key);
 
     public string Format(string key, params object?[] args) => Format(ActiveLocaleCode, key, args);

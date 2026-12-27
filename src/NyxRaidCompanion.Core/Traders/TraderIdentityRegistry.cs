@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace NyxRaidCompanion.Core.Traders;
 
-// Vanilla trader ids and stable UI order. Modded traders are intentionally not registered here yet.
+// Vanilla trader ids and stable UI order. Modded traders are resolved dynamically from SPT tables.
 public static class TraderIdentityRegistry
 {
     // Vanilla trader ids used by EFT/SPT task data and locale keys.
@@ -17,9 +17,37 @@ public static class TraderIdentityRegistry
     public const string Jaeger = "5c0647fdd443bc2504c2d371";
     public const string Lightkeeper = "638f541a29ffd1183d187f57";
 
+    public const string PlayerSelfTraderId = "67f7af56c117b6140af2a607";
+
+    public static bool IsPlayerSelfTrader(string? traderId)
+        => string.Equals(traderId?.Trim(), PlayerSelfTraderId, StringComparison.OrdinalIgnoreCase);
+
     // In-raid / special traders.
     public const string BtrDriver = "656f0f98d80a697f855d34b1";
     public const string Ref = "6617beeaa9cfa777ca915b7c";
+
+    // EFT 1.0 storyline-only NPCs (excluded from VanillaIdsInUiOrder so the regular trader rail stays clean).
+    public const string StorySystem = "67f7af56c117b6140af2a607";
+    public const string StoryAlt = "6864e812f9fe664cb8b8e152";
+    public const string MrKerman = "688246518448b05efd61d461";
+    public const string Voevoda = "688246958448b05efd61d462";
+    public const string Taran = "68fe15910f29ba3fdbba9d54";
+    public const string RadioStation = "68fe15990f29ba3fdbba9d55";
+    public const string Survivor = "69e0d6cc77b63940375b9173";
+
+    private static readonly HashSet<string> s_storyOnlyNpcIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        StorySystem,
+        StoryAlt,
+        MrKerman,
+        Voevoda,
+        Taran,
+        RadioStation,
+        Survivor,
+    };
+
+    public static bool IsStoryOnlyNpc(string? traderId)
+        => !string.IsNullOrWhiteSpace(traderId) && s_storyOnlyNpcIds.Contains(traderId.Trim());
 
     public static readonly IReadOnlyList<string> VanillaIdsInUiOrder = new List<string>
     {
@@ -71,6 +99,13 @@ public static class TraderIdentityRegistry
             [Lightkeeper] = "lightkeeper",
             [BtrDriver] = "btr-driver",
             [Ref] = "ref",
+            [StorySystem] = "story",
+            [StoryAlt] = "story",
+            [MrKerman] = "mr-kerman",
+            [Voevoda] = "voevoda",
+            [Taran] = "taran",
+            [RadioStation] = "radio-station",
+            [Survivor] = "survivor",
         };
 
     public static string? TryGetCanonicalSlug(string? traderId)
@@ -93,8 +128,8 @@ public static class TraderIdentityRegistry
 
         var token = traderIdOrAlias.Trim();
 
-        // Direct id.
-        if (s_uiOrderIndex.TryGetValue(token, out _))
+        // Direct id (standard vanilla traders or EFT 1.0 storyline NPCs).
+        if (s_uiOrderIndex.ContainsKey(token) || s_storyOnlyNpcIds.Contains(token))
         {
             return token;
         }

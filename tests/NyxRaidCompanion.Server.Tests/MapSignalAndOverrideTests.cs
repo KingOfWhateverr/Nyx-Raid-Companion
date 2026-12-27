@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
@@ -7,7 +8,6 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
@@ -24,12 +24,11 @@ public sealed class MapSignalAndOverrideTests
     {
         var locationTable = CreateLocationTable(new Location
         {
-            Base = new LocationBase
-            {
-                Id = "bigmap",
-                Exits = [new Exit { Name = "ZB-1011" }],
-                SecretExits = [new Exit { Name = "SmugglerSecret" }],
-                BossLocationSpawn =
+            Base = CreateLocationBase(
+                id: "bigmap",
+                exits: [CreateExit("ZB-1011")],
+                secretExits: [CreateExit("SmugglerSecret")],
+                bossSpawns:
                 [
                     new BossLocationSpawn
                     {
@@ -49,41 +48,34 @@ public sealed class MapSignalAndOverrideTests
                     },
                     new BossLocationSpawn { BossName = "assault", BossChance = 100 },
                     new BossLocationSpawn { BossName = "gifter", BossChance = 0 }
-                ]
-            },
-            AllExtracts = [new AllExtractsExit { Name = "Dormitory V-Ex" }],
-            LooseLoot = new LazyLoad<LooseLoot>(static () => new LooseLoot
+                ]),
+            AllExtracts = [CreateAllExtractsExit("Dormitory V-Ex")],
+            LooseLoot = new LazyLoad<LooseLoot>(() => new LooseLoot
             {
                 Spawnpoints =
                 [
                     new Spawnpoint
                     {
-                        Template = new SpawnpointTemplate
-                        {
-                            Items = [new SptLootItem { Id = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa"), Template = new MongoId(RegularItemTpl) }]
-                        }
+                        Template = CreateSpawnpointTemplate(
+                            [new SptLootItem { Id = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa"), Template = new MongoId(RegularItemTpl) }])
                     }
                 ],
                 SpawnpointsForced =
                 [
                     new Spawnpoint
                     {
-                        Template = new SpawnpointTemplate
-                        {
-                            Items = [new SptLootItem { Id = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb"), Template = new MongoId(TaskItemTpl) }]
-                        }
+                        Template = CreateSpawnpointTemplate(
+                            [new SptLootItem { Id = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb"), Template = new MongoId(TaskItemTpl) }])
                     }
                 ]
             }, cacheValue: true)
         },
         develop: new Location
         {
-            Base = new LocationBase
-            {
-                Id = "develop",
-                Exits = [new Exit { Name = "DevExit" }],
-                BossLocationSpawn = [new BossLocationSpawn { BossName = "bossKilla", BossChance = 100 }]
-            }
+            Base = CreateLocationBase(
+                id: "develop",
+                exits: [CreateExit("DevExit")],
+                bossSpawns: [new BossLocationSpawn { BossName = "bossKilla", BossChance = 100 }])
         });
 
         var catalog = SptLocationMapSignalCatalog.CreateFromLocationTableForTests(
@@ -273,6 +265,41 @@ public sealed class MapSignalAndOverrideTests
             BotRoles: botRoles,
             RequiredItems: requiredItems);
 
+    private static LocationBase CreateLocationBase(
+        string id,
+        IEnumerable<Exit>? exits = null,
+        List<Exit>? secretExits = null,
+        List<BossLocationSpawn>? bossSpawns = null)
+    {
+        var locationBase = (LocationBase)RuntimeHelpers.GetUninitializedObject(typeof(LocationBase));
+        locationBase.Id = id;
+        locationBase.Exits = exits ?? [];
+        locationBase.SecretExits = secretExits ?? [];
+        locationBase.BossLocationSpawn = bossSpawns ?? [];
+        return locationBase;
+    }
+
+    private static Exit CreateExit(string name)
+    {
+        var exit = (Exit)RuntimeHelpers.GetUninitializedObject(typeof(Exit));
+        exit.Name = name;
+        return exit;
+    }
+
+    private static AllExtractsExit CreateAllExtractsExit(string name)
+    {
+        var exit = (AllExtractsExit)RuntimeHelpers.GetUninitializedObject(typeof(AllExtractsExit));
+        exit.Name = name;
+        return exit;
+    }
+
+    private static SpawnpointTemplate CreateSpawnpointTemplate(IEnumerable<SptLootItem> items)
+    {
+        var template = (SpawnpointTemplate)RuntimeHelpers.GetUninitializedObject(typeof(SpawnpointTemplate));
+        template.Items = items;
+        return template;
+    }
+
     private static LocationTable CreateLocationTable(Location bigmap, Location develop)
         => new()
         {
@@ -283,6 +310,7 @@ public sealed class MapSignalAndOverrideTests
             Interchange = new Location(),
             Laboratory = new Location(),
             Lighthouse = new Location(),
+            Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
             TarkovStreets = new Location(),
@@ -290,6 +318,8 @@ public sealed class MapSignalAndOverrideTests
             Woods = new Location(),
             Sandbox = new Location(),
             SandboxHigh = new Location(),
+            SandboxStart = new Location(),
+            Icebreaker = new Location(),
             Base = new LocationsBase { Paths = [] }
         };
 

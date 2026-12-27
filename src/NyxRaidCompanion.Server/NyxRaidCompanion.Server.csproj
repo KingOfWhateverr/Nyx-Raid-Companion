@@ -19,7 +19,8 @@
     <FileVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</FileVersion>
     <Version>$(NyxModVersion)</Version>
     <Title>Nyx Raid Companion</Title>
-    <Authors>KingofWhateverr</Authors>
+    <Authors>KingOfWhateverr</Authors>
+    <RepositoryUrl>https://github.com/KingOfWhateverr/Nyx-Raid-Companion</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
@@ -37,6 +38,9 @@
     <None Include="Assets\task-keys.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="Assets\storyline-advisories.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>
@@ -50,6 +54,31 @@
     <AssemblyMetadata Include="NyxSptVersion" Value="$(NyxSptVersion)" />
     <AssemblyMetadata Include="NyxSptVersionRange" Value="$(NyxSptVersionRange)" />
   </ItemGroup>
+
+  <Target Name="GenerateNyxBuildInfo" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup>
+      <_BuildInfoFile>$(IntermediateOutputPath)NyxRaidCompanionBuildInfo.g.cs</_BuildInfoFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BuildInfoLine Include="// &lt;auto-generated /&gt;" />
+      <_BuildInfoLine Include="namespace NyxRaidCompanion%3B" />
+      <_BuildInfoLine Include="internal static class NyxRaidCompanionBuildInfo" />
+      <_BuildInfoLine Include="{" />
+      <_BuildInfoLine Include="    internal const string ModVersion = &quot;$(NyxModVersion)&quot;%3B" />
+      <_BuildInfoLine Include="    internal const string SptVersion = &quot;$(NyxSptVersion)&quot;%3B" />
+      <_BuildInfoLine Include="    internal const string SptVersionRange = &quot;$(NyxSptVersionRange)&quot;%3B" />
+      <_BuildInfoLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_BuildInfoFile)"
+                      Lines="@(_BuildInfoLine)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(_BuildInfoFile)" />
+      <FileWrites Include="$(_BuildInfoFile)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <EmbeddedResource Include="Web\Ui\Dist\app.js" LogicalName="NyxRaidCompanion.Web.app.js" />

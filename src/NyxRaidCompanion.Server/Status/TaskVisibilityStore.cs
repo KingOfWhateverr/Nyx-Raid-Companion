@@ -19,6 +19,7 @@ public sealed class TaskVisibilityStore
     private const string FileName = "task-visibility.json";
 
     private bool _loaded;
+    private long _retryAfter;
     private TaskVisibilitySettingsDto _settings = TaskVisibilitySettingsDto.Default;
 
     public TaskVisibilityStore(ISptLogger<NyxRaidCompanionMod> logger)
@@ -80,13 +81,14 @@ public sealed class TaskVisibilityStore
 
     private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded && !forWrite)
+        if (!forWrite && (_loaded || Environment.TickCount64 < _retryAfter))
         {
             return;
         }
 
         var path = ResolvePath();
         var result = LoadFromPath(path);
+        _retryAfter = result.CanCache ? 0 : Environment.TickCount64 + 5000;
         _loaded = result.CanCache;
         if (forWrite)
         {

@@ -19,6 +19,8 @@ public sealed class TaskIndexRuntimeState
 
     public const int MaxCachedFilterSignatures = 16;
 
+    // Interlocked.CompareExchange publishes _buildStatus transitions so polls need not wait for a build.
+    // The _gate lock keeps cached indexes, trees and their LRU order in sync across locale and filter changes.
     private readonly object _gate = new();
     private readonly Dictionary<string, FilterCacheEntry> _entriesByFilter = new(StringComparer.Ordinal);
     private readonly List<string> _filterLruOrder = new(MaxCachedFilterSignatures);

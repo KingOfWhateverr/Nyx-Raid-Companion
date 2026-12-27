@@ -1,15 +1,19 @@
 import { useMemo, useState } from "preact/hooks";
+import { BITCOIN_TPL, GPU_TPL, LEDX_TPL, SUGAR_TPL } from "../domain/eftIds";
 import { isHideoutNextStageAvailable } from "../domain/hideoutIntel";
-import { buildItemAllocations } from "../domain/itemAllocation";
+import { buildItemAllocations, formatItemGroupTitle } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
+import { buildLowercaseRecordMap } from "../domain/lookup";
+import { formatNumber, translateWithFallback as tr } from "../i18n";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type { RaidPrepPanelProps } from "./RaidPrepPanel";
 
 const commonNames: Record<string, string> = {
-  "59faff1d86f7746c51718c9c": "Physical Bitcoin",
-  "5c0530ee86f774697952d952": "LEDX Skin Transilluminator",
-  "57347ca924597744596b4e71": "Graphics card (GPU)",
-  "59e3577886f774176a362503": "Pack of sugar",
+  [BITCOIN_TPL]: "Physical Bitcoin",
+  [LEDX_TPL]: "LEDX Skin Transilluminator",
+  [GPU_TPL]: "Graphics card (GPU)",
+  [SUGAR_TPL]: "Pack of sugar",
 };
 
 type LootRow = {
@@ -19,6 +23,7 @@ type LootRow = {
   have: number;
   need: number;
   fir: boolean;
+  isStory?: boolean;
 };
 
 export function ScavRunPanel({
@@ -26,14 +31,24 @@ export function ScavRunPanel({
   statusMaps,
   inventoryStacks,
 }: Pick<RaidPrepPanelProps, "taskIndex" | "statusMaps" | "inventoryStacks">) {
-  const { hideoutProgress, pinnedItemTpls, meta, loadout, repeatableTasks, scavItems } =
-    useAppStore();
+  const { locale, t } = useTranslation();
+  const {
+    hideoutProgress,
+    pinnedItemTpls,
+    meta,
+    loadout,
+    repeatableTasks,
+    scavItems,
+    storyIndex,
+    storyStatus,
+  } = useAppStore();
   const [query, setQuery] = useState("");
   const [upcoming, setUpcoming] = useState(false);
   const [locked, setLocked] = useState(false);
   const [byUpgrade, setByUpgrade] = useState(false);
   const [watch, setWatch] = useState("");
   const handbook = meta?.itemHandbook;
+  const handbookByLowerTpl = useMemo(() => buildLowercaseRecordMap(handbook), [handbook]);
   const labels = useMemo(() => {
     const names = buildItemLabelsByTpl(taskIndex, { hideoutProgress, repeatableTasks, loadout });
     for (const item of scavItems)
@@ -68,8 +83,8 @@ export function ScavRunPanel({
         .slice(0, 10)
     : [];
   function itemLabel(id: string) {
-    const tpl = id.toLowerCase();
-    const icon = handbook?.[id]?.iconUrl ?? handbook?.[tpl]?.iconUrl;
+    const tpl = id.trim().toLowerCase();
+    const icon = handbookByLowerTpl.get(tpl)?.iconUrl;
     return (
       <span class="nrc-tag-row">
         {icon && <img src={icon} width={28} height={28} style={{ objectFit: "contain" }} alt="" />}
@@ -91,32 +106,41 @@ export function ScavRunPanel({
       statusMaps,
       inventoryStacks,
       visibleHideout,
-      { repeatableTasks, nextHideoutStageOnly: !locked }
+      {
+        repeatableTasks,
+        nextHideoutStageOnly: !locked,
+        includeStory: true,
+        storyIndex,
+        storyStatus,
+      }
     );
     const tasks: LootRow[] = [],
       hideout: LootRow[] = [];
     const needed = new Map<string, string>();
+    const rows = new Map<string, LootRow>();
     for (const group of itemGroups) {
-      const rows = new Map<string, LootRow>();
+      const displayTitle = formatItemGroupTitle(group, locale);
       for (const c of group.commitments) {
         if (c.source === "task" && !c.foundInRaid) continue;
-        if (c.shortage > 0)
-          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), group.title);
         if (c.source === "task" && !upcoming && c.tier !== "active") continue;
+        if (c.shortage > 0 && group.shortageTotal > 0)
+          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), displayTitle);
         const upgrade = byUpgrade && c.source === "hideout" ? c.taskTitle : "";
-        const key = `${group.key}:${c.source}:${c.foundInRaid}:${upgrade}`;
+        const bucket = c.source === "hideout" ? "hideout" : "task";
+        const key = `${bucket}:${displayTitle.toLowerCase()}:${c.foundInRaid}:${c.source === "story"}:${upgrade}`;
         let row = rows.get(key);
         if (!row) {
           row = {
             key,
             upgrade,
-            title: group.title.replace(/(^|\s)[a-z]/g, (letter) => letter.toUpperCase()),
+            title: displayTitle,
             have: 0,
             need: 0,
             fir: c.foundInRaid,
+            isStory: c.source === "story",
           };
           rows.set(key, row);
-          (c.source === "task" ? tasks : hideout).push(row);
+          (bucket === "task" ? tasks : hideout).push(row);
         }
         row.have += c.allocatedFromStash;
         row.need += c.remainingNeeded;
@@ -132,14 +156,25 @@ export function ScavRunPanel({
     byUpgrade,
     repeatableTasks,
     upcoming,
+    storyIndex,
+    storyStatus,
+    locale,
   ]);
+  const resolveScavAlertName = (tpl: string, rawTemplateId: string): string | null => {
+    const neededName = needed.get(tpl);
+    if (neededName) return neededName;
+    if (!watched.has(tpl)) return null;
+    return labels.get(tpl) || commonNames[tpl] || rawTemplateId;
+  };
+  let totalAlertUnits = 0;
   const alerts = scavItems.flatMap((item) => {
-    const tpl = item.templateId.toLowerCase();
-    const name =
-      needed.get(tpl) ||
-      (watched.has(tpl) ? labels.get(tpl) || commonNames[tpl] || item.templateId : null);
-    return name && item.count > 0 ? [`${item.count}× ${item.label || name}`] : [];
+    if (item.count <= 0) return [];
+    const name = resolveScavAlertName(item.templateId.toLowerCase(), item.templateId);
+    if (!name) return [];
+    totalAlertUnits += item.count;
+    return [`${item.count}× ${item.label || name}`];
   });
+  const isPluralAlert = alerts.length > 1 || totalAlertUnits > 1;
   const search = query.trim().toLowerCase();
   function section(title: string, items: LootRow[]) {
     const rows = items.filter(
@@ -155,7 +190,7 @@ export function ScavRunPanel({
       <section class="nrc-prep-card">
         <div class="nrc-prep-item-top">
           <h3 class="nrc-prep-card-title">{title}</h3>
-          <small>Have / Need</small>
+          <small>{tr(t, "scav.haveNeed", "Have / Need")}</small>
         </div>
         {rows.length ? (
           Array.from(groups, ([upgrade, list]) => (
@@ -165,7 +200,11 @@ export function ScavRunPanel({
                 {list.map((row) => (
                   <li key={row.key} class="nrc-prep-item nrc-prep-item-top">
                     <span>
-                      {row.title} {row.fir && <span class="nrc-tag">FIR</span>}
+                      {row.title}{" "}
+                      {row.isStory && (
+                        <span class="nrc-tag nrc-story-source-badge">{t("topbar.navStory")}</span>
+                      )}{" "}
+                      {row.fir && <span class="nrc-tag">{t("common.fir")}</span>}
                     </span>
                     <strong class="nrc-mono">
                       {row.have} / {row.need}
@@ -176,7 +215,11 @@ export function ScavRunPanel({
             </div>
           ))
         ) : (
-          <p class="nrc-text-muted">{search ? "No matches" : "Nothing needed"}</p>
+          <p class="nrc-text-muted">
+            {search
+              ? tr(t, "scav.noMatches", "No matches")
+              : tr(t, "scav.nothingNeeded", "Nothing needed")}
+          </p>
         )}
       </section>
     );
@@ -184,17 +227,36 @@ export function ScavRunPanel({
   return (
     <div class="nrc-raidprep-grid nrc-scav-run">
       {alerts.length > 0 && (
-        <div class="nrc-prep-card nrc-prep-card-wide nrc-gold-text" role="status">
-          <strong>Scav Spawn Alert</strong> · Your Scav spawned with {alerts.join(", ")} — extract
-          to keep it!
+        <div
+          class="nrc-prep-card nrc-prep-card-wide nrc-gold-text nrc-scav-alert-banner"
+          role="status"
+        >
+          <span class="nrc-tag nrc-gold-text">
+            {tr(t, "scav.spawnAlertBadge", "Scav Spawn Alert")}
+          </span>
+          <span>
+            {isPluralAlert
+              ? tr(
+                  t,
+                  "scav.spawnAlertPlural",
+                  "Your Scav spawned with {items} — extract to keep them!",
+                  { items: alerts.join(", ") }
+                )
+              : tr(
+                  t,
+                  "scav.spawnAlertSingle",
+                  "Your Scav spawned with {items} — extract to keep it!",
+                  { items: alerts.join(", ") }
+                )}
+          </span>
         </div>
       )}
       <div class="nrc-filter-toggles nrc-prep-card-wide">
         <input
           class="nrc-input"
           type="search"
-          aria-label="Search loot"
-          placeholder="Search loot"
+          aria-label={tr(t, "scav.searchLoot", "Search loot")}
+          placeholder={tr(t, "scav.searchLoot", "Search loot")}
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
@@ -207,7 +269,7 @@ export function ScavRunPanel({
               class={group === byUpgrade ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
               onClick={() => setByUpgrade(group)}
             >
-              {group ? "By Upgrade" : "By Item"}
+              {group ? tr(t, "scav.byUpgrade", "By Upgrade") : tr(t, "scav.byItem", "By Item")}
             </button>
           ))}
         </div>
@@ -217,7 +279,7 @@ export function ScavRunPanel({
             checked={upcoming}
             onChange={(e) => setUpcoming(e.currentTarget.checked)}
           />
-          Include upcoming tasks
+          {tr(t, "scav.includeUpcomingTasks", "Include upcoming tasks")}
         </label>
         <label class="nrc-toggle-chip">
           <input
@@ -225,17 +287,17 @@ export function ScavRunPanel({
             checked={locked}
             onChange={(e) => setLocked(e.currentTarget.checked)}
           />
-          Include locked hideout modules
+          {tr(t, "scav.includeLockedHideout", "Include locked hideout modules")}
         </label>
       </div>
       <section class="nrc-prep-card nrc-prep-card-wide">
         <div class="nrc-prep-item-top">
-          <h3 class="nrc-prep-card-title">Watched Items</h3>
+          <h3 class="nrc-prep-card-title">{tr(t, "items.watched", "Watched Items")}</h3>
           <input
             type="search"
             class="nrc-input"
-            placeholder="+ Watch Item"
-            aria-label="Watch Item"
+            placeholder={tr(t, "items.addWatch", "+ Watch Item")}
+            aria-label={tr(t, "scav.watchItemAria", "Watch Item")}
             value={watch}
             onInput={(e) => setWatch(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -257,11 +319,11 @@ export function ScavRunPanel({
                   }}
                 >
                   {itemLabel(tpl)}
-                  <span>+ Watch</span>
+                  <span>{tr(t, "scav.addWatchShort", "+ Watch")}</span>
                 </button>
               ))
             ) : (
-              <small>No matches</small>
+              <small>{tr(t, "scav.noMatches", "No matches")}</small>
             )}
           </div>
         )}
@@ -270,21 +332,23 @@ export function ScavRunPanel({
             <li class="nrc-prep-item nrc-prep-item-top" key={tpl}>
               {itemLabel(tpl)}
               <span class="nrc-tag-row">
-                {stash.get(tpl.toLowerCase()) ?? 0} in stash
+                {tr(t, "scav.inStashCount", "{count} in stash", {
+                  count: formatNumber(stash.get(tpl.toLowerCase()) ?? 0, locale),
+                })}
                 <button
                   type="button"
                   class="nrc-btn nrc-btn-xs"
                   onClick={() => appStore.togglePinnedItem(tpl)}
                 >
-                  Unpin
+                  {tr(t, "scav.unpin", "Unpin")}
                 </button>
               </span>
             </li>
           ))}
         </ul>
       </section>
-      {section("FIR Task Loot", tasks)}
-      {section("Hideout Loot", hideout)}
+      {section(tr(t, "scav.firTaskLoot", "FIR Task Loot"), tasks)}
+      {section(tr(t, "scav.hideoutLoot", "Hideout Loot"), hideout)}
     </div>
   );
 }
