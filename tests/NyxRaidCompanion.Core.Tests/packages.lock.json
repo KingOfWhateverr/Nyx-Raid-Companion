@@ -93,7 +93,7 @@
       "NyxRaidCompanion-DataAudit": {
         "type": "Project",
         "dependencies": {
-          "NyxRaidCompanion-Core": "[2.0.0, )"
+          "NyxRaidCompanion-Core": "[2.0.1, )"
         }
       }
     }

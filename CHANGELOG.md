@@ -5,6 +5,53 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-27 (SPT `5.0.0`)
+
+Project Fika `3.0.0` co-op & multi-user **Squad Task Progress** release alongside expanded **SPT `5.0.0`** mod
+compatibility integrations (`~5.0.0`). Zero third-party DLL dependencies required.
+
+### Project Fika 3.0.0 Co-op & Squad Task Progress
+
+- **Project Fika 3.0.0 Co-op Foundation:** Added zero-dependency runtime detection for `FikaServer` (`MatchService` and
+  `PresenceService`) supporting host players, remote LAN/VPN teammates, and dedicated headless hosts. Unified live raid
+  state resolution across Fika matches (PMC and Scav character IDs, map transits, and headless status), SPT 5.0
+  `ProfileActivityService`, and fallback raid state while automatically filtering out `UnitTest` headless accounts.
+- **Per-Browser Isolation & Host-Only Guardrails:** Isolated selected PMC profile (`localStorage` + `?profile=`) and UI
+  display language per browser for remote LAN/VPN clients without mutating the host's server-wide defaults, guarded
+  host-only settings (`POST /api/admin/rebuild`, `settings/locale`, `settings/task-visibility`, and `settings/profile`)
+  with `403 host_only_setting` while recognizing same-machine LAN/VPN host bindings, and upgraded server snapshot/index
+  caches to 16-entry LRU pools for concurrent co-op polling.
+- **Multi-User Squad Task Progress:** Added `GET /raidboard/api/squad` (up to 5 teammates, version-gated via
+  `squadVersion` in `/api/versions` with zero extra network calls when solo) and squad overlays across Raid Prep,
+  **In-Raid View**, and `Ctrl+K` Quick Search:
+  - Single-line **Squad** selector bar with live Fika online dots, **My Tasks** / **Squad Overlap** map sorting, and
+    `Squad +N` map badges (completely hidden on single-profile installs).
+  - Shared task teammate chips, map-scoped pouch/stash key coverage (**Covered · Name (Pouch)** / **Name (Stash)**
+    checking positive remaining key uses and alive in-raid status), deduplicated **Squadmates' Tasks** cards, collapsible
+    **In-Raid View** squad task checklists, and `Ctrl+K` **Squad Needs** FiR item callouts across all 17 SPT languages
+    (`1,458` keys per locale).
+
+### SPT 5.0.0 Mod Compatibility Interfacing
+
+- **Hideout Craft Modifier (`HCM 2.0.0`):** Added per-profile `ProfileScope.Views` recipe reader so live `/hcm` craft
+  recipe, ingredient, duration, and quest-unlock edits sync immediately without restarting SPT.
+- **VisitAPI Framework (`1.4.1`) & Astral Divide (`1.0.0`):** Indexed custom `VisitAPI` quest zones and enabled safe
+  multi-segment quest/storyline pack banner routes (`/files/quest/icon/<Pack>/<Banner>.png`).
+- **TimeGates (`1.1.0`):** Added in-place craft and storyline wait-gate checksums plus a live `ConfigChanged` listener
+  so `/timegates` saves refresh Hideout, Story, and Task timers automatically.
+- **TraderScarcity (`1.0.0`):** Added **Out of Stock** offer detection, localized badges across all 17 languages, stock
+  priority sorting, and live trader resupply revision tracking.
+- **Norvinsk Greenhouse (`0.10.3`):** Filtered synthetic `Gym` recipes out of the Crafting browser (while keeping
+  Nutrition Unit crafts), fixed Generator-off pause detection for `needFuelForAllProductionTime` recipes, and surfaced
+  live crop beds (`Greenhouse — Bed 1–6`), propagation bench runs, and `Greenhouse Lv.1–3` construction timers under
+  **Current Crafts**.
+- **QCAdjustments (`5.1.2`) & Add Missing Quest Weapon Requirements (`4.0.0`):** Synthesized localized kill-objective
+  text when `DynamicLocale` replaces Gunsmith tasks (preventing hollow `0/0` Gunsmith cards), formatted `exUsec` /
+  `pmcBot` role labels cleanly (`Rogues` / `Raiders`), and capped mega-expanded weapon/mod whitelists in inventory
+  tracking and hover tooltips.
+- **Screenshots & Docs:** Refreshed all 9 `1440×900` release screenshots in `docs/images/` and updated API and
+  developer documentation.
+
 ## [2.0.0] - 2026-12-26 (SPT `5.0.0`)
 
 First stable **SPT `5.0.0`** (`~5.0.0`) release of Nyx Raid Companion, promoting all `2.0.0-beta.1` through

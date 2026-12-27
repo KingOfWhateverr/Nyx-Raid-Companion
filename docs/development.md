@@ -164,6 +164,9 @@ At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persi
 - `data/notes.json` - per-profile personal task notes
 - `data/event-tasks.json` - event task visibility and category overrides
 
-## Out of scope
+## Optional mod and co-op bridges
 
-- FIKA / multiplayer support and third-party task framework integrations are not currently implemented.
+- Optional third-party integrations (**Project Fika 3.0** via `FikaMatchBridge`, **HCM** via `HcmProfileScopeReader`,
+  **TimeGates** via `TimeGatesChangeWatcher`, **Norvinsk Greenhouse** via `NorvinskGreenhouseBridge`, and **VisitAPI**
+  zone discovery in `SptLocationMapSignalCatalog`) use zero-compile-time-dependency reflection against loaded assemblies
+  and degrade cleanly to no-ops when a mod is not installed.

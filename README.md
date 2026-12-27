@@ -27,7 +27,7 @@ manually checking off tasks.
 
 | Area | Highlights |
 | :--- | :--- |
-| **Raid Prep & In-Raid View** | Ranks maps by active task overlap, checks whether mandatory keys are in your pouch, stash, or missing (with trader barters), lists extracts and transits, and validates quest gear before you deploy. Includes a dedicated **Scav Run** loot tab and a compact **In-Raid View** built for a second screen. |
+| **Raid Prep & In-Raid View** | Ranks maps by active task overlap (or **Squad Overlap** in co-op), checks whether mandatory keys are in your pouch, stash, or covered by a squadmate (with trader barters), lists extracts and transits, and validates quest gear before you deploy. Includes a dedicated **Scav Run** loot tab and a compact **In-Raid View** built for a second screen. |
 | **EFT 1.0 Storyline** | Tracks all 10 story chapters, all 4 endings (`Savior`, `Survivor`, `Debtor`, `Fallen`), Mr. Kerman's evidence board, audio tapes, decision forks, and missable choices or side-task traps. Starts **Spoiler-Free** by default; switch to **All Spoilers** whenever you want the full ending planner and interactive flowchart. |
 | **Tasks & Task Tree** | Browse tasks by trader, map, or unlock rewards, keep personal notes on any quest, and explore an interactive prerequisite tree grouped by loyalty level — or filter straight to **Kappa**, **Lightkeeper**, **Gunsmith**, or **The Labyrinth**. |
 | **Stash, Hideout & Crafting** | Tells you what to keep and what's safe to sell across tasks, Hideout upgrades (with a 4-step lookahead slider), storyline steps, and crafts. Includes a dedicated **Crafting** tab with generator status, active crafts, and separate **Pin Craft** vs. **Pin Unlock** tracking, plus **Gunsmith** build checks. |
@@ -85,11 +85,17 @@ manually checking off tasks.
 - **Server-only, zero dependencies:** Nothing goes into `BepInEx/plugins`, and no other mods are required.
 - **Read-only against SPT:** Never modifies your profile JSON, SPT database tables, or the in-game version watermark.
   Your pins, notes, and UI settings live solely in `SPT_Runtime/user/mods/NyxRaidCompanion/data/`.
-- **Mod friendly:** Picks up custom traders, custom tasks, and SVM/database tweaks automatically.
+- **Mod & Project Fika co-op friendly:** Picks up custom traders, custom tasks, and SVM/database tweaks automatically,
+  with built-in zero-dependency interfacing for **Project Fika 3.0** (live co-op raid sync, headless filtering,
+  per-browser profile/locale isolation, and optional **Squad Task Progress**), **HCM**, **VisitAPI** / **Astral
+  Divide**, **TimeGates**, **TraderScarcity**, **Norvinsk Greenhouse**, **QCAdjustments**, and **Add Missing Quest
+  Weapon Requirements**.
 - **100% local:** Zero analytics, zero update checks, and zero outbound network requests.
-- **Phone or tablet on LAN:** Raid Board listens on SPT's HTTP address (`127.0.0.1` by default). If you bind SPT to
-  your LAN IP in `SPT_Data/configs/http.json`, you can open `https://<host-lan-ip>:6969/raidboard` from another device
-  on your home network. Keep in mind the endpoints are unauthenticated and intended for single-user / trusted LAN use.
+- **Phone, tablet, or Fika squad on LAN/VPN:** Raid Board listens on SPT's HTTP address (`127.0.0.1` by default). If you
+  bind SPT to your LAN/VPN IP in `SPT_Data/configs/http.json`, you or your Fika squadmates can open
+  `https://<host-ip>:6969/raidboard` from another device — each browser keeps its own selected PMC and UI language while
+  server-wide admin settings stay restricted to the local host. Keep in mind the endpoints are unauthenticated and
+  intended for single-user / trusted LAN or private co-op VPN use.
 
 ## Troubleshooting
 

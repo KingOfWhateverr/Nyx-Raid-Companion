@@ -43,8 +43,9 @@ https://127.0.0.1:6969/raidboard
 | GET | `/raidboard/api/index` | Read the tree-shaped task index (supports `?profileId=`). |
 | POST | `/raidboard/api/admin/rebuild` | Invalidate caches and queue an index rebuild (`202 Accepted`). |
 | GET | `/raidboard/api/admin/rebuild/status` | Read index rebuild state. |
-| GET | `/raidboard/api/profiles` | Read available profiles and the selected profile. |
-| GET | `/raidboard/api/versions?profileId=...` | Read the unified profile and index version tokens. |
+| GET | `/raidboard/api/profiles` | Read available profiles (with Fika online flags when active) and the selected profile. |
+| GET | `/raidboard/api/versions?profileId=...` | Read the unified profile, squad, raid, and index version tokens. |
+| GET | `/raidboard/api/squad?profileIds=...` | Read active task, objective, key, and FiR loot progress for up to 5 squadmates. |
 | GET | `/raidboard/api/status` | Read task progress for the selected profile (supports `?knownStatusVersion=`). |
 | GET | `/raidboard/api/items` | Read profile inventory and loadout data (supports `?knownItemsVersion=`). |
 | GET | `/raidboard/api/hideout` | Read hideout progress for the selected profile (supports `?knownHideoutVersion=`). |
@@ -71,8 +72,12 @@ activity to establish an initial fallback.
 `GET /raidboard/api/versions?profileId=<id>` returns `RaidBoardVersionsResponseDto` with `apiVersion`,
 `indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`,
 `achievementsVersion`, `settingsVersion` (profile-scoped pins revision, notes revision, and task visibility revision),
-`inRaid`, `inRaidLocation`, `inRaidCharacter`, `storyIndexVersion`, and `storyStatusVersion`. Domain endpoints also
-accept their corresponding `known*Version` query parameter and return `unchanged: true` when it matches.
+`inRaid`, `inRaidLocation`, `inRaidCharacter`, `fikaRaid`, `squadVersion` (when `&squadIds=` is supplied),
+`storyIndexVersion`, and `storyStatusVersion`. Domain endpoints also accept their corresponding `known*Version` query
+parameter and return `unchanged: true` when it matches. Server-wide mutation endpoints (`/raidboard/api/admin/rebuild`,
+`POST /raidboard/api/settings/locale`, `POST /raidboard/api/settings/task-visibility`, and
+`POST /raidboard/api/settings/profile`) are restricted to the local host (`403 host_only_setting` for remote LAN/VPN
+callers).
 
 ## Cold-build and error statuses
 
