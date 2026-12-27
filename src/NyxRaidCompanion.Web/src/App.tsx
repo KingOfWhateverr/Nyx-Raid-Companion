@@ -20,7 +20,7 @@ import { StoryView } from "./views/StoryView";
 import { TasksView } from "./views/TasksView";
 import { TaskTreeView } from "./views/TaskTreeView";
 
-const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
+const NUMERIC_VIEW_HOTKEYS_WITH_STORY: Record<string, AppView> = {
   "1": "raid-prep",
   "2": "story",
   "3": "tasks",
@@ -30,6 +30,15 @@ const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
   "7": "settings",
 };
 
+const NUMERIC_VIEW_HOTKEYS_NO_STORY: Record<string, AppView> = {
+  "1": "raid-prep",
+  "2": "tasks",
+  "3": "tree",
+  "4": "stash",
+  "5": "dossier",
+  "6": "settings",
+};
+
 export function App(): JSX.Element {
   const { t } = useTranslation();
   const state = useAppStore();
@@ -37,6 +46,7 @@ export function App(): JSX.Element {
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const isDesktopTreeWidth = useMinWidth(DOCKED_TREE_INSPECTOR_MIN_WIDTH);
+  const hasStory = (state.storyIndex?.chapters.length ?? 0) > 0;
   const activeDrawerTaskId = state.route.task;
   const hasOpenDrawer = Boolean(
     activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
@@ -64,7 +74,13 @@ export function App(): JSX.Element {
     }
   }, [activeDrawerTaskId]);
 
-  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'6' (Views)
+  useEffect(() => {
+    if (state.bootStage === "ready" && !hasStory && state.route.view === "story") {
+      appStore.setView("raid-prep");
+    }
+  }, [state.bootStage, hasStory, state.route.view]);
+
+  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'7' (Views)
   useEffect(() => {
     const isEditableTarget = (target: HTMLElement | null) =>
       Boolean(
@@ -121,7 +137,8 @@ export function App(): JSX.Element {
         return;
       }
 
-      const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
+      const hotkeys = hasStory ? NUMERIC_VIEW_HOTKEYS_WITH_STORY : NUMERIC_VIEW_HOTKEYS_NO_STORY;
+      const targetView = hotkeys[e.key];
       if (targetView) {
         e.preventDefault();
         appStore.setView(targetView);
@@ -129,7 +146,7 @@ export function App(): JSX.Element {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, shortcutsOpen, recapOpen, hasModalDrawer]);
+  }, [searchOpen, shortcutsOpen, recapOpen, hasModalDrawer, hasStory]);
 
   if (state.bootStage !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
@@ -227,7 +244,7 @@ export function App(): JSX.Element {
               />
             )}
 
-            {route.view === "story" && (
+            {route.view === "story" && hasStory && (
               <StoryView
                 storyTab={route.storyTab}
                 selectedChapterId={route.chapter}
@@ -290,7 +307,11 @@ export function App(): JSX.Element {
         onClose={() => setSearchOpen(false)}
       />
 
-      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        hasStory={hasStory}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }

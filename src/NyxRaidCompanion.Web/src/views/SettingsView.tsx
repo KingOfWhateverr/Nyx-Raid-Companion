@@ -581,8 +581,12 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                 })}
                 {" · "}
                 {formatNumber(achievementPinCount, locale)} {t("dashboard.tabAchievements")}
-                {" · "}
-                {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
+                {((state.storyIndex?.chapters.length ?? 0) > 0 || endingPinCount > 0) && (
+                  <>
+                    {" · "}
+                    {formatNumber(endingPinCount, locale)} {t("story.targetEndingLabel")}
+                  </>
+                )}
               </div>
 
               <div class="nrc-settings-actions">

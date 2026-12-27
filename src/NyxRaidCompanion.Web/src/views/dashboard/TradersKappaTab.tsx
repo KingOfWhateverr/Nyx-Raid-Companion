@@ -113,8 +113,9 @@ export function TradersKappaTab({
     const match = kappaReadiness.traderRequirements.find(
       (req) => req.traderId.toLowerCase() === FENCE_TRADER_ID && req.kind === "standing"
     );
-    return match?.requiredValue ?? 3.0;
-  }, [kappaReadiness.traderRequirements]);
+    if (match) return match.requiredValue;
+    return kappaReadiness.isModernCollector ? 3.0 : null;
+  }, [kappaReadiness.traderRequirements, kappaReadiness.isModernCollector]);
   const showCollectorRequirementsCard =
     kappaReadiness.isModernCollector || kappaReadiness.levelRequired !== null;
   const effectiveShowLocked = showLocked ?? (kappaReadiness.isModernCollector || kappaTotal <= 25);
@@ -305,75 +306,77 @@ export function TradersKappaTab({
                     style={{ width: `${pct}%`, backgroundColor: color }}
                   />
                 </div>
-                {trader.traderId.trim().toLowerCase() === FENCE_TRADER_ID ? (
-                  <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
-                    <span
-                      class={
-                        info && info.standing >= fenceCollectorStandingReq - 1e-6
-                          ? "nrc-ok-text"
-                          : "nrc-gold-text"
-                      }
-                    >
-                      {t("dashboard.collectorFenceNote", {
-                        required: fenceCollectorStandingReq.toFixed(2),
-                        max: "6.00",
-                      })}
-                    </span>
-                  </div>
-                ) : (
-                  loyaltyGap &&
-                  info && (
-                    <div
-                      class="nrc-trader-ll-gap nrc-mono nrc-text-xs"
-                      title={
-                        loyaltyGap.isMaxLevel
-                          ? t("dashboard.llMax")
-                          : t("dashboard.nextLoyaltyTooltip", {
-                              level: loyaltyGap.nextLoyaltyLevel,
-                              reqLevel: loyaltyGap.requiredLevel,
-                              curLevel: playerLevel,
-                              reqSales: formatTraderSalesCompact(
-                                loyaltyGap.requiredSalesSum,
-                                salesCurrencyKey
-                              ),
-                              curSales: formatTraderSalesCompact(info.salesSum, salesCurrencyKey),
-                              reqRep: loyaltyGap.requiredStanding.toFixed(2),
-                              curRep: info.standing.toFixed(2),
-                            })
-                      }
-                    >
-                      {loyaltyGap.isMaxLevel ? (
-                        <span class="nrc-ok-text">{t("dashboard.nextLoyaltyMax")}</span>
-                      ) : (
-                        <>
-                          <span class="nrc-text-muted">
-                            {t("dashboard.nextLoyaltyLine", { level: loyaltyGap.nextLoyaltyLevel })}
-                          </span>{" "}
-                          <span class={loyaltyGap.levelMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}
-                          </span>
-                          {loyaltyGap.requiredSalesSum > 0 && (
-                            <>
-                              {" · "}
-                              <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                                {formatTraderSalesCompact(
+                {trader.traderId.trim().toLowerCase() === FENCE_TRADER_ID
+                  ? fenceCollectorStandingReq !== null && (
+                      <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
+                        <span
+                          class={
+                            info && info.standing >= fenceCollectorStandingReq - 1e-6
+                              ? "nrc-ok-text"
+                              : "nrc-gold-text"
+                          }
+                        >
+                          {t("dashboard.collectorFenceNote", {
+                            required: fenceCollectorStandingReq.toFixed(2),
+                            max: "6.00",
+                          })}
+                        </span>
+                      </div>
+                    )
+                  : loyaltyGap &&
+                    info && (
+                      <div
+                        class="nrc-trader-ll-gap nrc-mono nrc-text-xs"
+                        title={
+                          loyaltyGap.isMaxLevel
+                            ? t("dashboard.llMax")
+                            : t("dashboard.nextLoyaltyTooltip", {
+                                level: loyaltyGap.nextLoyaltyLevel,
+                                reqLevel: loyaltyGap.requiredLevel,
+                                curLevel: playerLevel,
+                                reqSales: formatTraderSalesCompact(
                                   loyaltyGap.requiredSalesSum,
                                   salesCurrencyKey
-                                )}
-                              </span>
-                            </>
-                          )}
-                          {" · "}
-                          <span class={loyaltyGap.standingMet ? "nrc-ok-text" : "nrc-gold-text"}>
-                            {t("dashboard.nextLoyaltyRep", {
-                              rep: loyaltyGap.requiredStanding.toFixed(2),
-                            })}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  )
-                )}
+                                ),
+                                curSales: formatTraderSalesCompact(info.salesSum, salesCurrencyKey),
+                                reqRep: loyaltyGap.requiredStanding.toFixed(2),
+                                curRep: info.standing.toFixed(2),
+                              })
+                        }
+                      >
+                        {loyaltyGap.isMaxLevel ? (
+                          <span class="nrc-ok-text">{t("dashboard.nextLoyaltyMax")}</span>
+                        ) : (
+                          <>
+                            <span class="nrc-text-muted">
+                              {t("dashboard.nextLoyaltyLine", {
+                                level: loyaltyGap.nextLoyaltyLevel,
+                              })}
+                            </span>{" "}
+                            <span class={loyaltyGap.levelMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                              {t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}
+                            </span>
+                            {loyaltyGap.requiredSalesSum > 0 && (
+                              <>
+                                {" · "}
+                                <span class={loyaltyGap.salesMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                                  {formatTraderSalesCompact(
+                                    loyaltyGap.requiredSalesSum,
+                                    salesCurrencyKey
+                                  )}
+                                </span>
+                              </>
+                            )}
+                            {" · "}
+                            <span class={loyaltyGap.standingMet ? "nrc-ok-text" : "nrc-gold-text"}>
+                              {t("dashboard.nextLoyaltyRep", {
+                                rep: loyaltyGap.requiredStanding.toFixed(2),
+                              })}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
                 <div class="nrc-trader-prog-foot nrc-mono">
                   <span>
                     {t("dashboard.completedRatio", {

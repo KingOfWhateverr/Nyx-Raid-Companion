@@ -155,6 +155,8 @@ export function TopBar({
   }, [crestUrl]);
 
   const isInRaidHudActive = Boolean(state.inRaidHudOpen);
+  const hasStory = (state.storyIndex?.chapters.length ?? 0) > 0;
+  const visibleNavItems = hasStory ? NAV_ITEMS : NAV_ITEMS.filter((item) => item.view !== "story");
 
   return (
     <header class="nrc-topbar">
@@ -171,7 +173,7 @@ export function TopBar({
           </button>
 
           <nav class="nrc-nav" aria-label={t("topbar.navLabel")}>
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = !isInRaidHudActive && route.view === item.view;
               return (
                 <button

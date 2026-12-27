@@ -379,6 +379,51 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
       return <TopBar state={s} onOpenSearch={() => {}} />;
     }
     const topBar = mountComponent(<TopBarWrap />);
+    // Without storyline chapters (e.g. SPT 4.1), Story nav tab is hidden cleanly.
+    expect(
+      Array.from(topBar.container.querySelectorAll(".nrc-nav-tab"), (el) => el.textContent?.trim())
+    ).toEqual(["Raid Prep", "Tasks", "Task Tree", "Stash & Hideout", "Profile"]);
+    // With storyline chapters (SPT 5.0), Story nav tab appears in position 2.
+    appStore.resetForTest({
+      meta,
+      taskIndex,
+      activeProfile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 10 },
+      cashBalances: { rub: 1_500_000, usd: 4200, eur: 850 },
+      storyIndex: {
+        apiVersion: "1.1.0",
+        storyIndexVersion: "story-1",
+        locale: "en",
+        generatedAtUtc: "2026-04-01T00:00:00Z",
+        chapters: [
+          {
+            chapterId: "ch-1",
+            order: 1,
+            name: "Tour",
+            description: null,
+            noteCount: 0,
+            failPointCount: 0,
+            majorEvidenceIds: [],
+            imageUrl: null,
+            steps: [],
+          },
+        ],
+        endings: [],
+        decisionForks: [],
+        sideTaskImpacts: [],
+        traderUnlocks: [],
+        locationUnlocks: [],
+        evidenceCatalog: {
+          majorGroupId: "major",
+          majorRequiredCount: 8,
+          minorGroupId: "minor",
+          majorItems: [],
+          minorItems: [],
+        },
+        tapes: [],
+        advisories: [],
+      },
+    });
+    topBar.rerender(<TopBarWrap />);
     expect(
       Array.from(topBar.container.querySelectorAll(".nrc-nav-tab"), (el) => el.textContent?.trim())
     ).toEqual(["Raid Prep", "Story", "Tasks", "Task Tree", "Stash & Hideout", "Profile"]);

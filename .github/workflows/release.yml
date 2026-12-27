@@ -233,4 +233,7 @@ jobs:
           if [[ "$NYX_RELEASE_TAG" == *-* ]]; then
             extra_args+=(--prerelease)
           fi
+          if [[ "$NYX_RELEASE_TAG" == v1.* ]]; then
+            extra_args+=(--latest=false)
+          fi
           gh release create "$NYX_RELEASE_TAG" "${assets[@]}" --verify-tag "${extra_args[@]}"
