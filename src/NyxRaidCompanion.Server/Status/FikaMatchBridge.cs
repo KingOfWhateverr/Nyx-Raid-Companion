@@ -39,6 +39,7 @@ public sealed class FikaMatchBridge
     private bool _resolved;
     private object? _matchService;
     private MethodInfo? _getMatchIdByProfile;
+    private MethodInfo? _getMatchIdByPlayer;
     private MethodInfo? _getMatch;
     private object? _presenceService;
     private PropertyInfo? _allPlayersPresenceProp;
@@ -107,7 +108,19 @@ public sealed class FikaMatchBridge
         try
         {
             var sessionId = new MongoId(trimmed.ToLowerInvariant());
-            var matchIdObj = _getMatchIdByProfile.Invoke(_matchService, [sessionId]);
+            var matchIdObj = _getMatchIdByProfile?.Invoke(_matchService, [sessionId]);
+            if (matchIdObj is null
+                && _getMatchIdByPlayer is not null
+                && allProfiles is not null
+                && allProfiles.TryGetValue(sessionId, out var selfProfile))
+            {
+                var scavId = selfProfile?.CharacterData?.ScavData?.Id;
+                if (scavId.HasValue && !scavId.Value.IsEmpty)
+                {
+                    matchIdObj = _getMatchIdByPlayer.Invoke(_matchService, [scavId.Value]);
+                }
+            }
+
             if (matchIdObj is null)
             {
                 return false;
@@ -237,14 +250,24 @@ public sealed class FikaMatchBridge
             var isTransiting = ProfileValueReader.TryGetBool(playerObj, "IsTransiting") == true;
             var isSpectator = ProfileValueReader.TryGetBool(playerObj, "IsSpectator") == true;
 
-            if (string.Equals(playerId, selfProfileId, StringComparison.OrdinalIgnoreCase))
+            var hasResolvedProfile = TryResolveProfile(allProfiles, playerId, out var matchedProfile);
+            var canonicalProfileId = hasResolvedProfile
+                ? (matchedProfile.ProfileInfo?.ProfileId is { IsEmpty: false } pid
+                    ? pid.ToString()
+                    : matchedProfile.CharacterData?.PmcData?.Id is { IsEmpty: false } pmcId
+                        ? pmcId.ToString()
+                        : playerId)
+                : playerId;
+
+            if (string.Equals(canonicalProfileId, selfProfileId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(playerId, selfProfileId, StringComparison.OrdinalIgnoreCase))
             {
                 selfDead = isDead;
                 selfSpectator = isSpectator;
                 continue;
             }
 
-            if (TryResolveProfile(allProfiles, playerId, out var matchedProfile))
+            if (hasResolvedProfile)
             {
                 if (LiveProfileSnapshotRetry.IsHeadlessProfile(matchedProfile))
                 {
@@ -254,11 +277,11 @@ public sealed class FikaMatchBridge
                 var nickname = matchedProfile.CharacterData?.PmcData?.Info?.Nickname;
                 if (string.IsNullOrWhiteSpace(nickname))
                 {
-                    nickname = playerId;
+                    nickname = canonicalProfileId;
                 }
 
                 squadmates.Add(new FikaSquadmateDto(
-                    ProfileId: playerId,
+                    ProfileId: canonicalProfileId,
                     Nickname: nickname,
                     IsDead: isDead,
                     IsTransiting: isTransiting,
@@ -273,7 +296,7 @@ public sealed class FikaMatchBridge
                 }
 
                 squadmates.Add(new FikaSquadmateDto(
-                    ProfileId: playerId,
+                    ProfileId: canonicalProfileId,
                     Nickname: playerId,
                     IsDead: isDead,
                     IsTransiting: isTransiting,
@@ -453,8 +476,9 @@ public sealed class FikaMatchBridge
                         {
                             _matchService = svc;
                             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                            _getMatchIdByPlayer = matchType.GetMethod("GetMatchIdByPlayer", flags, [typeof(MongoId)]);
                             _getMatchIdByProfile = matchType.GetMethod("GetMatchIdByProfile", flags, [typeof(MongoId)])
-                                ?? matchType.GetMethod("GetMatchIdByPlayer", flags, [typeof(MongoId)]);
+                                ?? _getMatchIdByPlayer;
                             _getMatch = matchType.GetMethod("GetMatch", flags, [typeof(MongoId?)])
                                 ?? matchType.GetMethod("GetMatch", flags, [typeof(MongoId)]);
                         }

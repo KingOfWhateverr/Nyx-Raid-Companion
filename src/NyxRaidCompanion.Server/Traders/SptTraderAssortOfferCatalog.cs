@@ -286,7 +286,13 @@ public sealed class SptTraderAssortOfferCatalog
                     return cached;
                 }
 
-                return _cache = BuildIndex(locale, stock);
+                var built = BuildIndex(locale, stock, out var hadTransientMutation);
+                if (!hadTransientMutation)
+                {
+                    _cache = built;
+                }
+
+                return built;
             }
             catch (Exception ex)
             {
@@ -365,8 +371,9 @@ public sealed class SptTraderAssortOfferCatalog
             _fenceService?.GetOfferCount());
     }
 
-    private CacheSnapshot BuildIndex(string activeLocale, StockState stock)
+    private CacheSnapshot BuildIndex(string activeLocale, StockState stock, out bool hadTransientMutation)
     {
+        hadTransientMutation = false;
         var rawOffersByTpl = new Dictionary<string, List<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
         var currencyRates = ReadCurrencyRates();
         var eventTaskIds = BuildEventTaskIdSet();
@@ -388,6 +395,11 @@ public sealed class SptTraderAssortOfferCatalog
             {
                 CollectTraderOffers(rawOffersByTpl, traderId, trader.Assort, currencyRates, eventTaskIds, trader);
             }
+            catch (InvalidOperationException ex)
+            {
+                hadTransientMutation = true;
+                _logError($"SptTraderAssortOfferCatalog: concurrent mutation indexing trader {traderId}: {ex.Message}");
+            }
             catch (Exception ex)
             {
                 _logError($"SptTraderAssortOfferCatalog: failed indexing assortments for trader {traderId}: {ex.Message}");
@@ -400,6 +412,11 @@ public sealed class SptTraderAssortOfferCatalog
             {
                 CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetMainFenceAssort(), currencyRates, eventTaskIds);
                 CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetDiscountFenceAssort(), currencyRates, eventTaskIds, loyaltyOverride: 4);
+            }
+            catch (InvalidOperationException ex)
+            {
+                hadTransientMutation = true;
+                _logError($"SptTraderAssortOfferCatalog: concurrent mutation indexing live Fence stock: {ex.Message}");
             }
             catch (Exception ex)
             {
@@ -462,14 +479,20 @@ public sealed class SptTraderAssortOfferCatalog
             return;
         }
 
-        var childrenByParentId = assort.Items
+        var items = Util.LiveProfileSnapshotRetry.Run(() => assort.Items.ToArray());
+        if (items.Length == 0)
+        {
+            return;
+        }
+
+        var childrenByParentId = items
             .Where(static item => item is not null && !IsRootAssortItem(item.ParentId))
             .ToLookup(static item => item.ParentId!, StringComparer.OrdinalIgnoreCase);
         var taskRequirementsByAssortId = BuildTaskAssortLookup(trader?.QuestAssort);
         var resolvedTraderName = _traderNameResolver(traderId);
         var traderName = string.IsNullOrWhiteSpace(resolvedTraderName) ? traderId : resolvedTraderName;
 
-        foreach (var item in assort.Items)
+        foreach (var item in items)
         {
             if (item is null || item.Id.IsEmpty || item.Template.IsEmpty)
             {

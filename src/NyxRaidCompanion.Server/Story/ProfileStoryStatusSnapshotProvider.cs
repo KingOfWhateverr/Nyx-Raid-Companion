@@ -23,7 +23,12 @@ public sealed class ProfileStoryStatusSnapshotProvider(StoryIndexProvider provid
     internal StoryStatusResponseDto Get(SelectedPmcProfileResult selected)
     {
         var index = provider.Get();
-        return cache.GetOrCreate("story", selected.ProfileId, TimeSpan.FromSeconds(2), () => Build(index, selected, provider.GetVariableGroupMembers()), entry => entry.StoryIndexVersion == index.StoryIndexVersion);
+        return cache.GetOrCreate(
+            "story",
+            selected.ProfileId,
+            TimeSpan.FromSeconds(2),
+            () => LiveProfileSnapshotRetry.Run(() => Build(index, selected, provider.GetVariableGroupMembers())),
+            entry => entry.StoryIndexVersion == index.StoryIndexVersion);
     }
 
     internal static object Response(StoryStatusResponseDto dto, string? known)

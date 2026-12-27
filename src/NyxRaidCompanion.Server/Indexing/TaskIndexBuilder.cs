@@ -1340,33 +1340,33 @@ public sealed partial class TaskIndexBuilder
                     hash.Add(gate?.Delay);
                 }
             }
+
+            if (_templates?.Quests is { Count: > 0 } quests)
+            {
+                foreach (var (questId, quest) in quests)
+                {
+                    var startConditions = quest?.Conditions?.AvailableForStart;
+                    if (startConditions is null)
+                    {
+                        continue;
+                    }
+
+                    for (var i = 0; i < startConditions.Count; i++)
+                    {
+                        var delay = startConditions[i]?.AvailableAfter;
+                        if (delay.HasValue)
+                        {
+                            hasEntries = true;
+                            hash.Add(questId);
+                            hash.Add(delay.Value);
+                        }
+                    }
+                }
+            }
         }
         catch
         {
             // Optional live config inspection for time-gate delay mutations (e.g. TimeGates).
-        }
-
-        if (_templates?.Quests is { Count: > 0 } quests)
-        {
-            foreach (var (questId, quest) in quests)
-            {
-                var startConditions = quest?.Conditions?.AvailableForStart;
-                if (startConditions is null)
-                {
-                    continue;
-                }
-
-                for (var i = 0; i < startConditions.Count; i++)
-                {
-                    var delay = startConditions[i]?.AvailableAfter;
-                    if (delay.HasValue)
-                    {
-                        hasEntries = true;
-                        hash.Add(questId);
-                        hash.Add(delay.Value);
-                    }
-                }
-            }
         }
 
         var computed = hasEntries ? hash.ToHashCode() : 0;
@@ -1381,6 +1381,24 @@ public sealed partial class TaskIndexBuilder
         return hasEntries;
     }
 
+    internal string? GetDefaultSelectedProfileId()
+    {
+        if (_profileSelection is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pid = _profileSelection.ResolveSelected().ProfileId;
+            return string.IsNullOrWhiteSpace(pid) ? null : pid;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     internal string GetSelectedProfileSideToken(SelectedPmcProfileResult? resolved = null)
     {
         if (_profileSelection is null)
@@ -1393,7 +1411,8 @@ public sealed partial class TaskIndexBuilder
             if (resolved is not null)
             {
                 var resolvedToken = GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
-                if (!string.Equals(resolvedToken, "any", StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrWhiteSpace(resolved.ProfileId)
+                    || !string.Equals(resolvedToken, "any", StringComparison.OrdinalIgnoreCase))
                 {
                     return resolvedToken;
                 }

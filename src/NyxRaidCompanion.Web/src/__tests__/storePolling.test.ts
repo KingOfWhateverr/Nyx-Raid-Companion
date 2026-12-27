@@ -1863,9 +1863,13 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     expect(store.getState().inRaidCheckedKeys.size).toBe(0);
     expect(store.getState().route.map).toBe("woods");
 
-    // Remote client switching profile does NOT POST /api/settings/profile (avoids clobbering host).
+    // Remote client switching profile does NOT POST /api/settings/profile (avoids clobbering host),
+    // and prunes the newly selected profile ID out of squadProfileIds so self never stays in squad.
+    store.setSquadProfileIds(["pmc-a"]);
+    expect(store.getState().squadProfileIds).toContain("pmc-a");
     await store.selectProfile("pmc-a");
     expect(store.getState().selectedProfileId).toBe("pmc-a");
+    expect(store.getState().squadProfileIds).not.toContain("pmc-a");
     expect(
       api.requests.some((r) => r.method === "POST" && r.path === "/raidboard/api/settings/profile")
     ).toBe(false);

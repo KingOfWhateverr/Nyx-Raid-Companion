@@ -1026,4 +1026,76 @@ describe("InRaidHudView", () => {
     act(() => chk.click());
     expect(appStore.getState().inRaidCheckedKeys.size).toBe(1);
   });
+
+  it("isolates solo Fika raids from out-of-raid manual squadProfileIds", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [{ mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false }],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: true,
+        inRaidHudOpen: true,
+        inRaidLocation: "bigmap",
+        inRaidCharacter: "pmc",
+        squadProfileIds: ["p-out-of-raid-friend"],
+        fikaRaid: {
+          isHeadless: false,
+          matchStatus: "in_game",
+          squadmates: [],
+        },
+        squadProgress: {
+          apiVersion: "1.0.0",
+          squadVersion: "sv-solo",
+          generatedAtUtc: "2026-06-15T12:00:00Z",
+          members: [
+            {
+              profileId: "p-out-of-raid-friend",
+              nickname: "IdleFriend",
+              side: "Usec",
+              level: 25,
+              activeTasks: [
+                {
+                  taskId: "q-idle-friend-customs",
+                  title: "Operation Aquarius",
+                  traderId: TEST_TRADER_IDS.THERAPIST,
+                  status: TaskStatus.Started,
+                  mapIds: ["bigmap"],
+                  remainingObjectives: [
+                    {
+                      conditionId: "c-water",
+                      objectiveText: "Find water in Dorms 206",
+                      mapIds: ["bigmap"],
+                      currentProgress: 0,
+                      requiredCount: 1,
+                      isComplete: false,
+                    },
+                  ],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+              ],
+              ownedKeys: [],
+            },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    expect(container.querySelector('[data-testid="in-raid-squad-tasks-card"]')).toBeNull();
+    expect(container.textContent).not.toContain("IdleFriend");
+  });
 });

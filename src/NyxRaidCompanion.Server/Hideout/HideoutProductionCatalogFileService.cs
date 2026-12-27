@@ -29,6 +29,7 @@ public sealed class HideoutProductionCatalogFileService
     private bool _hasCachedRecipes;
     private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
     private readonly Dictionary<string, ProfileOverrideCacheEntry> _profileOverrideCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _profileOverrideLru = new(MaxCachedProfileOverrides);
 
     public HideoutProductionCatalogFileService(
         HideoutTable hideout,
@@ -156,6 +157,7 @@ public sealed class HideoutProductionCatalogFileService
             && ReferenceEquals(cached.OverrideRecipesRef, hcmRecipes)
             && cached.Signature.Matches(signature))
         {
+            TouchProfileLruUnsafe(profileId);
             catalogVersion = cached.Version;
             return cached.Recipes;
         }
@@ -176,7 +178,16 @@ public sealed class HideoutProductionCatalogFileService
 
         if (_profileOverrideCache.Count >= MaxCachedProfileOverrides && !_profileOverrideCache.ContainsKey(profileId))
         {
-            _profileOverrideCache.Clear();
+            if (_profileOverrideLru.Count > 0)
+            {
+                var oldest = _profileOverrideLru[0];
+                _profileOverrideLru.RemoveAt(0);
+                _profileOverrideCache.Remove(oldest);
+            }
+            else
+            {
+                _profileOverrideCache.Clear();
+            }
         }
 
         _profileOverrideCache[profileId] = new ProfileOverrideCacheEntry(
@@ -185,9 +196,24 @@ public sealed class HideoutProductionCatalogFileService
             signature,
             version,
             parsed);
+        TouchProfileLruUnsafe(profileId);
 
         catalogVersion = version;
         return parsed;
+    }
+
+    private void TouchProfileLruUnsafe(string profileId)
+    {
+        for (var i = 0; i < _profileOverrideLru.Count; i++)
+        {
+            if (string.Equals(_profileOverrideLru[i], profileId, StringComparison.OrdinalIgnoreCase))
+            {
+                _profileOverrideLru.RemoveAt(i);
+                break;
+            }
+        }
+
+        _profileOverrideLru.Add(profileId);
     }
 
     private void ResetCacheUnsafe()
@@ -198,6 +224,7 @@ public sealed class HideoutProductionCatalogFileService
         _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
         _hasCachedRecipes = false;
         _profileOverrideCache.Clear();
+        _profileOverrideLru.Clear();
     }
 
     private sealed record ProfileOverrideCacheEntry(

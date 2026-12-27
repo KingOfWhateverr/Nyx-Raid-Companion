@@ -1348,6 +1348,9 @@ export class AppStore {
     const profileSwitched =
       patch.selectedProfileId !== undefined &&
       patch.selectedProfileId !== this.state.selectedProfileId;
+    if (profileSwitched) {
+      this.manualCompletedPins.clear();
+    }
     const nextPatch: Partial<AppStoreState> = { ...patch };
     if (raidStarted || raidTransited) {
       nextPatch.inRaidCheckedKeys = new Set();
@@ -1355,9 +1358,6 @@ export class AppStore {
         nextPatch.inRaidHudOpen = true;
       }
     } else if (raidEnded || profileSwitched) {
-      if (profileSwitched) {
-        this.manualCompletedPins.clear();
-      }
       if (patch.inRaidHudOpen === undefined) {
         nextPatch.inRaidHudOpen = false;
       }
@@ -1379,7 +1379,10 @@ export class AppStore {
       listener();
     }
     if ((raidStarted || raidTransited) && this.state.autoFocusRaidMap) {
-      this.jumpToActiveRaid({ preserveInRaidHud: true });
+      const isInitialBoot = this.state.bootStage === "loading_live";
+      if (!isInitialBoot || (this.state.route.view === "raid-prep" && !this.state.route.task)) {
+        this.jumpToActiveRaid({ preserveInRaidHud: true, replace: isInitialBoot });
+      }
     }
   }
 
@@ -1584,10 +1587,18 @@ export class AppStore {
       if (isStaleBootstrap()) return;
 
       const availableProfiles = profilesRes.profiles ?? [];
-      const validProfileIds = new Set(availableProfiles.map((p) => p.profileId));
+      const canonicalByLower = new Map(
+        availableProfiles.map((p) => [p.profileId.trim().toLowerCase(), p.profileId])
+      );
+      const matchedRouteProfile = routeProfile
+        ? (canonicalByLower.get(routeProfile.toLowerCase()) ?? "")
+        : "";
+      const matchedStoredProfile = storedProfile
+        ? (canonicalByLower.get(storedProfile.toLowerCase()) ?? "")
+        : "";
       const selectedProfileId =
-        (routeProfile && validProfileIds.has(routeProfile) ? routeProfile : "") ||
-        (storedProfile && validProfileIds.has(storedProfile) ? storedProfile : "") ||
+        matchedRouteProfile ||
+        matchedStoredProfile ||
         profilesRes.selectedProfileId ||
         availableProfiles[0]?.profileId ||
         "";
@@ -1604,6 +1615,27 @@ export class AppStore {
       const meta = needsRefetchMeta ? await fetchMeta(selectedProfileId) : initialMeta;
       if (isStaleBootstrap()) return;
 
+      if (meta.isRemoteClient !== true && this.state.uiLocaleOverride !== null) {
+        try {
+          window.localStorage.removeItem(UI_LOCALE_OVERRIDE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      const prunedSquadIds =
+        availableProfiles.length > 0
+          ? this.state.squadProfileIds.filter((id) => {
+              const lower = id.trim().toLowerCase();
+              return (
+                lower !== selectedProfileId.trim().toLowerCase() && canonicalByLower.has(lower)
+              );
+            })
+          : this.state.squadProfileIds;
+      if (prunedSquadIds.length !== this.state.squadProfileIds.length) {
+        writeStoredSquadProfileIds(prunedSquadIds);
+      }
+
       if (meta.indexState?.state === "Building" && !meta.indexVersion) {
         this.setState({
           bootStage: "warming",
@@ -1617,6 +1649,8 @@ export class AppStore {
 
       this.setState({
         meta,
+        ...(meta.isRemoteClient !== true ? { uiLocaleOverride: null } : {}),
+        squadProfileIds: prunedSquadIds,
         profiles: profilesRes.profiles ?? [],
         selectedProfileId,
         discoveredProfileBannerNickname: null,
@@ -2422,15 +2456,27 @@ export class AppStore {
       // 2. Fetch status on version, catalog, or profile changes and raid exit
       const currentActivePid = this.state.activeProfile?.profileId ?? "";
       const profileChanged = Boolean(versions.profileId && versions.profileId !== currentActivePid);
+      if (profileChanged) {
+        Object.assign(patch, createEmptyProfileStatePatch());
+        if (versions.profileId) {
+          patch.selectedProfileId = versions.profileId;
+          writePreference(SELECTED_PROFILE_KEY, versions.profileId);
+          patch.recapEvents = readStoredRecapFeed(versions.profileId);
+          patch.unreadRecapCount = 0;
+        }
+      }
       const inRaid = versions.inRaid ?? false;
       const inRaidLocation = inRaid ? (versions.inRaidLocation ?? null) : null;
       const character = inRaid ? versions.inRaidCharacter?.trim().toLowerCase() : null;
       const inRaidCharacter = character === "pmc" || character === "scav" ? character : null;
-      if (inRaidCharacter !== this.state.inRaidCharacter) patch.inRaidCharacter = inRaidCharacter;
+      if (profileChanged || inRaidCharacter !== this.state.inRaidCharacter) {
+        patch.inRaidCharacter = inRaidCharacter;
+      }
       const fikaRaid = inRaid ? (versions.fikaRaid ?? null) : null;
       if (
-        (fikaRaid !== null || this.state.fikaRaid !== null) &&
-        JSON.stringify(fikaRaid) !== JSON.stringify(this.state.fikaRaid)
+        profileChanged ||
+        ((fikaRaid !== null || this.state.fikaRaid !== null) &&
+          JSON.stringify(fikaRaid) !== JSON.stringify(this.state.fikaRaid))
       ) {
         patch.fikaRaid = fikaRaid;
       }
@@ -2438,7 +2484,11 @@ export class AppStore {
         !profileChanged &&
         !inRaid &&
         (this.state.inRaid || this.pendingRaidExitSeq === pollProfileSeq);
-      if (inRaid !== this.state.inRaid || inRaidLocation !== this.state.inRaidLocation) {
+      if (
+        profileChanged ||
+        inRaid !== this.state.inRaid ||
+        inRaidLocation !== this.state.inRaidLocation
+      ) {
         patch.inRaid = inRaid;
         patch.inRaidLocation = inRaidLocation;
       }
@@ -2450,10 +2500,6 @@ export class AppStore {
         ((profileChanged || profileMissingFromList) && versions.profileId
           ? versions.profileId
           : pid) || undefined;
-
-      if (profileChanged) {
-        Object.assign(patch, createEmptyProfileStatePatch());
-      }
 
       const pinSeqAtStart = this.pinMutationSeq;
       const noteSeqAtStart = this.noteMutationSeq;
@@ -2548,6 +2594,7 @@ export class AppStore {
               patch.repeatableTasks = full.repeatableTasks ?? [];
               if (profileChanged && full.profile?.profileId) {
                 patch.selectedProfileId = full.profile.profileId;
+                writePreference(SELECTED_PROFILE_KEY, full.profile.profileId);
                 patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
                 patch.unreadRecapCount = 0;
                 patch.dismissedTaskRaidSignature = null;
@@ -2762,8 +2809,14 @@ export class AppStore {
         return;
       }
 
-      if (profileChanged && this.state.route.chapter !== null) {
-        const nextRoute: RouteState = { ...this.state.route, chapter: null };
+      if (profileChanged && (this.state.route.chapter !== null || this.state.route.profile)) {
+        const nextRoute: RouteState = {
+          ...this.state.route,
+          chapter: null,
+          ...(this.state.route.profile && patch.selectedProfileId
+            ? { profile: patch.selectedProfileId }
+            : {}),
+        };
         pushRoute(nextRoute, { replace: true });
         patch.route = nextRoute;
       }
@@ -2805,6 +2858,20 @@ export class AppStore {
       }
 
       const nextProfiles = patch.profiles ?? this.state.profiles;
+      if (nextProfiles.length > 0 && this.state.squadProfileIds.length > 0) {
+        const validSet = new Set(nextProfiles.map((p) => p.profileId.trim().toLowerCase()));
+        const activeSelfLower = (patch.selectedProfileId || this.state.selectedProfileId)
+          .trim()
+          .toLowerCase();
+        const cleanedSquad = this.state.squadProfileIds.filter((id) => {
+          const lower = id.trim().toLowerCase();
+          return lower !== activeSelfLower && validSet.has(lower);
+        });
+        if (cleanedSquad.length !== this.state.squadProfileIds.length) {
+          writeStoredSquadProfileIds(cleanedSquad);
+          patch.squadProfileIds = cleanedSquad;
+        }
+      }
       if (this.state.profiles.length === 0 && nextProfiles.length > 0) {
         const discovered =
           (liveProfile?.profileId
@@ -3269,11 +3336,14 @@ export class AppStore {
     this.setState({ raidPrepMode: mode });
   }
 
-  jumpToActiveRaid(options?: { preserveInRaidHud?: boolean }): void {
+  jumpToActiveRaid(options?: { preserveInRaidHud?: boolean; replace?: boolean }): void {
     const mapId = normalizeMapBucketId(this.state.inRaidLocation);
     if (!mapId) return;
     this.setRaidPrepMode(this.state.inRaidCharacter === "scav" ? "scav" : "pmc");
-    this.openRaidPrepForMap(mapId, { preserveInRaidHud: options?.preserveInRaidHud });
+    this.openRaidPrepForMap(mapId, {
+      preserveInRaidHud: options?.preserveInRaidHud,
+      replace: options?.replace,
+    });
   }
 
   setRaidPrepPinnedOnly(pinnedOnly: boolean): void {
@@ -3383,7 +3453,12 @@ export class AppStore {
 
   openRaidPrepForMap(
     mapId: string,
-    options?: { pinnedOnly?: boolean; includeAvailable?: boolean; preserveInRaidHud?: boolean }
+    options?: {
+      pinnedOnly?: boolean;
+      includeAvailable?: boolean;
+      preserveInRaidHud?: boolean;
+      replace?: boolean;
+    }
   ): void {
     this.drawerOpenedInApp = false;
     const nextRoute: RouteState = {
@@ -3394,7 +3469,7 @@ export class AppStore {
       task: null,
       focus: null,
     };
-    pushRoute(nextRoute);
+    pushRoute(nextRoute, { replace: options?.replace });
     const patch: Partial<AppStoreState> = { route: nextRoute };
     if (!options?.preserveInRaidHud && this.state.inRaidHudOpen) {
       patch.inRaidHudOpen = false;
@@ -4210,6 +4285,23 @@ export class AppStore {
     writePreference(SELECTED_PROFILE_KEY, next);
     const isRemoteClient = this.state.meta?.isRemoteClient === true;
 
+    const nextLower = next.toLowerCase();
+    const prunedSquadIds = this.state.squadProfileIds.filter(
+      (id) => id.trim().toLowerCase() !== nextLower
+    );
+    if (prunedSquadIds.length !== this.state.squadProfileIds.length) {
+      writeStoredSquadProfileIds(prunedSquadIds);
+    }
+    const filteredSquadProgress =
+      this.state.squadProgress && prunedSquadIds.length > 0
+        ? {
+            ...this.state.squadProgress,
+            members: this.state.squadProgress.members.filter(
+              (m) => m.profileId.trim().toLowerCase() !== nextLower
+            ),
+          }
+        : null;
+
     const switchSeq = ++this.profileSelectionSeq;
     this.pinsNeedsRetry = false;
     this.notesNeedsRetry = false;
@@ -4217,6 +4309,12 @@ export class AppStore {
       ...routePatch,
       ...createEmptyProfileStatePatch(),
       selectedProfileId: next,
+      squadProfileIds: prunedSquadIds,
+      squadVersion: "",
+      squadProgress:
+        filteredSquadProgress && filteredSquadProgress.members.length > 0
+          ? filteredSquadProgress
+          : null,
       inRaid: false,
       inRaidLocation: null,
       inRaidCharacter: null,
@@ -4358,17 +4456,29 @@ export class AppStore {
   }
 
   async selectLocale(localeCode: string): Promise<void> {
-    const normalized = localeCode.trim();
-    if (!normalized) return;
-    if (normalized.toLowerCase() === getActiveLocale(this.state).toLowerCase()) {
-      return;
-    }
+    const rawTrimmed = localeCode.trim();
+    if (!rawTrimmed) return;
+    const isRemote = this.state.meta?.isRemoteClient === true;
 
     // Remote co-op clients switch browser UI language locally without mutating the host server's
     // game-data locale or triggering a server-wide index rebuild.
-    if (this.state.meta?.isRemoteClient === true) {
-      writePreference(UI_LOCALE_OVERRIDE_KEY, normalized);
-      this.setState({ uiLocaleOverride: normalized });
+    if (isRemote) {
+      const normalizedRemote = normalizeSptLocaleCode(rawTrimmed);
+      if (normalizedRemote.toLowerCase() === getActiveLocale(this.state).toLowerCase()) {
+        return;
+      }
+      writePreference(UI_LOCALE_OVERRIDE_KEY, normalizedRemote);
+      this.setState({ uiLocaleOverride: normalizedRemote });
+      return;
+    }
+
+    const normalized = rawTrimmed;
+    const currentServerLocale =
+      this.state.localeSettings?.currentLocaleCode || this.state.meta?.localeCode || "en";
+    if (
+      this.state.uiLocaleOverride === null &&
+      normalized.toLowerCase() === currentServerLocale.toLowerCase()
+    ) {
       return;
     }
 

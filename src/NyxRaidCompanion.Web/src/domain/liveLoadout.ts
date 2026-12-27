@@ -245,6 +245,13 @@ export function buildItemLabelsByTpl(
   };
 
   for (const task of taskIndex.allTasks) {
+    for (const keyReq of task.requiredKeys ?? []) {
+      const keyTpl = normalizeTpl(keyReq.templateId);
+      const keyLabel = keyReq.label?.trim();
+      if (keyTpl && keyLabel && !map.has(keyTpl)) {
+        map.set(keyTpl, keyLabel);
+      }
+    }
     const flat =
       taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     for (const { node } of flat) {

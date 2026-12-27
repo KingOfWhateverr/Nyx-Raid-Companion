@@ -1958,6 +1958,13 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
+  min-width: 0;
+}
+
+.nrc-command-squad-needs .nrc-squad-mate-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nrc-squad-needs-label {

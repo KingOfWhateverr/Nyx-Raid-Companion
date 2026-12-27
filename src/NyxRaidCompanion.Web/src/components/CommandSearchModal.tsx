@@ -13,7 +13,11 @@ import {
 import { buildItemAllocations, type ItemAllocationResult } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
-import { buildSquadFirNeedsByTpl } from "../domain/squadIntel";
+import {
+  buildSquadFirNeedsByTpl,
+  filterSquadMembers,
+  getEffectiveSquadIds,
+} from "../domain/squadIntel";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -440,10 +444,14 @@ export function CommandSearchModal({
     [state.pinnedItemTpls]
   );
 
-  const squadFirNeedsByTpl = useMemo(
-    () => buildSquadFirNeedsByTpl(state.squadProgress),
-    [state.squadProgress]
-  );
+  const squadFirNeedsByTpl = useMemo(() => {
+    const effectiveIds = getEffectiveSquadIds(
+      state.selectedProfileId,
+      state.squadProfileIds,
+      state.fikaRaid
+    );
+    return buildSquadFirNeedsByTpl(filterSquadMembers(state.squadProgress, effectiveIds));
+  }, [state.squadProgress, state.selectedProfileId, state.squadProfileIds, state.fikaRaid]);
 
   const unlockMatches = useMemo(() => {
     if (!open || !query.trim()) return [];
@@ -995,6 +1003,11 @@ export function CommandSearchModal({
                       {t("common.fir")})
                     </span>
                   ))}
+                  {squadNeeds.length > 3 && (
+                    <span class="nrc-tag nrc-mono">
+                      +{formatNumber(squadNeeds.length - 3, locale)}
+                    </span>
+                  )}
                 </div>
               )}
               {item.traderOffers.length > 0 && (

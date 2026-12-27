@@ -14,7 +14,7 @@ import {
   translateWithFallback as tr,
 } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
-import { type AppStoreState, appStore } from "../state/store";
+import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
 import type {
   EventVisibilityMode,
   TaskVisibilitySettingsDto,
@@ -69,8 +69,13 @@ export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
 
   const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
   const buildState = rebuild?.state ?? "Ready";
-  const locale = state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
-  const discoveredLocales = state.localeSettings?.availableLocaleCodes?.join(", ") || locale;
+  const serverLocale = state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
+  const activeLocale = getActiveLocale(state);
+  const discoveredLocales = state.localeSettings?.availableLocaleCodes?.join(", ") || serverLocale;
+  const localeSummary =
+    state.uiLocaleOverride && activeLocale.toLowerCase() !== serverLocale.toLowerCase()
+      ? `${activeLocale} (server: ${serverLocale}, discovered: ${discoveredLocales})`
+      : `${activeLocale} (discovered: ${discoveredLocales})`;
 
   const hasPmc = Boolean(state.activeProfile?.profileId);
   const sideLabel = state.activeProfile?.side?.trim()
@@ -91,10 +96,15 @@ export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
     `Nyx Raid Companion: ${modVersion} (API ${apiVersion})`,
     `Index: ${indexVersion} (${statsText})`,
     `Build / Sync: ${buildState} / ${state.syncHealth}`,
-    `Locale: ${locale} (discovered: ${discoveredLocales})`,
+    `Locale: ${localeSummary}`,
     `PMC Context: ${sideLabel} ${levelLabel} · Hideout FIR: ${hideoutFir}`,
     `Event Visibility: ${visSummary}`,
   ];
+  if (state.meta?.isFikaServer || state.meta?.isRemoteClient) {
+    lines.push(
+      `Co-op: fika=${Boolean(state.meta?.isFikaServer)}, remoteClient=${Boolean(state.meta?.isRemoteClient)}`
+    );
+  }
   if (rebuild?.lastError) {
     lines.push(`Last Error: ${scrubLocalUserPaths(rebuild.lastError)}`);
   }
@@ -817,7 +827,9 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               {rebuild?.lastError && (
                 <div>
                   <span class="nrc-text-muted">{t("settings.lastError")}</span>
-                  <span class="nrc-mono nrc-warn-text">{rebuild.lastError}</span>
+                  <span class="nrc-mono nrc-warn-text">
+                    {scrubLocalUserPaths(rebuild.lastError)}
+                  </span>
                 </div>
               )}
             </div>
@@ -840,7 +852,8 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               <button
                 type="button"
                 class="nrc-btn nrc-btn-secondary"
-                onClick={() => void appStore.refreshRebuildStatus()}
+                disabled={controlsDisabled}
+                onClick={() => void appStore.refreshRebuildStatus().catch(() => {})}
               >
                 {t("settings.refreshStatus")}
               </button>

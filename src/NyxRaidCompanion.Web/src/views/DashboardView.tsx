@@ -122,6 +122,91 @@ export function DashboardView({
     ]
   );
 
+  const availableTeammates = useMemo(
+    () =>
+      isRaidPrepMode
+        ? state.profiles
+            .filter(
+              (p) =>
+                p.profileId &&
+                p.profileId.trim().toLowerCase() !== state.selectedProfileId.trim().toLowerCase()
+            )
+            .sort(
+              (a, b) =>
+                Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)) ||
+                (a.nickname || a.profileId).localeCompare(b.nickname || b.profileId)
+            )
+        : [],
+    [isRaidPrepMode, state.profiles, state.selectedProfileId]
+  );
+
+  const validTeammateIdsLower = useMemo(
+    () => new Set(availableTeammates.map((p) => p.profileId.trim().toLowerCase())),
+    [availableTeammates]
+  );
+
+  const activeSquadIds = useMemo(
+    () =>
+      state.squadProfileIds.filter((id) => {
+        const lower = id.trim().toLowerCase();
+        if (!lower || lower === state.selectedProfileId.trim().toLowerCase()) return false;
+        return state.profiles.length === 0 || validTeammateIdsLower.has(lower);
+      }),
+    [state.squadProfileIds, state.selectedProfileId, state.profiles.length, validTeammateIdsLower]
+  );
+
+  const selectedSquadSet = useMemo(
+    () => new Set(activeSquadIds.map((id) => id.trim().toLowerCase())),
+    [activeSquadIds]
+  );
+
+  const squadMapSummary = useMemo(
+    () =>
+      isRaidPrepMode
+        ? buildSquadMapSummary(filterSquadMembers(state.squadProgress, activeSquadIds))
+        : buildSquadMapSummary(null),
+    [isRaidPrepMode, state.squadProgress, activeSquadIds]
+  );
+
+  const displayedRankedMaps = useMemo(() => {
+    if (
+      !isRaidPrepMode ||
+      selectedSquadSet.size === 0 ||
+      state.squadMapSort !== "squad_overlap" ||
+      squadMapSummary.byMapId.size === 0
+    ) {
+      return rankedMaps;
+    }
+    const baseRankById = new Map(rankedMaps.map((m, idx) => [m.mapId, idx]));
+    return [...rankedMaps].sort((a, b) => {
+      const sa = squadMapSummary.byMapId.get(a.mapId);
+      const sb = squadMapSummary.byMapId.get(b.mapId);
+      const myA =
+        a.activeTaskCount +
+        (includeAvailableInPrep ? a.availableTaskCount : 0) +
+        a.repeatableTaskCount +
+        (a.storyCount ?? 0);
+      const myB =
+        b.activeTaskCount +
+        (includeAvailableInPrep ? b.availableTaskCount : 0) +
+        b.repeatableTaskCount +
+        (b.storyCount ?? 0);
+      const totalA = myA + (sa?.totalTaskAssignments ?? 0);
+      const totalB = myB + (sb?.totalTaskAssignments ?? 0);
+      if (totalB !== totalA) return totalB - totalA;
+      const memDiff = (sb?.memberCount ?? 0) - (sa?.memberCount ?? 0);
+      if (memDiff !== 0) return memDiff;
+      return (baseRankById.get(a.mapId) ?? 0) - (baseRankById.get(b.mapId) ?? 0);
+    });
+  }, [
+    isRaidPrepMode,
+    selectedSquadSet.size,
+    state.squadMapSort,
+    squadMapSummary,
+    rankedMaps,
+    includeAvailableInPrep,
+  ]);
+
   const raidMaps = useMemo(
     () =>
       isRaidPrepMode
@@ -135,15 +220,16 @@ export function DashboardView({
       null)
     : null;
   const selectedMapRanked = validSelectedMap
-    ? (rankedMaps.find((r) => r.mapId === validSelectedMap) ?? null)
+    ? (displayedRankedMaps.find((r) => r.mapId === validSelectedMap) ?? null)
     : null;
-  const topRankedMap = rankedMaps[0] ?? null;
+  const topRankedMap = displayedRankedMaps[0] ?? null;
   const selectedMapHasMatchedTasks = Boolean(
     selectedMapRanked &&
       selectedMapRanked.activeTaskCount +
         selectedMapRanked.availableTaskCount +
         selectedMapRanked.repeatableTaskCount +
-        (selectedMapRanked.storyCount ?? 0) >
+        (selectedMapRanked.storyCount ?? 0) +
+        (squadMapSummary.byMapId.get(selectedMapRanked.mapId)?.uniqueTaskCount ?? 0) >
         0
   );
   const topRankedHasMatchedTasks = Boolean(
@@ -151,7 +237,8 @@ export function DashboardView({
       topRankedMap.activeTaskCount +
         topRankedMap.availableTaskCount +
         topRankedMap.repeatableTaskCount +
-        (topRankedMap.storyCount ?? 0) >
+        (topRankedMap.storyCount ?? 0) +
+        (squadMapSummary.byMapId.get(topRankedMap.mapId)?.uniqueTaskCount ?? 0) >
         0
   );
   const effectiveRaidPrepMapId =
@@ -161,7 +248,7 @@ export function DashboardView({
     topRankedHasMatchedTasks &&
     topRankedMap
       ? topRankedMap.mapId
-      : (validSelectedMap ?? rankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null);
+      : (validSelectedMap ?? displayedRankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null);
 
   useEffect(() => {
     if (!isRaidPrepMode || !effectiveRaidPrepMapId) return;
@@ -187,48 +274,11 @@ export function DashboardView({
       state.storyStatus,
       state.activeProfile?.unlockedLocations
     );
-    const availableTeammates = state.profiles
-      .filter(
-        (p) =>
-          p.profileId &&
-          p.profileId.trim().toLowerCase() !== state.selectedProfileId.trim().toLowerCase()
-      )
-      .sort(
-        (a, b) =>
-          Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)) ||
-          (a.nickname || a.profileId).localeCompare(b.nickname || b.profileId)
-      );
     const onlineTeammateIds = availableTeammates
       .filter((p) => p.isOnline)
       .map((p) => p.profileId)
       .slice(0, MAX_SQUAD_MEMBERS);
-    const selectedSquadSet = new Set(state.squadProfileIds.map((id) => id.trim().toLowerCase()));
-    const raidPrepSquad = filterSquadMembers(state.squadProgress, state.squadProfileIds);
-    const squadMapSummary = buildSquadMapSummary(raidPrepSquad);
     const hasActiveSquad = selectedSquadSet.size > 0;
-    const displayedRankedMaps =
-      hasActiveSquad && state.squadMapSort === "squad_overlap" && squadMapSummary.byMapId.size > 0
-        ? [...rankedMaps].sort((a, b) => {
-            const sa = squadMapSummary.byMapId.get(a.mapId);
-            const sb = squadMapSummary.byMapId.get(b.mapId);
-            const myA =
-              a.activeTaskCount +
-              a.availableTaskCount +
-              a.repeatableTaskCount +
-              (a.storyCount ?? 0);
-            const myB =
-              b.activeTaskCount +
-              b.availableTaskCount +
-              b.repeatableTaskCount +
-              (b.storyCount ?? 0);
-            const totalA = myA + (sa?.totalTaskAssignments ?? 0);
-            const totalB = myB + (sb?.totalTaskAssignments ?? 0);
-            if (totalB !== totalA) return totalB - totalA;
-            const memDiff = (sb?.memberCount ?? 0) - (sa?.memberCount ?? 0);
-            if (memDiff !== 0) return memDiff;
-            return 0;
-          })
-        : rankedMaps;
 
     return (
       <div class="nrc-dashboard-view nrc-raidprep-workspace-view">

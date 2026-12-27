@@ -511,6 +511,7 @@ export interface SquadMemberTaskDto {
   remainingObjectives: SquadMemberObjectiveDto[];
   requiredKeyTpls: string[];
   neededFirItems: SquadMemberNeededItemDto[];
+  requiredKeys?: TaskKeyRequirementDto[] | null;
 }
 
 export interface SquadMemberProgressDto {

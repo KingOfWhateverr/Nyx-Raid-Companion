@@ -53,7 +53,8 @@ public sealed class TaskIndexBuildPipeline
     internal string GetFilterSignature(SelectedPmcProfileResult? selected = null)
     {
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
-        return _taskIndexBuilder.GetCurrentFilterSignature(selectedSide, selected?.ProfileId);
+        var selectedProfileId = selected?.ProfileId ?? _taskIndexBuilder.GetDefaultSelectedProfileId();
+        return _taskIndexBuilder.GetCurrentFilterSignature(selectedSide, selectedProfileId);
     }
 
     internal TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
@@ -69,7 +70,7 @@ public sealed class TaskIndexBuildPipeline
         if (BuildOverride is { } build) return build(forceRebuild, trigger);
 
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
-        var selectedProfileId = selected?.ProfileId;
+        var selectedProfileId = selected?.ProfileId ?? _taskIndexBuilder.GetDefaultSelectedProfileId();
         var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide, selectedProfileId);
 
         if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var cachedIndex))
@@ -137,7 +138,7 @@ public sealed class TaskIndexBuildPipeline
                     }
                     else
                     {
-                        _runtimeState.MarkReady();
+                        _runtimeState.MarkReadyIfNotReady();
                     }
 
                     outcome = ColdIndexOutcome.Ready;
@@ -153,7 +154,11 @@ public sealed class TaskIndexBuildPipeline
                 }
                 else
                 {
-                    _runtimeState.MarkFailed("Task index build returned an unsuccessful result.");
+                    if (startedLocalOperation || !_runtimeState.IsBuildInProgress)
+                    {
+                        _runtimeState.MarkFailed("Task index build returned an unsuccessful result.");
+                    }
+
                     outcome = ColdIndexOutcome.BuildFailed;
                 }
 
@@ -170,7 +175,11 @@ public sealed class TaskIndexBuildPipeline
             }
             catch (Exception ex)
             {
-                _runtimeState.MarkFailed(ex.ToString());
+                if (startedLocalOperation || !_runtimeState.IsBuildInProgress)
+                {
+                    _runtimeState.MarkFailed(ex.ToString());
+                }
+
                 throw;
             }
         }

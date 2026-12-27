@@ -328,14 +328,18 @@ internal static class RaidBoardProgressEndpoints
                 return;
             }
 
-            var excludeSelf = ReadProfileId(context);
-            var raidResolver = services.GetService<ActiveRaidStateResolver>();
+            var requestedSelf = ReadProfileId(context);
+            var resolvedSelf = services.GetService<SelectedPmcProfileResolver>()?.Resolve(requestedSelf).ProfileId;
+            var excludeSelf = !string.IsNullOrWhiteSpace(resolvedSelf) ? resolvedSelf : requestedSelf;
+            var raidResolver = services.GetService<ActiveRaidStateResolver>()
+                ?? new ActiveRaidStateResolver(services.GetService<SaveServer>());
             var selfFikaRaid = !string.IsNullOrWhiteSpace(excludeSelf)
-                ? raidResolver?.Resolve(excludeSelf).FikaRaid
+                ? raidResolver.Resolve(excludeSelf).FikaRaid
                 : null;
-            var profileIds = SquadProgressSnapshotProvider.ParseProfileIds(
-                ReadQueryParam(context, "profileIds"),
-                excludeSelf);
+            var rawProfileIds = ReadQueryParam(context, "profileIds");
+            var profileIds = !string.IsNullOrWhiteSpace(rawProfileIds)
+                ? SquadProgressSnapshotProvider.ParseProfileIds(rawProfileIds, excludeSelf)
+                : MergeSquadProfileIds(null, selfFikaRaid, excludeSelf);
             var includeAvailable = ReadBoolQueryParam(context, "includeAvailable");
 
             var provider = services.GetRequiredService<SquadProgressSnapshotProvider>();

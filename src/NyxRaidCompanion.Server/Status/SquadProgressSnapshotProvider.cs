@@ -96,6 +96,7 @@ public sealed class SquadProgressSnapshotProvider
         var mateStatusById = BuildMatchMemberLookup(selfFikaRaid);
         var hashInput = new StringBuilder();
         hashInput.Append(includeAvailable ? "1|" : "0|");
+        var resolvedCount = 0;
 
         foreach (var profileId in normalized)
         {
@@ -110,6 +111,7 @@ public sealed class SquadProgressSnapshotProvider
                 continue;
             }
 
+            resolvedCount++;
             var statusVer = _statusProvider.BuildStatusVersion(resolved, tree).StatusVersion;
             var itemsVer = _itemsProvider.BuildVersion(resolved, tree).ItemsVersion;
             var (presence, inRaidLoc, isDead, isTransiting, isSpectator) =
@@ -128,7 +130,7 @@ public sealed class SquadProgressSnapshotProvider
                 .Append('|');
         }
 
-        return Sha256Hex.Compute(hashInput.ToString());
+        return resolvedCount > 0 ? Sha256Hex.Compute(hashInput.ToString()) : string.Empty;
     }
 
     public SquadProgressResponseDto Build(
@@ -266,7 +268,12 @@ public sealed class SquadProgressSnapshotProvider
             if (snap is not null)
             {
                 presence = snap.Activity;
-                inRaidLocation = RaidBoardUiMetadataHelper.NormalizeMapBucketId(snap.RaidLocation) ?? snap.RaidLocation;
+                if (string.Equals(snap.Activity, "in_raid", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(snap.RaidLocation)
+                    && !string.Equals(snap.RaidLocation, "none", StringComparison.OrdinalIgnoreCase))
+                {
+                    inRaidLocation = RaidBoardUiMetadataHelper.NormalizeMapBucketId(snap.RaidLocation) ?? snap.RaidLocation;
+                }
             }
         }
 
@@ -276,7 +283,7 @@ public sealed class SquadProgressSnapshotProvider
             if (raid.InRaid && !string.IsNullOrWhiteSpace(raid.Location))
             {
                 inRaidLocation = raid.Location;
-                presence ??= "in_raid";
+                presence = "in_raid";
             }
         }
 
@@ -308,8 +315,8 @@ public sealed class SquadProgressSnapshotProvider
             }
         }
 
-        // Compute FiR stash counts per template ID so we only report real FiR shortages in Ctrl+K.
-        var firStashByTpl = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        // Working FiR stash pool decremented across active tasks so 1 FiR item in stash is not double-credited.
+        var remainingFirStashByTpl = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var stack in itemsDto.Items ?? [])
         {
             if (!stack.FoundInRaid || stack.Count <= 0 || string.IsNullOrWhiteSpace(stack.TemplateId))
@@ -318,7 +325,7 @@ public sealed class SquadProgressSnapshotProvider
             }
 
             var tpl = stack.TemplateId.Trim();
-            firStashByTpl[tpl] = firStashByTpl.TryGetValue(tpl, out var existing) ? existing + stack.Count : stack.Count;
+            remainingFirStashByTpl[tpl] = remainingFirStashByTpl.TryGetValue(tpl, out var existing) ? existing + stack.Count : stack.Count;
         }
 
         var result = new List<SquadMemberTaskDto>();
@@ -338,6 +345,7 @@ public sealed class SquadProgressSnapshotProvider
                     continue;
                 }
 
+                var isTurnInReady = liveTask.Status == TaskStatus.AvailableForFinish;
                 var objectiveStatusById = new Dictionary<string, TaskStatusObjectiveDto>(StringComparer.OrdinalIgnoreCase);
                 foreach (var obj in liveTask.Objectives)
                 {
@@ -354,21 +362,25 @@ public sealed class SquadProgressSnapshotProvider
                 var completedConditionIds = new HashSet<string>(liveTask.CompletedConditionIds ?? [], StringComparer.OrdinalIgnoreCase);
                 var taskMapIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var remainingObjectives = new List<SquadMemberObjectiveDto>();
-                var neededFirByTpl = new Dictionary<string, (string Label, int Remaining)>(StringComparer.OrdinalIgnoreCase);
+                var pendingFirCandidates = new List<(IReadOnlyList<string> Tpls, string Label, int StillNeeded, bool IsHandover)>();
 
-                var leafObjectives = new List<TaskConditionNodeDto>();
-                CollectLeafObjectives(task.Objectives, leafObjectives);
+                var allObjectives = new List<TaskConditionNodeDto>();
+                CollectAllObjectives(task.Objectives, allObjectives);
 
-                foreach (var node in leafObjectives)
+                if (!isTurnInReady)
                 {
-                    var conditionId = !string.IsNullOrWhiteSpace(node.ConditionId) ? node.ConditionId : node.ObjectiveId;
-                    objectiveStatusById.TryGetValue(conditionId, out var objStatus);
-                    var isComplete = completedConditionIds.Contains(conditionId)
-                        || objStatus?.State == ObjectiveProgressState.Complete;
-
-                    var objMaps = ExtractNormalizedMapIds(node.Map);
-                    if (!isComplete)
+                    foreach (var node in allObjectives)
                     {
+                        var conditionId = !string.IsNullOrWhiteSpace(node.ConditionId) ? node.ConditionId : node.ObjectiveId;
+                        objectiveStatusById.TryGetValue(conditionId, out var objStatus);
+                        var isComplete = completedConditionIds.Contains(conditionId)
+                            || objStatus?.State == ObjectiveProgressState.Complete;
+                        if (isComplete)
+                        {
+                            continue;
+                        }
+
+                        var objMaps = ExtractNormalizedMapIds(node.Map);
                         foreach (var mapId in objMaps)
                         {
                             taskMapIds.Add(mapId);
@@ -390,62 +402,108 @@ public sealed class SquadProgressSnapshotProvider
                             RequiredCount: required,
                             IsComplete: false));
 
-                        // Only surface active (Started / AvailableForFinish) FiR handover/find needs in Ctrl+K.
                         if (isActive && node.RequiredItems is { Count: > 0 })
                         {
+                            var isHandover = IsHandoverObjectiveType(node.TaskType);
                             foreach (var req in node.RequiredItems)
                             {
-                                if (!req.FoundInRaid || req.IsTaskItem == true || req.TargetItemTpls is not { Count: 1 })
+                                if (!req.FoundInRaid || req.IsTaskItem == true || req.TargetItemTpls is not { Count: > 0 })
                                 {
                                     continue;
                                 }
 
-                                var tpl = req.TargetItemTpls[0]?.Trim();
-                                if (string.IsNullOrWhiteSpace(tpl))
+                                var cleanedTpls = req.TargetItemTpls
+                                    .Where(static t => !string.IsNullOrWhiteSpace(t))
+                                    .Select(static t => t.Trim())
+                                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                                    .OrderBy(static t => t, StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
+                                if (cleanedTpls.Count == 0)
                                 {
                                     continue;
                                 }
 
                                 var handedIn = (int)Math.Floor(Math.Max(0, current));
                                 var stillNeeded = Math.Max(0, req.Quantity - handedIn);
-                                var inStash = firStashByTpl.TryGetValue(tpl, out var ownedFir) ? ownedFir : 0;
-                                var shortage = (int)Math.Max(0, stillNeeded - inStash);
-                                if (shortage <= 0)
+                                if (stillNeeded <= 0)
                                 {
                                     continue;
                                 }
 
                                 var label = req.TargetItemLabels is { Count: > 0 } && !string.IsNullOrWhiteSpace(req.TargetItemLabels[0])
-                                    ? req.TargetItemLabels[0]
-                                    : tpl;
-                                if (neededFirByTpl.TryGetValue(tpl, out var existingNeed))
-                                {
-                                    neededFirByTpl[tpl] = (existingNeed.Label, Math.Max(existingNeed.Remaining, shortage));
-                                }
-                                else
-                                {
-                                    neededFirByTpl[tpl] = (label, shortage);
-                                }
+                                    ? string.Join(" / ", req.TargetItemLabels.Where(static l => !string.IsNullOrWhiteSpace(l)))
+                                    : cleanedTpls[0];
+                                pendingFirCandidates.Add((cleanedTpls, label, stillNeeded, isHandover));
                             }
                         }
                     }
                 }
 
-                // Fallback: if all objectives are complete (e.g., AvailableForFinish) or had no map,
-                // collect maps from all leaf objectives so Raid Prep can still associate map context when needed.
-                if (taskMapIds.Count == 0 && remainingObjectives.Count == 0)
+                // Deduplicate paired FindItem + HandoverItem within the same task (HandoverItem reflects partial hand-ins accurately).
+                var dedupedTaskFir = new Dictionary<string, (IReadOnlyList<string> Tpls, string Label, int StillNeeded, bool IsHandover)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var cand in pendingFirCandidates)
                 {
-                    foreach (var node in leafObjectives)
+                    var sig = string.Join(",", cand.Tpls);
+                    if (!dedupedTaskFir.TryGetValue(sig, out var prev))
                     {
-                        foreach (var mapId in ExtractNormalizedMapIds(node.Map))
+                        dedupedTaskFir[sig] = cand;
+                    }
+                    else if (cand.IsHandover && !prev.IsHandover)
+                    {
+                        dedupedTaskFir[sig] = cand;
+                    }
+                    else if (cand.IsHandover == prev.IsHandover && cand.StillNeeded > prev.StillNeeded)
+                    {
+                        dedupedTaskFir[sig] = cand;
+                    }
+                }
+
+                var neededFirItems = new List<SquadMemberNeededItemDto>();
+                foreach (var (_, cand) in dedupedTaskFir)
+                {
+                    long availableInStash = 0;
+                    foreach (var tpl in cand.Tpls)
+                    {
+                        if (remainingFirStashByTpl.TryGetValue(tpl, out var count))
                         {
-                            taskMapIds.Add(mapId);
+                            availableInStash += count;
+                        }
+                    }
+
+                    var consumed = Math.Min(cand.StillNeeded, availableInStash);
+                    var remainingToDeduct = consumed;
+                    if (remainingToDeduct > 0)
+                    {
+                        foreach (var tpl in cand.Tpls)
+                        {
+                            if (!remainingFirStashByTpl.TryGetValue(tpl, out var count) || count <= 0)
+                            {
+                                continue;
+                            }
+
+                            var take = Math.Min(count, remainingToDeduct);
+                            remainingFirStashByTpl[tpl] = count - take;
+                            remainingToDeduct -= take;
+                            if (remainingToDeduct <= 0)
+                            {
+                                break;
+                            }
+                        }
+                    }
+
+                    var shortage = (int)Math.Max(0, cand.StillNeeded - consumed);
+                    if (shortage > 0)
+                    {
+                        foreach (var tpl in cand.Tpls)
+                        {
+                            neededFirItems.Add(new SquadMemberNeededItemDto(tpl, cand.Label, shortage));
                         }
                     }
                 }
 
                 var requiredKeyTpls = new List<string>();
-                if (task.RequiredKeys is { Count: > 0 })
+                List<TaskKeyRequirementDto>? requiredKeys = null;
+                if (!isTurnInReady && task.RequiredKeys is { Count: > 0 })
                 {
                     var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var key in task.RequiredKeys)
@@ -455,16 +513,29 @@ public sealed class SquadProgressSnapshotProvider
                             continue;
                         }
 
-                        if (seenKeys.Add(key.TemplateId.Trim()))
+                        var normalizedKeyMap = !string.IsNullOrWhiteSpace(key.MapId)
+                            ? (RaidBoardUiMetadataHelper.NormalizeMapBucketId(key.MapId) ?? key.MapId.Trim())
+                            : string.Empty;
+                        if (!string.IsNullOrWhiteSpace(normalizedKeyMap)
+                            && taskMapIds.Count > 0
+                            && !taskMapIds.Contains(normalizedKeyMap))
                         {
-                            requiredKeyTpls.Add(key.TemplateId.Trim());
+                            continue;
+                        }
+
+                        var trimmedTpl = key.TemplateId.Trim();
+                        if (seenKeys.Add($"{trimmedTpl}|{normalizedKeyMap}"))
+                        {
+                            if (!requiredKeyTpls.Contains(trimmedTpl, StringComparer.OrdinalIgnoreCase))
+                            {
+                                requiredKeyTpls.Add(trimmedTpl);
+                            }
+
+                            requiredKeys ??= [];
+                            requiredKeys.Add(key with { TemplateId = trimmedTpl, MapId = normalizedKeyMap });
                         }
                     }
                 }
-
-                var neededFirItems = neededFirByTpl
-                    .Select(kv => new SquadMemberNeededItemDto(kv.Key, kv.Value.Label, kv.Value.Remaining))
-                    .ToList();
 
                 result.Add(new SquadMemberTaskDto(
                     TaskId: task.TaskId,
@@ -474,14 +545,29 @@ public sealed class SquadProgressSnapshotProvider
                     MapIds: taskMapIds.OrderBy(static id => id, StringComparer.OrdinalIgnoreCase).ToList(),
                     RemainingObjectives: remainingObjectives,
                     RequiredKeyTpls: requiredKeyTpls,
-                    NeededFirItems: neededFirItems));
+                    NeededFirItems: neededFirItems,
+                    RequiredKeys: requiredKeys));
             }
         }
 
         return result;
     }
 
-    private static void CollectLeafObjectives(
+    private static bool IsHandoverObjectiveType(string? taskType)
+    {
+        if (string.IsNullOrWhiteSpace(taskType))
+        {
+            return false;
+        }
+
+        var normalized = taskType.Trim();
+        return string.Equals(normalized, "HandoverItem", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "ItemHandover", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "ItemDelivery", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "GiveItem", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void CollectAllObjectives(
         IReadOnlyList<TaskConditionNodeDto>? nodes,
         List<TaskConditionNodeDto> target)
     {
@@ -492,13 +578,10 @@ public sealed class SquadProgressSnapshotProvider
 
         foreach (var node in nodes)
         {
+            target.Add(node);
             if (node.Children is { Count: > 0 })
             {
-                CollectLeafObjectives(node.Children, target);
-            }
-            else
-            {
-                target.Add(node);
+                CollectAllObjectives(node.Children, target);
             }
         }
     }
@@ -537,9 +620,20 @@ public sealed class SquadProgressSnapshotProvider
 
     private static bool IsSyntheticMap(string mapId)
         => string.Equals(mapId, "any", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "any_location", StringComparison.OrdinalIgnoreCase)
             || string.Equals(mapId, "unknown", StringComparison.OrdinalIgnoreCase)
             || string.Equals(mapId, "multiple", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(mapId, "unresolved", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(mapId, "unresolved", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "hand_in", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "skill_progress", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "__task__", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "loyalty_progress", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "gunsmith_progress", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "sell_progress", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "equipment_progress", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "hideout", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "arena", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mapId, "no_map", StringComparison.OrdinalIgnoreCase);
 
     private static List<string> NormalizeRequestedIds(IReadOnlyList<string>? rawIds)
     {

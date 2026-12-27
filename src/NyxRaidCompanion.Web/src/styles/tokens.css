@@ -39,6 +39,9 @@
   --nrc-gold-bright: #e8d39f;
   --nrc-gold-dim: rgba(210, 182, 120, 0.15);
   --nrc-gold-border: rgba(210, 182, 120, 0.4);
+  --nrc-accent: var(--nrc-gold);
+  --nrc-ok: var(--nrc-status-complete-fg);
+  --nrc-warn: var(--nrc-status-active-fg);
 
   /* Restrained semantic status tokens */
   --nrc-status-complete-fg: #8ec07c;
@@ -119,6 +122,9 @@
   --nrc-gold-bright: #784f08;
   --nrc-gold-dim: rgba(176, 122, 24, 0.17);
   --nrc-gold-border: rgba(164, 112, 18, 0.5);
+  --nrc-accent: var(--nrc-gold);
+  --nrc-ok: var(--nrc-status-complete-fg);
+  --nrc-warn: var(--nrc-status-active-fg);
 
   /* High-contrast, richly saturated light semantic badges */
   --nrc-status-complete-fg: #1d7536;

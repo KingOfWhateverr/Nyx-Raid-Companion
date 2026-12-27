@@ -59,7 +59,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
             $"skills:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, effectiveTree, localeCode),
+            () => Util.LiveProfileSnapshotRetry.Run(() => PrepareSnapshotCore(resolved, effectiveTree, localeCode)),
             cached => cached.Version.IndexVersion == effectiveTree.IndexVersion);
     }
 

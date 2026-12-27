@@ -68,6 +68,12 @@ internal static class NorvinskGreenhouseBridge
             return true;
         }
 
+        if (IsWorkOrderRecipeId(id))
+        {
+            stationLabel = "Greenhouse";
+            return true;
+        }
+
         return false;
     }
 

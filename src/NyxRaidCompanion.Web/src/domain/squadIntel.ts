@@ -1,12 +1,14 @@
 import {
   type FikaRaidSquadDto,
+  type OwnedKeyStatusDto,
   type SquadMemberObjectiveDto,
   type SquadMemberProgressDto,
   type SquadMemberTaskDto,
   type SquadProgressResponseDto,
+  type TaskKeyRequirementDto,
   TaskStatus,
 } from "../types/api";
-import { normalizeMapBucketId } from "./taskIndex";
+import { type BuiltTaskIndex, normalizeMapBucketId } from "./taskIndex";
 
 export const MAX_SQUAD_MEMBERS = 5;
 
@@ -16,7 +18,7 @@ const TEAMMATE_PALETTE = [
   "#34d399", // emerald
   "#fb923c", // orange
   "#f472b6", // pink
-  "#facc15", // amber
+  "#d97706", // dark-safe & light-safe amber
 ] as const;
 
 export function getTeammateColor(profileId: string): string {
@@ -130,12 +132,11 @@ function filterObjectivesForMap(
   mapId: string
 ): SquadMemberObjectiveDto[] {
   const target = mapId.toLowerCase();
-  const mapSpecific = objectives.filter(
+  return objectives.filter(
     (o) =>
       o.mapIds.length === 0 ||
       o.mapIds.some((m) => (normalizeMapBucketId(m) ?? m).toLowerCase() === target)
   );
-  return mapSpecific.length > 0 ? mapSpecific : [...objectives];
 }
 
 export function buildSquadMapSummary(
@@ -153,6 +154,9 @@ export function buildSquadMapSummary(
   }
 
   const activeOnly = options?.activeOnly === true;
+  const normalizedSelectedMap = selectedMapId
+    ? (normalizeMapBucketId(selectedMapId) ?? selectedMapId)
+    : null;
   const mapUniqueTaskIds = new Map<string, Set<string>>();
   const mapMembers = new Map<string, Map<string, string>>();
   const uniqueEntriesByMapAndTask = new Map<string, Map<string, SquadUniqueTaskEntry>>();
@@ -168,30 +172,48 @@ export function buildSquadMapSummary(
         continue;
       }
 
-      const mapBuckets = getTaskMapBuckets(task);
       const isReadyToTurnIn =
-        task.status === TaskStatus.AvailableForFinish || task.remainingObjectives.length === 0;
+        task.status === TaskStatus.AvailableForFinish ||
+        (task.remainingObjectives.length === 0 && task.mapIds.length === 0);
 
-      // Record shared task metadata (for map-level chip rendering).
-      const mapScopedObjs = selectedMapId
-        ? filterObjectivesForMap(task.remainingObjectives, selectedMapId)
-        : task.remainingObjectives;
-      const sharedEntry: SquadSharedTaskMember = {
-        profileId: member.profileId,
-        nickname: member.nickname,
-        color,
-        status: task.status,
-        remainingCount: mapScopedObjs.length,
-        remainingObjectiveTexts: mapScopedObjs.map((o) => o.objectiveText),
-        isReadyToTurnIn,
-      };
-      const existingShared = sharedByTaskId.get(task.taskId) ?? [];
-      if (!existingShared.some((e) => e.profileId === member.profileId)) {
-        existingShared.push(sharedEntry);
-        sharedByTaskId.set(task.taskId, existingShared);
+      // Record shared task metadata only when relevant to selectedMapId (and skip turn-in-only tasks in activeOnly/In-Raid View).
+      const matchesSelectedMap =
+        !normalizedSelectedMap ||
+        (isReadyToTurnIn ? !activeOnly : taskMatchesMap(task, normalizedSelectedMap));
+      if (matchesSelectedMap && !(activeOnly && isReadyToTurnIn)) {
+        const mapScopedObjs = normalizedSelectedMap
+          ? filterObjectivesForMap(task.remainingObjectives, normalizedSelectedMap)
+          : [...task.remainingObjectives];
+        if (isReadyToTurnIn || mapScopedObjs.length > 0 || !normalizedSelectedMap) {
+          const sharedEntry: SquadSharedTaskMember = {
+            profileId: member.profileId,
+            nickname: member.nickname,
+            color,
+            status: task.status,
+            remainingCount: mapScopedObjs.length,
+            remainingObjectiveTexts: mapScopedObjs.map((o) => o.objectiveText),
+            isReadyToTurnIn,
+          };
+          const existingShared = sharedByTaskId.get(task.taskId) ?? [];
+          if (!existingShared.some((e) => e.profileId === member.profileId)) {
+            existingShared.push(sharedEntry);
+            sharedByTaskId.set(task.taskId, existingShared);
+          }
+        }
       }
 
+      // Turn-in-ready tasks have zero remaining in-raid work — never inflate map overlap or render 0-objective cards.
+      if (isReadyToTurnIn) {
+        continue;
+      }
+
+      const mapBuckets = getTaskMapBuckets(task);
       for (const mapId of mapBuckets) {
+        const mapObjectives = filterObjectivesForMap(task.remainingObjectives, mapId);
+        if (task.remainingObjectives.length > 0 && mapObjectives.length === 0) {
+          continue;
+        }
+
         let taskSet = mapUniqueTaskIds.get(mapId);
         if (!taskSet) {
           taskSet = new Set();
@@ -215,9 +237,14 @@ export function buildSquadMapSummary(
           memberNicknames: Array.from(memberMap.values()),
         });
 
-        // Deduplicated teammate-only tasks per map (skipping tasks already on the player's own board for selectedMapId).
-        const isSelectedMap = selectedMapId && mapId.toLowerCase() === selectedMapId.toLowerCase();
-        if (isSelectedMap && myTaskIdsOnSelectedMap?.has(task.taskId)) {
+        // Deduplicated teammate-only tasks per map (skipping tasks already on the player's own board for selectedMapId
+        // and tasks with zero remaining objective rows to display).
+        const isSelectedMap =
+          normalizedSelectedMap && mapId.toLowerCase() === normalizedSelectedMap.toLowerCase();
+        if (
+          (isSelectedMap && myTaskIdsOnSelectedMap?.has(task.taskId)) ||
+          mapObjectives.length === 0
+        ) {
           continue;
         }
 
@@ -243,7 +270,7 @@ export function buildSquadMapSummary(
             nickname: member.nickname,
             color,
             status: task.status,
-            remainingObjectives: filterObjectivesForMap(task.remainingObjectives, mapId),
+            remainingObjectives: mapObjectives,
           });
         }
       }
@@ -269,6 +296,7 @@ export interface SquadKeyCoverageEntry {
 
 export interface SquadTeammateOnlyKey {
   templateId: string;
+  label?: string;
   neededBy: string[];
   taskTitles: string[];
   coveredInPouchBy: string[];
@@ -280,11 +308,67 @@ export interface SquadKeyCoverageResult {
   teammateOnlyKeysForMap: SquadTeammateOnlyKey[];
 }
 
+function hasPositiveKeyUses(
+  key: OwnedKeyStatusDto,
+  locationUses: number | null | undefined
+): boolean {
+  if (key.maxUses !== null && key.maxUses !== undefined && key.maxUses > 0) {
+    const effective = locationUses ?? key.remainingUses;
+    if (effective !== null && effective !== undefined && effective <= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasUsablePouchOrCarriedKey(key: OwnedKeyStatusDto): boolean {
+  const inPouchUsable = key.inPouchCount > 0 && hasPositiveKeyUses(key, key.pouchRemainingUses);
+  const carriedUsable = key.carriedCount > 0 && hasPositiveKeyUses(key, key.carriedRemainingUses);
+  return inPouchUsable || carriedUsable;
+}
+
+function hasUsableStashKey(key: OwnedKeyStatusDto): boolean {
+  return key.inStashCount > 0 && hasPositiveKeyUses(key, key.stashRemainingUses);
+}
+
+function resolveTaskMapScopedKeys(
+  task: SquadMemberTaskDto,
+  mapIdLower: string,
+  taskIndex?: BuiltTaskIndex | null
+): Array<{ templateId: string; label?: string }> {
+  const catalogKeys: readonly TaskKeyRequirementDto[] | null | undefined =
+    task.requiredKeys ?? taskIndex?.taskById.get(task.taskId)?.requiredKeys;
+
+  if (catalogKeys && catalogKeys.length > 0) {
+    const scoped: Array<{ templateId: string; label?: string }> = [];
+    for (const k of catalogKeys) {
+      if (k.optional || !k.templateId?.trim()) continue;
+      if (k.mapId?.trim()) {
+        const keyMapNorm = (normalizeMapBucketId(k.mapId) ?? k.mapId.trim()).toLowerCase();
+        if (keyMapNorm !== mapIdLower) continue;
+      }
+      scoped.push({ templateId: k.templateId.trim(), label: k.label?.trim() || undefined });
+    }
+    return scoped;
+  }
+
+  return (task.requiredKeyTpls ?? [])
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((templateId) => ({ templateId }));
+}
+
 export function buildSquadKeyCoverage(
   squad: SquadProgressResponseDto | null,
   mapId?: string | null,
   myRequiredKeyTpls?: ReadonlySet<string>,
-  options?: { activeOnly?: boolean }
+  options?: {
+    activeOnly?: boolean;
+    inRaid?: boolean;
+    taskIndex?: BuiltTaskIndex | null;
+    localOwnedKeys?: readonly OwnedKeyStatusDto[] | null;
+    localNickname?: string;
+  }
 ): SquadKeyCoverageResult {
   const byTplLower = new Map<string, SquadKeyCoverageEntry>();
   const teammateOnlyKeysForMap: SquadTeammateOnlyKey[] = [];
@@ -293,7 +377,11 @@ export function buildSquadKeyCoverage(
     return { byTplLower, teammateOnlyKeysForMap };
   }
 
+  const inRaid = options?.inRaid === true;
   for (const member of squad.members) {
+    if (inRaid && (member.isDead || member.isSpectator)) {
+      continue;
+    }
     for (const key of member.ownedKeys ?? []) {
       const tplLower = key.templateId.trim().toLowerCase();
       if (!tplLower) continue;
@@ -302,23 +390,23 @@ export function buildSquadKeyCoverage(
         entry = { coveredInPouchBy: [], inStashBy: [] };
         byTplLower.set(tplLower, entry);
       }
-      if (
-        (key.inPouchCount > 0 || key.carriedCount > 0) &&
-        !entry.coveredInPouchBy.includes(member.nickname)
-      ) {
+      const inPouch = hasUsablePouchOrCarriedKey(key);
+      if (inPouch && !entry.coveredInPouchBy.includes(member.nickname)) {
         entry.coveredInPouchBy.push(member.nickname);
-      } else if (key.inStashCount > 0 && !entry.inStashBy.includes(member.nickname)) {
+      }
+      if (!inPouch && hasUsableStashKey(key) && !entry.inStashBy.includes(member.nickname)) {
         entry.inStashBy.push(member.nickname);
       }
     }
   }
 
   if (mapId) {
+    const normalizedMap = (normalizeMapBucketId(mapId) ?? mapId).toLowerCase();
     const activeOnly = options?.activeOnly === true;
     const myLower = new Set(Array.from(myRequiredKeyTpls ?? [], (t) => t.trim().toLowerCase()));
     const mateKeys = new Map<
       string,
-      { templateId: string; neededBy: Set<string>; taskTitles: Set<string> }
+      { templateId: string; label?: string; neededBy: Set<string>; taskTitles: Set<string> }
     >();
 
     for (const member of squad.members) {
@@ -330,15 +418,27 @@ export function buildSquadKeyCoverage(
         ) {
           continue;
         }
-        if (!taskMatchesMap(task, mapId)) continue;
-        for (const rawTpl of task.requiredKeyTpls ?? []) {
-          const tpl = rawTpl.trim();
-          const tplLower = tpl.toLowerCase();
+        if (
+          task.status === TaskStatus.AvailableForFinish ||
+          (task.remainingObjectives.length === 0 && task.mapIds.length === 0)
+        ) {
+          continue;
+        }
+        if (!taskMatchesMap(task, normalizedMap)) continue;
+        for (const scopedKey of resolveTaskMapScopedKeys(task, normalizedMap, options?.taskIndex)) {
+          const tplLower = scopedKey.templateId.toLowerCase();
           if (!tplLower || myLower.has(tplLower)) continue;
           let rec = mateKeys.get(tplLower);
           if (!rec) {
-            rec = { templateId: tpl, neededBy: new Set(), taskTitles: new Set() };
+            rec = {
+              templateId: scopedKey.templateId,
+              label: scopedKey.label,
+              neededBy: new Set(),
+              taskTitles: new Set(),
+            };
             mateKeys.set(tplLower, rec);
+          } else if (!rec.label && scopedKey.label) {
+            rec.label = scopedKey.label;
           }
           rec.neededBy.add(member.nickname);
           rec.taskTitles.add(task.title);
@@ -346,14 +446,33 @@ export function buildSquadKeyCoverage(
       }
     }
 
+    const localOwnedByLower = new Map<string, OwnedKeyStatusDto>();
+    for (const k of options?.localOwnedKeys ?? []) {
+      const lower = k.templateId.trim().toLowerCase();
+      if (lower) localOwnedByLower.set(lower, k);
+    }
+    const localName = options?.localNickname?.trim() || "You";
+
     for (const [tplLower, rec] of mateKeys.entries()) {
       const cov = byTplLower.get(tplLower);
+      const coveredInPouchBy = cov ? [...cov.coveredInPouchBy] : [];
+      const inStashBy = cov ? [...cov.inStashBy] : [];
+      const localKey = localOwnedByLower.get(tplLower);
+      if (localKey) {
+        if (hasUsablePouchOrCarriedKey(localKey) && !coveredInPouchBy.includes(localName)) {
+          coveredInPouchBy.unshift(localName);
+        } else if (hasUsableStashKey(localKey) && !inStashBy.includes(localName)) {
+          inStashBy.unshift(localName);
+        }
+      }
+
       teammateOnlyKeysForMap.push({
         templateId: rec.templateId,
+        ...(rec.label ? { label: rec.label } : {}),
         neededBy: Array.from(rec.neededBy),
         taskTitles: Array.from(rec.taskTitles),
-        coveredInPouchBy: cov ? [...cov.coveredInPouchBy] : [],
-        inStashBy: cov ? [...cov.inStashBy] : [],
+        coveredInPouchBy,
+        inStashBy,
       });
     }
   }

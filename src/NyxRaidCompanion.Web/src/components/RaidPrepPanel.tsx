@@ -1286,13 +1286,12 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
-  const raidPrepSquad = useMemo(
-    () =>
-      mode === "pmc" && state.squadProfileIds.length > 0
-        ? filterSquadMembers(state.squadProgress, state.squadProfileIds)
-        : null,
-    [mode, state.squadProgress, state.squadProfileIds]
-  );
+  const raidPrepSquad = useMemo(() => {
+    if (mode !== "pmc" || state.squadProfileIds.length === 0) return null;
+    const selfLower = state.selectedProfileId.trim().toLowerCase();
+    const validIds = state.squadProfileIds.filter((id) => id.trim().toLowerCase() !== selfLower);
+    return filterSquadMembers(state.squadProgress, validIds);
+  }, [mode, state.squadProgress, state.squadProfileIds, state.selectedProfileId]);
   const myTaskIdsOnMap = useMemo(
     () => new Set((raidPrep?.actionChecklist ?? []).map((g) => g.taskId)),
     [raidPrep?.actionChecklist]
@@ -1303,8 +1302,19 @@ export function RaidPrepPanel({
   );
   const squadKeyCoverage = useMemo(() => {
     const myKeyTpls = new Set((raidPrep?.requiredKeys ?? []).map((k) => k.templateId));
-    return buildSquadKeyCoverage(raidPrepSquad, normalizedSelected, myKeyTpls);
-  }, [raidPrepSquad, normalizedSelected, raidPrep?.requiredKeys]);
+    return buildSquadKeyCoverage(raidPrepSquad, normalizedSelected, myKeyTpls, {
+      taskIndex,
+      localOwnedKeys: state.ownedKeys,
+      localNickname: state.activeProfile?.nickname || "You",
+    });
+  }, [
+    raidPrepSquad,
+    normalizedSelected,
+    raidPrep?.requiredKeys,
+    taskIndex,
+    state.ownedKeys,
+    state.activeProfile?.nickname,
+  ]);
   const squadItemLabels = useMemo(
     () =>
       squadKeyCoverage.teammateOnlyKeysForMap.length > 0
@@ -1467,7 +1477,8 @@ export function RaidPrepPanel({
         </div>
         <ul class="nrc-prep-list nrc-keys-list">
           {squadKeyCoverage.teammateOnlyKeysForMap.map((k) => {
-            const label = squadItemLabels.get(k.templateId.trim().toLowerCase()) ?? k.templateId;
+            const label =
+              k.label || squadItemLabels.get(k.templateId.trim().toLowerCase()) || k.templateId;
             return (
               <li key={k.templateId} class="nrc-prep-item">
                 <div class="nrc-prep-item-top">

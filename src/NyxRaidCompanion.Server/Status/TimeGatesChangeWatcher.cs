@@ -116,6 +116,8 @@ public sealed class TimeGatesChangeWatcher : IOnLoad
         try
         {
             _productionCatalog.Invalidate();
+            (_serviceProvider.GetService(typeof(HideoutCatalogFileService)) as HideoutCatalogFileService)?.Invalidate();
+            (_serviceProvider.GetService(typeof(HideoutTaskProductionUnlockIndex)) as HideoutTaskProductionUnlockIndex)?.Invalidate();
             _storyIndexProvider.Invalidate();
             _snapshotCache?.Clear();
             (_serviceProvider.GetService(typeof(TaskIndexBuilder)) as TaskIndexBuilder)?.InvalidateDelayChecksumCache();

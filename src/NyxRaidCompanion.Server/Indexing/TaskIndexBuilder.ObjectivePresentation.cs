@@ -324,7 +324,8 @@ public sealed partial class TaskIndexBuilder
         {
             weaponSummary = weaponLabels.Count == 1
                 ? weaponLabels[0]
-                : leaf.RaidConstraints.WeaponCategoryLabel;
+                : leaf.RaidConstraints.WeaponCategoryLabel
+                    ?? (weaponLabels.Count <= 3 ? FormatHumanList(weaponLabels, localeCode) : null);
         }
         else if (leaf.RaidConstraints?.WeaponTpls is { Count: > 0 } weaponTpls)
         {
@@ -339,7 +340,10 @@ public sealed partial class TaskIndexBuilder
             }
             else if (distinctTpls.Count > 1)
             {
-                weaponSummary = _displayNameResolver.WeaponCategorySummaryOrNull(distinctTpls);
+                weaponSummary = _displayNameResolver.WeaponCategorySummaryOrNull(distinctTpls)
+                    ?? (distinctTpls.Count <= 3
+                        ? FormatHumanList(distinctTpls.Select(_displayNameResolver.ItemNameOrTpl), localeCode)
+                        : null);
             }
         }
 
@@ -503,7 +507,14 @@ public sealed partial class TaskIndexBuilder
 
         return role.Trim() switch
         {
-            "exUsecFree" => "Rogues",
+            "exUsecFree" or "exUsec" => "Rogues",
+            "pmcBot" => "Raiders",
+            "assault" => "Scavs",
+            "marksman" => "Sniper Scavs",
+            "pmcBEAR" => "BEAR",
+            "pmcUSEC" => "USEC",
+            "sectantWarrior" => "Cultists",
+            "sectantPriest" => "Cultist Priest",
             "bossTagillaAgro" => "Shadow of Tagilla",
             "bossKillaAgro" => "Vengeful Killa",
             "blackDivision" => "Black Division",

@@ -43,7 +43,30 @@ internal static class RaidBoardEndpointUtilities
             remoteIp = remoteIp.MapToIPv4();
         }
 
-        return IPAddress.IsLoopback(remoteIp);
+        if (IPAddress.IsLoopback(remoteIp))
+        {
+            return true;
+        }
+
+        // Project Fika hosts bind http.json backendIp to their LAN/VPN NIC and open
+        // https://<LAN-IP>:6969/raidboard locally, where RemoteIpAddress == LocalIpAddress.
+        var localIp = context.Connection.LocalIpAddress;
+        if (localIp is not null)
+        {
+            if (localIp.IsIPv4MappedToIPv6)
+            {
+                localIp = localIp.MapToIPv4();
+            }
+
+            if (!IPAddress.Any.Equals(localIp)
+                && !IPAddress.IPv6Any.Equals(localIp)
+                && remoteIp.Equals(localIp))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static async Task<bool> WriteHostOnlyForbiddenIfRemoteAsync(HttpContext context)

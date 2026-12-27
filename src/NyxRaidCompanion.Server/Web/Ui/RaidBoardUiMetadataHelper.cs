@@ -168,7 +168,14 @@ internal static class RaidBoardUiMetadataHelper
         MetadataProjection projection;
         lock (MetadataGate)
         {
-            var cached = s_projections.Find(entry => entry.Key == key);
+            var cachedIdx = s_projections.FindIndex(entry => entry.Key == key);
+            var cached = cachedIdx >= 0 ? s_projections[cachedIdx] : null;
+            if (cached is not null && cachedIdx != s_projections.Count - 1)
+            {
+                s_projections.RemoveAt(cachedIdx);
+                s_projections.Add(cached);
+            }
+
             if (cached is null)
             {
                 var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes, storyIndex);

@@ -42,10 +42,10 @@ public sealed class ProfileSelectionService
         lock (_gate)
         {
             // Task visibility follows the global selection even when polling another PMC.
-            var profiles = _getProfiles();
-            selected = ResolveSelectedCore(profiles);
+            var snapshot = SnapshotProfiles();
+            selected = ResolveSelectedCore(snapshot);
             return !string.Equals(selected.ProfileId, requestedProfileId?.Trim(), StringComparison.OrdinalIgnoreCase)
-                && TryResolveProfile(profiles, requestedProfileId, out var requested)
+                && TryResolveProfile(snapshot, requestedProfileId, out var requested)
                     ? requested
                     : selected;
         }
@@ -55,8 +55,7 @@ public sealed class ProfileSelectionService
     {
         lock (_gate)
         {
-            var profiles = _getProfiles();
-            return ResolveSelectedCore(profiles);
+            return ResolveSelectedCore(SnapshotProfiles());
         }
     }
 
@@ -64,10 +63,10 @@ public sealed class ProfileSelectionService
     {
         lock (_gate)
         {
-            var profiles = _getProfiles();
-            return TryResolveProfile(profiles, requestedProfileId, out var requested)
+            var snapshot = SnapshotProfiles();
+            return TryResolveProfile(snapshot, requestedProfileId, out var requested)
                 ? requested
-                : ResolveSelectedCore(profiles);
+                : ResolveSelectedCore(snapshot);
         }
     }
 
@@ -75,8 +74,8 @@ public sealed class ProfileSelectionService
     {
         lock (_gate)
         {
-            var profiles = _getProfiles();
-            if (!TryResolveProfile(profiles, profileId, out resolved))
+            var snapshot = SnapshotProfiles();
+            if (!TryResolveProfile(snapshot, profileId, out resolved))
             {
                 resolved = (string.Empty, null);
                 return false;
@@ -86,6 +85,9 @@ public sealed class ProfileSelectionService
             return true;
         }
     }
+
+    private KeyValuePair<MongoId, SptProfile>[] SnapshotProfiles()
+        => LiveProfileSnapshotRetry.Run(() => _getProfiles().ToArray());
 
     internal static string? SelectProfileId(
         IReadOnlyList<string> availableProfileIds,
@@ -98,7 +100,7 @@ public sealed class ProfileSelectionService
     }
 
     private (string ProfileId, object? PmcData) ResolveSelectedCore(
-        IReadOnlyDictionary<MongoId, SptProfile> profiles)
+        IReadOnlyList<KeyValuePair<MongoId, SptProfile>> profiles)
     {
         if (profiles.Count == 0)
         {

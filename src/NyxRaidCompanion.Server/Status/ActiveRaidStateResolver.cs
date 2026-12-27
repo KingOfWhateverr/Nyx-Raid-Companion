@@ -48,15 +48,30 @@ public sealed class ActiveRaidStateResolver
         }
 
         // 2. Vanilla SPT 5.0 ProfileActivityService (must guard with ContainsActiveProfile so we never mutate it).
-        if (_profileActivityService is not null
-            && _profileActivityService.ContainsActiveProfile(mongoId)
-            && _profileActivityService.IsInRaid(mongoId))
+        if (_profileActivityService is not null && _profileActivityService.ContainsActiveProfile(mongoId))
         {
+            if (!_profileActivityService.IsInRaid(mongoId))
+            {
+                // ProfileActivityService is authoritative when tracking this session: avoid falling back
+                // to a stale on-disk InraidData.Location left behind by an earlier Alt+F4 crash.
+                return new ActiveRaidState(false, null, null);
+            }
+
             try
             {
                 var raidData = _profileActivityService.GetProfileActivityRaidData(mongoId);
                 var raidConfig = raidData?.RaidConfiguration;
                 var location = raidConfig?.Location;
+                if (string.IsNullOrWhiteSpace(location)
+                    || string.Equals(location, "none", StringComparison.OrdinalIgnoreCase))
+                {
+                    location = Util.ProfileValueReader.GetString(
+                        raidData?.LocationTransit,
+                        "Location",
+                        "Destination",
+                        "Target");
+                }
+
                 if (!string.IsNullOrWhiteSpace(location)
                     && !string.Equals(location, "none", StringComparison.OrdinalIgnoreCase))
                 {

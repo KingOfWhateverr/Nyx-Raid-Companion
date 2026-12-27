@@ -61,7 +61,7 @@ public sealed class ProfileAchievementProgressSnapshotProvider
             $"achievements:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, localeCode));
+            () => Util.LiveProfileSnapshotRetry.Run(() => PrepareSnapshotCore(resolved, localeCode)));
     }
 
     private PreparedAchievementProgressSnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, string localeCode)

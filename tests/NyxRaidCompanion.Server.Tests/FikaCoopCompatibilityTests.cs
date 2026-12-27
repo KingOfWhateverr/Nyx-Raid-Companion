@@ -235,7 +235,48 @@ public sealed class FikaCoopCompatibilityTests
     }
 
     [Fact]
-    public async Task HostOnlyGuardAllowsLoopbackAndBlocksRemoteLanClientsWith403()
+    public void FikaMatchBridgeResolvesScavCharacterIdsToCanonicalProfileIdsAndExcludesSelf()
+    {
+        const string HostScavId = "6600000000000000000000a1";
+        const string FriendScavId = "6600000000000000000000a2";
+
+        var hostProfile = CreateProfile(HostId, "HostPlayer");
+        hostProfile.CharacterData!.ScavData = new PmcData { Id = new MongoId(HostScavId) };
+
+        var friendProfile = CreateProfile(FriendId, "Alex");
+        friendProfile.CharacterData!.ScavData = new PmcData { Id = new MongoId(FriendScavId) };
+
+        var profiles = new Dictionary<MongoId, SptProfile>
+        {
+            [new MongoId(HostId)] = hostProfile,
+            [new MongoId(FriendId)] = friendProfile,
+        };
+
+        var match = new FakeFikaMatch
+        {
+            LocationData = new FakeLocationData { Id = "Interchange" },
+            Side = "Savage",
+            Status = "IN_GAME",
+            Players = new Dictionary<MongoId, FakeFikaPlayer>
+            {
+                [new MongoId(HostScavId)] = new FakeFikaPlayer(),
+                [new MongoId(FriendScavId)] = new FakeFikaPlayer(),
+            },
+        };
+
+        var projected = FikaMatchBridge.TryProjectMatch(match, HostId, profiles, out var state);
+
+        Assert.True(projected);
+        Assert.True(state.InRaid);
+        Assert.Equal("scav", state.Character);
+        Assert.NotNull(state.FikaRaid);
+        var mate = Assert.Single(state.FikaRaid!.Squadmates);
+        Assert.Equal(FriendId, mate.ProfileId);
+        Assert.Equal("Alex", mate.Nickname);
+    }
+
+    [Fact]
+    public async Task HostOnlyGuardAllowsLoopbackAndSameMachineLanIpWhileBlockingRemoteLanClientsWith403()
     {
         var loopbackV4 = new DefaultHttpContext();
         loopbackV4.Connection.RemoteIpAddress = IPAddress.Loopback;
@@ -252,7 +293,19 @@ public sealed class FikaCoopCompatibilityTests
         var nullIp = new DefaultHttpContext();
         Assert.True(RaidBoardEndpointUtilities.IsLocalHostRequest(nullIp));
 
+        // Fika host binding SPT backendIp to its own LAN/VPN IP opens browser on the same PC.
+        var sameMachineLan = new DefaultHttpContext();
+        sameMachineLan.Connection.LocalIpAddress = IPAddress.Parse("192.168.1.50");
+        sameMachineLan.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+        Assert.True(RaidBoardEndpointUtilities.IsLocalHostRequest(sameMachineLan));
+
+        var wildcardLocal = new DefaultHttpContext();
+        wildcardLocal.Connection.LocalIpAddress = IPAddress.Any;
+        wildcardLocal.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+        Assert.False(RaidBoardEndpointUtilities.IsLocalHostRequest(wildcardLocal));
+
         var remoteContext = CreateJsonPostContext(new ServiceCollection().BuildServiceProvider(), "{}");
+        remoteContext.Connection.LocalIpAddress = IPAddress.Parse("192.168.1.50");
         remoteContext.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.42");
         Assert.False(RaidBoardEndpointUtilities.IsLocalHostRequest(remoteContext));
 
@@ -263,5 +316,18 @@ public sealed class FikaCoopCompatibilityTests
         using var doc = ReadResponseJson(remoteContext);
         Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal("host_only_setting", doc.RootElement.GetProperty("error").GetString());
+
+        // POST /api/settings/profile must also block remote LAN/VPN callers with 403 host_only_setting.
+        var remoteProfilePost = CreateJsonPostContext(
+            new ServiceCollection().BuildServiceProvider(),
+            $"{{\"profileId\":\"{HostId}\"}}");
+        remoteProfilePost.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.42");
+        await RaidBoardSettingsEndpoints.HandleProfilePostAsync(
+            remoteProfilePost,
+            TestLoggerFactory.Create<NyxRaidCompanionMod>());
+        Assert.Equal(StatusCodes.Status403Forbidden, remoteProfilePost.Response.StatusCode);
+
+        using var profilePostDoc = ReadResponseJson(remoteProfilePost);
+        Assert.Equal("host_only_setting", profilePostDoc.RootElement.GetProperty("error").GetString());
     }
 }

@@ -64,13 +64,11 @@ public sealed class HcmProfileScopeReader
                 return false;
             }
 
-            object? profileView = null;
             var mongoKey = new MongoId(trimmed.ToLowerInvariant());
-            if (viewsDict.Contains(mongoKey))
-            {
-                profileView = viewsDict[mongoKey];
-            }
-            else
+            var profileView = viewsDict[mongoKey]
+                ?? viewsDict[trimmed]
+                ?? viewsDict[trimmed.ToLowerInvariant()];
+            if (profileView is null)
             {
                 foreach (DictionaryEntry entry in viewsDict)
                 {

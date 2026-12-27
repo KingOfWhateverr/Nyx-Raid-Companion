@@ -108,7 +108,16 @@ public sealed class HideoutCatalogFileService
         for (var i = 0; i < areas.Count; i++)
         {
             var area = areas[i];
-            hash.Add(area?.Stages?.Count ?? -1);
+            var stages = area?.Stages;
+            hash.Add(stages?.Count ?? -1);
+            if (stages is not null)
+            {
+                foreach (var (stageKey, stage) in stages)
+                {
+                    hash.Add(stageKey, StringComparer.OrdinalIgnoreCase);
+                    hash.Add(stage?.ConstructionTime);
+                }
+            }
         }
 
         return hash.ToHashCode();

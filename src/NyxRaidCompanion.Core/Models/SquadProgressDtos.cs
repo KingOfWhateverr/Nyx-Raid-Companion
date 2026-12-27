@@ -26,7 +26,8 @@ public sealed record SquadMemberTaskDto(
     [property: JsonPropertyName("mapIds")] IReadOnlyList<string> MapIds,
     [property: JsonPropertyName("remainingObjectives")] IReadOnlyList<SquadMemberObjectiveDto> RemainingObjectives,
     [property: JsonPropertyName("requiredKeyTpls")] IReadOnlyList<string> RequiredKeyTpls,
-    [property: JsonPropertyName("neededFirItems")] IReadOnlyList<SquadMemberNeededItemDto> NeededFirItems
+    [property: JsonPropertyName("neededFirItems")] IReadOnlyList<SquadMemberNeededItemDto> NeededFirItems,
+    [property: JsonPropertyName("requiredKeys"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskKeyRequirementDto>? RequiredKeys = null
 );
 
 public sealed record SquadMemberProgressDto(

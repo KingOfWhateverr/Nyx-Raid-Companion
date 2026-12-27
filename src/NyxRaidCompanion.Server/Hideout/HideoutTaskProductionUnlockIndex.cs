@@ -21,6 +21,7 @@ public sealed class HideoutTaskProductionUnlockIndex
 
     private readonly object _gate = new();
     private readonly Dictionary<(string CatalogVersion, string LocaleCode), Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>> _cachedVariants = new();
+    private readonly List<(string CatalogVersion, string LocaleCode)> _variantLru = new(MaxCachedVariants);
 
     public HideoutTaskProductionUnlockIndex(
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -81,6 +82,7 @@ public sealed class HideoutTaskProductionUnlockIndex
         lock (_gate)
         {
             _cachedVariants.Clear();
+            _variantLru.Clear();
         }
     }
 
@@ -101,18 +103,31 @@ public sealed class HideoutTaskProductionUnlockIndex
             {
                 if (_cachedVariants.TryGetValue(cacheKey, out var cached))
                 {
+                    _variantLru.Remove(cacheKey);
+                    _variantLru.Add(cacheKey);
                     return cached;
                 }
 
                 var built = BuildIndex(recipes, activeLocale);
                 if (built.Count > 0)
                 {
-                    if (_cachedVariants.Count >= MaxCachedVariants)
+                    if (_cachedVariants.Count >= MaxCachedVariants && !_cachedVariants.ContainsKey(cacheKey))
                     {
-                        _cachedVariants.Clear();
+                        if (_variantLru.Count > 0)
+                        {
+                            var oldest = _variantLru[0];
+                            _variantLru.RemoveAt(0);
+                            _cachedVariants.Remove(oldest);
+                        }
+                        else
+                        {
+                            _cachedVariants.Clear();
+                        }
                     }
 
                     _cachedVariants[cacheKey] = built;
+                    _variantLru.Remove(cacheKey);
+                    _variantLru.Add(cacheKey);
                 }
 
                 return built;

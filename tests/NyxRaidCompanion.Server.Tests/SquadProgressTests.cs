@@ -4,9 +4,12 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Web.Endpoints;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
 using Xunit;
 using static NyxRaidCompanion.Server.Tests.TestSupport.HttpEndpointTestHarness;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
@@ -113,5 +116,20 @@ public sealed class SquadProgressTests
         Assert.Equal("Checking", task.GetProperty("title").GetString());
         Assert.Equal("key-machinery", task.GetProperty("requiredKeyTpls")[0].GetString());
         Assert.Equal(2, task.GetProperty("neededFirItems")[0].GetProperty("remainingCount").GetInt32());
+    }
+
+    [Fact]
+    public void NorvinskWorkOrdersAndBotRolePresentationFormatCleanLabels()
+    {
+        Assert.True(
+            NorvinskGreenhouseBridge.TryFormatActiveStationLabel(
+                (int)HideoutAreas.Gym,
+                "676900000000000000000601",
+                out var workOrderLabel));
+        Assert.Equal("Greenhouse", workOrderLabel);
+
+        Assert.Equal("Rogues", TaskIndexBuilder.FormatBotRoleLabel("exUsec"));
+        Assert.Equal("Rogues", TaskIndexBuilder.FormatBotRoleLabel("exUsecFree"));
+        Assert.Equal("Raiders", TaskIndexBuilder.FormatBotRoleLabel("pmcBot"));
     }
 }

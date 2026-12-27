@@ -565,10 +565,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             _traderAssortOffers?.StockRevision, _mapExfilCatalog?.CacheEpoch, _itemTemplateCatalog is not null);
         lock (StaticTemplateCacheGate)
         {
-            var cached = s_staticTemplateCache.Find(entry => entry.Key == key && ReferenceEquals(entry.Tree, tree));
-            if (cached is not null)
+            var cachedIdx = s_staticTemplateCache.FindIndex(entry => entry.Key == key && ReferenceEquals(entry.Tree, tree));
+            if (cachedIdx >= 0)
             {
-                return cached;
+                var hit = s_staticTemplateCache[cachedIdx];
+                if (cachedIdx != s_staticTemplateCache.Count - 1)
+                {
+                    s_staticTemplateCache.RemoveAt(cachedIdx);
+                    s_staticTemplateCache.Add(hit);
+                }
+
+                return hit;
             }
 
             var trackedKeys = CollectTrackedKeyTemplateIds(tree, keyTemplateIds).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
@@ -592,13 +599,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 AddBarterCostTemplateIds(combined, _traderAssortOffers.GetOffersByTemplateIds(combined), _itemTemplateCatalog);
             }
 
-            cached = new StaticTemplateCacheEntry(
+            var cached = new StaticTemplateCacheEntry(
                 tree, key, combined.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                 ExtractRequiredCategoryIds(tree).ToFrozenSet(StringComparer.OrdinalIgnoreCase), trackedKeys);
             if (s_staticTemplateCache.Count >= 16)
             {
                 s_staticTemplateCache.RemoveAt(0);
             }
+
             s_staticTemplateCache.Add(cached);
             return cached;
         }

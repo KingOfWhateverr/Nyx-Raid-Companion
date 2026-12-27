@@ -159,16 +159,27 @@ export function InRaidHudView({
 
   const inRaidSquad = useMemo(() => {
     if (isScavRaid || !state.squadProgress) return null;
-    if (state.fikaRaid?.squadmates && state.fikaRaid.squadmates.length > 0) {
-      return filterSquadMembers(
-        state.squadProgress,
-        state.fikaRaid.squadmates.map((m) => m.profileId)
-      );
+    // When actively in a Fika raid, FikaMatchBridge's live roster is authoritative
+    // (a Solo Fika raid has squadmates: [], so never leak out-of-raid manual selections).
+    if (state.inRaid && state.fikaRaid !== null) {
+      return state.fikaRaid.squadmates.length > 0
+        ? filterSquadMembers(
+            state.squadProgress,
+            state.fikaRaid.squadmates.map((m) => m.profileId)
+          )
+        : null;
     }
-    return state.squadProfileIds.length > 0
-      ? filterSquadMembers(state.squadProgress, state.squadProfileIds)
-      : null;
-  }, [isScavRaid, state.squadProgress, state.fikaRaid, state.squadProfileIds]);
+    const selfLower = state.selectedProfileId.trim().toLowerCase();
+    const validIds = state.squadProfileIds.filter((id) => id.trim().toLowerCase() !== selfLower);
+    return validIds.length > 0 ? filterSquadMembers(state.squadProgress, validIds) : null;
+  }, [
+    isScavRaid,
+    state.squadProgress,
+    state.inRaid,
+    state.fikaRaid,
+    state.squadProfileIds,
+    state.selectedProfileId,
+  ]);
 
   const myMapTaskIds = useMemo(
     () => new Set((raidPrep?.actionChecklist ?? []).map((g) => g.taskId)),
@@ -185,8 +196,12 @@ export function InRaidHudView({
 
   const inRaidSquadKeyCoverage = useMemo(() => {
     const myKeyTpls = new Set((raidPrep?.requiredKeys ?? []).map((k) => k.templateId));
-    return buildSquadKeyCoverage(inRaidSquad, normalizedMapId, myKeyTpls, { activeOnly: true });
-  }, [inRaidSquad, normalizedMapId, raidPrep?.requiredKeys]);
+    return buildSquadKeyCoverage(inRaidSquad, normalizedMapId, myKeyTpls, {
+      activeOnly: true,
+      inRaid: true,
+      taskIndex,
+    });
+  }, [inRaidSquad, normalizedMapId, raidPrep?.requiredKeys, taskIndex]);
 
   const squadUniqueTasksOnMap = useMemo(
     () =>

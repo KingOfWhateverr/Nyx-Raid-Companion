@@ -732,6 +732,7 @@ describe("CommandSearchModal & global overlay keyboard layering", () => {
         meta,
         taskIndex,
         statusMaps,
+        squadProfileIds: ["p-alex"],
         squadProgress: {
           apiVersion: "1.0.0",
           squadVersion: "sv-1",

@@ -271,6 +271,11 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
+            if (await RaidBoardEndpointUtilities.WriteHostOnlyForbiddenIfRemoteAsync(context))
+            {
+                return;
+            }
+
             using var bodyRead = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await RaidBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
             {
@@ -397,6 +402,14 @@ internal static class RaidBoardSettingsEndpoints
             if (!TryReadOptionalProfileId(root, out var requestedProfileId))
             {
                 await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(requestedProfileId) && !RaidBoardEndpointUtilities.IsLocalHostRequest(context))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "no_profile_selected" });
                 return;
             }
 
@@ -594,6 +607,14 @@ internal static class RaidBoardSettingsEndpoints
             if (!TryReadOptionalProfileId(root, out var requestedProfileId))
             {
                 await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(requestedProfileId) && !RaidBoardEndpointUtilities.IsLocalHostRequest(context))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "no_profile_selected" });
                 return;
             }
 
