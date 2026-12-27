@@ -14,6 +14,11 @@ import { analyzeTaskInventory, buildItemLabelsByTpl } from "../domain/liveLoadou
 import { buildLowercaseRecordMap } from "../domain/lookup";
 import { buildRaidPrepSummary, extractActiveStoryMapItems } from "../domain/raidPrep";
 import {
+  buildSquadKeyCoverage,
+  buildSquadMapSummary,
+  filterSquadMembers,
+} from "../domain/squadIntel";
+import {
   type BuiltTaskIndex,
   type LiveStatusMaps,
   normalizeMapBucketId,
@@ -151,6 +156,56 @@ export function InRaidHudView({
     }
     return extractActiveStoryMapItems(state.storyIndex, state.storyStatus, normalizedMapId);
   }, [isScavRaid, normalizedMapId, state.storyIndex, state.storyStatus]);
+
+  const inRaidSquad = useMemo(() => {
+    if (isScavRaid || !state.squadProgress) return null;
+    if (state.fikaRaid?.squadmates && state.fikaRaid.squadmates.length > 0) {
+      return filterSquadMembers(
+        state.squadProgress,
+        state.fikaRaid.squadmates.map((m) => m.profileId)
+      );
+    }
+    return state.squadProfileIds.length > 0
+      ? filterSquadMembers(state.squadProgress, state.squadProfileIds)
+      : null;
+  }, [isScavRaid, state.squadProgress, state.fikaRaid, state.squadProfileIds]);
+
+  const myMapTaskIds = useMemo(
+    () => new Set((raidPrep?.actionChecklist ?? []).map((g) => g.taskId)),
+    [raidPrep?.actionChecklist]
+  );
+
+  const inRaidSquadSummary = useMemo(
+    () =>
+      buildSquadMapSummary(inRaidSquad, myMapTaskIds, normalizedMapId, {
+        activeOnly: true,
+      }),
+    [inRaidSquad, myMapTaskIds, normalizedMapId]
+  );
+
+  const inRaidSquadKeyCoverage = useMemo(() => {
+    const myKeyTpls = new Set((raidPrep?.requiredKeys ?? []).map((k) => k.templateId));
+    return buildSquadKeyCoverage(inRaidSquad, normalizedMapId, myKeyTpls, { activeOnly: true });
+  }, [inRaidSquad, normalizedMapId, raidPrep?.requiredKeys]);
+
+  const squadUniqueTasksOnMap = useMemo(
+    () =>
+      normalizedMapId ? (inRaidSquadSummary.uniqueTasksByMapId.get(normalizedMapId) ?? []) : [],
+    [inRaidSquadSummary, normalizedMapId]
+  );
+
+  const squadCoveredKeys = useMemo(() => {
+    if (!raidPrep?.requiredKeys || raidPrep.requiredKeys.length === 0) return [];
+    const covered: Array<{ label: string; coveredBy: string[] }> = [];
+    for (const req of raidPrep.requiredKeys) {
+      if (req.status === "ready_in_pouch" || req.status === "ready_carried") continue;
+      const cov = inRaidSquadKeyCoverage.byTplLower.get(req.templateId.trim().toLowerCase());
+      if (cov && cov.coveredInPouchBy.length > 0) {
+        covered.push({ label: req.label, coveredBy: cov.coveredInPouchBy });
+      }
+    }
+    return covered;
+  }, [raidPrep?.requiredKeys, inRaidSquadKeyCoverage]);
 
   const { lootWatchlist, isUnlockedHideoutFallback } = useMemo(() => {
     const byKey = new Map<string, LootWatchItem>();
@@ -584,29 +639,138 @@ export function InRaidHudView({
                     );
                   })}
 
-                  {(raidPrep?.actionChecklist ?? []).map((group) => (
-                    <div key={group.taskId} class="nrc-inraid-task-card">
-                      <div class="nrc-inraid-task-head">
-                        {!group.isRepeatable && taskIndex.taskById.has(group.taskId) ? (
+                  {(raidPrep?.actionChecklist ?? []).map((group) => {
+                    const sharedMates = inRaidSquadSummary.sharedByTaskId.get(group.taskId) ?? [];
+                    return (
+                      <div key={group.taskId} class="nrc-inraid-task-card">
+                        <div class="nrc-inraid-task-head">
+                          <div class="nrc-inraid-task-title-row">
+                            {!group.isRepeatable && taskIndex.taskById.has(group.taskId) ? (
+                              <button
+                                type="button"
+                                class="nrc-link-btn"
+                                onClick={() => appStore.openTaskDrawer(group.taskId)}
+                              >
+                                <strong>{group.title}</strong>
+                              </button>
+                            ) : (
+                              <strong>{group.title}</strong>
+                            )}
+                            {sharedMates.map((mate) => (
+                              <span
+                                key={mate.profileId}
+                                class="nrc-squad-mate-chip"
+                                style={{ borderColor: mate.color }}
+                                title={mate.remainingObjectiveTexts.join(" · ") || undefined}
+                              >
+                                <span
+                                  class="nrc-squad-chip-dot"
+                                  style={{ backgroundColor: mate.color }}
+                                />
+                                +{mate.nickname}
+                              </span>
+                            ))}
+                          </div>
+                          <span class="nrc-text-xs nrc-text-muted">{group.traderName}</span>
+                        </div>
+                        <ul class="nrc-inraid-obj-list">
+                          {group.objectives.map((obj) => {
+                            const checkKey = `obj:${group.taskId}:${obj.objectiveId}`;
+                            const checked = checkedKeys.has(checkKey);
+                            return (
+                              <li
+                                key={obj.objectiveId}
+                                class={`nrc-inraid-check-row ${checked ? "is-checked" : ""}`}
+                              >
+                                <label class="nrc-inraid-check-label">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => appStore.toggleInRaidCheck(checkKey)}
+                                  />
+                                  <span>{obj.text}</span>
+                                </label>
+                                {obj.required > 1 && (
+                                  <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                    {formatNumber(obj.current, locale)}/
+                                    {formatNumber(obj.required, locale)}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {squadCoveredKeys.length > 0 && (
+                <div class="nrc-inraid-squad-keys" data-testid="in-raid-squad-covered-keys">
+                  {squadCoveredKeys.map((entry) => (
+                    <span key={entry.label} class="nrc-tag nrc-squad-key-covered">
+                      {entry.label}:{" "}
+                      {tr(t, "squad.keyCoveredPouch", "Covered · {names} (Pouch)", {
+                        names: entry.coveredBy.join(", "),
+                      })}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {!isScavRaid && squadUniqueTasksOnMap.length > 0 && (
+            <details
+              class="nrc-prep-card nrc-inraid-squad-card"
+              open
+              data-testid="in-raid-squad-tasks-card"
+            >
+              <summary class="nrc-prep-card-title nrc-squad-summary-title">
+                {tr(t, "squad.inRaidTasksHeading", "Squad Tasks ({count})", {
+                  count: formatNumber(squadUniqueTasksOnMap.length, locale),
+                })}
+              </summary>
+              <div class="nrc-inraid-objectives-stack" style={{ marginTop: "8px" }}>
+                {squadUniqueTasksOnMap.map((entry) => (
+                  <div key={entry.taskId} class="nrc-inraid-task-card">
+                    <div class="nrc-inraid-task-head">
+                      <div class="nrc-inraid-task-title-row">
+                        {taskIndex.taskById.has(entry.taskId) ? (
                           <button
                             type="button"
                             class="nrc-link-btn"
-                            onClick={() => appStore.openTaskDrawer(group.taskId)}
+                            onClick={() => appStore.openTaskDrawer(entry.taskId)}
                           >
-                            <strong>{group.title}</strong>
+                            <strong>{entry.title}</strong>
                           </button>
                         ) : (
-                          <strong>{group.title}</strong>
+                          <strong>{entry.title}</strong>
                         )}
-                        <span class="nrc-text-xs nrc-text-muted">{group.traderName}</span>
+                        {entry.members.map((mate) => (
+                          <span
+                            key={mate.profileId}
+                            class="nrc-squad-mate-chip"
+                            style={{ borderColor: mate.color }}
+                          >
+                            <span
+                              class="nrc-squad-chip-dot"
+                              style={{ backgroundColor: mate.color }}
+                            />
+                            {mate.nickname}
+                          </span>
+                        ))}
                       </div>
-                      <ul class="nrc-inraid-obj-list">
-                        {group.objectives.map((obj) => {
-                          const checkKey = `obj:${group.taskId}:${obj.objectiveId}`;
+                    </div>
+                    {entry.members.map((mate) => (
+                      <ul key={mate.profileId} class="nrc-inraid-obj-list">
+                        {mate.remainingObjectives.map((obj) => {
+                          const checkKey = `squad-obj:${entry.taskId}:${mate.profileId}:${obj.conditionId}`;
                           const checked = checkedKeys.has(checkKey);
                           return (
                             <li
-                              key={obj.objectiveId}
+                              key={obj.conditionId}
                               class={`nrc-inraid-check-row ${checked ? "is-checked" : ""}`}
                             >
                               <label class="nrc-inraid-check-label">
@@ -615,23 +779,26 @@ export function InRaidHudView({
                                   checked={checked}
                                   onChange={() => appStore.toggleInRaidCheck(checkKey)}
                                 />
-                                <span>{obj.text}</span>
+                                <span>
+                                  {entry.members.length > 1 ? `${mate.nickname}: ` : ""}
+                                  {obj.objectiveText}
+                                </span>
                               </label>
-                              {obj.required > 1 && (
+                              {obj.requiredCount > 1 && (
                                 <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                  {formatNumber(obj.current, locale)}/
-                                  {formatNumber(obj.required, locale)}
+                                  {formatNumber(obj.currentProgress, locale)}/
+                                  {formatNumber(obj.requiredCount, locale)}
                                 </span>
                               )}
                             </li>
                           );
                         })}
                       </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </details>
           )}
         </div>
 

@@ -13,6 +13,7 @@ import type {
   SetLocaleResponseDto,
   SetProfileResponseDto,
   SkillProgressApiResponse,
+  SquadProgressResponseDto,
   StoryIndexResponseDto,
   StoryStatusApiResponse,
   TaskNotesResponseDto,
@@ -143,9 +144,31 @@ export function fetchIndexTree(profileId?: string): Promise<TaskTreeIndexRespons
   return requestJson<TaskTreeIndexResponseDto>(withProfileQuery("/api/index", { profileId }));
 }
 
-export function fetchVersions(profileId?: string): Promise<RaidBoardVersionsResponseDto> {
+export function fetchVersions(
+  profileId?: string,
+  options?: { squadIds?: readonly string[]; squadIncludeAvailable?: boolean }
+): Promise<RaidBoardVersionsResponseDto> {
+  const squadIdsParam =
+    options?.squadIds && options.squadIds.length > 0 ? options.squadIds.join(",") : undefined;
   return requestJson<RaidBoardVersionsResponseDto>(
-    withProfileQuery("/api/versions", { profileId })
+    withProfileQuery("/api/versions", {
+      profileId,
+      squadIds: squadIdsParam,
+      squadIncludeAvailable: squadIdsParam && options?.squadIncludeAvailable ? "true" : undefined,
+    })
+  );
+}
+
+export function fetchSquadProgress(
+  profileIds: readonly string[],
+  options?: { excludeProfileId?: string; includeAvailable?: boolean }
+): Promise<SquadProgressResponseDto> {
+  return requestJson<SquadProgressResponseDto>(
+    withProfileQuery("/api/squad", {
+      profileId: options?.excludeProfileId,
+      profileIds: profileIds.join(","),
+      includeAvailable: options?.includeAvailable ? "true" : undefined,
+    })
   );
 }
 

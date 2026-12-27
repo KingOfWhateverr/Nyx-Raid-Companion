@@ -70,6 +70,26 @@ internal static class RaidBoardProgressEndpoints
                 ?? new ActiveRaidStateResolver(services.GetService<SaveServer>());
             var raidState = raidResolver.Resolve(resolved.ProfileId);
             var story = services.GetService<Story.ProfileStoryStatusSnapshotProvider>()?.Get(resolved);
+
+            string? squadVersion = null;
+            var squadProvider = services.GetService<SquadProgressSnapshotProvider>();
+            if (squadProvider is not null)
+            {
+                var requestedSquadIds = MergeSquadProfileIds(
+                    ReadQueryParam(context, "squadIds"),
+                    raidState.FikaRaid,
+                    resolved.ProfileId);
+                if (requestedSquadIds.Count > 0)
+                {
+                    var squadIncludeAvailable = ReadBoolQueryParam(context, "squadIncludeAvailable");
+                    var computed = squadProvider.BuildVersion(requestedSquadIds, squadIncludeAvailable, raidState.FikaRaid);
+                    if (!string.IsNullOrWhiteSpace(computed))
+                    {
+                        squadVersion = computed;
+                    }
+                }
+            }
+
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,
@@ -85,7 +105,8 @@ internal static class RaidBoardProgressEndpoints
                 raidState.InRaid ? raidState.Character : null,
                 StoryIndexVersion: story?.StoryIndexVersion,
                 StoryStatusVersion: story?.StoryStatusVersion,
-                FikaRaid: raidState.FikaRaid);
+                FikaRaid: raidState.FikaRaid,
+                SquadVersion: squadVersion);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
@@ -293,6 +314,95 @@ internal static class RaidBoardProgressEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "achievements_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
         }
+    }
+
+    internal static async Task HandleSquadAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var services = context.RequestServices;
+            var indexProvider = services.GetRequiredService<TaskIndexProvider>();
+            if (indexProvider.IsIndexBuildInProgress && !indexProvider.HasCachedIndex)
+            {
+                await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(context, indexProvider, isBuildFailure: false);
+                return;
+            }
+
+            var excludeSelf = ReadProfileId(context);
+            var raidResolver = services.GetService<ActiveRaidStateResolver>();
+            var selfFikaRaid = !string.IsNullOrWhiteSpace(excludeSelf)
+                ? raidResolver?.Resolve(excludeSelf).FikaRaid
+                : null;
+            var profileIds = SquadProgressSnapshotProvider.ParseProfileIds(
+                ReadQueryParam(context, "profileIds"),
+                excludeSelf);
+            var includeAvailable = ReadBoolQueryParam(context, "includeAvailable");
+
+            var provider = services.GetRequiredService<SquadProgressSnapshotProvider>();
+            var dto = provider.Build(profileIds, includeAvailable, selfFikaRaid);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Squad endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "squad_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    private static System.Collections.Generic.IReadOnlyList<string> MergeSquadProfileIds(
+        string? rawSquadIds,
+        FikaRaidSquadDto? fikaRaid,
+        string? selfProfileId)
+    {
+        var merged = new System.Collections.Generic.List<string>(SquadProgressSnapshotProvider.MaxSquadMembers);
+        var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(selfProfileId))
+        {
+            seen.Add(selfProfileId.Trim());
+        }
+
+        if (fikaRaid?.Squadmates is { Count: > 0 })
+        {
+            foreach (var mate in fikaRaid.Squadmates)
+            {
+                if (!string.IsNullOrWhiteSpace(mate.ProfileId) && seen.Add(mate.ProfileId.Trim()))
+                {
+                    merged.Add(mate.ProfileId.Trim());
+                    if (merged.Count >= SquadProgressSnapshotProvider.MaxSquadMembers)
+                    {
+                        return merged;
+                    }
+                }
+            }
+        }
+
+        foreach (var id in SquadProgressSnapshotProvider.ParseProfileIds(rawSquadIds, selfProfileId))
+        {
+            if (seen.Add(id))
+            {
+                merged.Add(id);
+                if (merged.Count >= SquadProgressSnapshotProvider.MaxSquadMembers)
+                {
+                    break;
+                }
+            }
+        }
+
+        return merged;
+    }
+
+    private static string? ReadQueryParam(HttpContext context, string name)
+        => context.Request.Query.TryGetValue(name, out var values) ? values.ToString() : null;
+
+    private static bool ReadBoolQueryParam(HttpContext context, string name)
+    {
+        var raw = ReadQueryParam(context, name);
+        return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(raw, "1", StringComparison.Ordinal);
     }
 
     private static string BuildSettingsVersion(IServiceProvider services, string? profileId)

@@ -950,4 +950,80 @@ describe("InRaidHudView", () => {
     expect(pill.textContent).toContain("Alex");
     expect(pill.textContent).toContain("Sam (KIA)");
   });
+
+  it("renders collapsible In-Raid Squad Tasks card with scratch checkboxes", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [{ mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false }],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: true,
+        inRaidHudOpen: true,
+        inRaidLocation: "bigmap",
+        inRaidCharacter: "pmc",
+        fikaRaid: {
+          isHeadless: false,
+          matchStatus: "in_game",
+          squadmates: [{ profileId: "p-alex", nickname: "Alex" }],
+        },
+        squadProgress: {
+          apiVersion: "1.0.0",
+          squadVersion: "sv-1",
+          generatedAtUtc: "2026-06-15T12:00:00Z",
+          members: [
+            {
+              profileId: "p-alex",
+              nickname: "Alex",
+              side: "Usec",
+              level: 25,
+              activeTasks: [
+                {
+                  taskId: "q-mate-customs",
+                  title: "Operation Aquarius",
+                  traderId: TEST_TRADER_IDS.THERAPIST,
+                  status: TaskStatus.Started,
+                  mapIds: ["bigmap"],
+                  remainingObjectives: [
+                    {
+                      conditionId: "c-water",
+                      objectiveText: "Find water in Dorms 206",
+                      mapIds: ["bigmap"],
+                      currentProgress: 0,
+                      requiredCount: 1,
+                      isComplete: false,
+                    },
+                  ],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+              ],
+              ownedKeys: [],
+            },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    const card = mustQuery(container, '[data-testid="in-raid-squad-tasks-card"]');
+    expect(card.textContent).toContain("Operation Aquarius");
+    expect(card.textContent).toContain("Find water in Dorms 206");
+    const chk = mustQuery<HTMLInputElement>(card, 'input[type="checkbox"]');
+    expect(chk.checked).toBe(false);
+    act(() => chk.click());
+    expect(appStore.getState().inRaidCheckedKeys.size).toBe(1);
+  });
 });

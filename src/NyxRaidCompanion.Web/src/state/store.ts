@@ -17,6 +17,7 @@ import {
   fetchProfiles,
   fetchRebuildStatus,
   fetchSkills,
+  fetchSquadProgress,
   fetchStatus,
   fetchStoryIndex,
   fetchStoryStatus,
@@ -48,6 +49,7 @@ import {
   type RaidBoardBackupPayload,
   type SettingsBackupImportResult,
 } from "../domain/settingsBackup";
+import { getEffectiveSquadIds, MAX_SQUAD_MEMBERS } from "../domain/squadIntel";
 import {
   type BuiltTaskIndex,
   buildLiveStatusMaps,
@@ -74,6 +76,7 @@ import {
   type RequiredItemInventoryStackDto,
   type ScavInventoryItemDto,
   type SkillProgressGroupDto,
+  type SquadProgressResponseDto,
   type StashWeaponDurabilityDto,
   type StoryIndexResponseDto,
   type StoryStatusResponseDto,
@@ -108,6 +111,8 @@ import {
   SELECTED_PROFILE_KEY,
   SHOW_ARCHIVED_ACHIEVEMENTS_KEY,
   SHOW_INTERNAL_IDS_KEY,
+  SQUAD_MAP_SORT_KEY,
+  SQUAD_PROFILE_IDS_KEY,
   STORY_INDEX_CACHE_PREFIX,
   STORY_SPOILER_MODE_KEY,
   THEME_STORAGE_KEY,
@@ -127,6 +132,8 @@ export type SyncHealth = "live" | "syncing" | "paused" | "retrying";
 export type AllocationPriorityMode = "tasks_first" | "hideout_first";
 
 export type StorySpoilerMode = "progressive" | "full";
+
+export type SquadMapSortMode = "my_tasks" | "squad_overlap";
 
 export type Theme = "dark" | "light" | "system";
 
@@ -190,6 +197,10 @@ export interface AppStoreState {
   settingsVersion: string;
   storyIndexVersion: string;
   storyStatusVersion: string;
+  squadVersion: string;
+  squadProfileIds: string[];
+  squadProgress: SquadProgressResponseDto | null;
+  squadMapSort: SquadMapSortMode;
 
   storyIndex: StoryIndexResponseDto | null;
   storyStatus: StoryStatusResponseDto | null;
@@ -737,6 +748,38 @@ function readStoredStorySpoilerMode(): StorySpoilerMode {
   return readPreference(STORY_SPOILER_MODE_KEY) === "full" ? "full" : "progressive";
 }
 
+function readStoredSquadProfileIds(): string[] {
+  const raw = readPreference(SQUAD_PROFILE_IDS_KEY);
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      out.push(trimmed);
+      if (out.length >= MAX_SQUAD_MEMBERS) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredSquadProfileIds(ids: readonly string[]): void {
+  writePreference(SQUAD_PROFILE_IDS_KEY, JSON.stringify(ids.slice(0, MAX_SQUAD_MEMBERS)));
+}
+
+function readStoredSquadMapSort(): SquadMapSortMode {
+  return readPreference(SQUAD_MAP_SORT_KEY) === "squad_overlap" ? "squad_overlap" : "my_tasks";
+}
+
 export function readCachedStoryIndex(storyIndexVersion: string): StoryIndexResponseDto | null {
   if (!storyIndexVersion || typeof window === "undefined") return null;
   const key = `${STORY_INDEX_CACHE_PREFIX}${storyIndexVersion}`;
@@ -933,6 +976,10 @@ function createInitialAppStoreState(): AppStoreState {
     settingsVersion: "",
     storyIndexVersion: "",
     storyStatusVersion: "",
+    squadVersion: "",
+    squadProfileIds: readStoredSquadProfileIds(),
+    squadProgress: null,
+    squadMapSort: readStoredSquadMapSort(),
     storyIndex: null,
     storyStatus: null,
     storySpoilerMode: readStoredStorySpoilerMode(),
@@ -1622,6 +1669,12 @@ export class AppStore {
       if (meta.indexState?.state === "Building") {
         this.startRebuildPolling();
       }
+      if (
+        getEffectiveSquadIds(selectedProfileId, this.state.squadProfileIds, this.state.fikaRaid)
+          .length > 0
+      ) {
+        void this.syncSquadNow();
+      }
       this.scheduleNextPoll();
     } catch (err) {
       if (isStaleBootstrap()) return;
@@ -2292,7 +2345,15 @@ export class AppStore {
 
     try {
       const pid = this.state.selectedProfileId || undefined;
-      const versions = await fetchVersions(pid);
+      const effectiveSquadIds = getEffectiveSquadIds(
+        this.state.selectedProfileId,
+        this.state.squadProfileIds,
+        this.state.fikaRaid
+      );
+      const versions = await fetchVersions(pid, {
+        squadIds: effectiveSquadIds,
+        squadIncludeAvailable: this.state.includeAvailableInPrep,
+      });
       if (
         this.pollGeneration !== pollGen ||
         this.profileSelectionSeq !== pollProfileSeq ||
@@ -2654,6 +2715,37 @@ export class AppStore {
             })
             .catch(() => {
               domainFetchFailed = true;
+            })
+        );
+      }
+
+      // 8. Fetch compact squad progress snapshot ONLY when squadmates are active & squadVersion changed
+      const mergedSquadIds = getEffectiveSquadIds(
+        effectivePid || this.state.selectedProfileId,
+        this.state.squadProfileIds,
+        fikaRaid
+      );
+      if (mergedSquadIds.length === 0) {
+        if (this.state.squadProgress !== null || this.state.squadVersion !== "") {
+          patch.squadProgress = null;
+          patch.squadVersion = "";
+        }
+      } else if (
+        (versions.squadVersion && versions.squadVersion !== this.state.squadVersion) ||
+        this.state.squadProgress === null ||
+        forceProgressSync
+      ) {
+        fetches.push(
+          fetchSquadProgress(mergedSquadIds, {
+            excludeProfileId: effectivePid,
+            includeAvailable: this.state.includeAvailableInPrep,
+          })
+            .then((res) => {
+              patch.squadProgress = res;
+              patch.squadVersion = res.squadVersion || versions.squadVersion || "";
+            })
+            .catch(() => {
+              // Squad sync is non-blocking; retry next poll without breaking solo data.
             })
         );
       }
@@ -3189,7 +3281,96 @@ export class AppStore {
   }
 
   setIncludeAvailableInPrep(includeAvailable: boolean): void {
-    this.setState({ includeAvailableInPrep: Boolean(includeAvailable) });
+    const next = Boolean(includeAvailable);
+    if (next === this.state.includeAvailableInPrep) return;
+    this.setState({ includeAvailableInPrep: next, squadVersion: "" });
+    void this.syncSquadNow();
+  }
+
+  setSquadMapSort(mode: SquadMapSortMode): void {
+    const next: SquadMapSortMode = mode === "squad_overlap" ? "squad_overlap" : "my_tasks";
+    writePreference(SQUAD_MAP_SORT_KEY, next);
+    this.setState({ squadMapSort: next });
+  }
+
+  toggleSquadMember(profileId: string): void {
+    const trimmed = profileId.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    if (lower === this.state.selectedProfileId.trim().toLowerCase()) return;
+    const exists = this.state.squadProfileIds.some((id) => id.toLowerCase() === lower);
+    const next = exists
+      ? this.state.squadProfileIds.filter((id) => id.toLowerCase() !== lower)
+      : [...this.state.squadProfileIds, trimmed].slice(0, MAX_SQUAD_MEMBERS);
+    this.setSquadProfileIds(next);
+  }
+
+  setSquadProfileIds(ids: readonly string[]): void {
+    const selfLower = this.state.selectedProfileId.trim().toLowerCase();
+    const seen = new Set<string>();
+    const normalized: string[] = [];
+    for (const raw of ids) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (lower === selfLower || seen.has(lower)) continue;
+      seen.add(lower);
+      normalized.push(trimmed);
+      if (normalized.length >= MAX_SQUAD_MEMBERS) break;
+    }
+    writeStoredSquadProfileIds(normalized);
+    const effective = getEffectiveSquadIds(
+      this.state.selectedProfileId,
+      normalized,
+      this.state.fikaRaid
+    );
+    this.setState({
+      squadProfileIds: normalized,
+      squadVersion: "",
+      ...(effective.length === 0 ? { squadProgress: null } : {}),
+    });
+    if (effective.length > 0) {
+      void this.syncSquadNow();
+    }
+  }
+
+  clearSquad(): void {
+    this.setSquadProfileIds([]);
+  }
+
+  private async syncSquadNow(): Promise<void> {
+    const effective = getEffectiveSquadIds(
+      this.state.selectedProfileId,
+      this.state.squadProfileIds,
+      this.state.fikaRaid
+    );
+    if (effective.length === 0) {
+      if (this.state.squadProgress !== null || this.state.squadVersion !== "") {
+        this.setState({ squadProgress: null, squadVersion: "" });
+      }
+      return;
+    }
+    const targetProfileSeq = this.profileSelectionSeq;
+    const targetIdsKey = effective.join(",");
+    try {
+      const res = await fetchSquadProgress(effective, {
+        excludeProfileId: this.state.selectedProfileId || undefined,
+        includeAvailable: this.state.includeAvailableInPrep,
+      });
+      if (this.profileSelectionSeq !== targetProfileSeq) return;
+      const currentEffective = getEffectiveSquadIds(
+        this.state.selectedProfileId,
+        this.state.squadProfileIds,
+        this.state.fikaRaid
+      ).join(",");
+      if (currentEffective !== targetIdsKey) return;
+      this.setState({
+        squadProgress: res,
+        squadVersion: res.squadVersion || "",
+      });
+    } catch {
+      // Non-fatal; next poll cycle will retry.
+    }
   }
 
   setPinnedRailCollapsed(collapsed: boolean): void {
@@ -4097,6 +4278,11 @@ export class AppStore {
       const liveResult = await this.fetchAllLiveData(resolvedId, false, switchSeq);
       if (this.profileSelectionSeq !== switchSeq) {
         return;
+      }
+      if (
+        getEffectiveSquadIds(resolvedId, this.state.squadProfileIds, this.state.fikaRaid).length > 0
+      ) {
+        void this.syncSquadNow();
       }
       this.pollFailureCount = 0;
       this.setState({

@@ -83,6 +83,7 @@ public sealed class RaidBoardControllerRouteTests
             "GET /raidboard/api/settings/quest-visibility",
             "POST /raidboard/api/settings/quest-visibility",
             "GET /raidboard/api/skills",
+            "GET /raidboard/api/squad",
             "GET /raidboard/api/status",
             "GET /raidboard/api/story/index",
             "GET /raidboard/api/story/status",

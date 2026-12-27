@@ -699,4 +699,84 @@ describe("CommandSearchModal & global overlay keyboard layering", () => {
     expect(appStore.getState().route.tab).toBe("overview");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("shows Squad Needs FiR callout badge when an active squadmate needs the searched item", () => {
+    const salewaTpl = "544fb45d4bdc2dee738b4568";
+    const qSalewa = makeTask({
+      taskId: "q-shortage",
+      title: "Shortage",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-s",
+          conditionId: "c-s",
+          taskId: "q-shortage",
+          requiredItems: [
+            {
+              targetItemTpls: [salewaTpl],
+              targetItemLabels: ["Salewa first aid kit"],
+              quantity: 3,
+              foundInRaid: true,
+              targetMatch: "Exact",
+            },
+          ],
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qSalewa]);
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <CommandSearchModal open onClose={() => {}} taskIndex={taskIndex} statusMaps={statusMaps} />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        squadProgress: {
+          apiVersion: "1.0.0",
+          squadVersion: "sv-1",
+          generatedAtUtc: "2026-06-15T12:00:00Z",
+          members: [
+            {
+              profileId: "p-alex",
+              nickname: "Alex",
+              side: "Usec",
+              level: 18,
+              activeTasks: [
+                {
+                  taskId: "q-shortage",
+                  title: "Shortage",
+                  traderId: TEST_TRADER_IDS.THERAPIST,
+                  status: TaskStatus.Started,
+                  mapIds: [],
+                  remainingObjectives: [],
+                  requiredKeyTpls: [],
+                  neededFirItems: [
+                    {
+                      templateId: salewaTpl,
+                      label: "Salewa first aid kit",
+                      remainingCount: 2,
+                    },
+                  ],
+                },
+              ],
+              ownedKeys: [],
+            },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    const input = mustQuery<HTMLInputElement>(container, ".nrc-command-input");
+    act(() => {
+      input.value = "Salewa";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const squadNeeds = mustQuery(container, '[data-testid="search-squad-needs"]');
+    expect(squadNeeds.textContent).toContain("Alex");
+    expect(squadNeeds.textContent).toContain("Shortage");
+    expect(squadNeeds.textContent).toContain("×2");
+  });
 });

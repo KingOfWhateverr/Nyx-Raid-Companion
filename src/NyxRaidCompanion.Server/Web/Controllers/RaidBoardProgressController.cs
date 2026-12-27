@@ -45,4 +45,8 @@ public sealed class RaidBoardProgressController : ControllerBase
     [HttpGet("api/achievements")]
     public Task GetAchievementsAsync()
         => RaidBoardProgressEndpoints.HandleAchievementsAsync(HttpContext, _logger);
+
+    [HttpGet("api/squad")]
+    public Task GetSquadAsync()
+        => RaidBoardProgressEndpoints.HandleSquadAsync(HttpContext, _logger);
 }

@@ -487,6 +487,53 @@ export interface FikaRaidSquadDto {
   squadmates: FikaSquadmateDto[];
 }
 
+export interface SquadMemberNeededItemDto {
+  templateId: string;
+  label: string;
+  remainingCount: number;
+}
+
+export interface SquadMemberObjectiveDto {
+  conditionId: string;
+  objectiveText: string;
+  mapIds: string[];
+  currentProgress: number;
+  requiredCount: number;
+  isComplete: boolean;
+}
+
+export interface SquadMemberTaskDto {
+  taskId: string;
+  title: string;
+  traderId: string;
+  status: TaskStatus;
+  mapIds: string[];
+  remainingObjectives: SquadMemberObjectiveDto[];
+  requiredKeyTpls: string[];
+  neededFirItems: SquadMemberNeededItemDto[];
+}
+
+export interface SquadMemberProgressDto {
+  profileId: string;
+  nickname: string;
+  side: string;
+  level: number;
+  fikaPresence?: string | null;
+  inRaidLocation?: string | null;
+  isDead?: boolean;
+  isTransiting?: boolean;
+  isSpectator?: boolean;
+  activeTasks: SquadMemberTaskDto[];
+  ownedKeys: OwnedKeyStatusDto[];
+}
+
+export interface SquadProgressResponseDto {
+  apiVersion: string;
+  squadVersion: string;
+  generatedAtUtc: string;
+  members: SquadMemberProgressDto[];
+}
+
 export interface RaidBoardVersionsResponseDto {
   inRaid?: boolean;
   inRaidLocation?: string | null;

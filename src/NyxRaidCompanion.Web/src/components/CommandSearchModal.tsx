@@ -13,6 +13,7 @@ import {
 import { buildItemAllocations, type ItemAllocationResult } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
+import { buildSquadFirNeedsByTpl } from "../domain/squadIntel";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -437,6 +438,11 @@ export function CommandSearchModal({
   const pinnedItemTplSet = useMemo(
     () => new Set(Array.from(state.pinnedItemTpls, (tpl) => tpl.trim().toLowerCase())),
     [state.pinnedItemTpls]
+  );
+
+  const squadFirNeedsByTpl = useMemo(
+    () => buildSquadFirNeedsByTpl(state.squadProgress),
+    [state.squadProgress]
   );
 
   const unlockMatches = useMemo(() => {
@@ -913,6 +919,7 @@ export function CommandSearchModal({
         {visibleItems.map((item, iIdx) => {
           const combinedIdx = itemsStartIndex + iIdx;
           const active = combinedIdx === clampedActiveIndex;
+          const squadNeeds = squadFirNeedsByTpl.get(item.tpl.trim().toLowerCase()) ?? [];
           return (
             <div
               key={`item-${item.tpl}`}
@@ -920,7 +927,7 @@ export function CommandSearchModal({
               role="option"
               tabIndex={-1}
               aria-selected={active}
-              class={`nrc-command-item ${item.traderOffers.length > 0 ? "has-offers" : ""} ${active ? "is-active" : ""}`}
+              class={`nrc-command-item ${item.traderOffers.length > 0 || squadNeeds.length > 0 ? "has-offers" : ""} ${active ? "is-active" : ""}`}
               onMouseEnter={() => setActiveIndex(combinedIdx)}
               onClick={() => {
                 appStore.openItemInStash(item.tpl);
@@ -972,6 +979,24 @@ export function CommandSearchModal({
                   </span>
                 )}
               </div>
+              {squadNeeds.length > 0 && (
+                <div class="nrc-command-squad-needs" data-testid="search-squad-needs">
+                  <span class="nrc-squad-needs-label">
+                    {tr(t, "squad.searchNeedsLabel", "Squad Needs:")}
+                  </span>
+                  {squadNeeds.slice(0, 3).map((need) => (
+                    <span
+                      key={`${need.profileId}-${need.taskId}`}
+                      class="nrc-squad-mate-chip"
+                      style={{ borderColor: need.color }}
+                    >
+                      <span class="nrc-squad-chip-dot" style={{ backgroundColor: need.color }} />
+                      {need.nickname} ({need.taskTitle} ×{formatNumber(need.remaining, locale)}{" "}
+                      {t("common.fir")})
+                    </span>
+                  ))}
+                </div>
+              )}
               {item.traderOffers.length > 0 && (
                 <div class="nrc-command-item-offers">
                   <TraderOffersBadge

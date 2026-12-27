@@ -1760,3 +1760,216 @@
     padding: 10px 12px 18px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Project Fika Co-op & Squad Task Progress
+ * ------------------------------------------------------------------------- */
+
+.nrc-squad-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--nrc-bg-surface);
+  border-bottom: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-squad-bar-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nrc-text-muted);
+}
+
+.nrc-squad-bar-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 auto;
+}
+
+.nrc-squad-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nrc-squad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+  color: var(--nrc-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.nrc-squad-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nrc-squad-chip:hover:not(:disabled) {
+  border-color: var(--nrc-border-strong);
+  color: var(--nrc-text-heading);
+}
+
+.nrc-squad-chip.is-selected {
+  border-color: var(--nrc-accent);
+  background: color-mix(in srgb, var(--nrc-accent) 16%, var(--nrc-bg-elevated));
+  color: var(--nrc-text-heading);
+  font-weight: 600;
+}
+
+.nrc-squad-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.nrc-squad-chip-dot.is-online {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nrc-ok) 25%, transparent);
+}
+
+.nrc-badge-squad {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #38bdf8;
+  background: color-mix(in srgb, #38bdf8 14%, transparent);
+  border: 1px solid color-mix(in srgb, #38bdf8 35%, transparent);
+}
+
+:root[data-theme="light"] .nrc-badge-squad {
+  color: #0369a1;
+  background: color-mix(in srgb, #0284c7 12%, transparent);
+  border-color: color-mix(in srgb, #0284c7 35%, transparent);
+}
+
+.nrc-squad-mate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--nrc-border-strong);
+  background: color-mix(in srgb, var(--nrc-bg-elevated) 85%, transparent);
+  color: var(--nrc-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nrc-squad-key-covered {
+  color: var(--nrc-ok);
+  background: color-mix(in srgb, var(--nrc-ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--nrc-ok) 40%, transparent);
+  font-weight: 600;
+}
+
+.nrc-squad-key-stash {
+  color: var(--nrc-warn);
+  background: color-mix(in srgb, var(--nrc-warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--nrc-warn) 40%, transparent);
+  font-weight: 600;
+}
+
+.nrc-squad-keys-subrow {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-squad-summary-title {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nrc-squad-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.nrc-inraid-task-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nrc-inraid-squad-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+
+.nrc-fika-squad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, #38bdf8 40%, transparent);
+  background: color-mix(in srgb, #38bdf8 10%, var(--nrc-bg-surface));
+}
+
+.nrc-fika-headless-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--nrc-accent) 20%, transparent);
+  color: var(--nrc-text-heading);
+}
+
+.nrc-fika-mate-chip.is-dead {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.nrc-command-squad-needs {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.nrc-squad-needs-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nrc-text-muted);
+}
+
+.nrc-host-only-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--nrc-warn);
+  border-color: color-mix(in srgb, var(--nrc-warn) 40%, transparent);
+  background: color-mix(in srgb, var(--nrc-warn) 10%, transparent);
+}

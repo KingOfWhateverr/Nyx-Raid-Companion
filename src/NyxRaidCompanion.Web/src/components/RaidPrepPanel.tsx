@@ -9,6 +9,7 @@ import {
   type RawObjectiveItemInput,
 } from "../domain/itemAllocation";
 import {
+  buildItemLabelsByTpl,
   evaluateRaidLoadout,
   type LoadoutCheckStatus,
   type RaidLoadoutCheckItem,
@@ -33,6 +34,11 @@ import {
   type RaidPrepKeyRequirement,
   type RaidPrepOptions,
 } from "../domain/raidPrep";
+import {
+  buildSquadKeyCoverage,
+  buildSquadMapSummary,
+  filterSquadMembers,
+} from "../domain/squadIntel";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -667,6 +673,7 @@ export function RaidPrepPanel({
   const pinnedTaskIds = state.pinnedTaskIds;
   const repeatableTasks = state.repeatableTasks;
   const [showStory, setShowStory] = useState(true);
+  const [squadMemberFilter, setSquadMemberFilter] = useState<string>("all");
 
   const handbookByLowerTpl = useMemo(
     () => buildLowercaseRecordMap(state.meta?.itemHandbook),
@@ -1279,6 +1286,222 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
+  const raidPrepSquad = useMemo(
+    () =>
+      mode === "pmc" && state.squadProfileIds.length > 0
+        ? filterSquadMembers(state.squadProgress, state.squadProfileIds)
+        : null,
+    [mode, state.squadProgress, state.squadProfileIds]
+  );
+  const myTaskIdsOnMap = useMemo(
+    () => new Set((raidPrep?.actionChecklist ?? []).map((g) => g.taskId)),
+    [raidPrep?.actionChecklist]
+  );
+  const squadSummary = useMemo(
+    () => buildSquadMapSummary(raidPrepSquad, myTaskIdsOnMap, normalizedSelected),
+    [raidPrepSquad, myTaskIdsOnMap, normalizedSelected]
+  );
+  const squadKeyCoverage = useMemo(() => {
+    const myKeyTpls = new Set((raidPrep?.requiredKeys ?? []).map((k) => k.templateId));
+    return buildSquadKeyCoverage(raidPrepSquad, normalizedSelected, myKeyTpls);
+  }, [raidPrepSquad, normalizedSelected, raidPrep?.requiredKeys]);
+  const squadItemLabels = useMemo(
+    () =>
+      squadKeyCoverage.teammateOnlyKeysForMap.length > 0
+        ? buildItemLabelsByTpl(taskIndex, {
+            repeatableTasks,
+            loadout: state.loadout,
+            hideoutProgress: state.hideoutProgress,
+          })
+        : new Map<string, string>(),
+    [
+      squadKeyCoverage.teammateOnlyKeysForMap.length,
+      taskIndex,
+      repeatableTasks,
+      state.loadout,
+      state.hideoutProgress,
+    ]
+  );
+  const squadUniqueTasksForMap = useMemo(
+    () =>
+      normalizedSelected ? (squadSummary.uniqueTasksByMapId.get(normalizedSelected) ?? []) : [],
+    [squadSummary, normalizedSelected]
+  );
+  const squadUniqueMembersForMap = useMemo(() => {
+    const byId = new Map<string, { profileId: string; nickname: string; color: string }>();
+    for (const entry of squadUniqueTasksForMap) {
+      for (const m of entry.members) {
+        if (!byId.has(m.profileId)) {
+          byId.set(m.profileId, { profileId: m.profileId, nickname: m.nickname, color: m.color });
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [squadUniqueTasksForMap]);
+  const effectiveSquadFilter =
+    squadMemberFilter !== "all" &&
+    squadUniqueMembersForMap.some((m) => m.profileId === squadMemberFilter)
+      ? squadMemberFilter
+      : "all";
+  const filteredSquadUniqueTasks = useMemo(
+    () =>
+      effectiveSquadFilter === "all"
+        ? squadUniqueTasksForMap
+        : squadUniqueTasksForMap.filter((entry) =>
+            entry.members.some((m) => m.profileId === effectiveSquadFilter)
+          ),
+    [squadUniqueTasksForMap, effectiveSquadFilter]
+  );
+
+  const renderSquadUniqueTasksCard = () => {
+    if (mode !== "pmc" || squadUniqueTasksForMap.length === 0) return null;
+    return (
+      <details
+        class="nrc-prep-card nrc-squad-tasks-card"
+        open
+        data-testid="squad-unique-tasks-card"
+      >
+        <summary class="nrc-prep-card-title nrc-squad-summary-title">
+          <span>
+            {tr(t, "squad.tasksOnMapHeading", "Squadmates' Tasks on {map} ({count})", {
+              map: activeMapName,
+              count: formatNumber(filteredSquadUniqueTasks.length, locale),
+            })}
+          </span>
+        </summary>
+        {squadUniqueMembersForMap.length >= 2 && (
+          <div class="nrc-squad-filter-row" role="group">
+            <button
+              type="button"
+              class={`nrc-squad-chip ${effectiveSquadFilter === "all" ? "is-selected" : ""}`}
+              aria-pressed={effectiveSquadFilter === "all"}
+              onClick={() => setSquadMemberFilter("all")}
+            >
+              {tr(t, "squad.filterAll", "All")}
+            </button>
+            {squadUniqueMembersForMap.map((mate) => (
+              <button
+                key={mate.profileId}
+                type="button"
+                class={`nrc-squad-chip ${effectiveSquadFilter === mate.profileId ? "is-selected" : ""}`}
+                aria-pressed={effectiveSquadFilter === mate.profileId}
+                onClick={() => setSquadMemberFilter(mate.profileId)}
+              >
+                <span class="nrc-squad-chip-dot" style={{ backgroundColor: mate.color }} />
+                <span>{mate.nickname}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="nrc-checklist-groups" style={{ marginTop: "8px" }}>
+          {filteredSquadUniqueTasks.map((entry) => {
+            const traderName = taskIndex.traderById.get(entry.traderId)?.name ?? entry.traderId;
+            const visibleMembers =
+              effectiveSquadFilter === "all"
+                ? entry.members
+                : entry.members.filter((m) => m.profileId === effectiveSquadFilter);
+            return (
+              <div key={entry.taskId} class="nrc-checklist-task nrc-squad-task-card">
+                <div class="nrc-checklist-task-head">
+                  <div class="nrc-checklist-task-identity">
+                    {taskIndex.taskById.has(entry.taskId) ? (
+                      <button
+                        type="button"
+                        class="nrc-link-btn"
+                        onClick={() => appStore.openTaskDrawer(entry.taskId)}
+                      >
+                        <strong>{entry.title}</strong>
+                      </button>
+                    ) : (
+                      <strong>{entry.title}</strong>
+                    )}
+                    <span class="nrc-text-muted nrc-text-xs">{traderName}</span>
+                    {visibleMembers.map((mate) => (
+                      <span
+                        key={mate.profileId}
+                        class="nrc-squad-mate-chip"
+                        style={{ borderColor: mate.color }}
+                      >
+                        <span class="nrc-squad-chip-dot" style={{ backgroundColor: mate.color }} />
+                        {mate.nickname}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <ul class="nrc-checklist-objs">
+                  {visibleMembers.flatMap((mate) =>
+                    mate.remainingObjectives.map((obj) => (
+                      <li key={`${mate.profileId}-${obj.conditionId}`} class="nrc-checklist-obj">
+                        <div class="nrc-checklist-obj-body">
+                          <span class="nrc-checklist-obj-text">
+                            {visibleMembers.length > 1 ? `${mate.nickname}: ` : ""}
+                            {obj.objectiveText}
+                          </span>
+                        </div>
+                        {obj.requiredCount > 1 && (
+                          <span class="nrc-mono nrc-text-muted">
+                            {formatNumber(obj.currentProgress, locale)}/
+                            {formatNumber(obj.requiredCount, locale)}
+                          </span>
+                        )}
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </details>
+    );
+  };
+
+  const renderTeammateOnlyKeysSection = () => {
+    if (squadKeyCoverage.teammateOnlyKeysForMap.length === 0) return null;
+    return (
+      <div class="nrc-squad-keys-subrow" data-testid="squad-teammate-keys">
+        <div class="nrc-text-xs nrc-text-muted" style={{ marginBottom: "6px" }}>
+          {tr(t, "squad.teammateKeysHeading", "Teammate Keys Needed ({count})", {
+            count: formatNumber(squadKeyCoverage.teammateOnlyKeysForMap.length, locale),
+          })}
+        </div>
+        <ul class="nrc-prep-list nrc-keys-list">
+          {squadKeyCoverage.teammateOnlyKeysForMap.map((k) => {
+            const label = squadItemLabels.get(k.templateId.trim().toLowerCase()) ?? k.templateId;
+            return (
+              <li key={k.templateId} class="nrc-prep-item">
+                <div class="nrc-prep-item-top">
+                  <span class="nrc-prep-item-label">
+                    <span>{label}</span>
+                    <span class="nrc-text-muted nrc-text-xs"> · {k.neededBy.join(", ")}</span>
+                  </span>
+                  <div class="nrc-tag-row">
+                    {k.coveredInPouchBy.length > 0 ? (
+                      <span class="nrc-tag nrc-squad-key-covered">
+                        {tr(t, "squad.keyCoveredPouch", "Covered · {names} (Pouch)", {
+                          names: k.coveredInPouchBy.join(", "),
+                        })}
+                      </span>
+                    ) : k.inStashBy.length > 0 ? (
+                      <span class="nrc-tag nrc-squad-key-stash">
+                        {tr(t, "squad.keyInStash", "{names} (Stash)", {
+                          names: k.inStashBy.join(", "),
+                        })}
+                      </span>
+                    ) : (
+                      <span class="nrc-tag nrc-key-status-badge is-missing">
+                        {t("keys.statusMissing")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
   const activeMapLockInfo = useMemo(() => {
     if (!normalizedSelected) return null;
     const locked = buildLockedMapUnlockMap(
@@ -2143,11 +2366,18 @@ export function RaidPrepPanel({
                 </ul>
               </section>
             )}
+            {renderSquadUniqueTasksCard()}
+            {squadKeyCoverage.teammateOnlyKeysForMap.length > 0 && (
+              <div class="nrc-prep-card">{renderTeammateOnlyKeysSection()}</div>
+            )}
           </>
         ) : (
           (() => {
             const hasRightPrepColumn =
-              raidPrep.requiredKeys.length > 0 || packItems.length > 0 || gearRules.length > 0;
+              raidPrep.requiredKeys.length > 0 ||
+              squadKeyCoverage.teammateOnlyKeysForMap.length > 0 ||
+              packItems.length > 0 ||
+              gearRules.length > 0;
             const isCompactLoadoutReady = Boolean(
               loadoutEval?.hasLoadoutData &&
                 !hasKeyOrExfilReadinessAlert &&
@@ -2597,6 +2827,32 @@ export function RaidPrepPanel({
                                       {t("repeatable.expiresIn", { duration: expiry })}
                                     </span>
                                   )}
+                                  {(squadSummary.sharedByTaskId.get(group.taskId) ?? []).map(
+                                    (mate) => (
+                                      <span
+                                        key={mate.profileId}
+                                        class="nrc-squad-mate-chip"
+                                        data-testid="squad-shared-task-chip"
+                                        style={{ borderColor: mate.color }}
+                                        title={
+                                          mate.remainingObjectiveTexts.join(" · ") || undefined
+                                        }
+                                      >
+                                        <span
+                                          class="nrc-squad-chip-dot"
+                                          style={{ backgroundColor: mate.color }}
+                                        />
+                                        {mate.isReadyToTurnIn
+                                          ? tr(t, "squad.mateReady", "{name} Ready", {
+                                              name: mate.nickname,
+                                            })
+                                          : tr(t, "squad.mateRemaining", "{name} · {count} left", {
+                                              name: mate.nickname,
+                                              count: formatNumber(mate.remainingCount, locale),
+                                            })}
+                                      </span>
+                                    )
+                                  )}
                                 </div>
                                 <span class="nrc-checklist-task-actions">
                                   <TaskStatusBadge status={group.status} compact />
@@ -2646,6 +2902,7 @@ export function RaidPrepPanel({
                       </div>
                     )}
                   </div>
+                  {renderSquadUniqueTasksCard()}
                   {/* Loot / Acquire In Raid */}
                   {totalLootCount > 0 && (
                     <div class="nrc-prep-card">
@@ -2742,89 +2999,132 @@ export function RaidPrepPanel({
                 {hasRightPrepColumn && (
                   <div class="nrc-raidprep-col nrc-raidprep-col-right">
                     {/* Keys to Bring */}
-                    {raidPrep.requiredKeys.length > 0 && (
+                    {(raidPrep.requiredKeys.length > 0 ||
+                      squadKeyCoverage.teammateOnlyKeysForMap.length > 0) && (
                       <div class="nrc-prep-card">
                         <h3 class="nrc-prep-card-title">
-                          {t("keys.title", { count: raidPrep.requiredKeys.length })}
+                          {t("keys.title", {
+                            count:
+                              raidPrep.requiredKeys.length +
+                              squadKeyCoverage.teammateOnlyKeysForMap.length,
+                          })}
                         </h3>
-                        <ul class="nrc-prep-list nrc-keys-list">
-                          {raidPrep.requiredKeys.map((req) => {
-                            const keyIconUrl = getHandbookIconUrl(
-                              handbookByLowerTpl,
-                              req.templateId
-                            );
-                            const keyOffers =
-                              req.status === "missing"
-                                ? evaluateTraderOffersForTpls([req.templateId], {
-                                    traderOffers: state.meta?.traderOffers,
-                                    taskIndex,
-                                    statusMaps,
-                                    traderStatusById: state.traderStatusById,
-                                    inventoryStacks,
-                                    cashBalances: state.cashBalances,
-                                    localeCode: locale,
-                                  })
-                                : [];
-                            const statusPill = formatKeyStatusPill(req, t, locale);
+                        {raidPrep.requiredKeys.length > 0 && (
+                          <ul class="nrc-prep-list nrc-keys-list">
+                            {raidPrep.requiredKeys.map((req) => {
+                              const keyIconUrl = getHandbookIconUrl(
+                                handbookByLowerTpl,
+                                req.templateId
+                              );
+                              const keyOffers =
+                                req.status === "missing"
+                                  ? evaluateTraderOffersForTpls([req.templateId], {
+                                      traderOffers: state.meta?.traderOffers,
+                                      taskIndex,
+                                      statusMaps,
+                                      traderStatusById: state.traderStatusById,
+                                      inventoryStacks,
+                                      cashBalances: state.cashBalances,
+                                      localeCode: locale,
+                                    })
+                                  : [];
+                              const statusPill = formatKeyStatusPill(req, t, locale);
+                              const needsSquadCover =
+                                req.status !== "ready_in_pouch" && req.status !== "ready_carried";
+                              const keyCov = needsSquadCover
+                                ? squadKeyCoverage.byTplLower.get(
+                                    req.templateId.trim().toLowerCase()
+                                  )
+                                : undefined;
 
-                            return (
-                              <li key={req.templateId} class="nrc-prep-item">
-                                <div class="nrc-prep-item-top">
-                                  <span class="nrc-prep-item-label">
-                                    {keyIconUrl && (
-                                      <img
-                                        class="nrc-item-icon"
-                                        src={keyIconUrl}
-                                        alt=""
-                                        loading="lazy"
-                                        onError={(e) => {
-                                          (e.currentTarget as HTMLImageElement).style.display =
-                                            "none";
-                                        }}
-                                      />
-                                    )}
-                                    <span>{req.label}</span>
-                                    {req.room && (
-                                      <span class="nrc-text-muted nrc-text-xs"> · {req.room}</span>
-                                    )}
-                                    {req.optional && (
-                                      <span class="nrc-tag">{t("keys.optional")}</span>
-                                    )}
-                                  </span>
-                                  <div class="nrc-tag-row">
-                                    {!req.isExhaustedOnly &&
-                                      req.remainingUses !== null &&
-                                      req.maxUses !== null && (
-                                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                          {t("keys.usesRemaining", {
-                                            remaining: formatNumber(req.remainingUses, locale),
-                                            max: formatNumber(req.maxUses, locale),
-                                          })}
+                              return (
+                                <li key={req.templateId} class="nrc-prep-item">
+                                  <div class="nrc-prep-item-top">
+                                    <span class="nrc-prep-item-label">
+                                      {keyIconUrl && (
+                                        <img
+                                          class="nrc-item-icon"
+                                          src={keyIconUrl}
+                                          alt=""
+                                          loading="lazy"
+                                          onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display =
+                                              "none";
+                                          }}
+                                        />
+                                      )}
+                                      <span>{req.label}</span>
+                                      {req.room && (
+                                        <span class="nrc-text-muted nrc-text-xs">
+                                          {" "}
+                                          · {req.room}
                                         </span>
                                       )}
-                                    <span
-                                      class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}
-                                    >
-                                      {statusPill.text}
+                                      {req.optional && (
+                                        <span class="nrc-tag">{t("keys.optional")}</span>
+                                      )}
                                     </span>
+                                    <div class="nrc-tag-row">
+                                      {!req.isExhaustedOnly &&
+                                        req.remainingUses !== null &&
+                                        req.maxUses !== null && (
+                                          <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                            {t("keys.usesRemaining", {
+                                              remaining: formatNumber(req.remainingUses, locale),
+                                              max: formatNumber(req.maxUses, locale),
+                                            })}
+                                          </span>
+                                        )}
+                                      <span
+                                        class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}
+                                      >
+                                        {statusPill.text}
+                                      </span>
+                                      {keyCov && keyCov.coveredInPouchBy.length > 0 && (
+                                        <span
+                                          class="nrc-tag nrc-squad-key-covered"
+                                          data-testid="squad-key-covered-badge"
+                                        >
+                                          {tr(
+                                            t,
+                                            "squad.keyCoveredPouch",
+                                            "Covered · {names} (Pouch)",
+                                            { names: keyCov.coveredInPouchBy.join(", ") }
+                                          )}
+                                        </span>
+                                      )}
+                                      {keyCov &&
+                                        keyCov.coveredInPouchBy.length === 0 &&
+                                        keyCov.inStashBy.length > 0 && (
+                                          <span
+                                            class="nrc-tag nrc-squad-key-stash"
+                                            data-testid="squad-key-stash-badge"
+                                          >
+                                            {tr(t, "squad.keyInStash", "{names} (Stash)", {
+                                              names: keyCov.inStashBy.join(", "),
+                                            })}
+                                          </span>
+                                        )}
+                                    </div>
                                   </div>
-                                </div>
-                                <div class="nrc-prep-item-tasks">
-                                  {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
-                                </div>
-                                {keyOffers.length > 0 && (
-                                  <div class="nrc-prep-item-offers">
-                                    <TraderOffersBadge
-                                      offers={keyOffers}
-                                      cashBalances={state.cashBalances}
-                                      compact
-                                    />
+                                  <div class="nrc-prep-item-tasks">
+                                    {req.tasks.map((q) => renderPrepTaskChip(q.taskId, q.title))}
                                   </div>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
+                                  {keyOffers.length > 0 && (
+                                    <div class="nrc-prep-item-offers">
+                                      <TraderOffersBadge
+                                        offers={keyOffers}
+                                        cashBalances={state.cashBalances}
+                                        compact
+                                      />
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                        {renderTeammateOnlyKeysSection()}
                       </div>
                     )}
 

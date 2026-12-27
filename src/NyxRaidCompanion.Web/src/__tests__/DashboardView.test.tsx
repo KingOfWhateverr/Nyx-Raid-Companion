@@ -1499,4 +1499,134 @@ describe("DashboardView & dashboard tabs", () => {
     expect(btrMount.container.textContent).toContain("Meet BTR Driver in raid");
     btrMount.unmount();
   });
+
+  it("hides Squad bar when solo and shows Squad overlap badge + map sorting with 2+ profiles", () => {
+    const qCustoms = makeTask({
+      taskId: "q-customs",
+      title: "Checking",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-c",
+          conditionId: "c-c",
+          taskId: "q-customs",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qCustoms], {
+      meta: {
+        maps: [
+          { mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false },
+          { mapId: "woods", name: "Woods", order: 2, bannerUrl: null, isSynthetic: false },
+        ],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-customs",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    // Solo (1 profile) -> Squad selector bar must not render.
+    const soloMount = renderWithStore(
+      <DashboardView
+        mode="raid-prep"
+        tab="overview"
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={new Map()}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+        skillGroups={[]}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        selectedProfileId: "p-me",
+        profiles: [{ profileId: "p-me", nickname: "Nyx", side: "Usec", level: 25 }],
+      },
+      { reset: true }
+    );
+    expect(soloMount.container.querySelector('[data-testid="squad-selector-bar"]')).toBeNull();
+    soloMount.unmount();
+
+    // Multi-profile with squad overlap on Woods -> Squad bar & Woods Squad +2 badge appear, Squad Overlap ranks Woods first.
+    const coopMount = renderWithStore(
+      <DashboardView
+        mode="raid-prep"
+        tab="overview"
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={new Map()}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+        skillGroups={[]}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        selectedProfileId: "p-me",
+        profiles: [
+          { profileId: "p-me", nickname: "Nyx", side: "Usec", level: 25, isOnline: true },
+          { profileId: "p-alex", nickname: "Alex", side: "Bear", level: 22, isOnline: true },
+        ],
+        squadProfileIds: ["p-alex"],
+        squadMapSort: "squad_overlap",
+        squadProgress: {
+          apiVersion: "1.0.0",
+          squadVersion: "sv-1",
+          generatedAtUtc: "2026-06-15T12:00:00Z",
+          members: [
+            {
+              profileId: "p-alex",
+              nickname: "Alex",
+              side: "Bear",
+              level: 22,
+              activeTasks: [
+                {
+                  taskId: "q-w1",
+                  title: "Introduction",
+                  traderId: TEST_TRADER_IDS.MECHANIC,
+                  status: TaskStatus.Started,
+                  mapIds: ["woods"],
+                  remainingObjectives: [],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+                {
+                  taskId: "q-w2",
+                  title: "Search Mission",
+                  traderId: TEST_TRADER_IDS.PRAPOR,
+                  status: TaskStatus.Started,
+                  mapIds: ["woods"],
+                  remainingObjectives: [],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+              ],
+              ownedKeys: [],
+            },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    const squadBar = mustQuery(coopMount.container, '[data-testid="squad-selector-bar"]');
+    expect(squadBar.textContent).toContain("Alex");
+    const squadBadge = mustQuery(coopMount.container, '[data-testid="map-pill-squad-badge"]');
+    expect(squadBadge.textContent).toContain("Squad +2");
+    const mapNames = Array.from(
+      coopMount.container.querySelectorAll(".nrc-raidprep-ranked-strip .nrc-raidprep-map-name"),
+      (el) => el.textContent?.trim()
+    );
+    expect(mapNames[0]).toBe("Woods");
+    coopMount.unmount();
+  });
 });

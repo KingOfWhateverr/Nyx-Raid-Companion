@@ -7,6 +7,12 @@ import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { analyzeTaskInventory, findHandInReadyObjectives } from "../domain/liveLoadout";
 import { buildLockedMapUnlockMap, rankRecommendedRaidMaps } from "../domain/raidPrep";
 import {
+  buildSquadMapSummary,
+  filterSquadMembers,
+  getTeammateColor,
+  MAX_SQUAD_MEMBERS,
+} from "../domain/squadIntel";
+import {
   type BuiltTaskIndex,
   isNonRaidMapId,
   type LiveStatusMaps,
@@ -181,9 +187,126 @@ export function DashboardView({
       state.storyStatus,
       state.activeProfile?.unlockedLocations
     );
+    const availableTeammates = state.profiles
+      .filter(
+        (p) =>
+          p.profileId &&
+          p.profileId.trim().toLowerCase() !== state.selectedProfileId.trim().toLowerCase()
+      )
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)) ||
+          (a.nickname || a.profileId).localeCompare(b.nickname || b.profileId)
+      );
+    const onlineTeammateIds = availableTeammates
+      .filter((p) => p.isOnline)
+      .map((p) => p.profileId)
+      .slice(0, MAX_SQUAD_MEMBERS);
+    const selectedSquadSet = new Set(state.squadProfileIds.map((id) => id.trim().toLowerCase()));
+    const raidPrepSquad = filterSquadMembers(state.squadProgress, state.squadProfileIds);
+    const squadMapSummary = buildSquadMapSummary(raidPrepSquad);
+    const hasActiveSquad = selectedSquadSet.size > 0;
+    const displayedRankedMaps =
+      hasActiveSquad && state.squadMapSort === "squad_overlap" && squadMapSummary.byMapId.size > 0
+        ? [...rankedMaps].sort((a, b) => {
+            const sa = squadMapSummary.byMapId.get(a.mapId);
+            const sb = squadMapSummary.byMapId.get(b.mapId);
+            const myA =
+              a.activeTaskCount +
+              a.availableTaskCount +
+              a.repeatableTaskCount +
+              (a.storyCount ?? 0);
+            const myB =
+              b.activeTaskCount +
+              b.availableTaskCount +
+              b.repeatableTaskCount +
+              (b.storyCount ?? 0);
+            const totalA = myA + (sa?.totalTaskAssignments ?? 0);
+            const totalB = myB + (sb?.totalTaskAssignments ?? 0);
+            if (totalB !== totalA) return totalB - totalA;
+            const memDiff = (sb?.memberCount ?? 0) - (sa?.memberCount ?? 0);
+            if (memDiff !== 0) return memDiff;
+            return 0;
+          })
+        : rankedMaps;
 
     return (
       <div class="nrc-dashboard-view nrc-raidprep-workspace-view">
+        {availableTeammates.length > 0 && (
+          <div class="nrc-squad-bar" data-testid="squad-selector-bar">
+            <span class="nrc-squad-bar-label">{tr(t, "squad.barLabel", "Squad")}</span>
+            <div class="nrc-squad-bar-chips">
+              {availableTeammates.map((mate) => {
+                const isSelected = selectedSquadSet.has(mate.profileId.trim().toLowerCase());
+                const atLimit = !isSelected && selectedSquadSet.size >= MAX_SQUAD_MEMBERS;
+                const dotColor = mate.isOnline ? "var(--nrc-ok)" : getTeammateColor(mate.profileId);
+                return (
+                  <button
+                    key={mate.profileId}
+                    type="button"
+                    data-testid="squad-member-toggle"
+                    class={`nrc-squad-chip ${isSelected ? "is-selected" : ""} ${mate.isOnline ? "is-online" : ""}`}
+                    aria-pressed={isSelected}
+                    disabled={atLimit}
+                    title={
+                      mate.fikaPresence
+                        ? `${mate.nickname || mate.profileId} · ${mate.fikaPresence}`
+                        : mate.nickname || mate.profileId
+                    }
+                    onClick={() => appStore.toggleSquadMember(mate.profileId)}
+                  >
+                    <span
+                      class={`nrc-squad-chip-dot ${mate.isOnline ? "is-online" : ""}`}
+                      style={{ backgroundColor: dotColor }}
+                    />
+                    <span>{mate.nickname || mate.profileId}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div class="nrc-squad-bar-actions">
+              {onlineTeammateIds.length > 0 && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => appStore.setSquadProfileIds(onlineTeammateIds)}
+                >
+                  {tr(t, "squad.selectOnline", "Online")}
+                </button>
+              )}
+              {hasActiveSquad && (
+                <>
+                  <div class="nrc-segmented nrc-squad-sort-toggle">
+                    <button
+                      type="button"
+                      class={`nrc-seg-btn ${state.squadMapSort === "my_tasks" ? "is-active" : ""}`}
+                      aria-pressed={state.squadMapSort === "my_tasks"}
+                      onClick={() => appStore.setSquadMapSort("my_tasks")}
+                    >
+                      {tr(t, "squad.sortMyTasks", "My Tasks")}
+                    </button>
+                    <button
+                      type="button"
+                      class={`nrc-seg-btn ${state.squadMapSort === "squad_overlap" ? "is-active" : ""}`}
+                      aria-pressed={state.squadMapSort === "squad_overlap"}
+                      onClick={() => appStore.setSquadMapSort("squad_overlap")}
+                    >
+                      {tr(t, "squad.sortSquadOverlap", "Squad Overlap")}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="nrc-btn nrc-btn-xs"
+                    onClick={() => appStore.clearSquad()}
+                  >
+                    {tr(t, "squad.clear", "Clear")}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 1. Single-Row Ranked Map Selector Strip */}
         <div
           ref={mapStripRef}
@@ -205,14 +328,16 @@ export function DashboardView({
             }
           }}
         >
-          {rankedMaps.map((rec) => {
+          {displayedRankedMaps.map((rec) => {
             const isActive = rec.mapId === effectiveRaidPrepMapId;
             const lockInfo = lockedMapUnlocks.get(rec.mapId) ?? null;
+            const squadMetrics = squadMapSummary.byMapId.get(rec.mapId) ?? null;
             const isDimmed =
               rec.activeTaskCount === 0 &&
               rec.availableTaskCount === 0 &&
               rec.repeatableTaskCount === 0 &&
-              (rec.storyCount ?? 0) === 0;
+              (rec.storyCount ?? 0) === 0 &&
+              (squadMetrics?.uniqueTaskCount ?? 0) === 0;
             const lockTooltip = lockInfo
               ? tr(t, "raidPrep.mapLockedTooltip", "Locked — unlock via {source}", {
                   source: lockInfo.chapterName
@@ -276,6 +401,17 @@ export function DashboardView({
                   {(rec.storyCount ?? 0) > 0 && (
                     <span class="nrc-badge-story" data-testid="map-pill-story-badge">
                       {t("dashboard.sourceStoryShort")} {formatNumber(rec.storyCount ?? 0, locale)}
+                    </span>
+                  )}
+                  {squadMetrics && squadMetrics.uniqueTaskCount > 0 && (
+                    <span
+                      class="nrc-badge-squad"
+                      data-testid="map-pill-squad-badge"
+                      title={squadMetrics.memberNicknames.join(", ")}
+                    >
+                      {tr(t, "squad.mapBadge", "Squad +{count}", {
+                        count: formatNumber(squadMetrics.uniqueTaskCount, locale),
+                      })}
                     </span>
                   )}
                 </span>

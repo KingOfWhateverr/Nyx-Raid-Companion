@@ -1586,6 +1586,30 @@ const hu: TranslationDictionary = {
   "story.failTrigger.questFailed": "A(z) {task} elbukása lezárja ezt a lépést itt: {chapter}.",
   "story.failTrigger.questCompleted":
     "A(z) {task} teljesítése lezárja ezt a lépést itt: {chapter}.",
+  "settings.hostOnlyBadge": "Csak hoszt",
+  "settings.browserUiLocaleHint":
+    "Csak böngésző felület — a játékadatok nyelvét a hoszt szabályozza",
+  "squad.barLabel": "Osztag",
+  "squad.selectOnline": "Online",
+  "squad.clear": "Törlés",
+  "squad.sortMyTasks": "Saját feladatok",
+  "squad.sortSquadOverlap": "Osztag egyezés",
+  "squad.mapBadge": "Osztag +{count}",
+  "squad.mateReady": "{name} kész",
+  "squad.mateRemaining": "{name} · {count} hátra",
+  "squad.tasksOnMapHeading": "Csapattársak feladatai: {map} ({count})",
+  "squad.filterAll": "Mind",
+  "squad.teammateKeysHeading": "Csapattársak kulcsai ({count})",
+  "squad.keyCoveredPouch": "Fedezve · {names} (Táska)",
+  "squad.keyInStash": "{names} (Raktár)",
+  "squad.inRaidTasksHeading": "Osztag feladatok ({count})",
+  "squad.fikaPillLabel": "Osztag",
+  "squad.headlessTag": "Headless",
+  "squad.statusKIA": "KIA",
+  "squad.statusTransit": "Átmenet",
+  "squad.statusSpectator": "Néző",
+  "squad.soloMatch": "Szóló",
+  "squad.searchNeedsLabel": "Osztagnak kell:",
 };
 
 export default hu;

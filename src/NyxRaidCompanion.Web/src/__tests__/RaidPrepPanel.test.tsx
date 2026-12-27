@@ -1377,4 +1377,174 @@ describe("RaidPrepPanel & ScavRunPanel", () => {
     expect(catWeapons).toEqual(["MP-133", "MP-153", "MP-155", "MP-43-1C"]);
     catMount.unmount();
   });
+
+  it("renders shared task chips, Covered by Teammate key pill, and deduplicated Squadmates' Tasks section", () => {
+    const qShared = makeTask({
+      taskId: "q-checking",
+      title: "Checking",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      requiredKeys: [
+        {
+          templateId: "key-machinery",
+          label: "Machinery key",
+          mapId: "bigmap",
+          room: "Tanker truck",
+        },
+      ],
+      objectives: [
+        makeObjective({
+          objectiveId: "o-watch",
+          conditionId: "c-watch",
+          taskId: "q-checking",
+          conditionText: "Grab watch from tanker",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const qMateOnly = makeTask({
+      taskId: "q-delivery",
+      title: "Delivery from the Past",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      objectives: [
+        makeObjective({
+          objectiveId: "o-folder",
+          conditionId: "c-folder",
+          taskId: "q-delivery",
+          conditionText: "Grab secure folder",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+        }),
+      ],
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qShared, qMateOnly], {
+      meta: {
+        maps: [{ mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false }],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-checking",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const { container } = renderWithStore(
+      <RaidPrepPanel
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        selectedMapId="bigmap"
+        includeAvailable={false}
+        onIncludeAvailableChange={() => {}}
+        pinnedOnly={false}
+        onPinnedOnlyChange={() => {}}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        raidPrepMode: "pmc",
+        squadProfileIds: ["p-alex", "p-bob"],
+        squadProgress: {
+          apiVersion: "1.0.0",
+          squadVersion: "sv-1",
+          generatedAtUtc: "2026-06-15T12:00:00Z",
+          members: [
+            {
+              profileId: "p-alex",
+              nickname: "Alex",
+              side: "Usec",
+              level: 22,
+              activeTasks: [
+                {
+                  taskId: "q-checking",
+                  title: "Checking",
+                  traderId: TEST_TRADER_IDS.PRAPOR,
+                  status: TaskStatus.Started,
+                  mapIds: ["bigmap"],
+                  remainingObjectives: [
+                    {
+                      conditionId: "c-watch",
+                      objectiveText: "Grab watch from tanker",
+                      mapIds: ["bigmap"],
+                      currentProgress: 0,
+                      requiredCount: 1,
+                      isComplete: false,
+                    },
+                  ],
+                  requiredKeyTpls: ["key-machinery"],
+                  neededFirItems: [],
+                },
+                {
+                  taskId: "q-delivery",
+                  title: "Delivery from the Past",
+                  traderId: TEST_TRADER_IDS.PRAPOR,
+                  status: TaskStatus.Started,
+                  mapIds: ["bigmap"],
+                  remainingObjectives: [
+                    {
+                      conditionId: "c-folder",
+                      objectiveText: "Grab secure folder",
+                      mapIds: ["bigmap"],
+                      currentProgress: 0,
+                      requiredCount: 1,
+                      isComplete: false,
+                    },
+                  ],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+              ],
+              ownedKeys: [
+                { templateId: "key-machinery", inPouchCount: 1, inStashCount: 0, carriedCount: 1 },
+              ],
+            },
+            {
+              profileId: "p-bob",
+              nickname: "Bob",
+              side: "Bear",
+              level: 19,
+              activeTasks: [
+                {
+                  taskId: "q-delivery",
+                  title: "Delivery from the Past",
+                  traderId: TEST_TRADER_IDS.PRAPOR,
+                  status: TaskStatus.Started,
+                  mapIds: ["bigmap"],
+                  remainingObjectives: [
+                    {
+                      conditionId: "c-folder",
+                      objectiveText: "Grab secure folder",
+                      mapIds: ["bigmap"],
+                      currentProgress: 0,
+                      requiredCount: 1,
+                      isComplete: false,
+                    },
+                  ],
+                  requiredKeyTpls: [],
+                  neededFirItems: [],
+                },
+              ],
+              ownedKeys: [],
+            },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    const sharedChip = mustQuery(container, '[data-testid="squad-shared-task-chip"]');
+    expect(sharedChip.textContent).toContain("Alex");
+
+    const coveredKey = mustQuery(container, '[data-testid="squad-key-covered-badge"]');
+    expect(coveredKey.textContent).toContain("Covered · Alex (Pouch)");
+
+    const squadTasksCard = mustQuery(container, '[data-testid="squad-unique-tasks-card"]');
+    expect(squadTasksCard.textContent).toContain("Delivery from the Past");
+    expect(squadTasksCard.textContent).toContain("Alex");
+    expect(squadTasksCard.textContent).toContain("Bob");
+    // Shared task must not be duplicated into Squadmates' Tasks
+    expect(squadTasksCard.querySelectorAll(".nrc-squad-task-card")).toHaveLength(1);
+  });
 });
