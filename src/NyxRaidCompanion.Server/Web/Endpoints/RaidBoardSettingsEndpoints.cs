@@ -53,6 +53,11 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
+            if (await RaidBoardEndpointUtilities.WriteHostOnlyForbiddenIfRemoteAsync(context))
+            {
+                return;
+            }
+
             var store = context.RequestServices.GetRequiredService<TaskVisibilityStore>();
             var seasonalResolver = context.RequestServices.GetRequiredService<SptSeasonalEventVisibilityResolver>();
             var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
@@ -195,6 +200,11 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
+            if (await RaidBoardEndpointUtilities.WriteHostOnlyForbiddenIfRemoteAsync(context))
+            {
+                return;
+            }
+
             var store = context.RequestServices.GetRequiredService<LocaleSettingsStore>();
             var discovery = context.RequestServices.GetRequiredService<SptGlobalLocaleDiscovery>();
             var localeCatalog = context.RequestServices.GetRequiredService<SptLocaleCatalog>();

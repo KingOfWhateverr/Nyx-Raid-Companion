@@ -159,6 +159,7 @@ public sealed class TaskIndexProvider : IOnLoad
                 : ColdIndexOutcome.DbNotReady;
         }
 
+        var hadCachedBefore = _runtimeState.HasCachedIndex;
         var filterSignature = _buildPipeline.GetFilterSignature(selected);
         string? beforeVersion = null;
         if (_runtimeState.TryGetCachedIndex(filterSignature, out var beforeIndex))
@@ -185,7 +186,10 @@ public sealed class TaskIndexProvider : IOnLoad
             return outcome;
         }
 
-        if (!string.Equals(builtTree.IndexVersion, beforeVersion, StringComparison.Ordinal))
+        // Only invalidate shared static caches on cold startup or when an existing cached signature's
+        // version actually changed — not when a second co-op player warms their own (side, edition) tree.
+        if ((!hadCachedBefore || beforeVersion is not null)
+            && !string.Equals(builtTree.IndexVersion, beforeVersion, StringComparison.Ordinal))
         {
             InvalidateDependentStaticCaches();
         }

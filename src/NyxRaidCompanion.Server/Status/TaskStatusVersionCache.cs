@@ -10,9 +10,11 @@ namespace NyxRaidCompanion.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class TaskStatusVersionCache
 {
+    private const int MaxCachedVersions = 16;
+
     private readonly object _gate = new();
-    private string? _indexVersion;
-    private PreparedTaskStatusState _state = PreparedTaskStatusState.Empty;
+    private readonly Dictionary<string, PreparedTaskStatusState> _statesByVersion = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _lruOrder = new(MaxCachedVersions);
 
     internal TaskStatusVersionKeys GetOrCreateVersionKeys(TaskTreeIndexResponseDto tree)
         => GetOrCreateState(tree).VersionKeys;
@@ -26,15 +28,38 @@ public sealed class TaskStatusVersionCache
 
         lock (_gate)
         {
-            if (string.Equals(_indexVersion, indexVersion, StringComparison.OrdinalIgnoreCase))
+            if (_statesByVersion.TryGetValue(indexVersion, out var cached))
             {
-                return _state;
+                TouchLruUnsafe(indexVersion);
+                return cached;
             }
 
-            _state = BuildState(tree);
-            _indexVersion = indexVersion;
-            return _state;
+            var built = BuildState(tree);
+            _statesByVersion[indexVersion] = built;
+            TouchLruUnsafe(indexVersion);
+            while (_lruOrder.Count > MaxCachedVersions)
+            {
+                var oldest = _lruOrder[0];
+                _lruOrder.RemoveAt(0);
+                _statesByVersion.Remove(oldest);
+            }
+
+            return built;
         }
+    }
+
+    private void TouchLruUnsafe(string indexVersion)
+    {
+        for (var i = 0; i < _lruOrder.Count; i++)
+        {
+            if (string.Equals(_lruOrder[i], indexVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                _lruOrder.RemoveAt(i);
+                break;
+            }
+        }
+
+        _lruOrder.Add(indexVersion);
     }
 
     private static PreparedTaskStatusState BuildState(TaskTreeIndexResponseDto tree)

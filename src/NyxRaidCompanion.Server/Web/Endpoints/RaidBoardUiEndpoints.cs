@@ -247,7 +247,9 @@ internal static class RaidBoardUiEndpoints
             {
                 TarkovTimeAcceleration = context.RequestServices.GetService<WeatherConfig>()?.Acceleration ?? 7,
                 MapBossSpawns = context.RequestServices.GetService<SptMapBossCatalog>()?.GetBossSpawnsByMap(),
-                ServerTimeUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                ServerTimeUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                IsFikaServer = context.RequestServices.GetService<FikaMatchBridge>()?.IsFikaLoaded == true,
+                IsRemoteClient = !RaidBoardEndpointUtilities.IsLocalHostRequest(context),
             };
 
             context.Response.Headers["Cache-Control"] = "no-store";

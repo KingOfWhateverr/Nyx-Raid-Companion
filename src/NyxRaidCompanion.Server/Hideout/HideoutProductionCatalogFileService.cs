@@ -17,7 +17,7 @@ namespace NyxRaidCompanion.Server.Hideout;
 [Injectable(InjectionType.Singleton)]
 public sealed class HideoutProductionCatalogFileService
 {
-    private const int MaxCachedProfileOverrides = 8;
+    private const int MaxCachedProfileOverrides = 16;
 
     private readonly object _gate = new();
     private readonly HideoutTable _hideout;

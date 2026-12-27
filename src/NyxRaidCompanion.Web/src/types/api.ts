@@ -425,6 +425,8 @@ export interface RaidBoardMetaDto {
   specialItemTpls: string[];
   traderOffers?: Record<string, TraderItemOfferDto[]> | null;
   itemHandbook?: Record<string, ItemHandbookEntryDto>;
+  isFikaServer?: boolean;
+  isRemoteClient?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -441,6 +443,8 @@ export interface RaidBoardProfileSummaryDto {
   nickname: string;
   side: string;
   level: number;
+  isOnline?: boolean;
+  fikaPresence?: string | null;
 }
 
 export interface SetProfileRequestDto {
@@ -469,10 +473,26 @@ export interface PinnedTasksResponseDto {
 // Unified Versions (/raidboard/api/versions)
 // ---------------------------------------------------------------------------
 
+export interface FikaSquadmateDto {
+  profileId: string;
+  nickname: string;
+  isDead?: boolean;
+  isTransiting?: boolean;
+  isSpectator?: boolean;
+}
+
+export interface FikaRaidSquadDto {
+  isHeadless?: boolean;
+  matchStatus?: string | null;
+  squadmates: FikaSquadmateDto[];
+}
+
 export interface RaidBoardVersionsResponseDto {
   inRaid?: boolean;
   inRaidLocation?: string | null;
   inRaidCharacter?: string | null;
+  fikaRaid?: FikaRaidSquadDto | null;
+  squadVersion?: string | null;
   apiVersion: string;
   indexVersion: string;
   profileId: string;

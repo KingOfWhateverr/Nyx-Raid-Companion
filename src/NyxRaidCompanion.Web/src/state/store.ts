@@ -60,6 +60,7 @@ import { normalizeSptLocaleCode } from "../i18n";
 import {
   type AchievementProgressResponseDto,
   type CashBalancesDto,
+  type FikaRaidSquadDto,
   type HideoutProgressResponseDto,
   type IndexBuildStateSnapshotDto,
   type LocaleSettingsResponseDto,
@@ -104,11 +105,13 @@ import {
   INDEX_CACHE_PREFIX,
   RECAP_BASELINE_PREFIX,
   RECAP_FEED_PREFIX,
+  SELECTED_PROFILE_KEY,
   SHOW_ARCHIVED_ACHIEVEMENTS_KEY,
   SHOW_INTERNAL_IDS_KEY,
   STORY_INDEX_CACHE_PREFIX,
   STORY_SPOILER_MODE_KEY,
   THEME_STORAGE_KEY,
+  UI_LOCALE_OVERRIDE_KEY,
 } from "./storageVersions";
 
 export type BootStage =
@@ -152,6 +155,7 @@ export interface AppStoreState {
   inRaid: boolean;
   inRaidLocation: string | null;
   inRaidCharacter: "pmc" | "scav" | null;
+  fikaRaid: FikaRaidSquadDto | null;
   inRaidHudOpen: boolean;
   inRaidCheckedKeys: ReadonlySet<string>;
   raidPrepMode: "pmc" | "scav";
@@ -231,6 +235,7 @@ export interface AppStoreState {
 
   taskVisibility: TaskVisibilitySettingsDto | null;
   localeSettings: LocaleSettingsResponseDto | null;
+  uiLocaleOverride: string | null;
   rebuildState: IndexBuildStateSnapshotDto | null;
   isUpdatingSettings: boolean;
 }
@@ -265,6 +270,7 @@ type ProfileSnapshot = Pick<
   | "inRaid"
   | "inRaidLocation"
   | "inRaidCharacter"
+  | "fikaRaid"
   | "scavItems"
   | "categoryMatchedItemNames"
   | "stashWeaponDurabilities"
@@ -298,7 +304,8 @@ function routesEqual(a: RouteState, b: RouteState): boolean {
     a.tab === b.tab &&
     a.mode === b.mode &&
     a.storyTab === b.storyTab &&
-    a.chapter === b.chapter
+    a.chapter === b.chapter &&
+    (a.profile ?? null) === (b.profile ?? null)
   );
 }
 
@@ -936,6 +943,7 @@ function createInitialAppStoreState(): AppStoreState {
     inRaid: false,
     inRaidLocation: null,
     inRaidCharacter: null,
+    fikaRaid: null,
     inRaidHudOpen: false,
     inRaidCheckedKeys: new Set(),
     scavItems: [],
@@ -978,6 +986,7 @@ function createInitialAppStoreState(): AppStoreState {
     includeRepeatablesInItems: readStoredIncludeRepeatables(),
     taskVisibility: null,
     localeSettings: null,
+    uiLocaleOverride: readPreference(UI_LOCALE_OVERRIDE_KEY),
     rebuildState: null,
     isUpdatingSettings: false,
   };
@@ -1032,6 +1041,7 @@ export class AppStore {
       inRaid: this.state.inRaid,
       inRaidLocation: this.state.inRaidLocation,
       inRaidCharacter: this.state.inRaidCharacter,
+      fikaRaid: this.state.fikaRaid,
       scavItems: this.state.scavItems,
       categoryMatchedItemNames: this.state.categoryMatchedItemNames,
       stashWeaponDurabilities: this.state.stashWeaponDurabilities,
@@ -1282,14 +1292,19 @@ export class AppStore {
 
   private setState(patch: Partial<AppStoreState>): void {
     const raidStarted = patch.inRaid === true && !this.state.inRaid;
+    const raidTransited =
+      patch.inRaid === true &&
+      this.state.inRaid &&
+      patch.inRaidLocation !== undefined &&
+      patch.inRaidLocation !== this.state.inRaidLocation;
     const raidEnded = patch.inRaid === false && this.state.inRaid;
     const profileSwitched =
       patch.selectedProfileId !== undefined &&
       patch.selectedProfileId !== this.state.selectedProfileId;
     const nextPatch: Partial<AppStoreState> = { ...patch };
-    if (raidStarted) {
+    if (raidStarted || raidTransited) {
       nextPatch.inRaidCheckedKeys = new Set();
-      if (this.state.autoInRaidHud && patch.inRaidHudOpen === undefined) {
+      if (raidStarted && this.state.autoInRaidHud && patch.inRaidHudOpen === undefined) {
         nextPatch.inRaidHudOpen = true;
       }
     } else if (raidEnded || profileSwitched) {
@@ -1302,18 +1317,21 @@ export class AppStore {
       if (patch.inRaidCheckedKeys === undefined) {
         nextPatch.inRaidCheckedKeys = new Set();
       }
+      if (patch.fikaRaid === undefined) {
+        nextPatch.fikaRaid = null;
+      }
     }
     this.state = { ...this.state, ...nextPatch };
     if (this.state.activeProfile !== null) {
       this.lastCommittedProfileSnapshot = this.captureProfileSnapshot();
     }
-    if ("localeSettings" in patch || "meta" in patch) {
+    if ("localeSettings" in patch || "meta" in patch || "uiLocaleOverride" in patch) {
       syncDocumentLang(getActiveLocale(this.state));
     }
     for (const listener of this.listeners) {
       listener();
     }
-    if (raidStarted && this.state.autoFocusRaidMap) {
+    if ((raidStarted || raidTransited) && this.state.autoFocusRaidMap) {
       this.jumpToActiveRaid({ preserveInRaidHud: true });
     }
   }
@@ -1508,22 +1526,35 @@ export class AppStore {
     });
 
     try {
-      const initialProfileHint = this.state.selectedProfileId || undefined;
+      const routeProfile = this.state.route.profile?.trim() || "";
+      const storedProfile = readPreference(SELECTED_PROFILE_KEY)?.trim() || "";
+      const initialProfileHint =
+        routeProfile || this.state.selectedProfileId || storedProfile || undefined;
       const [initialMeta, profilesRes] = await Promise.all([
         fetchMeta(initialProfileHint),
         fetchProfiles(),
       ]);
       if (isStaleBootstrap()) return;
 
+      const availableProfiles = profilesRes.profiles ?? [];
+      const validProfileIds = new Set(availableProfiles.map((p) => p.profileId));
       const selectedProfileId =
-        profilesRes.selectedProfileId || profilesRes.profiles[0]?.profileId || "";
+        (routeProfile && validProfileIds.has(routeProfile) ? routeProfile : "") ||
+        (storedProfile && validProfileIds.has(storedProfile) ? storedProfile : "") ||
+        profilesRes.selectedProfileId ||
+        availableProfiles[0]?.profileId ||
+        "";
 
-      const meta =
-        !profilesRes.selectedProfileId &&
-        selectedProfileId &&
-        selectedProfileId !== initialProfileHint
-          ? await fetchMeta(selectedProfileId)
-          : initialMeta;
+      if (selectedProfileId) {
+        writePreference(SELECTED_PROFILE_KEY, selectedProfileId);
+      }
+
+      const needsRefetchMeta =
+        Boolean(selectedProfileId) &&
+        selectedProfileId !== initialProfileHint &&
+        (!profilesRes.selectedProfileId || selectedProfileId !== profilesRes.selectedProfileId);
+
+      const meta = needsRefetchMeta ? await fetchMeta(selectedProfileId) : initialMeta;
       if (isStaleBootstrap()) return;
 
       if (meta.indexState?.state === "Building" && !meta.indexVersion) {
@@ -1714,6 +1745,7 @@ export class AppStore {
       localeRes,
       pinsRes,
       notesRes,
+      versionsRes,
     ] = await Promise.all([
       fetchStatus(pid),
       fetchItems(pid).catch(() => null),
@@ -1726,6 +1758,7 @@ export class AppStore {
       includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
       pid ? fetchPinnedTasks(pid).catch(() => null) : Promise.resolve(null),
       pid ? fetchTaskNotes(pid).catch(() => null) : Promise.resolve(null),
+      fetchVersions(pid).catch(() => null),
     ]);
 
     if (
@@ -1804,6 +1837,24 @@ export class AppStore {
 
     if (localeRes) {
       patch.localeSettings = localeRes;
+    }
+
+    if (versionsRes) {
+      const inRaid = versionsRes.inRaid ?? false;
+      const inRaidLocation = inRaid ? (versionsRes.inRaidLocation ?? null) : null;
+      const character = inRaid ? versionsRes.inRaidCharacter?.trim().toLowerCase() : null;
+      const inRaidCharacter = character === "pmc" || character === "scav" ? character : null;
+      const fikaRaid = inRaid ? (versionsRes.fikaRaid ?? null) : null;
+      if (inRaid !== this.state.inRaid || inRaidLocation !== this.state.inRaidLocation) {
+        patch.inRaid = inRaid;
+        patch.inRaidLocation = inRaidLocation;
+      }
+      if (inRaidCharacter !== this.state.inRaidCharacter) {
+        patch.inRaidCharacter = inRaidCharacter;
+      }
+      if (fikaRaid !== this.state.fikaRaid) {
+        patch.fikaRaid = fikaRaid;
+      }
     }
 
     const effectiveProfileId =
@@ -2315,6 +2366,13 @@ export class AppStore {
       const character = inRaid ? versions.inRaidCharacter?.trim().toLowerCase() : null;
       const inRaidCharacter = character === "pmc" || character === "scav" ? character : null;
       if (inRaidCharacter !== this.state.inRaidCharacter) patch.inRaidCharacter = inRaidCharacter;
+      const fikaRaid = inRaid ? (versions.fikaRaid ?? null) : null;
+      if (
+        (fikaRaid !== null || this.state.fikaRaid !== null) &&
+        JSON.stringify(fikaRaid) !== JSON.stringify(this.state.fikaRaid)
+      ) {
+        patch.fikaRaid = fikaRaid;
+      }
       const raidEnded =
         !profileChanged &&
         !inRaid &&
@@ -3897,8 +3955,12 @@ export class AppStore {
       });
     }
 
-    // 4. Apply task visibility settings if present
-    if (payload.taskVisibility && Object.keys(payload.taskVisibility).length > 0) {
+    // 4. Apply task visibility settings if present (host-only when accessed over LAN/VPN)
+    if (
+      this.state.meta?.isRemoteClient !== true &&
+      payload.taskVisibility &&
+      Object.keys(payload.taskVisibility).length > 0
+    ) {
       try {
         await this.saveTaskVisibility(payload.taskVisibility);
       } catch {
@@ -3954,11 +4016,18 @@ export class AppStore {
     const prevSnapshot = this.lastCommittedProfileSnapshot ?? this.captureProfileSnapshot();
 
     let routePatch: Partial<AppStoreState> = {};
-    if (this.state.route.chapter !== null) {
-      const nextRoute: RouteState = { ...this.state.route, chapter: null };
+    if (this.state.route.chapter !== null || this.state.route.profile) {
+      const nextRoute: RouteState = {
+        ...this.state.route,
+        chapter: null,
+        ...(this.state.route.profile ? { profile: next } : {}),
+      };
       pushRoute(nextRoute, { replace: true });
       routePatch = { route: nextRoute };
     }
+
+    writePreference(SELECTED_PROFILE_KEY, next);
+    const isRemoteClient = this.state.meta?.isRemoteClient === true;
 
     const switchSeq = ++this.profileSelectionSeq;
     this.pinsNeedsRetry = false;
@@ -3970,6 +4039,7 @@ export class AppStore {
       inRaid: false,
       inRaidLocation: null,
       inRaidCharacter: null,
+      fikaRaid: null,
       selectedItemTpl: null,
       selectedHideoutAreaType: null,
       selectedAchievementId: null,
@@ -3983,14 +4053,36 @@ export class AppStore {
     let switchedOnServer = false;
     let pollDelayMs = POLL_INTERVAL_MS;
     try {
-      const res = await apiSetProfile(next);
-      switchedOnServer = true;
-      if (this.profileSelectionSeq !== switchSeq) {
-        return;
+      let resolvedId = next;
+      let resolvedProfile: TaskStatusProfileDto | null = null;
+      if (isRemoteClient) {
+        // Remote co-op clients switch profile strictly inside their own browser session
+        // without overwriting the host's server-wide default profile selection.
+        switchedOnServer = true;
+        const summary = this.state.profiles.find((p) => p.profileId === next);
+        if (summary) {
+          resolvedProfile = {
+            profileId: summary.profileId,
+            nickname: summary.nickname,
+            side: summary.side,
+            level: summary.level,
+          };
+        }
+      } else {
+        const res = await apiSetProfile(next);
+        switchedOnServer = true;
+        if (this.profileSelectionSeq !== switchSeq) {
+          return;
+        }
+        resolvedId = res.profile?.profileId || next;
+        resolvedProfile = res.profile;
       }
-      const resolvedId = res.profile?.profileId || next;
+
+      if (resolvedId) {
+        writePreference(SELECTED_PROFILE_KEY, resolvedId);
+      }
       this.setState({
-        activeProfile: res.profile,
+        ...(resolvedProfile ? { activeProfile: resolvedProfile } : {}),
         selectedProfileId: resolvedId,
         recapEvents: readStoredRecapFeed(resolvedId),
         unreadRecapCount: 0,
@@ -4086,12 +4178,27 @@ export class AppStore {
       return;
     }
 
+    // Remote co-op clients switch browser UI language locally without mutating the host server's
+    // game-data locale or triggering a server-wide index rebuild.
+    if (this.state.meta?.isRemoteClient === true) {
+      writePreference(UI_LOCALE_OVERRIDE_KEY, normalized);
+      this.setState({ uiLocaleOverride: normalized });
+      return;
+    }
+
+    try {
+      window.localStorage.removeItem(UI_LOCALE_OVERRIDE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+
     this.refreshAllSeq++;
     this.clearPollTimer();
     const prevLocaleSettings = this.state.localeSettings;
     this.setState({
       isUpdatingSettings: true,
       syncHealth: "syncing",
+      uiLocaleOverride: null,
       localeSettings: prevLocaleSettings
         ? { ...prevLocaleSettings, currentLocaleCode: normalized }
         : {
@@ -4324,8 +4431,15 @@ export function createAppStore(): AppStore {
 
 export const appStore = new AppStore();
 
-export function getActiveLocale(state: Pick<AppStoreState, "localeSettings" | "meta">): string {
-  return state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
+export function getActiveLocale(
+  state: Pick<AppStoreState, "localeSettings" | "meta"> & { uiLocaleOverride?: string | null }
+): string {
+  return (
+    state.uiLocaleOverride ||
+    state.localeSettings?.currentLocaleCode ||
+    state.meta?.localeCode ||
+    "en"
+  );
 }
 
 export function useAppStore(): AppStoreState {

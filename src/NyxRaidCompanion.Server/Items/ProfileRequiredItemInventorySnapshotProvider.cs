@@ -126,7 +126,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             $"required-items:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, effectiveTree, localeCode),
+            () => LiveProfileSnapshotRetry.Run(() => PrepareSnapshotCore(resolved, effectiveTree, localeCode)),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal)
                 && string.Equals(cached.ProductionCatalogVersion, currentProductionVersion, StringComparison.Ordinal)
@@ -595,7 +595,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             cached = new StaticTemplateCacheEntry(
                 tree, key, combined.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                 ExtractRequiredCategoryIds(tree).ToFrozenSet(StringComparer.OrdinalIgnoreCase), trackedKeys);
-            if (s_staticTemplateCache.Count == 4)
+            if (s_staticTemplateCache.Count >= 16)
             {
                 s_staticTemplateCache.RemoveAt(0);
             }

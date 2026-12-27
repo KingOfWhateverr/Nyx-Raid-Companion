@@ -366,4 +366,10 @@ describe("router", () => {
       expect(parseRouteFromLocation(search)).toEqual(route);
     }
   });
+
+  it("parses and preserves optional ?profile= query parameter across routes", () => {
+    const parsed = parseRouteFromLocation("?view=raid-prep&map=bigmap&profile=pmc-friend-1");
+    expect(parsed.profile).toBe("pmc-friend-1");
+    expect(buildSearchFromRoute(parsed)).toBe("?view=raid-prep&map=bigmap&profile=pmc-friend-1");
+  });
 });

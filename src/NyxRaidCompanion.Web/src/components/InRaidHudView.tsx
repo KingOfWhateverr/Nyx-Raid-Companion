@@ -378,6 +378,36 @@ export function InRaidHudView({
                 {b.displayName} {b.spawnChance}%{b.isNightOnly ? " (night)" : ""}
               </span>
             ))}
+          {state.fikaRaid && (
+            <span class="nrc-tag nrc-fika-squad-pill" data-testid="fika-raid-squad-pill">
+              <strong>{tr(t, "squad.fikaPillLabel", "Squad")}</strong>
+              {state.fikaRaid.isHeadless && (
+                <span class="nrc-fika-headless-tag">{tr(t, "squad.headlessTag", "Headless")}</span>
+              )}
+              {state.fikaRaid.squadmates.length > 0 ? (
+                state.fikaRaid.squadmates.map((mate) => {
+                  const statusLabel = mate.isDead
+                    ? tr(t, "squad.statusKIA", "KIA")
+                    : mate.isTransiting
+                      ? tr(t, "squad.statusTransit", "Transit")
+                      : mate.isSpectator
+                        ? tr(t, "squad.statusSpectator", "Spec")
+                        : null;
+                  return (
+                    <span
+                      key={mate.profileId}
+                      class={`nrc-fika-mate-chip ${mate.isDead ? "is-dead" : ""}`}
+                    >
+                      {mate.nickname}
+                      {statusLabel ? ` (${statusLabel})` : ""}
+                    </span>
+                  );
+                })
+              ) : (
+                <span class="nrc-text-muted">{tr(t, "squad.soloMatch", "Solo")}</span>
+              )}
+            </span>
+          )}
         </div>
         <div class="nrc-tag-row">
           {checkedKeys.size > 0 && (

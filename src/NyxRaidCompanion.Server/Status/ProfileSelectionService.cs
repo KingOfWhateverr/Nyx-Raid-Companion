@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
 using SPTarkov.Server.Core.Models.Common;
@@ -111,10 +112,19 @@ public sealed class ProfileSelectionService
         }
 
         // Activity is used only to establish the first selection. Once persisted, only the
-        // settings dropdown can replace it.
+        // settings dropdown can replace it. Exclude Fika headless host profiles (MemberCategory.UnitTest).
+        var humanProfileIds = profiles
+            .Where(static kvp => !LiveProfileSnapshotRetry.IsHeadlessProfile(kvp.Value))
+            .Select(static kvp => kvp.Key.ToString())
+            .ToList();
+        if (humanProfileIds.Count == 0)
+        {
+            return (string.Empty, null);
+        }
+
         var activeProfileId = _activeProfile.TryGetActiveProfileId();
         var selectedProfileId = SelectProfileId(
-            profiles.Keys.Select(static key => key.ToString()).ToList(),
+            humanProfileIds,
             storedProfileId,
             activeProfileId);
 
@@ -159,7 +169,7 @@ public sealed class ProfileSelectionService
 
         var match = profiles.FirstOrDefault(
             profile => string.Equals(profile.Key.ToString(), profileId.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (match.Value is null)
+        if (match.Value is null || LiveProfileSnapshotRetry.IsHeadlessProfile(match.Value))
         {
             return false;
         }

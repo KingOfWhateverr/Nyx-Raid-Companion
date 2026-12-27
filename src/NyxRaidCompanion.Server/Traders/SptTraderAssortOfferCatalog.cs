@@ -23,6 +23,8 @@ public sealed class SptTraderAssortOfferCatalog
     private readonly FenceService? _fenceService;
     private const int MaxOffersPerTemplate = 6;
     internal const int MaxTrackedConstraintTplsPerGroup = 30;
+    private static readonly long DefaultStockObserveIntervalMs = 2_000;
+    private readonly long _stockObserveIntervalMs;
 
     private static readonly FrozenDictionary<string, double> FallbackCurrencyRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
     {
@@ -73,7 +75,8 @@ public sealed class SptTraderAssortOfferCatalog
                     ? null
                     : resolved;
             },
-            eventTaskCatalog: eventTaskCatalog)
+            eventTaskCatalog: eventTaskCatalog,
+            stockObserveIntervalMs: DefaultStockObserveIntervalMs)
     {
     }
 
@@ -87,7 +90,8 @@ public sealed class SptTraderAssortOfferCatalog
         FenceService? fenceService = null,
         Func<string, string?>? taskNameResolver = null,
         Func<string, bool>? isEventTaskResolver = null,
-        EventTaskCatalogFileService? eventTaskCatalog = null)
+        EventTaskCatalogFileService? eventTaskCatalog = null,
+        long stockObserveIntervalMs = 0)
     {
         ArgumentNullException.ThrowIfNull(traders);
         ArgumentNullException.ThrowIfNull(traderNameResolver);
@@ -103,6 +107,7 @@ public sealed class SptTraderAssortOfferCatalog
         _isEventTaskResolver = isEventTaskResolver;
         _logError = logError ?? (_ => { });
         _localeCodeProvider = localeCodeProvider ?? (static () => ServerPhraseCatalog.FallbackLocaleCode);
+        _stockObserveIntervalMs = Math.Max(0, stockObserveIntervalMs);
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> GetOffersByTemplateIds(
@@ -187,6 +192,7 @@ public sealed class SptTraderAssortOfferCatalog
 
     private long _stockRevision;
     private StockState? _observedStock;
+    private long _lastStockObservedTickMs;
 
     public long StockRevision
     {
@@ -210,7 +216,17 @@ public sealed class SptTraderAssortOfferCatalog
 
     private StockState ObserveStock()
     {
+        var nowTick = Environment.TickCount64;
+        if (_observedStock is { } existing
+            && _stockObserveIntervalMs > 0
+            && (nowTick - _lastStockObservedTickMs) < _stockObserveIntervalMs
+            && MatchesQuickStockHeader(existing))
+        {
+            return existing;
+        }
+
         var stock = ReadStockState();
+        _lastStockObservedTickMs = nowTick;
         if (_observedStock != stock)
         {
             _cache = null;
@@ -220,11 +236,39 @@ public sealed class SptTraderAssortOfferCatalog
         return stock;
     }
 
+    private bool MatchesQuickStockHeader(StockState existing)
+    {
+        var resupplyHash = new HashCode();
+        var traderItemCount = 0;
+        var traderSchemeCount = 0;
+
+        foreach (var (id, trader) in _traders)
+        {
+            var traderId = trader is null ? string.Empty : ResolveTraderId(id, trader);
+            if (trader?.Assort is null || string.Equals(traderId, FenceId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            resupplyHash.Add(traderId, StringComparer.OrdinalIgnoreCase);
+            resupplyHash.Add(trader.Assort.NextResupply);
+            traderItemCount += trader.Assort.Items?.Count ?? 0;
+            traderSchemeCount += trader.Assort.BarterScheme?.Count ?? 0;
+        }
+
+        return existing.ResupplyChecksum == resupplyHash.ToHashCode()
+            && existing.TraderItemCount == traderItemCount
+            && existing.TraderSchemeCount == traderSchemeCount
+            && existing.FenceUpdate == _fenceService?.GetNextFenceUpdateTimestamp()
+            && existing.FenceCount == _fenceService?.GetOfferCount();
+    }
+
     public void Invalidate()
     {
         lock (_gate)
         {
             _cache = null;
+            _lastStockObservedTickMs = 0;
             _stockRevision++;
         }
     }
@@ -278,26 +322,35 @@ public sealed class SptTraderAssortOfferCatalog
 
             if (items is not null)
             {
-                for (var i = 0; i < items.Count; i++)
+                // Snapshot count defensively; concurrent trader restocks/purchases on Fika can shrink the list.
+                try
                 {
-                    var item = items[i];
-                    if (item is null || item.Id.IsEmpty || !IsRootAssortItem(item.ParentId))
+                    var count = items.Count;
+                    for (var i = 0; i < count; i++)
                     {
-                        continue;
-                    }
-
-                    var isUnlimited = item.Upd?.UnlimitedCount == true;
-                    var rawStock = item.Upd?.StackObjectsCount;
-                    if (!isUnlimited && rawStock.HasValue && double.IsFinite(rawStock.Value))
-                    {
-                        if (rawStock.Value <= 0d)
+                        var item = items[i];
+                        if (item is null || item.Id.IsEmpty || !IsRootAssortItem(item.ParentId))
                         {
-                            outOfStockCount++;
+                            continue;
                         }
 
-                        finiteStockHash.Add(item.Id);
-                        finiteStockHash.Add(long.CreateSaturating(Math.Floor(rawStock.Value)));
+                        var isUnlimited = item.Upd?.UnlimitedCount == true;
+                        var rawStock = item.Upd?.StackObjectsCount;
+                        if (!isUnlimited && rawStock.HasValue && double.IsFinite(rawStock.Value))
+                        {
+                            if (rawStock.Value <= 0d)
+                            {
+                                outOfStockCount++;
+                            }
+
+                            finiteStockHash.Add(item.Id);
+                            finiteStockHash.Add(long.CreateSaturating(Math.Floor(rawStock.Value)));
+                        }
                     }
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // Ignore transient shrink mid-iteration; next throttle window will observe settled stock.
                 }
             }
         }

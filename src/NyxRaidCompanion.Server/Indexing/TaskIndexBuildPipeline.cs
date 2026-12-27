@@ -97,7 +97,9 @@ public sealed class TaskIndexBuildPipeline
                 trigger = "filter_changed";
             }
 
-            var startedLocalOperation = _runtimeState.TryMarkBuildStartedIfNotBuilding(out var localOperationId);
+            long localOperationId = 0;
+            var startedLocalOperation = (forceRebuild || !hadDifferentFilterCached)
+                && _runtimeState.TryMarkBuildStartedIfNotBuilding(out localOperationId);
 
             try
             {
@@ -108,7 +110,8 @@ public sealed class TaskIndexBuildPipeline
                 var buildResult = _taskIndexBuilder.Build(
                     new TaskIndexBuildContext(TaskIndexProvider.CurrentApiVersion, TaskIndexProvider.MaxValidTaskLevel),
                     selectedSide,
-                    selectedProfileId);
+                    selectedProfileId,
+                    invalidateSharedCatalogs: forceRebuild || !cachePresentBeforeBuild);
                 var dto = buildResult.Dto;
                 var unknownConditionTypes = buildResult.UnknownConditionTypes;
                 var success = buildResult.Success;

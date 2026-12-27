@@ -21,6 +21,11 @@ internal static class RaidBoardAdminEndpoints
     {
         try
         {
+            if (await RaidBoardEndpointUtilities.WriteHostOnlyForbiddenIfRemoteAsync(context))
+            {
+                return;
+            }
+
             context.RequestServices.GetService<SptLocaleCatalog>()?.Refresh();
             context.RequestServices.GetService<HandbookAssetAndPriceCatalog>()?.Invalidate();
             context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
@@ -39,6 +44,7 @@ internal static class RaidBoardAdminEndpoints
             context.RequestServices.GetService<TaskKeyCatalog>()?.Invalidate();
             context.RequestServices.GetService<TaskMapOverrideCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptMapExfilCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskIndexBuilder>()?.InvalidateDelayChecksumCache();
             context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
 
             var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();

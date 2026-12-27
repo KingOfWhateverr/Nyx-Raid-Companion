@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -28,6 +29,35 @@ internal static class RaidBoardEndpointUtilities
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip
     };
+
+    public static bool IsLocalHostRequest(HttpContext context)
+    {
+        var remoteIp = context.Connection.RemoteIpAddress;
+        if (remoteIp is null)
+        {
+            return true;
+        }
+
+        if (remoteIp.IsIPv4MappedToIPv6)
+        {
+            remoteIp = remoteIp.MapToIPv4();
+        }
+
+        return IPAddress.IsLoopback(remoteIp);
+    }
+
+    public static async Task<bool> WriteHostOnlyForbiddenIfRemoteAsync(HttpContext context)
+    {
+        if (IsLocalHostRequest(context))
+        {
+            return false;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.WriteAsJsonAsync(new { ok = false, error = "host_only_setting" }, JsonOptions);
+        return true;
+    }
 
     public static async Task<JsonBodyReadResult> ReadJsonBodyAsync(HttpContext context)
     {

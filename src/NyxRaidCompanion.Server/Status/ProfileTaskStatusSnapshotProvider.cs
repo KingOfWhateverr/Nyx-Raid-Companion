@@ -116,7 +116,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
             $"status:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareStatusSnapshotCore(resolved, effectiveTree, localeCode),
+            () => LiveProfileSnapshotRetry.Run(() => PrepareStatusSnapshotCore(resolved, effectiveTree, localeCode)),
             cached => cached.Version.IndexVersion == effectiveTree.IndexVersion
                 && cached.LocaleCode == localeCode
                 && string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase));

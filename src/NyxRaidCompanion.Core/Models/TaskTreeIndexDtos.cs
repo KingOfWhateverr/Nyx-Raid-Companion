@@ -232,4 +232,8 @@ public sealed record RaidBoardMetaDto(
     public double TarkovTimeAcceleration { get; init; } = 7;
     public IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns { get; init; }
     public long ServerTimeUtcMs { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsFikaServer { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsRemoteClient { get; init; }
 }

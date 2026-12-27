@@ -12,7 +12,7 @@ namespace NyxRaidCompanion.Server.Hideout;
 [Injectable(InjectionType.Singleton)]
 public sealed class HideoutTaskProductionUnlockIndex
 {
-    private const int MaxCachedVariants = 6;
+    private const int MaxCachedVariants = 16;
 
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
     private readonly HideoutProductionCatalogFileService _productionCatalog;

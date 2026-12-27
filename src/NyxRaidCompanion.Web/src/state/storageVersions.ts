@@ -11,6 +11,10 @@ export const RECAP_BASELINE_PREFIX = "nrc:recapBaseline:v2:" as const;
 export const RECAP_FEED_PREFIX = "nrc:recapFeed:v2:" as const;
 export const ALLOC_PRIORITY_KEY = "nrc:pref:allocPriority:v1" as const;
 export const INCLUDE_REPEATABLES_KEY = "nrc:pref:includeRepeatables:v1" as const;
+export const SELECTED_PROFILE_KEY = "nrc:selectedProfileId:v1" as const;
+export const UI_LOCALE_OVERRIDE_KEY = "nrc:uiLocaleOverride:v1" as const;
+export const SQUAD_PROFILE_IDS_KEY = "nrc:squadProfileIds:v1" as const;
+export const SQUAD_MAP_SORT_KEY = "nrc:squadMapSort:v1" as const;
 
 export const BACKUP_SCHEMA = "nyx-raid-companion-backup" as const;
 export const BACKUP_VERSION = 1 as const;

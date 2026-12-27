@@ -66,24 +66,9 @@ internal static class RaidBoardProgressEndpoints
                 return;
             }
 
-            var saves = services.GetService<SaveServer>();
-            var inraid = saves is not null && MongoId.IsValidMongoId(resolved.ProfileId)
-                && saves.GetProfiles().TryGetValue(new MongoId(resolved.ProfileId), out var profile)
-                ? profile.InraidData : null;
-            // Both PMC and Scav raids use the location marker.
-            var location = inraid?.Location;
-            var inRaid = !string.IsNullOrWhiteSpace(location)
-                && !string.Equals(location, "none", StringComparison.OrdinalIgnoreCase);
-            if (inRaid && MapIdentityRegistry.TryResolveCanonicalId(location) is { } resolvedMapId)
-            {
-                location = RaidBoardUiMetadataHelper.NormalizeMapBucketId(resolvedMapId) ?? location;
-            }
-            var inRaidCharacter = (inRaid ? inraid?.Character?.Trim().ToLowerInvariant() : null) switch
-            {
-                "scav" or "savage" => "scav",
-                "pmc" => "pmc",
-                _ => null,
-            };
+            var raidResolver = services.GetService<ActiveRaidStateResolver>()
+                ?? new ActiveRaidStateResolver(services.GetService<SaveServer>());
+            var raidState = raidResolver.Resolve(resolved.ProfileId);
             var story = services.GetService<Story.ProfileStoryStatusSnapshotProvider>()?.Get(resolved);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
@@ -95,9 +80,12 @@ internal static class RaidBoardProgressEndpoints
                 services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
                 services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion,
                 BuildSettingsVersion(services, resolved.ProfileId),
-                inRaid,
-                inRaid ? location : null,
-                inRaidCharacter, StoryIndexVersion: story?.StoryIndexVersion, StoryStatusVersion: story?.StoryStatusVersion);
+                raidState.InRaid,
+                raidState.InRaid ? raidState.Location : null,
+                raidState.InRaid ? raidState.Character : null,
+                StoryIndexVersion: story?.StoryIndexVersion,
+                StoryStatusVersion: story?.StoryStatusVersion,
+                FikaRaid: raidState.FikaRaid);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);

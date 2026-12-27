@@ -18,6 +18,7 @@ export interface RouteState {
   mode: TasksMode;
   storyTab: StoryTab;
   chapter: string | null;
+  profile?: string | null;
 }
 
 const VALID_STORY_TABS = new Set<StoryTab>([
@@ -89,6 +90,7 @@ export function parseRouteFromLocation(search?: string): RouteState {
   const focus = params.get("focus")?.trim() || null;
   const rawStoryTab = params.get("storyTab");
   const chapter = params.get("chapter")?.trim() || null;
+  const profile = params.get("profile")?.trim() || null;
 
   let view: AppView = "raid-prep";
   let tab: DashboardTab = "overview";
@@ -189,6 +191,7 @@ export function parseRouteFromLocation(search?: string): RouteState {
     mode,
     storyTab,
     chapter: view === "story" ? chapter : null,
+    ...(profile ? { profile } : {}),
   };
 }
 
@@ -228,6 +231,9 @@ export function buildSearchFromRoute(route: RouteState): string {
   }
   if (route.view === "tasks" && route.mode !== "trader") {
     params.set("mode", route.mode);
+  }
+  if (route.profile) {
+    params.set("profile", route.profile);
   }
 
   const qs = params.toString();

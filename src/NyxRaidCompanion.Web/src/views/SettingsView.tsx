@@ -127,7 +127,9 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
   const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
   const isBuilding = rebuild?.state === "Building";
+  const isRemoteClient = state.meta?.isRemoteClient === true;
   const controlsDisabled = state.isUpdatingSettings || isBuilding;
+  const hostOnlyDisabled = controlsDisabled || isRemoteClient;
   const languages = getAvailableLanguageOptions(state.localeSettings);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -409,7 +411,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               id="nrc-settings-language"
               class="nrc-select"
               value={locale}
-              disabled={controlsDisabled}
+              disabled={!isRemoteClient && controlsDisabled}
               onChange={(e) => void appStore.selectLocale(e.currentTarget.value)}
             >
               {languages.map((lang) => {
@@ -425,6 +427,15 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               })}
             </select>
           </div>
+          {isRemoteClient && (
+            <div class="nrc-settings-meta">
+              {tr(
+                t,
+                "settings.browserUiLocaleHint",
+                "Browser UI only — host controls game data language"
+              )}
+            </div>
+          )}
           <div class="nrc-form-row">
             <label class="nrc-label" for="nrc-settings-profile">
               {t("settings.profileTitle")}
@@ -486,13 +497,25 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         </section>
 
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
+          <div
+            class="nrc-card-head-row"
+            style={{ display: "flex", alignItems: "center", gap: "8px" }}
+          >
+            <h2 class="nrc-settings-title" style={{ margin: 0 }}>
+              {t("settings.visibilityTitle")}
+            </h2>
+            {isRemoteClient && (
+              <span class="nrc-tag nrc-host-only-badge">
+                {tr(t, "settings.hostOnlyBadge", "Host only")}
+              </span>
+            )}
+          </div>
           <div class="nrc-visibility-stack">
             <label class="nrc-checkbox-row">
               <input
                 type="checkbox"
                 checked={vis.showArenaTasks}
-                disabled={controlsDisabled}
+                disabled={hostOnlyDisabled}
                 onChange={(e) => updateVisibility({ showArenaTasks: e.currentTarget.checked })}
               />
               <span>{t("settings.visArena")}</span>
@@ -539,7 +562,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                       id={`nrc-vis-${ctrl.modeKey}`}
                       class="nrc-select nrc-mode-select"
                       value={ctrl.mode}
-                      disabled={controlsDisabled}
+                      disabled={hostOnlyDisabled}
                       onChange={(e) =>
                         updateVisibility({
                           [ctrl.modeKey]: e.currentTarget.value as EventVisibilityMode,
@@ -802,12 +825,18 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               <button
                 type="button"
                 class="nrc-btn nrc-btn-primary"
-                disabled={isBuilding || state.isUpdatingSettings}
+                disabled={isBuilding || state.isUpdatingSettings || isRemoteClient}
+                title={isRemoteClient ? tr(t, "settings.hostOnlyBadge", "Host only") : undefined}
                 onClick={() => void appStore.triggerIndexRebuild()}
               >
                 <IconRefresh size={14} />
                 <span>{isBuilding ? t("settings.rebuilding") : t("settings.rebuildIndex")}</span>
               </button>
+              {isRemoteClient && (
+                <span class="nrc-tag nrc-host-only-badge">
+                  {tr(t, "settings.hostOnlyBadge", "Host only")}
+                </span>
+              )}
               <button
                 type="button"
                 class="nrc-btn nrc-btn-secondary"

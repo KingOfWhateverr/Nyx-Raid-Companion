@@ -118,6 +118,7 @@ public sealed class TimeGatesChangeWatcher : IOnLoad
             _productionCatalog.Invalidate();
             _storyIndexProvider.Invalidate();
             _snapshotCache?.Clear();
+            (_serviceProvider.GetService(typeof(TaskIndexBuilder)) as TaskIndexBuilder)?.InvalidateDelayChecksumCache();
             TaskIndexProvider.InvalidateDependentStaticCaches();
             _taskIndexProvider.TryKickoffRebuildAsync("timegates_changed");
             _logger.Info($"{NyxRaidCompanionMod.LogPrefix} Refreshed caches after TimeGates update ({reason ?? "applied"}).");

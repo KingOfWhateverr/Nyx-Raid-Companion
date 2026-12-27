@@ -188,7 +188,7 @@ internal static class RaidBoardUiMetadataHelper
                     traderPurchasesAreFoundInRaid);
                 if (handbookCatalog is null || handbookCatalog.IsLoaded || trackedTpls.Count == 0)
                 {
-                    if (s_projections.Count == 4)
+                    if (s_projections.Count >= 16)
                     {
                         s_projections.RemoveAt(0);
                     }

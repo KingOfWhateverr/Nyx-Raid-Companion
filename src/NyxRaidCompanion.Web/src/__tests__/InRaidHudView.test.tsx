@@ -909,4 +909,45 @@ describe("InRaidHudView", () => {
     expect(extractNames).not.toContain("ZB-1011");
     expect(extractNames).not.toContain("Smugglers' Boat");
   });
+
+  it("renders compact Fika Squad pill with headless badge and teammate status in header", () => {
+    const { built: taskIndex, meta } = makeTestIndex([], {
+      meta: {
+        maps: [{ mapId: "bigmap", name: "Customs", order: 1, bannerUrl: null, isSynthetic: false }],
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const { container } = renderWithStore(
+      <InRaidHudView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={[]}
+        hideoutProgress={null}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        inRaid: true,
+        inRaidHudOpen: true,
+        inRaidLocation: "bigmap",
+        inRaidCharacter: "pmc",
+        fikaRaid: {
+          isHeadless: true,
+          matchStatus: "in_game",
+          squadmates: [
+            { profileId: "p-alex", nickname: "Alex" },
+            { profileId: "p-sam", nickname: "Sam", isDead: true },
+          ],
+        },
+      },
+      { reset: true }
+    );
+
+    const pill = mustQuery(container, '[data-testid="fika-raid-squad-pill"]');
+    expect(pill.textContent).toContain("Headless");
+    expect(pill.textContent).toContain("Alex");
+    expect(pill.textContent).toContain("Sam (KIA)");
+  });
 });

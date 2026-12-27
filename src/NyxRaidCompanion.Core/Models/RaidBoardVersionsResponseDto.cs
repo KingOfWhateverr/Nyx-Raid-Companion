@@ -16,5 +16,7 @@ public sealed record RaidBoardVersionsResponseDto(
     [property: JsonPropertyName("inRaidLocation")] string? InRaidLocation = null,
     [property: JsonPropertyName("inRaidCharacter")] string? InRaidCharacter = null,
     [property: JsonPropertyName("storyIndexVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoryIndexVersion = null,
-    [property: JsonPropertyName("storyStatusVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoryStatusVersion = null
+    [property: JsonPropertyName("storyStatusVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoryStatusVersion = null,
+    [property: JsonPropertyName("fikaRaid"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FikaRaidSquadDto? FikaRaid = null,
+    [property: JsonPropertyName("squadVersion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SquadVersion = null
 );

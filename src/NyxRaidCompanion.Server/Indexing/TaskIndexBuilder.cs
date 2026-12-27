@@ -213,18 +213,27 @@ public sealed partial class TaskIndexBuilder
             StringComparer.OrdinalIgnoreCase);
     }
 
-    internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null, string? selectedProfileId = null)
+    internal TaskIndexBuildResult Build(
+        TaskIndexBuildContext context,
+        string? selectedSide = null,
+        string? selectedProfileId = null,
+        bool invalidateSharedCatalogs = true)
     {
         try
         {
             var sw = Stopwatch.StartNew();
-            _displayNameResolver.RefreshLocaleSnapshot();
+            if (invalidateSharedCatalogs)
+            {
+                _displayNameResolver.RefreshLocaleSnapshot();
+                _taskAssortUnlockIndex.Invalidate();
+                _taskServiceUnlockIndex.Invalidate();
+                _taskKeyCatalog?.Invalidate();
+                _taskMapOverrideCatalog?.Invalidate();
+                InvalidateDelayChecksumCache();
+            }
+
             var activeLocaleCode = _displayNameResolver.ActiveLocaleCode;
-            _taskAssortUnlockIndex.Invalidate();
-            _taskServiceUnlockIndex.Invalidate();
             _taskProductionUnlockIndex.Refresh(selectedProfileId);
-            _taskKeyCatalog?.Invalidate();
-            _taskMapOverrideCatalog?.Invalidate();
             var taskKeyCatalogHash = _taskKeyCatalog?.GetContentHash();
             var mapOverrideCatalogHash = _taskMapOverrideCatalog?.GetContentHash();
             var diagnostics = new BuildDiagnostics();
@@ -1289,9 +1298,32 @@ public sealed partial class TaskIndexBuilder
         return signature;
     }
 
+    private const long DelayChecksumCacheTtlMs = 2_000;
+    private readonly object _delayChecksumGate = new();
+    private long _delayChecksumCachedAtMs;
+    private bool _delayChecksumHasValue;
+    private int _delayChecksumValue;
+
+    internal void InvalidateDelayChecksumCache()
+    {
+        lock (_delayChecksumGate)
+        {
+            _delayChecksumCachedAtMs = 0;
+        }
+    }
+
     private bool TryComputeTaskDelayChecksum(out int checksum)
     {
-        checksum = 0;
+        var nowTick = Environment.TickCount64;
+        lock (_delayChecksumGate)
+        {
+            if (_delayChecksumCachedAtMs > 0 && (nowTick - _delayChecksumCachedAtMs) < DelayChecksumCacheTtlMs)
+            {
+                checksum = _delayChecksumValue;
+                return _delayChecksumHasValue;
+            }
+        }
+
         var hasEntries = false;
         var hash = new HashCode();
 
@@ -1337,13 +1369,16 @@ public sealed partial class TaskIndexBuilder
             }
         }
 
-        if (!hasEntries)
+        var computed = hasEntries ? hash.ToHashCode() : 0;
+        lock (_delayChecksumGate)
         {
-            return false;
+            _delayChecksumCachedAtMs = nowTick;
+            _delayChecksumHasValue = hasEntries;
+            _delayChecksumValue = computed;
         }
 
-        checksum = hash.ToHashCode();
-        return true;
+        checksum = computed;
+        return hasEntries;
     }
 
     internal string GetSelectedProfileSideToken(SelectedPmcProfileResult? resolved = null)

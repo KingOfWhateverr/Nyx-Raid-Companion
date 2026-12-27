@@ -1781,4 +1781,96 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     expect(st.pinnedItemTpls.has("tpl-standalone-item")).toBe(true);
     expect(st.pinnedCraftIds.has("craft-unlocked-now")).toBe(true);
   });
+
+  it("isolates remote client profile/locale locally and resets checklist on Fika map transit", async () => {
+    const store = createAppStore();
+    const { index, meta } = makeTestIndex([makeTask({ taskId: "q-1" })], {
+      meta: { isFikaServer: true, isRemoteClient: true },
+    });
+
+    window.localStorage.setItem("nrc:selectedProfileId:v1", "pmc-b");
+    const api = installMockRaidBoardApi({
+      state: {
+        profile: { profileId: "pmc-b", nickname: "Guest", side: "Bear", level: 15 },
+        meta,
+        index,
+        profiles: {
+          selectedProfileId: "pmc-a",
+          profiles: [
+            { profileId: "pmc-a", nickname: "Host", side: "Usec", level: 20, isOnline: true },
+            { profileId: "pmc-b", nickname: "Guest", side: "Bear", level: 15, isOnline: true },
+          ],
+        },
+        versions: makeVersionsResponse({
+          indexVersion: meta.indexVersion,
+          profileId: "pmc-b",
+          inRaid: true,
+          inRaidLocation: "bigmap",
+          inRaidCharacter: "pmc",
+          fikaRaid: {
+            isHeadless: true,
+            matchStatus: "in_game",
+            squadmates: [{ profileId: "pmc-a", nickname: "Host" }],
+          },
+        }),
+      },
+      routes: {
+        "GET status": (req: MockApiRequestRecord) => {
+          const requestedPid = req.searchParams.get("profileId") ?? "pmc-b";
+          const isHost = requestedPid === "pmc-a";
+          return {
+            apiVersion: "1.0.0",
+            indexVersion: meta.indexVersion,
+            statusVersion: `st-${requestedPid}`,
+            generatedAtUtc: "2026-06-15T12:00:00Z",
+            stats: {
+              taskCount: 0,
+              objectiveCount: 0,
+              completeObjectiveCount: 0,
+              inProgressObjectiveCount: 0,
+              unknownObjectiveCount: 0,
+            },
+            profile: isHost
+              ? { profileId: "pmc-a", nickname: "Host", side: "Usec", level: 20 }
+              : { profileId: "pmc-b", nickname: "Guest", side: "Bear", level: 15 },
+            traders: [],
+            tasks: [],
+            repeatableTasks: [],
+          };
+        },
+      },
+    });
+
+    await store.bootstrap();
+
+    // LocalStorage profile wins over host's server default on bootstrap, and initial in-raid state hydrates.
+    expect(store.getState().selectedProfileId).toBe("pmc-b");
+    expect(store.getState().inRaid).toBe(true);
+    expect(store.getState().inRaidLocation).toBe("bigmap");
+    expect(store.getState().fikaRaid?.isHeadless).toBe(true);
+
+    // Remote client switching locale updates browser UI override without POST /api/settings/locale.
+    await store.selectLocale("fr");
+    expect(store.getState().uiLocaleOverride).toBe("fr");
+    expect(
+      api.requests.some((r) => r.method === "POST" && r.path === "/raidboard/api/settings/locale")
+    ).toBe(false);
+
+    // Map transit resets scratch checklist while keeping In-Raid HUD open.
+    store.toggleInRaidCheck("obj-1");
+    expect(store.getState().inRaidCheckedKeys.size).toBe(1);
+    store.applyTestState({ inRaid: true, inRaidLocation: "woods" });
+    expect(store.getState().inRaidCheckedKeys.size).toBe(0);
+    expect(store.getState().route.map).toBe("woods");
+
+    // Remote client switching profile does NOT POST /api/settings/profile (avoids clobbering host).
+    await store.selectProfile("pmc-a");
+    expect(store.getState().selectedProfileId).toBe("pmc-a");
+    expect(
+      api.requests.some((r) => r.method === "POST" && r.path === "/raidboard/api/settings/profile")
+    ).toBe(false);
+
+    api.restore();
+    store.destroy();
+  });
 });

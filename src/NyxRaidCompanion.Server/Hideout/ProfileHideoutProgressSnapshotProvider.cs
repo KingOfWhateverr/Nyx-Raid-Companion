@@ -42,8 +42,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         "5d235b4d86f7742e017bc88a", // GP coin
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    private const int MaxTemplateCacheEntries = 16;
     private static readonly object TemplateGate = new();
-    private static (string Catalog, string Production, FrozenSet<string> Ids, FrozenSet<string> FunctionalIds)? s_templates;
+    private static readonly List<(string Catalog, string Production, FrozenSet<string> Ids, FrozenSet<string> FunctionalIds)> s_templates = [];
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly HideoutCatalogFileService _db;
@@ -90,7 +91,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     {
         lock (TemplateGate)
         {
-            s_templates = null;
+            s_templates.Clear();
         }
     }
 
@@ -128,7 +129,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             $"hideout:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, localeCode, profileEdition, effectiveTree),
+            () => LiveProfileSnapshotRetry.Run(() => PrepareSnapshotCore(resolved, localeCode, profileEdition, effectiveTree)),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.ProfileEdition, profileEdition, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.ProductionCatalogVersion, currentProductionVersion, StringComparison.Ordinal)
@@ -1583,8 +1584,16 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     {
         lock (TemplateGate)
         {
-            if (s_templates is { } cached && cached.Catalog == catalogVersion && cached.Production == productionVersion)
+            var existingIdx = s_templates.FindIndex(entry => entry.Catalog == catalogVersion && entry.Production == productionVersion);
+            if (existingIdx >= 0)
             {
+                var cached = s_templates[existingIdx];
+                if (existingIdx != s_templates.Count - 1)
+                {
+                    s_templates.RemoveAt(existingIdx);
+                    s_templates.Add(cached);
+                }
+
                 return (cached.Ids, cached.FunctionalIds);
             }
 
@@ -1602,7 +1611,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 .OfType<string>()
                 .Where(static id => id.Length > 0)
                 .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-            s_templates = (catalogVersion, productionVersion, ids, functionalIds);
+            if (s_templates.Count >= MaxTemplateCacheEntries)
+            {
+                s_templates.RemoveAt(0);
+            }
+
+            s_templates.Add((catalogVersion, productionVersion, ids, functionalIds));
             return (ids, functionalIds);
         }
     }
