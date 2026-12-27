@@ -213,7 +213,7 @@ public sealed partial class TaskIndexBuilder
             StringComparer.OrdinalIgnoreCase);
     }
 
-    internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null)
+    internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null, string? selectedProfileId = null)
     {
         try
         {
@@ -222,7 +222,7 @@ public sealed partial class TaskIndexBuilder
             var activeLocaleCode = _displayNameResolver.ActiveLocaleCode;
             _taskAssortUnlockIndex.Invalidate();
             _taskServiceUnlockIndex.Invalidate();
-            _taskProductionUnlockIndex.Refresh();
+            _taskProductionUnlockIndex.Refresh(selectedProfileId);
             _taskKeyCatalog?.Invalidate();
             _taskMapOverrideCatalog?.Invalidate();
             var taskKeyCatalogHash = _taskKeyCatalog?.GetContentHash();
@@ -445,7 +445,7 @@ public sealed partial class TaskIndexBuilder
                     chains.TryGetValue(definition.TaskId, out var chainInfo);
                     taskConfig.QuestLocationUnlocks.TryGetValue(definition.TaskId, out var unlockedMap);
                     derivedAchievementsByTaskId.TryGetValue(definition.TaskId, out var derivedAchievements);
-                    var rewards = AssembleRewards(definition, profileEdition, unlockedMap, derivedAchievements);
+                    var rewards = AssembleRewards(definition, profileEdition, unlockedMap, derivedAchievements, selectedProfileId);
                     var taskDto = dtoAssembler.AssembleTask(
                         definition,
                         extractedObjectives,
@@ -1257,7 +1257,7 @@ public sealed partial class TaskIndexBuilder
     }
 
 
-    internal string GetCurrentFilterSignature(string? selectedSide = null)
+    internal string GetCurrentFilterSignature(string? selectedSide = null, string? selectedProfileId = null)
     {
         var side = selectedSide ?? GetSelectedProfileSideToken();
         var activeLocale = _displayNameResolver.ActiveLocaleCode;
@@ -1275,7 +1275,75 @@ public sealed partial class TaskIndexBuilder
             signature += $"|mapOverrides={_taskMapOverrideCatalog.GetContentHash()}";
         }
 
+        if (_taskProductionUnlockIndex is not null
+            && _taskProductionUnlockIndex.TryGetProfileProductionOverrideVersion(selectedProfileId, out var hcmVersion))
+        {
+            signature += $"|hcm={hcmVersion}";
+        }
+
+        if (TryComputeTaskDelayChecksum(out var delayChecksum))
+        {
+            signature += $"|delays={delayChecksum}";
+        }
+
         return signature;
+    }
+
+    private bool TryComputeTaskDelayChecksum(out int checksum)
+    {
+        checksum = 0;
+        var hasEntries = false;
+        var hash = new HashCode();
+
+        try
+        {
+            var hiddenGates = _taskConfig?.GetOrLoad().HiddenVariableGates;
+            if (hiddenGates is { Count: > 0 })
+            {
+                hasEntries = true;
+                hash.Add(hiddenGates.Count);
+                foreach (var (gateId, gate) in hiddenGates)
+                {
+                    hash.Add(gateId, StringComparer.OrdinalIgnoreCase);
+                    hash.Add(gate?.Delay);
+                }
+            }
+        }
+        catch
+        {
+            // Optional live config inspection for time-gate delay mutations (e.g. TimeGates).
+        }
+
+        if (_templates?.Quests is { Count: > 0 } quests)
+        {
+            foreach (var (questId, quest) in quests)
+            {
+                var startConditions = quest?.Conditions?.AvailableForStart;
+                if (startConditions is null)
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < startConditions.Count; i++)
+                {
+                    var delay = startConditions[i]?.AvailableAfter;
+                    if (delay.HasValue)
+                    {
+                        hasEntries = true;
+                        hash.Add(questId);
+                        hash.Add(delay.Value);
+                    }
+                }
+            }
+        }
+
+        if (!hasEntries)
+        {
+            return false;
+        }
+
+        checksum = hash.ToHashCode();
+        return true;
     }
 
     internal string GetSelectedProfileSideToken(SelectedPmcProfileResult? resolved = null)
@@ -1490,7 +1558,8 @@ public sealed partial class TaskIndexBuilder
         TaskDefinitionBuildModel definition,
         string? profileEdition,
         string? unlockedMap,
-        IReadOnlyList<TaskRewardDto>? derivedAchievements = null)
+        IReadOnlyList<TaskRewardDto>? derivedAchievements = null,
+        string? selectedProfileId = null)
     {
         JsonElement taskJson;
         try
@@ -1523,7 +1592,7 @@ public sealed partial class TaskIndexBuilder
 
         var derivedAssortRewards = _taskAssortUnlockIndex.GetRewardsForTask(definition.TaskId);
         var derivedServiceRewards = _taskServiceUnlockIndex.GetRewardsForTask(definition.TaskId);
-        var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId, profileEdition);
+        var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId, profileEdition, selectedProfileId);
         if (rejectedProductionTpls.Count > 0 && derivedProductionRewards.Count > 0)
         {
             derivedProductionRewards = derivedProductionRewards

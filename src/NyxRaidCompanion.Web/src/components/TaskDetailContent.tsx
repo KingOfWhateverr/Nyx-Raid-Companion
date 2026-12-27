@@ -250,10 +250,12 @@ function CompactBuildOffers({
   t: Translator;
 }): JSX.Element | null {
   if (offers.length === 0) return null;
+  const allOutOfStock = offers.every((o) => o.readiness === "out_of_stock");
   const firstOffer = offers[0];
   const summaryPrice = firstOffer?.primaryCostText ? ` · ${firstOffer.primaryCostText}` : "";
-  const label =
-    offers.length === 1
+  const label = allOutOfStock
+    ? `${tr(t, "traderOffer.outOfStock", "Out of Stock")} · ${formatNumber(offers.length, locale)}${summaryPrice}`
+    : offers.length === 1
       ? tr(t, "detail.gunsmithBuySingle", "Buy · 1 offer{price}", { price: summaryPrice })
       : tr(t, "detail.gunsmithBuyMultiple", "Buy · {count} offers{price}", {
           count: formatNumber(offers.length, locale),

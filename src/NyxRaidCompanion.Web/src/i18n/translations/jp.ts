@@ -844,6 +844,7 @@ const jp: TranslationDictionary = {
   "traderOffer.needsLl": "要 LL{level}",
   "traderOffer.questLocked": "タスク未解放",
   "traderOffer.traderLocked": "トレーダー未解放",
+  "traderOffer.outOfStock": "在庫切れ",
   "traderOffer.limitPerReset": "上限 {max}/更新",
   "traderOffer.showMore": "さらに表示 ({count})",
   "traderOffer.showFewer": "一部を隠す",

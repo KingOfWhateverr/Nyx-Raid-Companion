@@ -44,10 +44,10 @@ internal sealed class TaskObjectiveExtractor
 
         WarnOnEmptyRoots(definition.TaskId, objectives, failObjectives);
 
-        objectives = _owner.PopulateObjectiveTexts(definition.TaskId, objectives, taskNameHintsById, isFailObjectiveSet: false);
-        failObjectives = _owner.PopulateObjectiveTexts(definition.TaskId, failObjectives, taskNameHintsById, isFailObjectiveSet: true);
         objectives = _owner.PopulateObjectiveItemLabels(objectives);
         failObjectives = _owner.PopulateObjectiveItemLabels(failObjectives);
+        objectives = _owner.PopulateObjectiveTexts(definition.TaskId, objectives, taskNameHintsById, isFailObjectiveSet: false);
+        failObjectives = _owner.PopulateObjectiveTexts(definition.TaskId, failObjectives, taskNameHintsById, isFailObjectiveSet: true);
 
         var failMapResolutionCounters = new MapResolutionCounters();
         objectives = _owner.FinalizeObjectives(definition.TaskId, definition.DbLocation, objectives, mapResolutionCounters);

@@ -122,11 +122,15 @@ function GunsmithOffersBlock({
   t: Translator;
 }): JSX.Element | null {
   if (offers.length === 0) return null;
-  const bundleOffers = offers.filter((o) => Boolean(o.offer.bundleItemLabel?.trim()));
+  const allOutOfStock = offers.every((o) => o.readiness === "out_of_stock");
+  const bundleOffers = offers.filter(
+    (o) => o.readiness !== "out_of_stock" && Boolean(o.offer.bundleItemLabel?.trim())
+  );
   const firstOffer = offers[0];
   const summaryPrice = firstOffer?.primaryCostText ? ` · ${firstOffer.primaryCostText}` : "";
-  const summaryText =
-    offers.length === 1
+  const summaryText = allOutOfStock
+    ? `${translateWithFallback(t, "traderOffer.outOfStock", "Out of Stock")} · ${formatNumber(offers.length, locale)}${summaryPrice}`
+    : offers.length === 1
       ? translateWithFallback(t, "detail.gunsmithBuySingle", "Buy · 1 offer{price}", {
           price: summaryPrice,
         })

@@ -4,12 +4,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxRaidCompanion.Server.Maps;
 
@@ -220,6 +222,7 @@ public sealed class SptLocationMapSignalCatalog
         }
 
         CollectWttCustomQuestZoneSignals(serviceProvider, zoneSets);
+        CollectVisitApiCustomQuestZoneSignals(serviceProvider, zoneSets);
 
         return new SignalSnapshot(
             FreezeSets(extractSets),
@@ -306,6 +309,142 @@ public sealed class SptLocationMapSignalCatalog
         {
             // Best-effort integration with optional WTTServerCommonLib custom quest zones.
         }
+    }
+
+    // Read optional VisitAPI-Server zones by reflection (no compile-time dependency).
+    // VisitAPI populates ZoneRouter lazily on Load(ISptLogger<ZoneRouter>), so we invoke Load
+    // rather than inspecting its cached field (which is null at startup before client requests).
+    private static void CollectVisitApiCustomQuestZoneSignals(
+        IServiceProvider? serviceProvider,
+        Dictionary<string, HashSet<string>> zoneSets)
+    {
+        if (serviceProvider is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Type? zoneRouterType = null;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                zoneRouterType = assembly.GetType("VisitAPI.Server.ZoneRouter", throwOnError: false);
+                if (zoneRouterType is not null)
+                {
+                    break;
+                }
+            }
+
+            if (zoneRouterType is null)
+            {
+                return;
+            }
+
+            var loggerType = typeof(ISptLogger<>).MakeGenericType(zoneRouterType);
+            var loggerInstance = serviceProvider.GetService(loggerType);
+            var loadMethod = zoneRouterType.GetMethod(
+                "Load",
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                types: [loggerType],
+                modifiers: null);
+
+            object? zonesObj = loadMethod is not null && loggerInstance is not null
+                ? loadMethod.Invoke(null, [loggerInstance])
+                : zoneRouterType.GetField("cached", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+
+            CollectVisitApiZoneElements(zonesObj, zoneSets);
+        }
+        catch
+        {
+            // Best-effort integration with optional VisitAPI-Server custom quest zones.
+        }
+    }
+
+    internal static void CollectVisitApiZoneElements(
+        object? zonesObj,
+        Dictionary<string, HashSet<string>> zoneSets)
+    {
+        if (zonesObj is not IEnumerable zones || zonesObj is string)
+        {
+            return;
+        }
+
+        foreach (var entry in zones)
+        {
+            if (entry is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var zoneId = ProfileValueReader.GetString(element, "id", "zoneId");
+            if (string.IsNullOrWhiteSpace(zoneId))
+            {
+                continue;
+            }
+
+            if (!TryGetJsonPropertyCaseInsensitive(element, "locations", out var locationsProp)
+                && !TryGetJsonPropertyCaseInsensitive(element, "location", out locationsProp))
+            {
+                continue;
+            }
+
+            if (locationsProp.ValueKind == JsonValueKind.String)
+            {
+                AddVisitApiLocationSignal(zoneSets, zoneId, locationsProp.GetString());
+            }
+            else if (locationsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var loc in locationsProp.EnumerateArray())
+                {
+                    if (loc.ValueKind == JsonValueKind.String)
+                    {
+                        AddVisitApiLocationSignal(zoneSets, zoneId, loc.GetString());
+                    }
+                }
+            }
+        }
+    }
+
+    private static void AddVisitApiLocationSignal(
+        Dictionary<string, HashSet<string>> zoneSets,
+        string zoneId,
+        string? rawLocation)
+    {
+        if (string.IsNullOrWhiteSpace(rawLocation))
+        {
+            return;
+        }
+
+        var mapId = MapIdentityRegistry.TryResolveCanonicalId(rawLocation.Trim());
+        if (string.IsNullOrWhiteSpace(mapId)
+            || NonPlayableLocationIds.Contains(mapId)
+            || SideTaskExcludedLocationIds.Contains(mapId))
+        {
+            return;
+        }
+
+        AddSignal(zoneSets, zoneId, mapId);
+    }
+
+    private static bool TryGetJsonPropertyCaseInsensitive(JsonElement obj, string name, out JsonElement value)
+    {
+        if (obj.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     private static void CollectExtractSignals(

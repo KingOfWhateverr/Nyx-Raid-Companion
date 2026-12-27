@@ -837,6 +837,7 @@ const ch: TranslationDictionary = {
   "traderOffer.needsLl": "需要 LL{level}",
   "traderOffer.questLocked": "任务未解锁",
   "traderOffer.traderLocked": "商人未解锁",
+  "traderOffer.outOfStock": "已售罄",
   "traderOffer.limitPerReset": "每次刷新限 {max}",
   "traderOffer.showMore": "展开更多 ({count})",
   "traderOffer.showFewer": "收起部分",

@@ -22,6 +22,7 @@ public sealed class SptTraderAssortOfferCatalog
     private const string FenceId = "579dc571d53a0658a154fbec";
     private readonly FenceService? _fenceService;
     private const int MaxOffersPerTemplate = 6;
+    internal const int MaxTrackedConstraintTplsPerGroup = 30;
 
     private static readonly FrozenDictionary<string, double> FallbackCurrencyRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
     {
@@ -129,11 +130,13 @@ public sealed class SptTraderAssortOfferCatalog
         tracked.UnionWith(exfilRequiredItemTpls ?? []);
         foreach (var constraints in raidConstraints ?? [])
         {
-            tracked.UnionWith(constraints.WeaponTpls ?? []);
-            foreach (var group in (constraints.WeaponModGroups ?? []).Concat(constraints.EquipmentGroups ?? []))
+            if (constraints.WeaponTpls is { Count: > 0 and <= MaxTrackedConstraintTplsPerGroup })
             {
-                tracked.UnionWith(group);
+                tracked.UnionWith(constraints.WeaponTpls);
             }
+
+            AddCappedConstraintGroupTpls(tracked, constraints.WeaponModGroups);
+            AddCappedConstraintGroupTpls(tracked, constraints.EquipmentGroups);
         }
 
         var filtered = new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
@@ -152,6 +155,34 @@ public sealed class SptTraderAssortOfferCatalog
         }
 
         return filtered;
+    }
+
+    private static void AddCappedConstraintGroupTpls(
+        HashSet<string> target,
+        IReadOnlyList<IReadOnlyList<string>>? groups)
+    {
+        if (groups is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var total = 0;
+        for (var i = 0; i < groups.Count; i++)
+        {
+            total += groups[i]?.Count ?? 0;
+            if (total > MaxTrackedConstraintTplsPerGroup)
+            {
+                return;
+            }
+        }
+
+        for (var i = 0; i < groups.Count; i++)
+        {
+            if (groups[i] is { Count: > 0 } group)
+            {
+                target.UnionWith(group);
+            }
+        }
     }
 
     private long _stockRevision;
@@ -224,30 +255,59 @@ public sealed class SptTraderAssortOfferCatalog
 
     private StockState ReadStockState()
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var earliest = double.PositiveInfinity;
+        var resupplyHash = new HashCode();
+        var finiteStockHash = new HashCode();
         var traderItemCount = 0;
         var traderSchemeCount = 0;
+        var outOfStockCount = 0;
+
         foreach (var (id, trader) in _traders)
         {
-            if (trader?.Assort is null || string.Equals(ResolveTraderId(id, trader), FenceId, StringComparison.OrdinalIgnoreCase))
+            var traderId = trader is null ? string.Empty : ResolveTraderId(id, trader);
+            if (trader?.Assort is null || string.Equals(traderId, FenceId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (trader.Assort.NextResupply is double next && next > now && next < earliest)
-            {
-                earliest = next;
-            }
+            resupplyHash.Add(traderId, StringComparer.OrdinalIgnoreCase);
+            resupplyHash.Add(trader.Assort.NextResupply);
 
-            traderItemCount += trader.Assort.Items?.Count ?? 0;
+            var items = trader.Assort.Items;
+            traderItemCount += items?.Count ?? 0;
             traderSchemeCount += trader.Assort.BarterScheme?.Count ?? 0;
+
+            if (items is not null)
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var item = items[i];
+                    if (item is null || item.Id.IsEmpty || !IsRootAssortItem(item.ParentId))
+                    {
+                        continue;
+                    }
+
+                    var isUnlimited = item.Upd?.UnlimitedCount == true;
+                    var rawStock = item.Upd?.StackObjectsCount;
+                    if (!isUnlimited && rawStock.HasValue && double.IsFinite(rawStock.Value))
+                    {
+                        if (rawStock.Value <= 0d)
+                        {
+                            outOfStockCount++;
+                        }
+
+                        finiteStockHash.Add(item.Id);
+                        finiteStockHash.Add(long.CreateSaturating(Math.Floor(rawStock.Value)));
+                    }
+                }
+            }
         }
 
         return new StockState(
-            earliest,
+            resupplyHash.ToHashCode(),
             traderItemCount,
             traderSchemeCount,
+            outOfStockCount,
+            finiteStockHash.ToHashCode(),
             _fenceService?.GetNextFenceUpdateTimestamp(),
             _fenceService?.GetOfferCount());
     }
@@ -301,7 +361,8 @@ public sealed class SptTraderAssortOfferCatalog
         foreach (var (itemTpl, rawOffers) in rawOffersByTpl)
         {
             var ordered = rawOffers
-                .OrderBy(static offer => offer.IsBarter ? 1 : 0)
+                .OrderBy(static offer => offer.IsOutOfStock ? 1 : 0)
+                .ThenBy(static offer => offer.IsBarter ? 1 : 0)
                 .ThenBy(static offer => offer.LoyaltyLevel)
                 .ThenBy(static offer => string.IsNullOrWhiteSpace(offer.RequiredTaskId) ? 0 : 1)
                 .ThenBy(static offer => offer.RoubleEquivalent ?? offer.Costs.Sum(static cost => (long)cost.Count))
@@ -385,6 +446,19 @@ public sealed class SptTraderAssortOfferCatalog
             int? buyRestrictionMax = item.Upd?.BuyRestrictionMax is > 0
                 ? item.Upd.BuyRestrictionMax
                 : null;
+            var isUnlimited = item.Upd?.UnlimitedCount == true;
+            var rawStock = item.Upd?.StackObjectsCount;
+            var isOutOfStock = false;
+            int? availableStock = null;
+            if (!isUnlimited && rawStock.HasValue && double.IsFinite(rawStock.Value))
+            {
+                isOutOfStock = rawStock.Value <= 0d;
+                availableStock = isOutOfStock
+                    ? 0
+                    : rawStock.Value >= int.MaxValue
+                        ? int.MaxValue
+                        : (int)Math.Floor(rawStock.Value);
+            }
 
             string? requiredTaskId = null;
             string? requiredTaskTitle = null;
@@ -458,7 +532,9 @@ public sealed class SptTraderAssortOfferCatalog
                     RequiredTaskIsEvent: requiredTaskIsEvent,
                     RequiredTaskStage: requiredTaskStage,
                     BuyRestrictionMax: buyRestrictionMax,
-                    RoubleEquivalent: isBarter ? null : costs.Sum(cost => cost.Count * currencyRates[cost.TemplateId]));
+                    RoubleEquivalent: isBarter ? null : costs.Sum(cost => cost.Count * currencyRates[cost.TemplateId]),
+                    IsOutOfStock: isOutOfStock,
+                    AvailableStock: availableStock);
 
                 AddOffer(offer);
                 foreach (var modTpl in bundleMods)
@@ -661,9 +737,11 @@ public sealed class SptTraderAssortOfferCatalog
     }
 
     private readonly record struct StockState(
-        double NextResupply,
+        int ResupplyChecksum,
         int TraderItemCount,
         int TraderSchemeCount,
+        int OutOfStockCount,
+        int FiniteStockChecksum,
         long? FenceUpdate,
         int? FenceCount);
 

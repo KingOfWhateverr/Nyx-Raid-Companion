@@ -30,7 +30,8 @@ export type TraderOfferReadiness =
   | "missing_barter_mats"
   | "loyalty_locked"
   | "task_locked"
-  | "trader_locked";
+  | "trader_locked"
+  | "out_of_stock";
 
 export interface EvaluatedTraderOfferCost {
   cost: TraderOfferCostItemDto;
@@ -77,6 +78,7 @@ const READINESS_RANK: Record<TraderOfferReadiness, number> = {
   loyalty_locked: 3,
   task_locked: 4,
   trader_locked: 5,
+  out_of_stock: 6,
 };
 
 const normalizedOfferMapCache = new WeakMap<
@@ -564,7 +566,9 @@ export function evaluateTraderOffersForTpls(
     const canAfford = canAffordBarter && canAffordCash;
 
     let readiness: TraderOfferReadiness;
-    if (!traderUnlocked) {
+    if (offer.isOutOfStock === true) {
+      readiness = "out_of_stock";
+    } else if (!traderUnlocked) {
       readiness = "trader_locked";
     } else if (!loyaltyMet) {
       readiness = "loyalty_locked";

@@ -796,6 +796,7 @@ const tu: TranslationDictionary = {
   "traderOffer.needsLl": "LL{level} Gerekli",
   "traderOffer.questLocked": "Görevle Kilitli",
   "traderOffer.traderLocked": "Tüccar Kilitli",
+  "traderOffer.outOfStock": "Stok Tükendi",
   "traderOffer.limitPerReset": "Maks. {max}/yenileme",
   "traderOffer.showMore": "Daha fazla göster ({count})",
   "traderOffer.showFewer": "Daha az göster",

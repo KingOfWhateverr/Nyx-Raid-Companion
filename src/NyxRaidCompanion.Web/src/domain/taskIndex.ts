@@ -1302,6 +1302,13 @@ export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[]
       continue;
     }
 
+    // Mods such as QCAdjustments (gunsmith.replace_tasks) can strip WeaponAssembly conditions
+    // and replace them with combat kill tasks while keeping the Gunsmith title/type.
+    // Skip those replaced tasks so the Gunsmith workbench does not render hollow 0/0 builds.
+    if (!hasWeaponAssemblyObj && flat.length > 0) {
+      continue;
+    }
+
     const isMaster = gunsmithMasterRe.test(internalName) || gunsmithMasterRe.test(title);
     const group: GunsmithGroup = isMaster
       ? "gunsmith_master"

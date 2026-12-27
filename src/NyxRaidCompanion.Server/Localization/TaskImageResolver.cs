@@ -57,14 +57,14 @@ public sealed class TaskImageResolver
         }
 
         var fileName = unescaped[TaskRoutePrefix.Length..];
-        if (!SptImageFiles.IsSafeSingleFileName(fileName))
+        if (!SptImageFiles.IsSafeRelativeImagePath(fileName))
         {
             return false;
         }
 
         var directory = Path.Combine("quest", "icon");
         filePath = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, rawImage, _imagesDirectory);
-        if (filePath is null && SptImageFiles.IsImageExtension(fileName))
+        if (filePath is null && SptImageFiles.IsSafeSingleFileName(fileName) && SptImageFiles.IsImageExtension(fileName))
         {
             filePath = _images.GetDiskFile(directory, fileName);
             if (filePath is null)
@@ -208,6 +208,35 @@ internal sealed class SptImageFiles(ImageRouterService imageRoutes, FileUtil fil
             && !HasUnsafeRawPathToken(fileName)
             && fileName.IndexOfAny(['/', ':']) < 0
             && fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    internal static bool IsSafeRelativeImagePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) || HasUnsafeRawPathToken(relativePath))
+        {
+            return false;
+        }
+
+        if (relativePath.StartsWith('/') || relativePath.EndsWith('/'))
+        {
+            return false;
+        }
+
+        var segments = relativePath.Split('/');
+        if (segments.Length == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < segments.Length; i++)
+        {
+            if (!IsSafeSingleFileName(segments[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     internal static bool TryUnescapeSafely(string value, out string unescaped)
     {

@@ -17,19 +17,27 @@ namespace NyxRaidCompanion.Server.Hideout;
 [Injectable(InjectionType.Singleton)]
 public sealed class HideoutProductionCatalogFileService
 {
+    private const int MaxCachedProfileOverrides = 8;
+
     private readonly object _gate = new();
     private readonly HideoutTable _hideout;
     private readonly JsonUtil _jsonUtil;
+    private readonly HcmProfileScopeReader? _hcmProfileScopeReader;
     private HideoutProductionData? _cachedProductionSource;
     private ProductionSourceSignature _cachedSignature;
     private string _cachedVersion = string.Empty;
     private bool _hasCachedRecipes;
     private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
+    private readonly Dictionary<string, ProfileOverrideCacheEntry> _profileOverrideCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public HideoutProductionCatalogFileService(HideoutTable hideout, JsonUtil jsonUtil)
+    public HideoutProductionCatalogFileService(
+        HideoutTable hideout,
+        JsonUtil jsonUtil,
+        HcmProfileScopeReader? hcmProfileScopeReader = null)
     {
         _hideout = hideout;
         _jsonUtil = jsonUtil;
+        _hcmProfileScopeReader = hcmProfileScopeReader;
     }
 
     public void Invalidate()
@@ -62,6 +70,9 @@ public sealed class HideoutProductionCatalogFileService
         => EditionTokenNormalizer.Normalize(edition);
 
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
+        => LoadRecipes(profileId: null, out catalogVersion);
+
+    public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(string? profileId, out string catalogVersion)
     {
         var production = _hideout.Production;
 
@@ -72,6 +83,14 @@ public sealed class HideoutProductionCatalogFileService
                 ResetCacheUnsafe();
                 catalogVersion = string.Empty;
                 return Array.Empty<HideoutProductionRecipeDefinition>();
+            }
+
+            if (!string.IsNullOrWhiteSpace(profileId)
+                && _hcmProfileScopeReader is not null
+                && _hcmProfileScopeReader.TryGetProfileRecipes(profileId, out var hcmRecipes)
+                && hcmRecipes is not null)
+            {
+                return LoadProfileOverrideRecipesUnsafe(profileId.Trim(), production, hcmRecipes, out catalogVersion);
             }
 
             var signature = ProductionSourceSignature.Capture(production);
@@ -99,6 +118,78 @@ public sealed class HideoutProductionCatalogFileService
         }
     }
 
+    internal bool TryGetProfileOverrideVersion(string? profileId, out string catalogVersion)
+    {
+        catalogVersion = string.Empty;
+        if (string.IsNullOrWhiteSpace(profileId) || _hcmProfileScopeReader is null)
+        {
+            return false;
+        }
+
+        var production = _hideout.Production;
+        if (production is null)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            if (!_hcmProfileScopeReader.TryGetProfileRecipes(profileId, out var hcmRecipes) || hcmRecipes is null)
+            {
+                return false;
+            }
+
+            _ = LoadProfileOverrideRecipesUnsafe(profileId.Trim(), production, hcmRecipes, out catalogVersion);
+            return !string.IsNullOrEmpty(catalogVersion);
+        }
+    }
+
+    private IReadOnlyList<HideoutProductionRecipeDefinition> LoadProfileOverrideRecipesUnsafe(
+        string profileId,
+        HideoutProductionData baseProduction,
+        IReadOnlyList<HideoutProduction> hcmRecipes,
+        out string catalogVersion)
+    {
+        var signature = ProductionSourceSignature.Capture(baseProduction, hcmRecipes);
+        if (_profileOverrideCache.TryGetValue(profileId, out var cached)
+            && ReferenceEquals(cached.BaseProductionSource, baseProduction)
+            && ReferenceEquals(cached.OverrideRecipesRef, hcmRecipes)
+            && cached.Signature.Matches(signature))
+        {
+            catalogVersion = cached.Version;
+            return cached.Recipes;
+        }
+
+        var merged = new HideoutProductionData
+        {
+            Recipes = hcmRecipes as List<HideoutProduction> ?? hcmRecipes.ToList(),
+            ScavRecipes = baseProduction.ScavRecipes,
+            CultistRecipes = baseProduction.CultistRecipes,
+            ExtensionData = baseProduction.ExtensionData,
+        };
+
+        var productionJson = _jsonUtil.Serialize(merged) ?? "{}";
+        var version = ComputeVersion(productionJson);
+
+        using var doc = JsonDocument.Parse(productionJson);
+        var parsed = ParseRecipes(doc.RootElement);
+
+        if (_profileOverrideCache.Count >= MaxCachedProfileOverrides && !_profileOverrideCache.ContainsKey(profileId))
+        {
+            _profileOverrideCache.Clear();
+        }
+
+        _profileOverrideCache[profileId] = new ProfileOverrideCacheEntry(
+            baseProduction,
+            hcmRecipes,
+            signature,
+            version,
+            parsed);
+
+        catalogVersion = version;
+        return parsed;
+    }
+
     private void ResetCacheUnsafe()
     {
         _cachedProductionSource = null;
@@ -106,14 +197,24 @@ public sealed class HideoutProductionCatalogFileService
         _cachedVersion = string.Empty;
         _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
         _hasCachedRecipes = false;
+        _profileOverrideCache.Clear();
     }
+
+    private sealed record ProfileOverrideCacheEntry(
+        HideoutProductionData BaseProductionSource,
+        IReadOnlyList<HideoutProduction> OverrideRecipesRef,
+        ProductionSourceSignature Signature,
+        string Version,
+        IReadOnlyList<HideoutProductionRecipeDefinition> Recipes);
 
     private readonly struct ProductionSourceSignature
     {
         private readonly object? _recipesRef;
         private readonly int _recipesCount;
+        private readonly int _recipesContentChecksum;
         private readonly object? _scavRecipesRef;
         private readonly int _scavRecipesCount;
+        private readonly int _scavRecipesContentChecksum;
         private readonly object? _cultistRecipesRef;
         private readonly int _cultistRecipesCount;
         private readonly int _extensionDataSignature;
@@ -121,23 +222,65 @@ public sealed class HideoutProductionCatalogFileService
         private ProductionSourceSignature(
             object? recipesRef,
             int recipesCount,
+            int recipesContentChecksum,
             object? scavRecipesRef,
             int scavRecipesCount,
+            int scavRecipesContentChecksum,
             object? cultistRecipesRef,
             int cultistRecipesCount,
             int extensionDataSignature)
         {
             _recipesRef = recipesRef;
             _recipesCount = recipesCount;
+            _recipesContentChecksum = recipesContentChecksum;
             _scavRecipesRef = scavRecipesRef;
             _scavRecipesCount = scavRecipesCount;
+            _scavRecipesContentChecksum = scavRecipesContentChecksum;
             _cultistRecipesRef = cultistRecipesRef;
             _cultistRecipesCount = cultistRecipesCount;
             _extensionDataSignature = extensionDataSignature;
         }
 
-        public static ProductionSourceSignature Capture(HideoutProductionData production)
+        public static ProductionSourceSignature Capture(
+            HideoutProductionData production,
+            IReadOnlyList<HideoutProduction>? overrideRecipes = null)
         {
+            var effectiveRecipes = overrideRecipes ?? production.Recipes;
+            var recipeHash = new HashCode();
+            if (effectiveRecipes is not null)
+            {
+                for (var i = 0; i < effectiveRecipes.Count; i++)
+                {
+                    var recipe = effectiveRecipes[i];
+                    if (recipe is null)
+                    {
+                        continue;
+                    }
+
+                    recipeHash.Add(recipe.Id);
+                    recipeHash.Add(recipe.ProductionTime);
+                    recipeHash.Add(recipe.Count);
+                    recipeHash.Add(recipe.Locked);
+                    recipeHash.Add(recipe.Requirements?.Count ?? -1);
+                }
+            }
+
+            var scavHash = new HashCode();
+            if (production.ScavRecipes is not null)
+            {
+                for (var i = 0; i < production.ScavRecipes.Count; i++)
+                {
+                    var scav = production.ScavRecipes[i];
+                    if (scav is null)
+                    {
+                        continue;
+                    }
+
+                    scavHash.Add(scav.Id);
+                    scavHash.Add(scav.ProductionTime);
+                }
+            }
+
             var extHash = new HashCode();
             if (production.ExtensionData is { Count: > 0 } extensionData)
             {
@@ -157,10 +300,12 @@ public sealed class HideoutProductionCatalogFileService
             }
 
             return new ProductionSourceSignature(
-                production.Recipes,
-                production.Recipes?.Count ?? -1,
+                effectiveRecipes,
+                effectiveRecipes?.Count ?? -1,
+                recipeHash.ToHashCode(),
                 production.ScavRecipes,
                 production.ScavRecipes?.Count ?? -1,
+                scavHash.ToHashCode(),
                 production.CultistRecipes,
                 production.CultistRecipes?.Count ?? -1,
                 extHash.ToHashCode());
@@ -169,8 +314,10 @@ public sealed class HideoutProductionCatalogFileService
         public bool Matches(in ProductionSourceSignature other)
             => ReferenceEquals(_recipesRef, other._recipesRef)
                 && _recipesCount == other._recipesCount
+                && _recipesContentChecksum == other._recipesContentChecksum
                 && ReferenceEquals(_scavRecipesRef, other._scavRecipesRef)
                 && _scavRecipesCount == other._scavRecipesCount
+                && _scavRecipesContentChecksum == other._scavRecipesContentChecksum
                 && ReferenceEquals(_cultistRecipesRef, other._cultistRecipesRef)
                 && _cultistRecipesCount == other._cultistRecipesCount
                 && _extensionDataSignature == other._extensionDataSignature;

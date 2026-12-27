@@ -842,6 +842,7 @@ const en = {
   "traderOffer.needsLl": "Needs LL{level}",
   "traderOffer.questLocked": "Task Locked",
   "traderOffer.traderLocked": "Trader Locked",
+  "traderOffer.outOfStock": "Out of Stock",
   "traderOffer.limitPerReset": "Max {max}/reset",
   "traderOffer.showMore": "Show more ({count})",
   "traderOffer.showFewer": "Show fewer",

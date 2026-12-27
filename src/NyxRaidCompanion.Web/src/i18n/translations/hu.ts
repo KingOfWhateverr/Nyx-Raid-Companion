@@ -848,6 +848,7 @@ const hu: TranslationDictionary = {
   "traderOffer.needsLl": "LL{level} szükséges",
   "traderOffer.questLocked": "Feladat által zárolva",
   "traderOffer.traderLocked": "Kereskedő zárolva",
+  "traderOffer.outOfStock": "Elfogyott",
   "traderOffer.limitPerReset": "Max {max}/frissítés",
   "traderOffer.showMore": "Több mutatása ({count})",
   "traderOffer.showFewer": "Kevesebb mutatása",

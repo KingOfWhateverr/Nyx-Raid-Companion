@@ -844,6 +844,7 @@ const kr: TranslationDictionary = {
   "traderOffer.needsLl": "LL{level} 필요",
   "traderOffer.questLocked": "임무 잠김",
   "traderOffer.traderLocked": "상인 잠김",
+  "traderOffer.outOfStock": "품절",
   "traderOffer.limitPerReset": "초기화당 최대 {max}",
   "traderOffer.showMore": "더 보기 ({count})",
   "traderOffer.showFewer": "간략히 보기",

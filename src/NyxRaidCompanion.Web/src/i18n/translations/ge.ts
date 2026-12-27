@@ -852,6 +852,7 @@ const ge: TranslationDictionary = {
   "traderOffer.needsLl": "Benötigt LL{level}",
   "traderOffer.questLocked": "Erfordert eine Aufgabe",
   "traderOffer.traderLocked": "Händler gesperrt",
+  "traderOffer.outOfStock": "Ausverkauft",
   "traderOffer.limitPerReset": "Max. {max} pro Rücksetzung",
   "traderOffer.showMore": "Mehr anzeigen ({count})",
   "traderOffer.showFewer": "Weniger anzeigen",

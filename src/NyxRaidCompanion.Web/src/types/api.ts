@@ -389,6 +389,8 @@ export interface TraderItemOfferDto {
   roubleEquivalent?: number | null;
   bundleItemTpl?: string | null;
   bundleItemLabel?: string | null;
+  isOutOfStock?: boolean;
+  availableStock?: number | null;
 }
 
 export interface ItemHandbookEntryDto {

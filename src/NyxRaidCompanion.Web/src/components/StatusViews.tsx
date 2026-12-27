@@ -355,9 +355,19 @@ export function RaidConstraintsPills({
     popoverItems?: string[];
   }> = [];
 
+  const MAX_TOOLTIP_ITEMS = 25;
+  const formatCappedTooltipLines = (items: readonly string[]): string | undefined => {
+    if (items.length <= 2) return undefined;
+    if (items.length <= MAX_TOOLTIP_ITEMS) {
+      return items.map((i) => `• ${i}`).join("\n");
+    }
+    const visible = items.slice(0, MAX_TOOLTIP_ITEMS).map((i) => `• ${i}`);
+    visible.push(`… (+${items.length - MAX_TOOLTIP_ITEMS})`);
+    return visible.join("\n");
+  };
   const formatTooltipList = (items: readonly string[]): string | undefined => {
     const unique = Array.from(new Set(items.map((i) => i.trim()).filter(Boolean)));
-    return unique.length > 2 ? unique.map((i) => `• ${i}`).join("\n") : undefined;
+    return formatCappedTooltipLines(unique);
   };
   const formatGroupTooltipList = (groups: readonly (readonly string[])[]): string | undefined => {
     const combos = Array.from(
@@ -367,7 +377,7 @@ export function RaidConstraintsPills({
           .filter(Boolean)
       )
     );
-    return combos.length > 2 ? combos.map((c) => `• ${c}`).join("\n") : undefined;
+    return formatCappedTooltipLines(combos);
   };
 
   const fromH = daytimeFrom ?? constraints?.daytimeFrom;

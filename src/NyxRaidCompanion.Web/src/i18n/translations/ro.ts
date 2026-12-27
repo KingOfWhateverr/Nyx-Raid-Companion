@@ -798,6 +798,7 @@ const ro: TranslationDictionary = {
   "traderOffer.needsLl": "Necesită LL{level}",
   "traderOffer.questLocked": "Blocat de sarcină",
   "traderOffer.traderLocked": "Comerciant blocat",
+  "traderOffer.outOfStock": "Stoc epuizat",
   "traderOffer.limitPerReset": "Max {max}/resetare",
   "traderOffer.showMore": "Arată mai multe ({count})",
   "traderOffer.showFewer": "Arată mai puține",

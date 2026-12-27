@@ -949,4 +949,55 @@ describe("BuiltTaskIndex reverse indices & task indexing", () => {
     );
     expect(gsCost.maxMinLevel).toBe(40);
   });
+
+  it("skips Gunsmith tasks whose WeaponAssembly objective was replaced by combat kills (QCAdjustments)", () => {
+    const replacedGunsmith = makeTask({
+      taskId: "gs-replaced",
+      taskName: "Gunsmith - Part 1",
+      title: "Gunsmith - Part 1",
+      taskType: "WeaponAssembly",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      objectives: [
+        makeObjective({
+          conditionId: "kill-1",
+          taskType: "Kills",
+          conditionText: "Eliminate 10 targets (MP-133)",
+          requiredCount: 10,
+        }),
+      ],
+    });
+    const realGunsmith = makeTask({
+      taskId: "gs-real",
+      taskName: "Gunsmith - Part 2",
+      title: "Gunsmith - Part 2",
+      taskType: "WeaponAssembly",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      objectives: [
+        makeObjective({
+          conditionId: "wa-1",
+          taskType: "WeaponAssembly",
+          conditionText: "Modify AKS-74U",
+          weaponAssembly: {
+            targetItemTpls: ["5bf3e03b0db834001d2c4a9c"],
+            containsItemTpls: [],
+            requiredCategoryIds: [],
+            durability: null,
+            ergonomics: null,
+            recoil: null,
+            magazineCapacity: null,
+            weight: null,
+            width: null,
+            height: null,
+            baseAccuracy: null,
+            effectiveDistance: null,
+            muzzleVelocity: null,
+            emptyTacticalSlot: null,
+          },
+        }),
+      ],
+    });
+
+    const { built } = makeTestIndex([replacedGunsmith, realGunsmith]);
+    expect(extractGunsmithTasks(built).map((e) => e.task.taskId)).toEqual(["gs-real"]);
+  });
 });

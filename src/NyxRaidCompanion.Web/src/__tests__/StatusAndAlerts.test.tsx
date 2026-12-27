@@ -227,6 +227,23 @@ describe("StatusViews and LiveAlertsBar", () => {
         vi.useRealTimers();
       }
     });
+
+    it("caps oversized mod group tooltips at 25 entries for expanded weapon/mod mods", () => {
+      const modGroups = Array.from({ length: 40 }, (_, idx) => [`Suppressor ${idx + 1}`]);
+      const mounted = mountComponent(
+        <RaidConstraintsPills
+          constraints={{
+            weaponModGroupLabels: modGroups,
+          }}
+        />
+      );
+      const pill = mounted.container.querySelector(".nrc-tag-constraint");
+      const title = pill?.getAttribute("title") ?? "";
+      expect(title).toContain("• Suppressor 1");
+      expect(title).toContain("• Suppressor 25");
+      expect(title).not.toContain("• Suppressor 26");
+      expect(title).toContain("… (+15)");
+    });
   });
 
   describe("LiveAlertsBar", () => {

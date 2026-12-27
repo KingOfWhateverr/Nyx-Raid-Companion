@@ -846,6 +846,7 @@ const pl: TranslationDictionary = {
   "traderOffer.needsLl": "Wymaga LL{level}",
   "traderOffer.questLocked": "Zablokowane zadaniem",
   "traderOffer.traderLocked": "Handlarz zablokowany",
+  "traderOffer.outOfStock": "Brak na stanie",
   "traderOffer.limitPerReset": "Maks. {max}/odśwież.",
   "traderOffer.showMore": "Pokaż więcej ({count})",
   "traderOffer.showFewer": "Pokaż mniej",

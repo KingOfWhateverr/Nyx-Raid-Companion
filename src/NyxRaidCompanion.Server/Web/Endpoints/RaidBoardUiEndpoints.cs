@@ -240,7 +240,8 @@ internal static class RaidBoardUiEndpoints
                 itemTemplateCatalog: itemTemplateCatalog,
                 jsonUtil: jsonUtil,
                 locations: context.RequestServices.GetService<LocationTable>(),
-                storyIndex: storyIndex);
+                storyIndex: storyIndex,
+                profileId: resolved?.ProfileId);
 
             var response = payload with
             {

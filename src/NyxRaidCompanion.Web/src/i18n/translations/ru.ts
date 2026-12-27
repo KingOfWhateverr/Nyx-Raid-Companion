@@ -847,6 +847,7 @@ const ru: TranslationDictionary = {
   "traderOffer.needsLl": "Нужен УЛ {level}",
   "traderOffer.questLocked": "Закрыто заданием",
   "traderOffer.traderLocked": "Торговец закрыт",
+  "traderOffer.outOfStock": "Нет в наличии",
   "traderOffer.limitPerReset": "Макс. {max}/завоз",
   "traderOffer.showMore": "Показать ещё ({count})",
   "traderOffer.showFewer": "Свернуть",

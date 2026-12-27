@@ -408,4 +408,38 @@ describe("TraderOffersBadge", () => {
     expect(mounted.container.querySelector(".nrc-trader-offers-head")).toBeNull();
     expect(mounted.container.textContent).toContain("Trader Locked");
   });
+
+  it("renders out_of_stock offers with a muted Out of Stock pill even when cash is available", () => {
+    const oosOffer = makeEvaluatedOffer({
+      offer: {
+        traderId: TEST_TRADER_IDS.PRAPOR,
+        traderName: "Prapor",
+        assortId: "assort-oos",
+        itemTpl: TEST_ITEM_TPLS.SALEWA,
+        loyaltyLevel: 1,
+        isBarter: false,
+        isOutOfStock: true,
+        availableStock: 0,
+        buyRestrictionMax: null,
+        requiredTaskId: null,
+        costs: [
+          {
+            templateId: ROUBLES_TPL,
+            label: "Roubles",
+            count: 5000,
+            isCurrency: true,
+          },
+        ],
+      },
+      readiness: "out_of_stock",
+    });
+
+    const mounted = mountComponent(
+      <TraderOffersBadge offers={[oosOffer]} cashBalances={{ rub: 50_000, usd: 0, eur: 0 }} />
+    );
+
+    const row = mounted.container.querySelector(".nrc-trader-offer-row");
+    expect(row?.classList.contains("is-out-of-stock")).toBe(true);
+    expect(mounted.container.textContent).toContain("Out of Stock");
+  });
 });

@@ -823,5 +823,54 @@ describe("traderOffers domain", () => {
       expect(evaluated[0].offer.assortId).toBe("assort-normal-unindexed");
       expect(evaluated[0].requiredTaskTitle).toBe("Custom Mod Quest");
     });
+
+    it("marks isOutOfStock offers as out_of_stock and sorts them after in-stock and locked offers", () => {
+      const taskIndex = makeBaseIndex();
+      const statusMaps = buildLiveStatusMaps([]);
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
+        [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 4, 0.8, true, false)],
+        [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 4, 0.8, true, false)],
+      ]);
+      const offersByTpl: Record<string, TraderItemOfferDto[]> = {
+        [TARGET_ITEM_TPL]: [
+          {
+            assortId: "assort-oos-cheap",
+            itemTpl: TARGET_ITEM_TPL,
+            traderId: PRAPOR_ID,
+            traderName: "Prapor",
+            loyaltyLevel: 1,
+            isBarter: false,
+            isOutOfStock: true,
+            availableStock: 0,
+            costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 5000, isCurrency: true }],
+          },
+          {
+            assortId: "assort-instock",
+            itemTpl: TARGET_ITEM_TPL,
+            traderId: THERAPIST_ID,
+            traderName: "Therapist",
+            loyaltyLevel: 1,
+            isBarter: false,
+            isOutOfStock: false,
+            availableStock: 2,
+            costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 12000, isCurrency: true }],
+          },
+        ],
+      };
+
+      const evaluated = evaluateTraderOffersForTpls([TARGET_ITEM_TPL], {
+        traderOffers: offersByTpl,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        inventoryStacks: [],
+        cashBalances: { rub: 50_000, usd: 0, eur: 0 },
+      });
+
+      expect(evaluated.map((e) => [e.offer.assortId, e.readiness])).toEqual([
+        ["assort-instock", "available_now"],
+        ["assort-oos-cheap", "out_of_stock"],
+      ]);
+    });
   });
 });

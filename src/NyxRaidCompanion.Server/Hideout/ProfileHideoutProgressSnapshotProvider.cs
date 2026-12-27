@@ -118,6 +118,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             _taskIndexProvider.TryGetCachedTreeForProfile(resolved, out effectiveTree);
         }
 
+        var currentProductionVersion = string.Empty;
+        if (_productionCatalog is not null)
+        {
+            _ = _productionCatalog.LoadRecipes(resolved.ProfileId, out currentProductionVersion);
+        }
+
         return _snapshotCache.GetOrCreate(
             $"hideout:{localeCode}",
             resolved.ProfileId,
@@ -125,6 +131,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             () => PrepareSnapshotCore(resolved, localeCode, profileEdition, effectiveTree),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(cached.ProfileEdition, profileEdition, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.ProductionCatalogVersion, currentProductionVersion, StringComparison.Ordinal)
                 && (effectiveTree is null || string.Equals(cached.Tree?.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal)));
     }
 
@@ -169,7 +176,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         var skillXpById = resolved.SkillXp;
         var productionCatalogVersion = string.Empty;
         var recipes = _productionCatalog is not null
-            ? _productionCatalog.LoadRecipes(out productionCatalogVersion)
+            ? _productionCatalog.LoadRecipes(resolved.ProfileId, out productionCatalogVersion)
             : null;
         var (relevantIds, functionalIds) = GetRelevantTemplateIds(definitions, catalogVersion, recipes, productionCatalogVersion);
         var inventory = resolved.GetInventory();
@@ -243,7 +250,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             tree,
             functionalTotalByTpl,
             functionalFirByTpl,
-            generatorStatus);
+            generatorStatus,
+            productionCatalogVersion);
     }
 
     internal static HideoutProgressVersionResponseDto BuildVersion(PreparedHideoutProgressSnapshot prepared)
@@ -940,6 +948,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 || (unlockedRecipeIds is not null && unlockedRecipeIds.Contains(recipe.RecipeId));
             if (!string.Equals(recipe.Section, "recipes", StringComparison.OrdinalIgnoreCase)
                 || recipe.Continuous
+                || NorvinskGreenhouseBridge.IsSyntheticGymRecipe(recipe.AreaType, recipe.RecipeId)
                 || (!string.IsNullOrWhiteSpace(profileEdition)
                     && recipe.AllowedEditions is { Count: > 0 } editions
                     && !editions.Contains(profileEdition, StringComparer.OrdinalIgnoreCase))
@@ -1029,7 +1038,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         var production = ProfileValueReader.GetObject(hideout, "Production", "production");
         if (production is null)
         {
-            return Array.Empty<HideoutActiveCraftDto>();
+            return NorvinskGreenhouseBridge.TryExtractActiveConstructionTimer(hideout, nowUnix, out var onlyGreenhouseTimer)
+                && onlyGreenhouseTimer is not null
+                ? [onlyGreenhouseTimer]
+                : Array.Empty<HideoutActiveCraftDto>();
         }
 
         var isGeneratorPowered = IsGeneratorPowered(hideout);
@@ -1144,7 +1156,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 || needsFuelByAreaType is null
                 || !needsFuelByAreaType.TryGetValue(areaType.Value, out var nf)
                 || nf;
-            var runsWithoutGenerator = isScavCase || isCultistCircle || !areaNeedsFuel;
+            var runsWithoutGenerator = isScavCase
+                || isCultistCircle
+                || (!areaNeedsFuel && needFuelForAllProductionTime != true);
 
             bool isPaused;
             if (isBitcoinFarm)
@@ -1232,9 +1246,15 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 continue;
             }
 
+            var effectiveAreaType = areaType;
             var areaName = areaType.HasValue
                 ? _hideoutLocale.GetAreaName(areaType.Value)
                 : string.Empty;
+            if (NorvinskGreenhouseBridge.TryFormatActiveStationLabel(areaType, recipeId, out var greenhouseStation))
+            {
+                areaName = greenhouseStation;
+                effectiveAreaType = null;
+            }
 
             var recipeProductTpl = !string.IsNullOrWhiteSpace(matchedRecipe?.EndProductTpl)
                 ? matchedRecipe.EndProductTpl.Trim()
@@ -1274,7 +1294,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             list.Add(new HideoutActiveCraftDto(
                 RecipeId: recipeId,
-                AreaType: areaType,
+                AreaType: effectiveAreaType,
                 AreaName: areaName,
                 EndProductTpl: endProductTpl,
                 ProductLabel: productLabel,
@@ -1288,6 +1308,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 IsCultistCircle: isCultistCircle,
                 IsPaused: isPaused,
                 RemainingSeconds: isPaused && productionTimeSeconds > 0 ? remainingSeconds : null));
+        }
+
+        if (NorvinskGreenhouseBridge.TryExtractActiveConstructionTimer(hideout, nowUnix, out var greenhouseTimer)
+            && greenhouseTimer is not null)
+        {
+            list.Add(greenhouseTimer);
         }
 
         return list
@@ -2032,7 +2058,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             TaskTreeIndexResponseDto? tree = null,
             IReadOnlyDictionary<string, int>? functionalTotalByTpl = null,
             IReadOnlyDictionary<string, int>? functionalFirByTpl = null,
-            HideoutGeneratorStatusDto? generator = null)
+            HideoutGeneratorStatusDto? generator = null,
+            string? productionCatalogVersion = null)
         {
             Definitions = definitions;
             AreaStateByType = areaStateByType;
@@ -2052,6 +2079,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             FunctionalTotalByTpl = functionalTotalByTpl;
             FunctionalFirByTpl = functionalFirByTpl;
             Generator = generator;
+            ProductionCatalogVersion = productionCatalogVersion ?? string.Empty;
         }
 
         private static readonly IReadOnlySet<string> EmptyStringSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2092,5 +2120,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         internal IReadOnlyDictionary<string, int>? FunctionalFirByTpl { get; }
 
         internal HideoutGeneratorStatusDto? Generator { get; }
+
+        internal string ProductionCatalogVersion { get; }
     }
 }

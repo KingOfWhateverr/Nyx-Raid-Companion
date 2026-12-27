@@ -847,6 +847,7 @@ const sk: TranslationDictionary = {
   "traderOffer.needsLl": "Vyžaduje LL{level}",
   "traderOffer.questLocked": "Zamknuté úlohou",
   "traderOffer.traderLocked": "Obchodník zamknutý",
+  "traderOffer.outOfStock": "Vypredané",
   "traderOffer.limitPerReset": "Max {max}/obnovenie",
   "traderOffer.showMore": "Zobraziť viac ({count})",
   "traderOffer.showFewer": "Zobraziť menej",

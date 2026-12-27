@@ -95,17 +95,20 @@ function applyCashBalancesToEvaluatedOffers(
     const canAffordBarter = nextCosts.filter((c) => !c.isCurrency).every((c) => c.met);
     const canAffordCash = nextCosts.filter((c) => c.isCurrency).every((c) => c.met);
     const canAfford = canAffordBarter && canAffordCash;
-    const nextReadiness: TraderOfferReadiness = !item.traderUnlocked
-      ? "trader_locked"
-      : !item.loyaltyMet
-        ? "loyalty_locked"
-        : !item.taskMet
-          ? "task_locked"
-          : !canAfford
-            ? !canAffordBarter
-              ? "missing_barter_mats"
-              : "insufficient_cash"
-            : "available_now";
+    const nextReadiness: TraderOfferReadiness =
+      item.offer.isOutOfStock === true
+        ? "out_of_stock"
+        : !item.traderUnlocked
+          ? "trader_locked"
+          : !item.loyaltyMet
+            ? "loyalty_locked"
+            : !item.taskMet
+              ? "task_locked"
+              : !canAfford
+                ? !canAffordBarter
+                  ? "missing_barter_mats"
+                  : "insufficient_cash"
+                : "available_now";
 
     if (
       !rowChanged &&
@@ -170,6 +173,11 @@ function getReadinessDisplay(
         label: t("traderOffer.traderLocked"),
         cssClass: "is-locked",
       };
+    case "out_of_stock":
+      return {
+        label: tr(t, "traderOffer.outOfStock", "Out of Stock"),
+        cssClass: "is-out-of-stock is-locked",
+      };
   }
 }
 
@@ -186,6 +194,8 @@ function getRowCardClass(readiness: TraderOfferReadiness): string {
     case "loyalty_locked":
     case "trader_locked":
       return "is-locked";
+    case "out_of_stock":
+      return "is-out-of-stock is-locked";
   }
 }
 

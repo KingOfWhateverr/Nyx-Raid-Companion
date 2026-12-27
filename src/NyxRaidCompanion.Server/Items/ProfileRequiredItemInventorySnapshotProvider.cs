@@ -115,13 +115,22 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     {
         var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         var localeCode = _displayNameResolver?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode;
+        var currentProductionVersion = string.Empty;
+        if (_productionCatalog is not null)
+        {
+            _ = _productionCatalog.LoadRecipes(resolved.ProfileId, out currentProductionVersion);
+        }
+
+        var currentStockRevision = _traderAssortOffers?.StockRevision;
         return _snapshotCache.GetOrCreate(
             $"required-items:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
             () => PrepareSnapshotCore(resolved, effectiveTree, localeCode),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal));
+                && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal)
+                && string.Equals(cached.ProductionCatalogVersion, currentProductionVersion, StringComparison.Ordinal)
+                && cached.TraderStockRevision == currentStockRevision);
     }
 
     private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree, string localeCode)
@@ -130,7 +139,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         var hideoutAreas = _hideoutCatalog.LoadAreas(out var hideoutCatalogVersion);
         var productionCatalogVersion = string.Empty;
         var productionRecipes = _productionCatalog is not null
-            ? _productionCatalog.LoadRecipes(out productionCatalogVersion)
+            ? _productionCatalog.LoadRecipes(resolved.ProfileId, out productionCatalogVersion)
             : Array.Empty<HideoutProductionRecipeDefinition>();
 
         var keyTemplateIds = _taskKeyCatalog?.GetAllKeyTemplateIds();
@@ -185,7 +194,16 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             profile,
             relevantTemplateIds.Count);
 
-        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts, loadout, ownedKeys, cashBalances, details);
+        return new PreparedRequiredItemInventorySnapshot(
+            version,
+            stacks,
+            categoryCounts,
+            loadout,
+            ownedKeys,
+            cashBalances,
+            details,
+            productionCatalogVersion,
+            _traderAssortOffers?.StockRevision);
     }
 
     internal static RequiredItemInventoryVersionResponseDto BuildVersion(
@@ -288,11 +306,40 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             return [];
         }
 
-        return (constraints.WeaponTpls ?? [])
-            .Concat((constraints.WeaponModGroups ?? []).SelectMany(static group => group))
-            .Concat((constraints.EquipmentGroups ?? []).SelectMany(static group => group))
+        var maxPerField = Traders.SptTraderAssortOfferCatalog.MaxTrackedConstraintTplsPerGroup;
+        IEnumerable<string> weapons = constraints.WeaponTpls is { Count: > 0 } w && w.Count <= maxPerField
+            ? w
+            : [];
+        IEnumerable<string> weaponMods = FlattenGroupsWithinLimit(constraints.WeaponModGroups, maxPerField);
+        IEnumerable<string> equipment = FlattenGroupsWithinLimit(constraints.EquipmentGroups, maxPerField);
+
+        return weapons
+            .Concat(weaponMods)
+            .Concat(equipment)
             .Where(static tpl => !string.IsNullOrWhiteSpace(tpl))
             .Select(static tpl => tpl.Trim());
+    }
+
+    private static IEnumerable<string> FlattenGroupsWithinLimit(
+        IReadOnlyList<IReadOnlyList<string>>? groups,
+        int maxTotal)
+    {
+        if (groups is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        var total = 0;
+        for (var i = 0; i < groups.Count; i++)
+        {
+            total += groups[i]?.Count ?? 0;
+            if (total > maxTotal)
+            {
+                return [];
+            }
+        }
+
+        return groups.SelectMany(static group => group ?? []);
     }
 
     internal static void AddExfilTemplateIds(
@@ -1189,7 +1236,9 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             PmcLoadoutSnapshotDto? loadout = null,
             IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null,
             CashBalancesDto? cashBalances = null,
-            InventoryDetails? details = null)
+            InventoryDetails? details = null,
+            string? productionCatalogVersion = null,
+            long? traderStockRevision = null)
         {
             Version = version;
             Stacks = stacks;
@@ -1198,6 +1247,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             OwnedKeys = ownedKeys;
             CashBalances = cashBalances;
             Details = details;
+            ProductionCatalogVersion = productionCatalogVersion ?? string.Empty;
+            TraderStockRevision = traderStockRevision;
         }
 
         internal RequiredItemInventoryVersionResponseDto Version { get; }
@@ -1213,6 +1264,10 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         internal InventoryDetails? Details { get; }
 
         internal CashBalancesDto? CashBalances { get; }
+
+        internal string ProductionCatalogVersion { get; }
+
+        internal long? TraderStockRevision { get; }
     }
 
     private sealed record StaticTemplateCacheEntry(

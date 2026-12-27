@@ -53,7 +53,7 @@ public sealed class TaskIndexBuildPipeline
     internal string GetFilterSignature(SelectedPmcProfileResult? selected = null)
     {
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
-        return _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
+        return _taskIndexBuilder.GetCurrentFilterSignature(selectedSide, selected?.ProfileId);
     }
 
     internal TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
@@ -69,7 +69,8 @@ public sealed class TaskIndexBuildPipeline
         if (BuildOverride is { } build) return build(forceRebuild, trigger);
 
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
-        var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
+        var selectedProfileId = selected?.ProfileId;
+        var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide, selectedProfileId);
 
         if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var cachedIndex))
         {
@@ -106,7 +107,8 @@ public sealed class TaskIndexBuildPipeline
                     : (hadDifferentFilterCached ? "FilterMiss" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing"));
                 var buildResult = _taskIndexBuilder.Build(
                     new TaskIndexBuildContext(TaskIndexProvider.CurrentApiVersion, TaskIndexProvider.MaxValidTaskLevel),
-                    selectedSide);
+                    selectedSide,
+                    selectedProfileId);
                 var dto = buildResult.Dto;
                 var unknownConditionTypes = buildResult.UnknownConditionTypes;
                 var success = buildResult.Success;

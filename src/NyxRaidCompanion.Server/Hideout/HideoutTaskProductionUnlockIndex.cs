@@ -12,15 +12,15 @@ namespace NyxRaidCompanion.Server.Hideout;
 [Injectable(InjectionType.Singleton)]
 public sealed class HideoutTaskProductionUnlockIndex
 {
+    private const int MaxCachedVariants = 6;
+
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
     private readonly HideoutProductionCatalogFileService _productionCatalog;
     private readonly HideoutLocaleResolver _hideoutLocale;
     private readonly SptDisplayNameResolver _displayNameResolver;
 
     private readonly object _gate = new();
-    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>? _cachedByTaskId;
-    private string _cachedCatalogVersion = string.Empty;
-    private string _cachedLocaleCode = string.Empty;
+    private readonly Dictionary<(string CatalogVersion, string LocaleCode), Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>> _cachedVariants = new();
 
     public HideoutTaskProductionUnlockIndex(
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -34,14 +34,14 @@ public sealed class HideoutTaskProductionUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
-    public IReadOnlyList<TaskRewardDto> GetRewardsForTask(string taskId, string? profileEdition = null)
+    public IReadOnlyList<TaskRewardDto> GetRewardsForTask(string taskId, string? profileEdition = null, string? profileId = null)
     {
         if (string.IsNullOrWhiteSpace(taskId))
         {
             return Array.Empty<TaskRewardDto>();
         }
 
-        var cachedByTaskId = EnsureBuilt();
+        var cachedByTaskId = EnsureBuilt(profileId);
         if (!cachedByTaskId.TryGetValue(taskId, out var entries) || entries.Count == 0)
         {
             return Array.Empty<TaskRewardDto>();
@@ -80,34 +80,41 @@ public sealed class HideoutTaskProductionUnlockIndex
     {
         lock (_gate)
         {
-            _cachedByTaskId = null;
-            _cachedCatalogVersion = string.Empty;
-            _cachedLocaleCode = string.Empty;
+            _cachedVariants.Clear();
         }
     }
 
-    public void Refresh()
-        => _ = EnsureBuilt();
+    public void Refresh(string? profileId = null)
+        => _ = EnsureBuilt(profileId);
 
-    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> EnsureBuilt()
+    internal bool TryGetProfileProductionOverrideVersion(string? profileId, out string catalogVersion)
+        => _productionCatalog.TryGetProfileOverrideVersion(profileId, out catalogVersion);
+
+    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> EnsureBuilt(string? profileId = null)
     {
         try
         {
-            var recipes = _productionCatalog.LoadRecipes(out var catalogVersion);
-            var activeLocale = _displayNameResolver?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode;
+            var recipes = _productionCatalog.LoadRecipes(profileId, out var catalogVersion);
+            var activeLocale = (_displayNameResolver?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode).ToLowerInvariant();
+            var cacheKey = (catalogVersion, activeLocale);
             lock (_gate)
             {
-                if (_cachedByTaskId is not null
-                    && string.Equals(_cachedCatalogVersion, catalogVersion, StringComparison.Ordinal)
-                    && string.Equals(_cachedLocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
+                if (_cachedVariants.TryGetValue(cacheKey, out var cached))
                 {
-                    return _cachedByTaskId;
+                    return cached;
                 }
 
                 var built = BuildIndex(recipes, activeLocale);
-                _cachedByTaskId = built.Count > 0 ? built : null;
-                _cachedCatalogVersion = catalogVersion;
-                _cachedLocaleCode = activeLocale;
+                if (built.Count > 0)
+                {
+                    if (_cachedVariants.Count >= MaxCachedVariants)
+                    {
+                        _cachedVariants.Clear();
+                    }
+
+                    _cachedVariants[cacheKey] = built;
+                }
+
                 return built;
             }
         }

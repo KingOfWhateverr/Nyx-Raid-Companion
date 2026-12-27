@@ -67,6 +67,16 @@ public sealed partial class TaskIndexBuilder
                         text = synthesizedFailText;
                     }
                 }
+                else if (string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase)
+                    && string.IsNullOrWhiteSpace(text)
+                    && ShouldReplaceFailObjectiveText(leaf.ObjectiveText, leaf.ConditionType))
+                {
+                    var synthesizedKillText = TryBuildDynamicKillObjectiveText(leaf, activeLocale);
+                    if (!string.IsNullOrWhiteSpace(synthesizedKillText))
+                    {
+                        text = synthesizedKillText;
+                    }
+                }
 
                 text = AugmentSkillObjectiveText(leaf, text, activeLocale);
 
@@ -269,6 +279,73 @@ public sealed partial class TaskIndexBuilder
         }
 
         return ServerPhraseCatalog.Format(localeCode, "objective.skill_of", trimmed, leaf.RequiredCount.Value);
+    }
+
+    internal string? TryBuildDynamicKillObjectiveText(
+        TaskIndexObjectiveLeafDto leaf,
+        string? localeCode = null)
+    {
+        if (!string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var botRoles = leaf.BotRoles
+            ?.Where(static role => !string.IsNullOrWhiteSpace(role))
+            .Select(static role => role.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        string targetLabel;
+        if (botRoles is { Count: > 0 })
+        {
+            targetLabel = botRoles.Count <= 3
+                ? FormatHumanList(botRoles.Select(FormatBotRoleLabel), localeCode)
+                : ServerPhraseCatalog.Get(localeCode, "repeatable.target_any");
+        }
+        else
+        {
+            targetLabel = (leaf.Target?.Trim().ToLowerInvariant()) switch
+            {
+                "savage" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_scavs"),
+                "pmc" or "anypmc" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_pmcs"),
+                "usec" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_usec"),
+                "bear" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_bear"),
+                _ => ServerPhraseCatalog.Get(localeCode, "repeatable.target_any"),
+            };
+        }
+
+        var baseText = leaf.RequiredCount is > 0
+            ? ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate_count", leaf.RequiredCount.Value, targetLabel)
+            : ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate", targetLabel);
+
+        string? weaponSummary = null;
+        if (leaf.RaidConstraints?.WeaponLabels is { Count: > 0 } weaponLabels)
+        {
+            weaponSummary = weaponLabels.Count == 1
+                ? weaponLabels[0]
+                : leaf.RaidConstraints.WeaponCategoryLabel;
+        }
+        else if (leaf.RaidConstraints?.WeaponTpls is { Count: > 0 } weaponTpls)
+        {
+            var distinctTpls = weaponTpls
+                .Where(static tpl => !string.IsNullOrWhiteSpace(tpl))
+                .Select(static tpl => tpl.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (distinctTpls.Count == 1)
+            {
+                weaponSummary = _displayNameResolver.ItemNameOrTpl(distinctTpls[0]);
+            }
+            else if (distinctTpls.Count > 1)
+            {
+                weaponSummary = _displayNameResolver.WeaponCategorySummaryOrNull(distinctTpls);
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(weaponSummary)
+            ? $"{baseText} ({weaponSummary.Trim()})"
+            : baseText;
     }
 
     internal static string? TryBuildFailObjectiveText(

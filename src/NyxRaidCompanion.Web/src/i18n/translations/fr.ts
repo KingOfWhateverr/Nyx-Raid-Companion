@@ -849,6 +849,7 @@ const fr: TranslationDictionary = {
   "traderOffer.needsLl": "LL{level} requis",
   "traderOffer.questLocked": "Bloqué par quête",
   "traderOffer.traderLocked": "Marchand verrouillé",
+  "traderOffer.outOfStock": "Rupture de stock",
   "traderOffer.limitPerReset": "Max {max}/réappro",
   "traderOffer.showMore": "Afficher plus ({count})",
   "traderOffer.showFewer": "Afficher moins",

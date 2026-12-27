@@ -148,12 +148,13 @@ internal static class RaidBoardUiMetadataHelper
         SptItemTemplateCatalog? itemTemplateCatalog = null,
         JsonUtil? jsonUtil = null,
         LocationTable? locations = null,
-        StoryIndexResponseDto? storyIndex = null)
+        StoryIndexResponseDto? storyIndex = null,
+        string? profileId = null)
     {
         var hideoutVersion = string.Empty;
         var productionVersion = string.Empty;
         var areas = hideoutCatalog?.LoadAreas(out hideoutVersion);
-        var recipes = productionCatalog?.LoadRecipes(out productionVersion);
+        var recipes = productionCatalog?.LoadRecipes(profileId, out productionVersion);
         var localeCode = displayNameResolver.ActiveLocaleCode;
         var sideToken = TaskIndexProvider.NormalizeSideToken(activeSide);
         var fleaMarketMinLevel = progressionMetadata?.GetFleaMarketMinLevel() ?? 15;

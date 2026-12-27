@@ -22,7 +22,6 @@ public sealed class TaskIndexTreeBuilder
     private readonly TaskIndexRewardExtractor _rewardExtractor;
     private readonly TraderTaskAssortUnlockIndex _taskAssortUnlockIndex;
     private readonly TraderTaskServiceUnlockIndex _taskServiceUnlockIndex;
-    private readonly HideoutTaskProductionUnlockIndex _taskProductionUnlockIndex;
     private readonly TaskKeyCatalog? _taskKeyCatalog;
     private readonly SptDisplayNameResolver? _displayNameResolver;
 
@@ -37,7 +36,7 @@ public sealed class TaskIndexTreeBuilder
         _rewardExtractor = rewardExtractor;
         _taskAssortUnlockIndex = taskAssortUnlockIndex;
         _taskServiceUnlockIndex = taskServiceUnlockIndex;
-        _taskProductionUnlockIndex = taskProductionUnlockIndex;
+        _ = taskProductionUnlockIndex;
         _taskKeyCatalog = taskKeyCatalog;
         _displayNameResolver = displayNameResolver;
         _story = story;
@@ -45,7 +44,6 @@ public sealed class TaskIndexTreeBuilder
 
     public TaskTreeIndexResponseDto BuildTreeFromIndex(TaskIndexResponseDto index, long buildDurationMs)
     {
-        _taskProductionUnlockIndex.Refresh();
         var tasks = index.Tasks;
         var impacts = _story?.GetSideTaskImpactsByTaskId();
 
